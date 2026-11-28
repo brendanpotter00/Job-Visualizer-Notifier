@@ -43,6 +43,7 @@ from typing import Any
 import httpx
 
 from job_enricher import taxonomy as tax
+from job_enricher.enrich_config import DECIDER_MODEL_DEFAULT
 from job_enricher.store import REPO_ROOT
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,6 @@ logger = logging.getLogger(__name__)
 RUBRIC_PATH = REPO_ROOT / "decider" / "rubric.json"
 DECIDER_BASE_URL = "https://api.perplexity.ai"
 DECISIONS_PATH = "/v1/decisions"
-DECIDER_MODEL_DEFAULT = "pplx-decider-v1.3"
 
 # $ per 1M input tokens (output tokens are free). docs.perplexity.ai, 2026-11-27.
 PRICE_PER_M_INPUT: dict[str, float] = {

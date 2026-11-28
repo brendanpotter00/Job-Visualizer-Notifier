@@ -362,13 +362,13 @@ def overfit_guard(rubric_text: str, golden: list[dict[str, Any]], min_title_word
     appear verbatim (case-insensitive, whole words) in the rubric text."""
     import re
 
-    text = " " + re.sub(r"\s+", " ", rubric_text.lower()) + " "
+    text = re.sub(r"\s+", " ", rubric_text.lower())
     hits = []
     for g in golden:
         title = re.sub(r"\s+", " ", str(g.get("title") or "").lower()).strip()
-        if len(title.split()) >= min_title_words and f" {title} " in text:
+        if len(title.split()) >= min_title_words and re.search(rf"(?<!\w){re.escape(title)}(?!\w)", text):
             hits.append(f"title: {g.get('title')}")
         company = str(g.get("company") or "").lower().strip()
-        if len(company) >= 3 and re.search(rf"\b{re.escape(company)}\b", text):
+        if len(company) >= 3 and re.search(rf"(?<!\w){re.escape(company)}(?!\w)", text):
             hits.append(f"company: {g.get('company')}")
     return sorted(set(hits))

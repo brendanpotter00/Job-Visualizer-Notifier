@@ -220,8 +220,9 @@ def apply_decisions(decisions: list[dict[str, Any]], queue: list[dict[str, Any]]
 # --- the loopback server ------------------------------------------------------------
 def make_server(page_path: Path, decisions_path: Path, port: int) -> ThreadingHTTPServer:
     """GET / -> the page; GET /api/decisions -> current decisions; POST
-    /api/decisions -> replace them (the page sends the full list). Binds
-    127.0.0.1 only: it writes a file and has no auth."""
+    /api/decisions -> merge the posted ones over them by job (decisions for jobs
+    outside the current queue are kept). Binds 127.0.0.1 only: it writes a file
+    and has no auth."""
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -275,8 +276,11 @@ def make_server(page_path: Path, decisions_path: Path, port: int) -> ThreadingHT
             keep = ("source_id", "job_listing_id", "pick", "note", "decided_at", "title")
             clean = [{k: d.get(k) for k in keep} for d in data]
             with lock:
-                write_decisions(decisions_path, clean)
-            self._send(200, json.dumps({"saved": len(clean)}).encode(), "application/json")
+                merged = {(d["source_id"], d["job_listing_id"]): d
+                          for d in read_decisions(decisions_path)}
+                merged.update({(d["source_id"], d["job_listing_id"]): d for d in clean})
+                write_decisions(decisions_path, list(merged.values()))
+            self._send(200, json.dumps({"saved": len(merged)}).encode(), "application/json")
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 

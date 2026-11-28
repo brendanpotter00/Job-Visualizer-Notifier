@@ -1055,7 +1055,7 @@ def _cmd_decider_run(args: argparse.Namespace) -> int:
     golden_all = de.read_jsonl(args.golden)
     seed_jobs = _human_seed_jobs(Path(args.seed))
     # EXPERIMENT.md anti-overfitting: no golden job title or company in a rubric.
-    quoted = de.overfit_guard(json.dumps(rubric.raw), golden_all + seed_jobs)
+    quoted = de.overfit_guard(json.dumps(rubric.raw, ensure_ascii=False), golden_all + seed_jobs)
     if quoted:
         print("decider-run: rubric quotes golden text: " + "; ".join(quoted), file=sys.stderr)
     over = {part: n for part, n in rubric.word_counts().items()

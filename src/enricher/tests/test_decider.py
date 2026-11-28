@@ -157,7 +157,7 @@ def test_committed_rubric_is_valid_short_and_covers_every_shipped_slug():
 
 def test_committed_rubric_quotes_no_golden_job_title_or_company():
     golden = de.read_jsonl(cli.DECIDER_GOLDEN_PATH)
-    assert de.overfit_guard(json.dumps(dec.Rubric.load().raw), golden) == []
+    assert de.overfit_guard(json.dumps(dec.Rubric.load().raw, ensure_ascii=False), golden) == []
 
 
 def _decider_run_argv(tmp_path, rubric_raw, *extra):
@@ -521,6 +521,45 @@ def test_review_server_saves_and_returns_decisions_and_rejects_bad_ones(tmp_path
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_review_server_keeps_decisions_for_jobs_outside_the_posted_list(tmp_path):
+    import threading
+    import urllib.request
+
+    page = tmp_path / "q.html"
+    page.write_text("<html>page</html>")
+    decisions = tmp_path / "d.jsonl"
+    dr.write_decisions(decisions, [
+        {"source_id": "s", "job_listing_id": "old", "pick": "opus", "note": "earlier queue"},
+        {"source_id": "s", "job_listing_id": "1", "pick": "opus", "note": None},
+    ])
+    server = dr.make_server(page, decisions, 0)
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        body = json.dumps([{"source_id": "s", "job_listing_id": "1", "pick": "decider",
+                            "note": "changed my mind"}]).encode()
+        req = urllib.request.Request(base + "/api/decisions", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        assert json.loads(urllib.request.urlopen(req).read()) == {"saved": 2}
+    finally:
+        server.shutdown()
+        server.server_close()
+    picks = {d["job_listing_id"]: d["pick"] for d in dr.read_decisions(decisions)}
+    assert picks == {"old": "opus", "1": "decider"}
+
+
+def test_overfit_guard_catches_quoted_and_punctuated_golden_text():
+    golden = [{"title": "Staff Software Engineer, Payments", "company": "Acme"},
+              {"title": "Ingénieur Logiciel Senior", "company": "Société Générale"}]
+    for text in ("e.g. 'Staff Software Engineer, Payments' is backend",
+                 '{"x": "staff software engineer, payments."}'):
+        assert de.overfit_guard(text, golden[:1]) == ["title: Staff Software Engineer, Payments"]
+    rubric = json.dumps({"x": "Ingénieur Logiciel Senior at Société Générale."}, ensure_ascii=False)
+    assert de.overfit_guard(rubric, golden[1:]) == [
+        "company: Société Générale", "title: Ingénieur Logiciel Senior"]
+    assert de.overfit_guard("an acmes engineer", golden[:1]) == []
 
 
 def test_apply_turns_picks_into_eval_rows_and_lists_neither(store, tmp_path, capsys):

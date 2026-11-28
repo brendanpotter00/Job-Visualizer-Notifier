@@ -37,7 +37,7 @@ The other gated holdout slugs: `backend` 0.80, `full_stack` 0.78, `infrastructur
 | r1 | stop routing *away* from `ai_engineering` on an AI mention; code built on someone else's model is `ai_engineering`, often second to backend/frontend/full_stack | 93.9% | 0.67 (`infrastructure_platform`) |
 
   r1 met every threshold on tune, so the pre-registered stop rule ended the loop after one rubric round. `ai_engineering` F1 went from 0.31 to 0.82, and `infrastructure_platform` precision from 0.64 to 0.90.
-- **Rubric:** [`src/enricher/decider/rubric.json`](../../../src/enricher/decider/rubric.json) (r1). It has 509 words shared, 368 for software engineering, 121 for hardware, 119 for business ops and 73 for growth. No golden title or company is quoted: `decider-run` refuses to run if one is.
+- **Rubric:** [`src/enricher/golden/decider/runs/r1/rubric.json`](../../../src/enricher/golden/decider/runs/r1/rubric.json), the pre-registered winner (`src/enricher/decider/rubric.json` has since moved to r3; see "After the experiment" below). It has 509 words shared, 368 for software engineering, 121 for hardware, 119 for business ops and 73 for growth. No golden title or company is quoted: `decider-run` refuses to run if one is.
 - **Cost:** $0.067 of Decider in total, about 2,200 input tokens per call, which is about $0.045 per 1,000 jobs.
 
 ## What it means
