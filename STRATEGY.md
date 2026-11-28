@@ -61,7 +61,8 @@ One press does one thing.
 
 ### Scope
 
-It serves software engineers and does them well before it serves anyone else; other roles wait until that is true.
+It is built for software engineers first, and serves them best.
+Other roles are labelled and searchable too, but features are designed for engineers first.
 It is not a recruiting tool, an applicant-tracking system, a social network, or a feed of every job on the internet.
 Hiring-trend charts serve a candidate deciding where to apply, and the product is not sold as hiring observability until it shows insights beyond the job list.
 
