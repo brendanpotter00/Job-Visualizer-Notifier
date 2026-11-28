@@ -11,7 +11,10 @@
  *  2. Otherwise the pipeline state: an unresolved needs-human flag →
  *     "needs human".
  *  3. Otherwise the JUDGE verdict — the machine's opinion — "judge passed" /
- *     "judge corrected" / "unjudged".
+ *     "judge corrected".
+ *  4. Otherwise (never judged) the row's JVN status: "done" when JVN has
+ *     published the labels, else "unjudged". The Decider classify engine is
+ *     never judged by design, so its rows end here as "done".
  *
  * Both human decisions stamp human_corrected_at, so checking human_decision
  * FIRST (not the timestamp) is what keeps a confirmed row from mis-rendering as
@@ -31,6 +34,8 @@ export interface OutcomeChipInput {
   needsHuman: boolean;
   judged: boolean;
   judgePassed: boolean | null;
+  /** job_listings.enrichment_status; 'done' means JVN published the labels. */
+  enrichmentStatus?: string | null;
 }
 
 export function humanOutcomeChip(row: OutcomeChipInput): OutcomeChip {
@@ -43,8 +48,11 @@ export function humanOutcomeChip(row: OutcomeChipInput): OutcomeChip {
   if (row.needsHuman) {
     return { label: 'needs human', color: 'warning' };
   }
-  return {
-    label: row.judged ? (row.judgePassed ? 'judge passed' : 'judge corrected') : 'unjudged',
-    color: 'default',
-  };
+  if (row.judged) {
+    return { label: row.judgePassed ? 'judge passed' : 'judge corrected', color: 'default' };
+  }
+  if (row.enrichmentStatus === 'done') {
+    return { label: 'done', color: 'success' };
+  }
+  return { label: 'unjudged', color: 'default' };
 }
