@@ -60,6 +60,10 @@ PRICE_PER_M_INPUT: dict[str, float] = {
     "pplx-decider-flash-v1.2": 0.01,
 }
 
+# EXPERIMENT.md word caps; decider-run refuses a rubric over either.
+SHARED_WORD_CAP = 600
+SUB_RUBRIC_WORD_CAP = 400
+
 NONE_OPTION = "none"
 SUB_PREFIX = "sub__"
 DESIGNS = ("one_call", "two_call")
@@ -249,10 +253,13 @@ class DeciderClient:
                 answers = data.get("answers") if isinstance(data, dict) else None
                 if not isinstance(answers, dict):
                     raise DeciderError("Decider response has no answers object")
-                usage = data.get("usage") or {}
+                try:
+                    input_tokens = int((data.get("usage") or {}).get("input_tokens") or 0)
+                except (TypeError, ValueError, AttributeError) as exc:
+                    raise DeciderError("Decider response has a malformed usage object") from exc
                 return DeciderResponse(
                     answers=answers,
-                    input_tokens=int(usage.get("input_tokens") or 0),
+                    input_tokens=input_tokens,
                     latency_ms=latency,
                     request_id=resp.headers.get("x-request-id"),
                 )
@@ -283,13 +290,16 @@ def _error_message(resp: httpx.Response) -> str:
 
 # --- answers -> labels --------------------------------------------------------
 def _top(answer: dict[str, Any]) -> tuple[str | None, float | None, dict[str, float]]:
-    probs = {str(k): float(v) for k, v in (answer.get("probabilities") or {}).items()}
-    choice = answer.get("choice")
-    if choice is None and probs:
-        choice = max(probs, key=probs.get)
-    conf = answer.get("confidence")
-    return (str(choice) if choice is not None else None,
-            float(conf) if conf is not None else None, probs)
+    try:
+        probs = {str(k): float(v) for k, v in (answer.get("probabilities") or {}).items()}
+        choice = answer.get("choice")
+        if choice is None and probs:
+            choice = max(probs, key=probs.get)
+        conf = answer.get("confidence")
+        return (str(choice) if choice is not None else None,
+                float(conf) if conf is not None else None, probs)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise DeciderError("Decider returned a malformed answer") from exc
 
 
 def pick_subcategories(probs: dict[str, float], second_min_p: float) -> list[str]:

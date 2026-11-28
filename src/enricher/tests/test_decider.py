@@ -155,10 +155,57 @@ def test_committed_rubric_is_valid_short_and_covers_every_shipped_slug():
     assert rubric.slugs("product_manager") == [] and rubric.slugs("data_scientist") == []
 
 
-def test_committed_rubric_quotes_no_golden_job_title():
+def test_committed_rubric_quotes_no_golden_job_title_or_company():
     golden = de.read_jsonl(cli.DECIDER_GOLDEN_PATH)
-    quoted = de.overfit_guard(json.dumps(dec.Rubric.load().raw), golden)
-    assert not [q for q in quoted if q.startswith("title:")]
+    assert de.overfit_guard(json.dumps(dec.Rubric.load().raw), golden) == []
+
+
+def _decider_run_argv(tmp_path, rubric_raw, *extra):
+    rubric = tmp_path / "rubric.json"
+    rubric.write_text(json.dumps(rubric_raw))
+    golden = tmp_path / "golden.jsonl"
+    golden.write_text(json.dumps({**_JOB, "company": "Zyxwave Robotics", "split": "tune"}) + "\n")
+    seed = tmp_path / "seed.json"
+    seed.write_text("[]")
+    return ["decider-run", "--rubric", str(rubric), "--golden", str(golden), "--seed", str(seed),
+            "--split", "tune", "--out", str(tmp_path / "pred.jsonl"), *extra]
+
+
+@respx.mock
+@pytest.mark.parametrize("where", ["shared", "software_engineering"])
+def test_decider_run_refuses_a_rubric_over_its_word_cap_even_with_allow_quotes(
+    tmp_path, monkeypatch, capsys, where
+):
+    from job_enricher import config
+
+    monkeypatch.setattr(config.settings, "perplexity_api_key", KEY)
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=_fixture("one_call_backend")))
+    raw = json.loads(dec.RUBRIC_PATH.read_text())
+    # EXPERIMENT.md caps: shared ~600 words, each sub-rubric ~400.
+    q = raw["shared"]["level"] if where == "shared" else raw["subcategories"][where]
+    q["instructions"] = (q.get("instructions") or "") + " word" * 650
+    argv = _decider_run_argv(tmp_path, raw, "--allow-quotes")
+    assert cli.main(argv) == 2
+    assert "word cap" in capsys.readouterr().err
+    assert not route.called and not (tmp_path / "pred.jsonl").exists()
+
+
+@respx.mock
+def test_decider_run_refuses_a_rubric_naming_a_golden_company_unless_allowed(
+    tmp_path, monkeypatch, capsys
+):
+    from job_enricher import config
+
+    monkeypatch.setattr(config.settings, "perplexity_api_key", KEY)
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=_fixture("one_call_backend")))
+    raw = json.loads(dec.RUBRIC_PATH.read_text())
+    raw["shared"]["category"]["instructions"] += " Roles like those at Zyxwave Robotics."
+    assert cli.main(_decider_run_argv(tmp_path, raw)) == 2
+    assert "company: Zyxwave Robotics" in capsys.readouterr().err
+    assert not route.called
+
+    assert cli.main(_decider_run_argv(tmp_path, raw, "--allow-quotes")) == 0
+    assert route.call_count == 1
 
 
 def test_a_rubric_with_a_missing_level_is_rejected(tmp_path):
@@ -281,6 +328,49 @@ def test_a_failed_decider_call_abandons_the_chunk_for_a_retry_next_tick(store, m
         assert c.execute("SELECT attempts FROM inbox").fetchone()["attempts"] == 1
 
 
+@respx.mock
+@pytest.mark.parametrize("bad", [
+    {"answers": {"category": "software_engineering", "level": {"choice": "senior"}}},
+    {"answers": {"category": {"probabilities": {"software_engineering": None}},
+                 "level": {"choice": "senior"}}},
+    {"answers": {"category": {"choice": "software_engineering", "confidence": "high"},
+                 "level": {"choice": "senior"}}},
+    {"answers": {"category": {"choice": "software_engineering"}, "level": {"choice": "senior"},
+                 "sub__software_engineering": {"probabilities": {"backend": "lots"}}}},
+    {"answers": {"category": {"choice": "software_engineering"}, "level": {"choice": "senior"}},
+     "usage": {"input_tokens": "many"}},
+    {"answers": {"category": {"choice": "software_engineering"}, "level": {"choice": "senior"}},
+     "usage": ["not", "a", "dict"]},
+])
+def test_a_malformed_decider_answer_abandons_only_the_chunk(store, monkeypatch, capsys, bad):
+    from job_enricher import config
+
+    respx.post(URL).mock(return_value=httpx.Response(200, json=bad))
+    monkeypatch.setattr(config.settings, "perplexity_api_key", KEY)
+    monkeypatch.setattr(cli, "Store", lambda: store)
+    _seed(store, "1")
+    store.start_tick()
+    ec.set_classify_engine(store, "decider")
+    cli._cmd_classify_queue(argparse.Namespace(limit=None))
+    capsys.readouterr()
+    assert cli._cmd_classify_run(argparse.Namespace(engine=None, chunk_file=None)) == 0
+    assert "abandoned=1" in capsys.readouterr().out
+    with store.connect() as c:
+        assert c.execute("SELECT COUNT(*) AS n FROM enrichments").fetchone()["n"] == 0
+
+
+def test_subcategory_backfill_refuses_when_the_classify_engine_is_decider(
+    store, monkeypatch, capsys
+):
+    from job_enricher import backfill as bfl
+
+    monkeypatch.setattr(cli, "Store", lambda: store)
+    ec.set_classify_engine(store, "decider")
+    assert cli.main(["subcategory-backfill"]) == 2
+    assert "decider" in capsys.readouterr().err
+    assert not (store.db_path.parent / bfl.BACKFILL_LOCK_NAME).exists()
+
+
 # ---- the experiment scorer ----------------------------------------------------------
 def _g(jid, cat, lvl, subs, split="tune", fnc=False, prod=None):
     return {"source_id": "s", "job_listing_id": jid, "title": f"t{jid}", "split": split,
@@ -336,8 +426,11 @@ def test_run_predictions_resumes_records_errors_and_stops_at_the_budget(tmp_path
     first = de.run_predictions(jobs[:3], label, out, concurrency=1)
     assert (first["labelled"], first["errors"]) == (2, 1)
     second = de.run_predictions(jobs, label, out, concurrency=1, budget_left_usd=0.015)
-    assert second["skipped_resume"] == 3 and second["stopped_for_budget"]
-    assert len(de.read_jsonl(out)) < 6
+    # the failed job "2" is retried; only the two successes are skipped
+    assert second["skipped_resume"] == 2 and second["stopped_for_budget"]
+    rows = de.read_jsonl(out)
+    assert [r["job_listing_id"] for r in rows if "error" in r] == ["2", "2"]
+    assert len({r["job_listing_id"] for r in rows if "error" not in r}) < 5
 
 
 # ---- the review queue ------------------------------------------------------------
@@ -403,11 +496,23 @@ def test_review_server_saves_and_returns_decisions_and_rejects_bad_ones(tmp_path
         assert urllib.request.urlopen(base + "/").read() == b"<html>page</html>"
         body = json.dumps([{"source_id": "s", "job_listing_id": "1", "pick": "decider",
                             "note": "level is senior"}]).encode()
-        req = urllib.request.Request(base + "/api/decisions", data=body, method="POST")
+        req = urllib.request.Request(base + "/api/decisions", data=body, method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              "Origin": base})
         assert json.loads(urllib.request.urlopen(req).read()) == {"saved": 1}
+        for headers, code in (
+            ({"Content-Type": "text/plain"}, 415),
+            ({"Content-Type": "application/json", "Origin": "https://evil.example"}, 403),
+        ):
+            xs = urllib.request.Request(base + "/api/decisions", data=b"[]", method="POST",
+                                        headers=headers)
+            with pytest.raises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(xs)
+            assert err.value.code == code
         assert json.loads(urllib.request.urlopen(base + "/api/decisions").read())[0]["pick"] == "decider"
         bad = urllib.request.Request(base + "/api/decisions", method="POST",
-                                     data=json.dumps([{"pick": "maybe"}]).encode())
+                                     data=json.dumps([{"pick": "maybe"}]).encode(),
+                                     headers={"Content-Type": "application/json"})
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(bad)
         assert len(dr.read_decisions(decisions)) == 1

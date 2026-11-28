@@ -81,11 +81,12 @@ def run_predictions(
     cost_of: Callable[[dict[str, Any]], float] = lambda p: float(p.get("cost_usd") or 0.0),
 ) -> dict[str, Any]:
     """Label `jobs` and APPEND one JSON line per job to `out_path` as each finishes,
-    so a crash keeps the work already done. Rows already in `out_path` are skipped
-    (resume). Stops scheduling once `budget_left_usd` is spent. A job whose call
+    so a crash keeps the work already done. Jobs with a non-error row already in
+    `out_path` are skipped (resume); a job whose earlier call failed is retried. Stops scheduling once `budget_left_usd` is spent. A job whose call
     fails is recorded as an error row and the run continues."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    done = {key(r) for r in read_jsonl(out_path)} if out_path.exists() else set()
+    done = ({key(r) for r in read_jsonl(out_path) if "error" not in r}
+            if out_path.exists() else set())
     todo = [j for j in jobs if key(j) not in done]
     lock = threading.Lock()
     spent = 0.0

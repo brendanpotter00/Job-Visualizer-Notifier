@@ -249,6 +249,17 @@ def make_server(page_path: Path, decisions_path: Path, port: int) -> ThreadingHT
             if self.path != "/api/decisions":
                 self._send(404, b"not found", "text/plain")
                 return
+            port_ = self.server.server_address[1]
+            origin = self.headers.get("Origin")
+            if origin is not None and origin not in (
+                f"http://127.0.0.1:{port_}", f"http://localhost:{port_}",
+            ):
+                self._send(403, b"cross-origin", "text/plain")
+                return
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                self._send(415, b"need application/json", "text/plain")
+                return
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > _MAX_POST_BYTES:
                 self._send(413, b"bad size", "text/plain")

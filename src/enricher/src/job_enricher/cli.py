@@ -1056,10 +1056,14 @@ def _cmd_decider_run(args: argparse.Namespace) -> int:
     seed_jobs = _human_seed_jobs(Path(args.seed))
     # EXPERIMENT.md anti-overfitting: no golden job title or company in a rubric.
     quoted = de.overfit_guard(json.dumps(rubric.raw), golden_all + seed_jobs)
-    titles = [q for q in quoted if q.startswith("title:")]
     if quoted:
         print("decider-run: rubric quotes golden text: " + "; ".join(quoted), file=sys.stderr)
-    if titles and not args.allow_quotes:
+    over = {part: n for part, n in rubric.word_counts().items()
+            if n > (dec.SHARED_WORD_CAP if part == "shared" else dec.SUB_RUBRIC_WORD_CAP)}
+    if over:
+        print(f"decider-run: rubric over its word cap (shared {dec.SHARED_WORD_CAP}, "
+              f"each sub-rubric {dec.SUB_RUBRIC_WORD_CAP}): {json.dumps(over)}", file=sys.stderr)
+    if over or (quoted and not args.allow_quotes):
         return 2
     jobs = seed_jobs if args.seed_human else de.select_split(golden_all, args.split)
     if args.limit:
@@ -2553,6 +2557,18 @@ def _cmd_subcategory_backfill(args: argparse.Namespace) -> int:
     from job_enricher.engines import build_engine
 
     store = Store()
+    # --model only takes Claude tiers, so it also picks the claude-code
+    # engine. Without that override the classify knob decides, and on prod
+    # (classify:engine=ollama) "sonnet" went to ollama and 404'd — or, with
+    # no --model, the backfill would compete with the live tick for the GPU.
+    engine_kind, model = _stage_engine_model(
+        store, "classify", "claude-code" if args.model else None, args.model
+    )
+    if engine_kind == "decider":
+        print("subcategory-backfill: REFUSED — classify:engine is decider, which has no "
+              "subcategory lane; pass --model <claude tier> or switch the classify engine",
+              file=sys.stderr)
+        return 2
     if args.open_only:
         refusal = check_backfill_scope_freshness(store)
         if refusal is not None:
@@ -2581,13 +2597,6 @@ def _cmd_subcategory_backfill(args: argparse.Namespace) -> int:
         for sig in (signal.SIGTERM, signal.SIGINT)
     ]
     try:
-        # --model only takes Claude tiers, so it also picks the claude-code
-        # engine. Without that override the classify knob decides, and on prod
-        # (classify:engine=ollama) "sonnet" went to ollama and 404'd — or, with
-        # no --model, the backfill would compete with the live tick for the GPU.
-        engine_kind, model = _stage_engine_model(
-            store, "classify", "claude-code" if args.model else None, args.model
-        )
         engine = build_engine(engine_kind, model=model)
         deadline = resolve_deadline(args.until, args.tz, args.max_seconds)
         probe_path = None
@@ -3601,7 +3610,8 @@ def build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--budget-usd", type=float, default=None,
                     help="refuse/stop once the ledger total reaches this")
     dr.add_argument("--allow-quotes", action="store_true",
-                    help="run even if the rubric quotes a golden job title")
+                    help="run even if the rubric quotes a golden job title or company (false positives); "
+                         "the word caps have no override")
     dr.set_defaults(func=_cmd_decider_run)
 
     ds = subs.add_parser(
