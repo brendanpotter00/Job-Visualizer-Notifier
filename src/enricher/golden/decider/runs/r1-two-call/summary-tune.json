@@ -1,0 +1,478 @@
+{
+  "n_scored": 317,
+  "n_missing": 0,
+  "n_failed_calls": 0,
+  "n_excluded_fits_no_category": 5,
+  "n_subcategory_denominator": 259,
+  "n_conf_0_9": 264,
+  "metrics": {
+    "category_accuracy": 0.9621,
+    "level_accuracy_filter_consistent": 0.9527,
+    "level_accuracy_exact": 0.9527,
+    "subcategory_primary_accuracy": 0.9382,
+    "category_accuracy_at_conf_0_9": 1.0,
+    "conf_0_9_coverage": 0.8328,
+    "per_slug_f1_min": 0.6154
+  },
+  "thresholds": {
+    "category_accuracy": {
+      "value": 0.9621,
+      "threshold": 0.93,
+      "pass": true
+    },
+    "level_accuracy_filter_consistent": {
+      "value": 0.9527,
+      "threshold": 0.88,
+      "pass": true
+    },
+    "subcategory_primary_accuracy": {
+      "value": 0.9382,
+      "threshold": 0.8,
+      "pass": true
+    },
+    "per_slug_f1_min": {
+      "value": 0.6154,
+      "threshold": 0.6,
+      "pass": true,
+      "slugs": {
+        "ai_engineering": 0.8182,
+        "ai_research": 0.9412,
+        "backend": 0.7143,
+        "customer_success_support": 0.7143,
+        "embedded_systems": 0.7778,
+        "frontend": 0.9333,
+        "full_stack": 0.75,
+        "hardware_test": 0.9,
+        "infrastructure_platform": 0.6154,
+        "manufacturing_process": 0.875,
+        "mechanical": 0.875,
+        "mobile": 1.0,
+        "performance_lifecycle": 1.0,
+        "program_project_mgmt": 0.9565,
+        "security": 0.9412,
+        "silicon_design": 0.875,
+        "silicon_verification": 0.875,
+        "solutions_engineering": 1.0
+      }
+    },
+    "category_accuracy_at_conf_0_9": {
+      "value": 1.0,
+      "threshold": 0.97,
+      "pass": true
+    }
+  },
+  "all_thresholds_pass": true,
+  "per_category_accuracy": {
+    "business_ops": {
+      "n": 67,
+      "accuracy": 0.9254
+    },
+    "data_scientist": {
+      "n": 18,
+      "accuracy": 1.0
+    },
+    "growth": {
+      "n": 26,
+      "accuracy": 0.9615
+    },
+    "hardware_engineer": {
+      "n": 54,
+      "accuracy": 0.9259
+    },
+    "product_manager": {
+      "n": 19,
+      "accuracy": 0.9474
+    },
+    "software_engineering": {
+      "n": 133,
+      "accuracy": 0.9925
+    }
+  },
+  "per_slug": {
+    "ai_engineering": {
+      "precision": 0.8182,
+      "recall": 0.8182,
+      "f1": 0.8182,
+      "support": 11
+    },
+    "ai_research": {
+      "precision": 1.0,
+      "recall": 0.8889,
+      "f1": 0.9412,
+      "support": 9
+    },
+    "backend": {
+      "precision": 1.0,
+      "recall": 0.5556,
+      "f1": 0.7143,
+      "support": 18
+    },
+    "brand_content_comms": {
+      "precision": 1.0,
+      "recall": 0.8333,
+      "f1": 0.9091,
+      "support": 6
+    },
+    "customer_success_support": {
+      "precision": 1.0,
+      "recall": 0.5556,
+      "f1": 0.7143,
+      "support": 9
+    },
+    "data_engineering": {
+      "precision": 0.8333,
+      "recall": 0.7143,
+      "f1": 0.7692,
+      "support": 7
+    },
+    "demand_gen_field": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 6
+    },
+    "devops_sre": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 6
+    },
+    "electrical_hardware": {
+      "precision": 0.8333,
+      "recall": 0.7143,
+      "f1": 0.7692,
+      "support": 7
+    },
+    "embedded_systems": {
+      "precision": 0.7778,
+      "recall": 0.7778,
+      "f1": 0.7778,
+      "support": 9
+    },
+    "finance_accounting": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 7
+    },
+    "forward_deployed": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 7
+    },
+    "frontend": {
+      "precision": 1.0,
+      "recall": 0.875,
+      "f1": 0.9333,
+      "support": 8
+    },
+    "full_stack": {
+      "precision": 0.9,
+      "recall": 0.6429,
+      "f1": 0.75,
+      "support": 14
+    },
+    "growth_engineering": {
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8,
+      "support": 6
+    },
+    "hardware_test": {
+      "precision": 0.9,
+      "recall": 0.9,
+      "f1": 0.9,
+      "support": 10
+    },
+    "infrastructure_platform": {
+      "precision": 0.8889,
+      "recall": 0.4706,
+      "f1": 0.6154,
+      "support": 17
+    },
+    "legal_compliance": {
+      "precision": 0.7778,
+      "recall": 1.0,
+      "f1": 0.875,
+      "support": 7
+    },
+    "low_level_systems": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1": 0.8571,
+      "support": 6
+    },
+    "manufacturing_process": {
+      "precision": 1.0,
+      "recall": 0.7778,
+      "f1": 0.875,
+      "support": 9
+    },
+    "mechanical": {
+      "precision": 0.875,
+      "recall": 0.875,
+      "f1": 0.875,
+      "support": 8
+    },
+    "ml_engineering": {
+      "precision": 0.7778,
+      "recall": 1.0,
+      "f1": 0.875,
+      "support": 7
+    },
+    "mobile": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 8
+    },
+    "performance_lifecycle": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 8
+    },
+    "product_engineering": {
+      "precision": 0.75,
+      "recall": 0.8571,
+      "f1": 0.8,
+      "support": 7
+    },
+    "product_marketing": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 7
+    },
+    "program_project_mgmt": {
+      "precision": 0.9167,
+      "recall": 1.0,
+      "f1": 0.9565,
+      "support": 11
+    },
+    "qa_testing": {
+      "precision": 0.8333,
+      "recall": 0.8333,
+      "f1": 0.8333,
+      "support": 6
+    },
+    "quantitative": {
+      "precision": 0.7778,
+      "recall": 1.0,
+      "f1": 0.875,
+      "support": 7
+    },
+    "recruiting": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 7
+    },
+    "rf_wireless": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 6
+    },
+    "robotics_autonomy": {
+      "precision": 0.6667,
+      "recall": 0.6667,
+      "f1": 0.6667,
+      "support": 6
+    },
+    "sales": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 7
+    },
+    "security": {
+      "precision": 1.0,
+      "recall": 0.8889,
+      "f1": 0.9412,
+      "support": 9
+    },
+    "silicon_design": {
+      "precision": 1.0,
+      "recall": 0.7778,
+      "f1": 0.875,
+      "support": 9
+    },
+    "silicon_verification": {
+      "precision": 0.875,
+      "recall": 0.875,
+      "f1": 0.875,
+      "support": 8
+    },
+    "solutions_engineering": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 8
+    },
+    "supply_chain_procurement": {
+      "precision": 0.875,
+      "recall": 1.0,
+      "f1": 0.9333,
+      "support": 7
+    },
+    "systems_engineering": {
+      "precision": 0.75,
+      "recall": 0.5,
+      "f1": 0.6,
+      "support": 6
+    }
+  },
+  "confusion": {
+    "category": {
+      "hardware_engineer -> software_engineering": 4,
+      "business_ops -> product_manager": 2,
+      "business_ops -> software_engineering": 2,
+      "business_ops -> data_scientist": 1,
+      "growth -> business_ops": 1,
+      "product_manager -> business_ops": 1,
+      "software_engineering -> hardware_engineer": 1
+    },
+    "level": {
+      "manager -> senior": 6,
+      "mid -> senior_plus": 2,
+      "mid -> manager": 2,
+      "mid -> senior": 2,
+      "senior -> manager": 1,
+      "manager -> senior_plus": 1,
+      "senior -> senior_plus": 1
+    },
+    "subcategory_primary": {
+      "electrical_hardware -> none": 1,
+      "rf_wireless -> hardware_test": 1,
+      "systems_engineering -> mechanical": 1,
+      "mechanical -> manufacturing_process": 1,
+      "infrastructure_platform -> ai_engineering": 1,
+      "data_engineering -> ai_engineering": 1,
+      "embedded_systems -> low_level_systems": 1,
+      "backend -> product_engineering": 1,
+      "backend -> ai_engineering": 1,
+      "growth_engineering -> mobile": 1,
+      "backend -> full_stack": 1,
+      "robotics_autonomy -> qa_testing": 1,
+      "infrastructure_platform -> full_stack": 1,
+      "mobile -> product_engineering": 1,
+      "infrastructure_platform -> security": 1,
+      "data_engineering -> infrastructure_platform": 1
+    }
+  },
+  "calibration": {
+    "category_top_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 1,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 22,
+        "accuracy": 0.6818
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 11,
+        "accuracy": 0.7273
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 13,
+        "accuracy": 0.8462
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 48,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 222,
+        "accuracy": 1.0
+      }
+    ],
+    "level_top_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 6,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 7,
+        "accuracy": 0.2857
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 10,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 35,
+        "accuracy": 0.9143
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 65,
+        "accuracy": 0.9538
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 194,
+        "accuracy": 0.9948
+      }
+    ],
+    "subcategory_primary_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 10,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 30,
+        "accuracy": 0.7333
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 24,
+        "accuracy": 0.9583
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 38,
+        "accuracy": 0.9737
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 75,
+        "accuracy": 0.9867
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 82,
+        "accuracy": 1.0
+      }
+    ]
+  },
+  "prod_baseline": {
+    "category_accuracy": 0.9352,
+    "category_n": 247,
+    "level_accuracy_filter_consistent": 0.8664,
+    "level_n": 247
+  },
+  "no_regression_old_swe_slugs": {
+    "n": 92,
+    "prod_agreement": 0.7935,
+    "decider_agreement": 0.8478,
+    "pass": true
+  },
+  "input_tokens": 810275,
+  "cost_usd": 0.016206,
+  "split": "tune"
+}

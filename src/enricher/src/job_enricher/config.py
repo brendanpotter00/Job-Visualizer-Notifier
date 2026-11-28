@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     # `engine_timeout_seconds` to every engine at engines/base.py:162.)
     backfill_timeout_seconds: float = Field(default=600.0, gt=0)  # BACKFILL_TIMEOUT_SECONDS
 
+    # --- Perplexity Decider (the `decider` classify engine + `decider-run`) ---
+    # The key lives in the gitignored .env.local. It is only ever sent in the
+    # Authorization header to the Decider API; nothing logs or prints it.
+    perplexity_api_key: str | None = Field(default=None, repr=False)  # PERPLEXITY_API_KEY
+    decider_base_url: str = "https://api.perplexity.ai"               # DECIDER_BASE_URL
+
     @model_validator(mode="after")
     def _validate_edge(self) -> "Settings":
         if self.edge_enabled and not self.edge_hmac_secret:

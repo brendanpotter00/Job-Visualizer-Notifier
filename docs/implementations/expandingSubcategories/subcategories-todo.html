@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subcategories To-Do</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --muted:#666; --line:#ddd; --head:#f4f4f4; --you:#fff4d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161616; --fg:#e8e8e8; --muted:#999; --line:#333; --head:#222; --you:#3a3218; }
+  }
+  body { background:var(--bg); color:var(--fg); font:14px/1.45 -apple-system, system-ui, sans-serif; margin:24px auto; max-width:1000px; padding:0 16px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:28px 0 8px; }
+  p.meta { color:var(--muted); margin:0 0 8px; }
+  ul { margin:0; padding-left:20px; }
+  li { margin:2px 0; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--head); font-weight:600; }
+  td.n { width:28px; text-align:right; color:var(--muted); }
+  td.who { width:72px; white-space:nowrap; }
+  tr.you td.who { background:var(--you); font-weight:600; }
+  tr.next td { font-weight:600; }
+  code { font-size:12px; }
+  .chart { overflow-x:auto; }
+</style>
+</head>
+<body>
+
+<h1>Subcategories To-Do</h1>
+<p class="meta">Refine the subcategories and move labelling to Decider, in order. When a row is done, move it to Done with the date.</p>
+<p class="meta">Last updated 2026-11-28. Rows marked <b>You</b> only you can do. Branch <code>claude/expanding-subcategories</code>. The list itself is in <a href="README.md">README.md</a>.</p>
+
+<h2>Order</h2>
+<p class="meta">Solid boxes are the main path. Dashed boxes run alongside and join where the arrow points.</p>
+<div class="chart">
+<pre class="mermaid">
+flowchart TD
+  A["✓ Decide the list + STRATEGY.md"] --> B["✓ 1 Write the Decider rubric (one call)"]
+  A -.-> C["✓ 2 Build the review app"]
+  B --> D["3 You review 50 disagreements"]
+  C -.-> D
+  D --> E["4 Tune the prompt + rerun (two calls if one stays bad)"]
+  E -- "until they agree" --> D
+  E --> F["7 Switch the enricher to Decider"]
+  A -.-> S["5 Add the new slugs to backend + frontend"]
+  S -.-> F
+  A -.-> T["6 Remove tags from the enricher"]
+  T -.-> F
+  P["Prod subcategory writes fixed (server laptop)"] -.-> F
+  F --> G["8 Label unlabelled jobs"]
+  classDef crit stroke-width:3px
+  classDef side stroke-dasharray:5 4
+  classDef ext stroke-dasharray:2 3,color:#777
+  classDef done fill:#d8f0d8,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
+  class B,D,E,F,G crit
+  class C,S,T side
+  class P ext
+  class A,B,C done
+</pre>
+</div>
+
+<h2>To do</h2>
+<table>
+  <thead>
+    <tr><th>#</th><th>Task</th><th>Who</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr class="you next"><td class="n">3</td><td>Review 50 disagreements</td><td class="who">You</td><td>Your picks become the eval set (JSONL). The queue is ready: <code>src/enricher/golden/decider/review/r3-review.html</code>. Open it with <code>cd src/enricher &amp;&amp; uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/r3-review.html --decisions golden/decider/review/r3-decisions.jsonl</code>, then <code>http://127.0.0.1:8766/</code>. Results so far: <a href="RESULTS.md">RESULTS.md</a>.</td></tr>
+    <tr><td class="n">4</td><td>Tune the prompt + rerun</td><td class="who">Claude</td><td>Rerun your 50 plus similar jobs. Back to #3 until Claude and Decider mostly agree. If one call stays bad, try two: the category first, then a subcategory from that category's list only.</td></tr>
+    <tr><td class="n">5</td><td>Add the new slugs to backend + frontend</td><td class="who">Claude</td><td>Each slug has to match in 6 places, or prod drops it and only logs a warning. Prod also drops subcategories on any job that isn't software engineering, so the other roles need that opened up.</td></tr>
+    <tr><td class="n">6</td><td>Remove tags from the enricher</td><td class="who">Claude</td><td>The enricher only classifies. Today prod holds 331,304 tags, and keyword search matches on them along with title, location and company.</td></tr>
+    <tr><td class="n">7</td><td>Switch the enricher to Decider</td><td class="who">Claude</td><td>The <code>decider</code> classify engine is built and off by default (<code>set-classify-engine decider</code>). Turning it on needs the server laptop's fix for prod subcategory writes first. This is #9 on the notifications to-do.</td></tr>
+    <tr><td class="n">8</td><td>Label unlabelled jobs</td><td class="who">Claude</td><td>Only jobs with no labels yet. About $1.</td></tr>
+  </tbody>
+</table>
+
+<h2>Still open</h2>
+<ul>
+  <li><b>Questions from the Opus review of the list:</b> a few merges, ML-titled data scientists, and trades with no category. They're under "Not decided" in <a href="README.md">README.md</a>.</li>
+  <li><b>Existing tags (row 6):</b> delete the 331,304 tags in prod, or stop writing new ones and keep the old ones for keyword search. Deleting them changes which jobs a keyword finds.</li>
+  <li><b>Review app shape:</b> a skill, a local app in the repo, or both. My pick: both. The app is the queue you click through, and the skill runs the label, review, tune loop.</li>
+  <li><b>Which Claude labels against Decider:</b> Opus or Sonnet.</li>
+  <li><b>A design category:</b> about 220 designer jobs are spread across 5 categories today.</li>
+  <li><b>Old labels stay put:</b> because only unlabelled jobs get labelled, 74 open jobs labelled <code>embedded_systems</code> that look low-level (compilers, GPU, OS) won't move. Re-label just those, or leave them?</li>
+</ul>
+
+<h2>Done</h2>
+<table>
+  <thead>
+    <tr><th>Done on</th><th>Task</th><th>Ref</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>2026-11-28</td><td>Decider rubric written and tuned (one call; r1 passes 4 of 5 thresholds on holdout; r3 adds the manager-first level fix)</td><td><a href="RESULTS.md">RESULTS.md</a>, this branch</td></tr>
+    <tr><td>2026-11-28</td><td>Review app built (the <code>decider-review</code> skill), queue of 50 generated</td><td>This branch</td></tr>
+    <tr><td>2026-11-27</td><td>Forward Deployed Engineers classified as software engineering</td><td>PR #402</td></tr>
+    <tr><td>2026-11-27</td><td>Subcategory list decided</td><td><a href="README.md">README.md</a></td></tr>
+    <tr><td>2026-11-27</td><td>STRATEGY.md: engineers first, other roles labelled too</td><td>This branch</td></tr>
+  </tbody>
+</table>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default' });
+</script>
+</body>
+</html>

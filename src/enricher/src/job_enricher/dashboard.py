@@ -68,6 +68,7 @@ _KNOB_SETTERS = {
         s, _coerce_bool(v)
     ),
     "opencode_model": lambda s, v: ec.set_opencode_model(s, str(v)),
+    "decider_model": lambda s, v: ec.set_decider_model(s, str(v)),
     "enrich_per_tick_limit": lambda s, v: ec.set_enrich_per_tick_limit(s, int(v)),
     # BF-9 / OPS-4: without these three the night's lane cannot be toggled from
     # the UI at all — _KNOB_SETTERS is the dashboard's ENTIRE write surface.
@@ -160,6 +161,9 @@ def create_app(serve_static: bool | None = None) -> FastAPI:
             "meta": {
                 "models": list(ec.MODEL_CHOICES),
                 "engines": list(ec.ENGINE_CHOICES),
+                # classify also accepts the classify-only `decider` engine
+                "classify_engines": list(ec.CLASSIFY_ENGINE_CHOICES),
+                "decider_models": list(ec.DECIDER_MODEL_CHOICES),
                 "judge_scopes": list(ec.JUDGE_SCOPE_CHOICES),
                 "classify_batch_bounds": list(ec.CLASSIFY_BATCH_BOUNDS),
                 "classify_fanout_bounds": list(ec.CLASSIFY_FANOUT_BOUNDS),
