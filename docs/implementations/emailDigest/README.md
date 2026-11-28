@@ -1,0 +1,40 @@
+# Email digest
+
+Goal: a daily email to active users with quality new jobs. [email-mockup.html](email-mockup.html) shows what one looks like.
+
+STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a high match-confidence bar, never just because a schedule says it's time.
+
+## When to send (decided 2026-11-28)
+
+- **Who gets it:** everyone who meets all of these:
+  - visited in the last 60 days;
+  - has a verified email;
+  - has saved filters;
+  - hasn't unsubscribed, bounced or complained.
+- **Verified email:** Google sign-ins count as verified. Email/password sign-ups need Auth0's `email_verified` claim to be true.
+- **Which jobs:** jobs that are open in our database, first seen since that user's last digest, matching their saved filters (category, level, subcategory, location, keywords), and not sent to them before. Open in the database counts as open; there's no re-check.
+- **Quality bar:** a job counts only if the labels it matched on have confidence of at least 0.9.
+- **When to send:** when more than 1 job (2 or more) clears the bar. Otherwise nothing goes out that day.
+- **Cadence:** at most one email a day, at 5pm CT for everyone. We don't store anyone's timezone.
+- **What's in it:** the 10 newest jobs, a "+N more" link to the site, and one-click unsubscribe.
+
+## Done
+
+- **Resend:** the account is set up, and onesecondswe.dev is verified (DKIM, SPF, DMARC). `RESEND_API_KEY` is in Railway.
+- **Auth0 email:** Auth0 sends its verification emails through Resend from `no-reply@onesecondswe.dev`, and a test email arrived on 2026-11-28.
+- **Login token:** the post-login Action "Add Profile Claims to Access Token" (version 2) puts `email_verified` on the access token.
+
+## Numbers on 2026-11-28
+
+- 52 people visited in the last 60 days, and 12 of them have saved filters.
+- Sign-ups: 312 used Google, so they're verified already. 56 used email and password, and 9 of those are active.
+- **qwen's confidence is often below 0.9.** A sample of open San Francisco backend and full-stack jobs scored between 0.5 and 0.9. So the 0.9 bar would drop most jobs until Decider's calibrated confidence is live (PR #407).
+
+## Still open
+
+- **Confidence until Decider is on in prod:** where it comes from.
+- **The From address:** `jobs@onesecondswe.dev` (replies welcome) or `no-reply@`.
+- **A postal address in the footer:** CAN-SPAM requires one in commercial email. Not checked whether a job digest counts as commercial.
+- **Backing off** for people who never click, once click tracking exists.
+- **Local send times,** if we start saving each visitor's browser timezone.
+- **Saving `email_verified` in the backend:** it's part of building the sender.
