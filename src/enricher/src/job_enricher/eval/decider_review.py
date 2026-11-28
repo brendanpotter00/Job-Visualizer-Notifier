@@ -13,7 +13,9 @@ Used by the `decider-review` skill (src/enricher/.claude/skills/decider-review/)
   it is embedded as escaped JSON and rendered with textContent, never as HTML.
 * Decisions save as JSONL two ways: `serve` (a loopback-only server that writes
   the file on every change) or the page's Download button when it is opened
-  from a static server. The page also keeps a draft in localStorage.
+  from a static server. The page also keeps a draft in localStorage when the
+  view allows it; when it can save nowhere (no server, no storage) or a server
+  save fails, it shows a NOT SAVED banner and asks before closing.
 * `read_decisions` / `apply_decisions` read the picks back: picks for Opus or
   Decider become human-verified eval rows; "neither" rows keep the note and
   are listed for hand labelling.
