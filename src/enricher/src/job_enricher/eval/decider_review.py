@@ -143,8 +143,14 @@ def _json_for_script(obj: Any) -> str:
             .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
 
 
-def render_html(queue: list[dict[str, Any]], *, title: str, run_label: str) -> str:
-    meta = {"title": title, "run": run_label,
+def render_html(
+    queue: list[dict[str, Any]], *, title: str, run_label: str,
+    serve_command: str | None = None,
+) -> str:
+    """`serve_command` is shown on the page when it cannot save (opened without
+    the server, in a view with no browser storage), so the reviewer knows how
+    to open it properly."""
+    meta = {"title": title, "run": run_label, "serve_command": serve_command,
             "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
     return (_PAGE
             .replace("__TITLE__", _html_text(title))
@@ -312,9 +318,13 @@ dd.diff{background:var(--diff);border-radius:4px;padding:0 4px}
 textarea{width:100%;min-height:44px;font:inherit;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 details{margin-top:8px}summary{cursor:pointer;color:var(--muted)}
 .desc{white-space:pre-wrap;max-height:420px;overflow:auto;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;font-size:13px}
+#warn{margin:0;padding:10px 16px;background:#b91c1c;color:#fff;font-weight:600}
+#warn code{font-weight:400;background:rgba(0,0,0,.25);padding:1px 4px;border-radius:4px;word-break:break-all}
+#status.bad{color:#b91c1c;font-weight:600}
 </style></head><body>
 <header><h1 id="h"></h1><span id="status"></span>
 <button id="save">Download decisions.jsonl</button><button id="next">Next undecided</button></header>
+<p id="warn" hidden></p>
 <main id="list"></main>
 <script type="application/json" id="data">__DATA__</script>
 <script>
@@ -324,8 +334,13 @@ var jobs=data.jobs, meta=data.meta;
 var storeKey='decider-review:'+meta.title+':'+meta.built_at;
 var decisions={};
 function k(j){return j.source_id+'\u0000'+j.job_listing_id;}
-try{var saved=JSON.parse(localStorage.getItem(storeKey)||'{}');if(saved&&typeof saved==='object')decisions=saved;}catch(e){}
-var serverMode=false;
+// Where picks can be kept: the server (writes the JSONL) or, failing that, a
+// browser draft. Some views (a file opened in an app's preview pane) allow
+// neither, and the page must say so instead of claiming it saved.
+var storageOK=false;
+try{localStorage.setItem(storeKey+':probe','1');localStorage.removeItem(storeKey+':probe');storageOK=true;}catch(e){}
+if(storageOK){try{var saved=JSON.parse(localStorage.getItem(storeKey)||'{}');if(saved&&typeof saved==='object')decisions=saved;}catch(e){}}
+var serverMode=false, serverChecked=false, lastSaveFailed=false;
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function fmtSubs(s){return (s&&s.length)?s.join(', '):'none';}
 function fmtTop(t){return t.map(function(x){return x[0]+' '+x[1].toFixed(2);}).join(' · ');}
@@ -375,13 +390,34 @@ function setPick(j,v){var d=decisions[k(j)]||{};d.pick=v;d.decided_at=now();deci
 function setNote(j,v){var d=decisions[k(j)]||{};d.note=v;decisions[k(j)]=d;persist();}
 function asList(){return jobs.filter(function(j){var d=decisions[k(j)];return d&&d.pick;}).map(function(j){var d=decisions[k(j)];
   return {source_id:j.source_id,job_listing_id:j.job_listing_id,title:j.title,pick:d.pick,note:d.note||null,decided_at:d.decided_at||null};});}
-function status(msg){var n=asList().length;document.getElementById('status').textContent=n+' of '+jobs.length+' decided · '+(serverMode?'saving to the local file':'saved in this browser; use Download')+(msg?' · '+msg:'');}
-function persist(){
-  try{localStorage.setItem(storeKey,JSON.stringify(decisions));}catch(e){}
-  if(!serverMode)return;
-  fetch('api/decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(asList())})
-   .then(function(r){status(r.ok?'saved':'save failed ('+r.status+')');}).catch(function(){status('save failed');});
+function notSaving(){return serverChecked&&((!serverMode&&!storageOK)||lastSaveFailed);}
+function status(msg){
+  var n=asList().length, s=document.getElementById('status');
+  var where=serverMode?(lastSaveFailed?'NOT SAVED: the last save to the file failed':'saving to the local file')
+    :(storageOK?'draft kept in this browser only; use Download':'NOT SAVED anywhere');
+  s.textContent=n+' of '+jobs.length+' decided · '+where+(msg?' · '+msg:'');
+  s.className=notSaving()?'bad':'';
+  var w=document.getElementById('warn');
+  w.hidden=!notSaving();
+  if(notSaving()){
+    w.textContent='';
+    w.appendChild(document.createTextNode(serverMode
+      ?'The server rejected or missed the last save, so recent picks are only on this page. Check the terminal running decider-review-serve, then pick again or use Download. '
+      :'Your picks are NOT being saved: this page is not connected to decider-review-serve, and this view cannot keep a browser draft. Start the server and open the page from it: '));
+    if(!serverMode){var c=el('code',null,meta.serve_command||'uv run python -m job_enricher.cli decider-review-serve --page <page> --decisions <file>');w.appendChild(c);
+      w.appendChild(document.createTextNode(' then http://127.0.0.1:8766/ . Until then, use Download before closing.'));}
+  }
 }
+function persist(){
+  if(storageOK){try{localStorage.setItem(storeKey,JSON.stringify(decisions));}catch(e){storageOK=false;}}
+  if(!serverMode){status();return;}
+  fetch('api/decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(asList())})
+   .then(function(r){lastSaveFailed=!r.ok;status(r.ok?'saved':'save failed ('+r.status+')');})
+   .catch(function(){lastSaveFailed=true;status('save failed');});
+}
+window.addEventListener('beforeunload',function(e){
+  if(asList().length&&notSaving()){e.preventDefault();e.returnValue='';}
+});
 document.getElementById('save').addEventListener('click',function(){
   var text=asList().map(function(d){return JSON.stringify(d);}).join('\n')+'\n';
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/x-ndjson'}));a.download='decisions.jsonl';
@@ -391,8 +427,8 @@ document.getElementById('next').addEventListener('click',function(){
   for(var i=0;i<jobs.length;i++){var d=decisions[k(jobs[i])];if(!d||!d.pick){document.getElementById('job-'+i).scrollIntoView({behavior:'smooth'});return;}}
 });
 fetch('api/decisions').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(list){
-  serverMode=true;list.forEach(function(d){decisions[d.source_id+'\u0000'+d.job_listing_id]={pick:d.pick,note:d.note,decided_at:d.decided_at};});render();
-}).catch(function(){render();});
+  serverMode=true;serverChecked=true;list.forEach(function(d){decisions[d.source_id+'\u0000'+d.job_listing_id]={pick:d.pick,note:d.note,decided_at:d.decided_at};});render();
+}).catch(function(){serverChecked=true;render();});
 render();
 })();
 </script></body></html>

@@ -68,7 +68,7 @@ It takes every job where Opus and Decider disagree on category, level, primary s
 uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/<round>-review.html --decisions golden/decider/review/<round>-decisions.jsonl
 ```
 
-Open `http://127.0.0.1:8766/`. For each job, the box at the top shows Opus (labels + its why) beside Decider (labels + probabilities), with differences highlighted. Pick Opus, Decider or Neither and add a note; the job description is below. Every change saves straight to the decisions JSONL. Opened any other way (a static server or the file itself), the page keeps a draft in the browser and **Download decisions.jsonl** saves the file; move it to the path above.
+Open `http://127.0.0.1:8766/`. For each job, the box at the top shows Opus (labels + its why) beside Decider (labels + probabilities), with differences highlighted. Pick Opus, Decider or Neither and add a note; the job description is below. Every change saves straight to the decisions JSONL. Always open it through this server. Opened any other way (a static server or the file itself), the page can at best keep a browser draft, and **Download decisions.jsonl** saves the file; move it to the path above. A file opened in an app's preview pane can't even keep a draft: the page then shows a red "NOT SAVED" banner with the serve command and asks before closing. If picks were made there anyway, they exist only on the page: read the checked radio buttons and notes from it before it closes.
 
 ## 5. Read the picks back
 
@@ -76,7 +76,7 @@ Open `http://127.0.0.1:8766/`. For each job, the box at the top shows Opus (labe
 uv run python -m job_enricher.cli decider-review-apply --queue golden/decider/review/<round>-review.queue.json --decisions golden/decider/review/<round>-decisions.jsonl --out golden/decider/human-picks.jsonl
 ```
 
-Opus or Decider picks become human-verified eval rows (`label_source: human_pick`) merged into `human-picks.jsonl`. "Neither" rows are listed under `needs_label` with the note: label those by hand. Then:
+Opus or Decider picks become human-verified eval rows (`label_source: human_pick`) merged into `human-picks.jsonl`. "Neither" rows are listed under `needs_label` with the note: label those by hand and add them to `human-picks.jsonl` with `label_source: human_note`. Then:
 - Where people picked Decider over Opus, the gold is wrong: fix it through blind adjudication (or hand it the human pick directly, logged).
 - Where they picked Opus, that is a Decider error to tune against on the next round.
 - Build the next queue with `--decisions` so reviewed jobs don't come back.

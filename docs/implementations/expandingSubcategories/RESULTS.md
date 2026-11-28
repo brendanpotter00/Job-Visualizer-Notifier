@@ -69,6 +69,21 @@ These changes came after the pre-registered loop had stopped, so they are not pa
 
 Per-slug F1 is unchanged: `data_engineering` 0.55 on holdout is still the only threshold miss. The shared rubric is 597 words, under the 600 cap. Total Decider spend, everything included: $0.15.
 
+## Your review (2026-11-28)
+
+You reviewed 11 of the 50 r3 queue jobs. In all 10 you decided, **Decider was right and Opus was wrong**; the 11th was "neither" (Production Systems Engineer, AI Systems: `ai_engineering`, then `ml_engineering`). They are human-verified eval rows in `src/enricher/golden/decider/human-picks.jsonl` (`human_pick`, and `human_note` for the hand label).
+
+Treating your picks as the truth for those jobs, r3 scores:
+
+| r3 | Opus gold | with your picks |
+|---|---|---|
+| Tune: category | 95.9% | 97.5% |
+| Tune: subcategory primary | 93.8% | 94.7% |
+| Holdout: category | 96.2% | 97.1% |
+| Holdout: subcategory primary | 92.0% | 92.1% |
+
+Level and the `data_engineering` per-slug miss are unchanged. The golden set itself is not edited: these are recorded separately so the pre-registered numbers stay reproducible.
+
 ## Review queue
 
 [`src/enricher/golden/decider/review/r3-review.html`](../../../src/enricher/golden/decider/review/r3-review.html) holds 50 jobs from the r3 run, spread across all 6 categories. They are the jobs where Opus and Decider disagree, plus low-confidence answers. Open it with:

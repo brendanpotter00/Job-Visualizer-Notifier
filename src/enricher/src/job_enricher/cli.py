@@ -1163,7 +1163,11 @@ def _cmd_decider_review_build(args: argparse.Namespace) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     queue_path = out.with_suffix(".queue.json")
     queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=1), encoding="utf-8")
-    out.write_text(dr.render_html(queue, title=args.title, run_label=",".join(args.pred)),
+    decisions_default = out.with_name(out.name.replace("-review.html", "") + "-decisions.jsonl")
+    serve = ("cd src/enricher && uv run python -m job_enricher.cli decider-review-serve "
+             f"--page {out} --decisions {args.decisions or decisions_default}")
+    out.write_text(dr.render_html(queue, title=args.title, run_label=",".join(args.pred),
+                                  serve_command=serve),
                    encoding="utf-8")
     reasons: dict[str, int] = {}
     cats: dict[str, int] = {}
