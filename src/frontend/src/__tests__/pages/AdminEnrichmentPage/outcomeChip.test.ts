@@ -57,4 +57,25 @@ describe('humanOutcomeChip', () => {
       color: 'default',
     });
   });
+
+  it('an unjudged row JVN has published (e.g. a Decider row) reads "done"', () => {
+    expect(
+      humanOutcomeChip({ ...base, judged: false, judgePassed: null, enrichmentStatus: 'done' })
+    ).toEqual({ label: 'done', color: 'success' });
+  });
+
+  it('an unjudged row JVN has not published yet still reads "unjudged"', () => {
+    expect(
+      humanOutcomeChip({ ...base, judged: false, judgePassed: null, enrichmentStatus: 'claimed' })
+    ).toEqual({ label: 'unjudged', color: 'default' });
+  });
+
+  it('a judged row keeps its judge verdict even when published', () => {
+    expect(
+      humanOutcomeChip({ ...base, judged: true, judgePassed: true, enrichmentStatus: 'done' })
+    ).toEqual({
+      label: 'judge passed',
+      color: 'default',
+    });
+  });
 });
