@@ -38,6 +38,7 @@ from .tasks import procrastinate_app
 from .tasks.heartbeat import LANE_BULK as _LANE_BULK
 from .tasks.heartbeat import LANE_INTERACTIVE as _LANE_INTERACTIVE
 from .tasks.procrastinate_app import CUSTOM_ATS_FIRST_FETCH_QUEUE
+from .tasks.procrastinate_app import ENRICHMENT_QUEUE
 from .tasks.procrastinate_app import RECIPE_FETCH_QUEUE
 from .tasks.procrastinate_app import ensure_schema_async
 from .migrations import apply_alembic_migrations_with_retry
@@ -106,6 +107,9 @@ _BULK_QUEUES: tuple[str, ...] = (
     RECIPE_FETCH_QUEUE,
     "heartbeat",
     "normalize",
+    # Backend Decider labelling (`tasks/enrich_pending.py`): one run a minute,
+    # one at a time, a no-op unless ENRICHMENT_BACKEND_DECIDER.
+    ENRICHMENT_QUEUE,
 )
 
 # Interactive lane: reserved for work a human is actively watching a spinner

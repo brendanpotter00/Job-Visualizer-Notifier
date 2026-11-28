@@ -92,6 +92,12 @@ CUSTOM_FETCH_QUEUES: tuple[str, ...] = (
 # ``CUSTOM_FETCH_QUEUES`` above.
 RECIPE_FETCH_QUEUE = "recipe_fetch"
 
+# Backend Decider labelling (``tasks.enrich_pending``). Its own queue on the BULK
+# lane: a once-a-minute unattended batch nobody watches a spinner for. Named here
+# for the same reason as the queues above — ``api.main`` lists it in
+# ``_BULK_QUEUES`` and must not drift from the task's decorator.
+ENRICHMENT_QUEUE = "enrichment"
+
 # Single source of truth for the worker app. Other task modules attach
 # themselves to this instance.
 procrastinate_app: App = App(

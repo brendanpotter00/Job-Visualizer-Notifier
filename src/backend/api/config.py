@@ -155,6 +155,22 @@ class Settings(BaseSettings):
     # routers/internal_enrichment.py.
     enrichment_custom_per_company_cap: int = Field(default=500, gt=0)
 
+    # Backend Decider labelling (tasks/enrich_pending.py). OFF by default: with it
+    # off the every-minute task returns before touching the DB or the network.
+    # On, it claims with the SAME claim as /pending (services/enrichment_claim.py),
+    # labels each job with one Perplexity Decider call and writes through the
+    # same apply_result() /results uses. It deliberately does NOT read
+    # enrichment_use_external — that is the laptop's /pending switch, and the
+    # cutover turns that one off while turning this one on, so the two never
+    # claim against each other.
+    enrichment_backend_decider: bool = False
+    # Jobs claimed per run. One run a minute, one Decider call per job (~0.45s),
+    # so 200 is ~90s of calls and ~$0.014 a run. This is the spend cap.
+    enrichment_backend_batch: int = Field(default=200, ge=1, le=500)
+    # Perplexity API key for Decider. Unset = the task logs once and claims
+    # nothing. repr=False keeps it out of any repr(settings).
+    perplexity_api_key: str | None = Field(default=None, repr=False)
+
     # Custom company sources (E7). Gates the whole user-pasted-careers-URL
     # feature: today only ``POST /api/companies/resolve`` (which 503s with the
     # flag off), later the recipe runtime and the self-serve add path. Default
