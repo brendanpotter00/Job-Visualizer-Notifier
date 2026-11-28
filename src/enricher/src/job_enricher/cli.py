@@ -326,7 +326,7 @@ def _write_queue_chunks(
 
 # ---- classify queue + record (Stage B) ------------------------------------
 def _resolve_per_tick_limit(store: Store, engine: str, explicit: int | None) -> int | None:
-    """Bound how many rows an IN-PROCESS engine (ollama/opencode) queues per tick.
+    """Bound how many rows an IN-PROCESS engine (ollama/opencode/decider) queues per tick.
 
     These engines run serially on one local GPU, so queueing the whole cleaned
     backlog would make `classify-run`/`judge-run` grind for hours and get killed by
