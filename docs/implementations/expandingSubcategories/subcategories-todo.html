@@ -67,7 +67,7 @@ flowchart TD
     <tr><th>#</th><th>Task</th><th>Who</th><th>Notes</th></tr>
   </thead>
   <tbody>
-    <tr class="you next"><td class="n">3</td><td>Review 50 disagreements</td><td class="who">You</td><td>Your picks become the eval set (JSONL). The queue is ready: <code>src/enricher/golden/decider/review/r1-review.html</code>. Open it with <code>cd src/enricher &amp;&amp; uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/r1-review.html --decisions golden/decider/review/r1-decisions.jsonl</code>, then <code>http://127.0.0.1:8766/</code>. Results so far: <a href="RESULTS.md">RESULTS.md</a>.</td></tr>
+    <tr class="you next"><td class="n">3</td><td>Review 50 disagreements</td><td class="who">You</td><td>Your picks become the eval set (JSONL). The queue is ready: <code>src/enricher/golden/decider/review/r3-review.html</code>. Open it with <code>cd src/enricher &amp;&amp; uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/r3-review.html --decisions golden/decider/review/r3-decisions.jsonl</code>, then <code>http://127.0.0.1:8766/</code>. Results so far: <a href="RESULTS.md">RESULTS.md</a>.</td></tr>
     <tr><td class="n">4</td><td>Tune the prompt + rerun</td><td class="who">Claude</td><td>Rerun your 50 plus similar jobs. Back to #3 until Claude and Decider mostly agree. If one call stays bad, try two: the category first, then a subcategory from that category's list only.</td></tr>
     <tr><td class="n">5</td><td>Add the new slugs to backend + frontend</td><td class="who">Claude</td><td>Each slug has to match in 6 places, or prod drops it and only logs a warning. Prod also drops subcategories on any job that isn't software engineering, so the other roles need that opened up.</td></tr>
     <tr><td class="n">6</td><td>Remove tags from the enricher</td><td class="who">Claude</td><td>The enricher only classifies. Today prod holds 331,304 tags, and keyword search matches on them along with title, location and company.</td></tr>
@@ -92,7 +92,7 @@ flowchart TD
     <tr><th>Done on</th><th>Task</th><th>Ref</th></tr>
   </thead>
   <tbody>
-    <tr><td>2026-11-28</td><td>Decider rubric written and tuned (one call; r1 passes 4 of 5 thresholds on holdout)</td><td><a href="RESULTS.md">RESULTS.md</a>, this branch</td></tr>
+    <tr><td>2026-11-28</td><td>Decider rubric written and tuned (one call; r1 passes 4 of 5 thresholds on holdout; r3 adds the manager-first level fix)</td><td><a href="RESULTS.md">RESULTS.md</a>, this branch</td></tr>
     <tr><td>2026-11-28</td><td>Review app built (the <code>decider-review</code> skill), queue of 50 generated</td><td>This branch</td></tr>
     <tr><td>2026-11-27</td><td>Forward Deployed Engineers classified as software engineering</td><td>PR #402</td></tr>
     <tr><td>2026-11-27</td><td>Subcategory list decided</td><td><a href="README.md">README.md</a></td></tr>

@@ -199,7 +199,9 @@ def test_decider_run_refuses_a_rubric_naming_a_golden_company_unless_allowed(
     monkeypatch.setattr(config.settings, "perplexity_api_key", KEY)
     route = respx.post(URL).mock(return_value=httpx.Response(200, json=_fixture("one_call_backend")))
     raw = json.loads(dec.RUBRIC_PATH.read_text())
-    raw["shared"]["category"]["instructions"] += " Roles like those at Zyxwave Robotics."
+    # Into the shortest sub-rubric, so the word caps never fire first whatever
+    # headroom the committed shared rubric has.
+    raw["subcategories"]["growth"]["instructions"] += " Roles like those at Zyxwave Robotics."
     assert cli.main(_decider_run_argv(tmp_path, raw)) == 2
     assert "company: Zyxwave Robotics" in capsys.readouterr().err
     assert not route.called

@@ -1,5 +1,5 @@
 {
-  "version": "r1",
+  "version": "r3",
   "model": "pplx-decider-v1.3",
   "design": "one_call",
   "second_subcategory_min_p": 0.25,
@@ -16,7 +16,7 @@
       }
     },
     "level": {
-      "instructions": "Pick the seniority tier from explicit signals only, in this order. 1) A seniority word or grade in the title sets the tier, whatever the years say. 2) With no seniority word in the title, use the stated years by their lower bound: under 2 is entry, 2-4 is mid, 5-7 is senior, 8 or more is senior_plus. 3) With neither, choose mid. Difficulty, ownership or mission language is never a signal. When a title lists two levels ('II & Senior', 'Senior/Staff'), choose the lower one; 'Senior Staff' is one level, senior_plus. 'Member of Technical Staff' alone is no signal. Choose manager only for real people management. Tech Lead, Team Lead and '<function> Manager' titles (product, account, program, customer success) are individual contributors. A sales Director who carries a quota with no team is senior_plus.",
+      "instructions": "The role manages people when the title puts a management rank before the area it runs ('Manager, <area>', 'Senior Manager, <area>', 'Director of <area>', Senior Director, 'Head of <area>', VP), when it is an Engineering Manager, or when the posting states direct reports or a team the person leads. A title whose job name ends in Manager or Lead ('<area> Manager', 'Senior <area> Manager', '<area> Lead') is an individual contributor unless the posting states reports (product, project, account, marketing, supply, engagement): judge it by its seniority word. A posting that says the role has no direct reports is an individual contributor whatever the title. A sales Director who carries a quota with no team is senior_plus. Otherwise pick the tier from explicit signals only, in this order. 1) A seniority word or grade in the title sets the tier, whatever the years say. 2) With no seniority word in the title, use the stated years by their lower bound: under 2 is entry, 2-4 is mid, 5-7 is senior, 8 or more is senior_plus. 3) With neither, choose mid. Ownership or mission language is no signal. When a title lists two levels ('II & Senior', 'Senior/Staff'), choose the lower one; 'Senior Staff' is one level, senior_plus. 'Member of Technical Staff' alone is no signal.",
       "criteria": {
         "intern": "Internship or co-op for a current student who returns to school.",
         "new_grad": "Full-time role for recent graduates: 'New Grad', a graduation year, a university or campus program.",
@@ -24,7 +24,7 @@
         "mid": "Engineer II or grade II, 2-4 years, or no explicit seniority signal (the default).",
         "senior": "'Senior', 'Sr.', 'Lead' or 'Tech Lead' in the title, Engineer III, or 5-7 years with no seniority word.",
         "senior_plus": "'Staff', 'Senior Staff', 'Principal', 'Distinguished', 'Fellow' or staff-scope 'Architect', or 8+ years with no seniority word.",
-        "manager": "Manages people: Engineering Manager, 'Manager, <function>', Director, Head of, VP, or stated direct reports."
+        "manager": "Manages people: a management rank before the area ('Manager, <area>', 'Senior Manager, <area>', Director, Head of, VP), Engineering Manager, or stated direct reports."
       }
     }
   },

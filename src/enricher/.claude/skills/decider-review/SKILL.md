@@ -49,7 +49,7 @@ uv run python -m job_enricher.cli decider-score --seed-human --pred golden/decid
 - Compare with the last accepted run; a drop of 1 point or more is listed under `regressions`:
 
 ```bash
-uv run python -m job_enricher.cli decider-compare --base golden/decider/runs/r1/summary-tune.json --new golden/decider/runs/<round>/summary-tune.json
+uv run python -m job_enricher.cli decider-compare --base golden/decider/runs/r3/summary-tune.json --new golden/decider/runs/<round>/summary-tune.json
 ```
 
 To tune: have an Opus agent read the summary JSON + errors JSONL + rubric + guide and propose small, general rubric changes. Change one thing per round, write down "this change should fix X", rerun tune, repeat.

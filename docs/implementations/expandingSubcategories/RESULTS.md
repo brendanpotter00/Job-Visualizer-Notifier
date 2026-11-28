@@ -44,15 +44,37 @@ The other gated holdout slugs: `backend` 0.80, `full_stack` 0.78, `infrastructur
 
 - Decider is better than prod's labels on every facet measured here: category, level and the 17 old slugs.
 - The one measured weakness is second slugs. Decider puts most of its probability on one option, so a real second deliverable often lands under the 0.25 bar; `data_engineering` shows it most. The grader's "give a clear second deliverable real weight" change targets exactly this, and is the obvious next round.
-- The level misses on the human rows point at one rule. "Senior Manager, X", "Senior Director" and "Lead" with reports should be checked for management before the seniority word. The grader proposed this and it was not applied, because the stop rule fired first.
+- The level misses on the human rows pointed at one rule: "Senior Manager, X", "Senior Director" and "Lead" with reports should be checked for management before the seniority word. That fix was made after the experiment; see below.
 - Data scientist is the weakest holdout category: 8 of 12 right, with 4 answered as software engineering on the applied/ML scientist line.
+
+## After the experiment (2026-11-28, at the user's request)
+
+These changes came after the pre-registered loop had stopped, so they are not part of its result above. Holdout numbers here are **post-hoc**.
+
+**Two calls instead of one** (rubric r1, `--design two_call`): no gain. Subcategory primary on tune went from 93.85% to 93.82%, against the +3 points the adoption rule needs; category went from 96.5% to 96.2%. Post-hoc holdout subcategory fell from 92.6% to 91.4%. The 57 human rows were unchanged. One call stays. Results: `golden/decider/runs/r1-two-call/`.
+
+**Manager-first level rule** (rubric r3, now in `decider/rubric.json`). The level question now checks for people management before the seniority word: a management rank before the area ("Manager, <area>", "Senior Manager, <area>", Director, Head of, VP), an Engineering Manager, or stated reports mean `manager`. A title whose job name ends in Manager or Lead ("<area> Manager") is an individual contributor unless reports are stated.
+- r2, the first attempt, overcorrected: it called "<area> Manager" titles managers too (tune level 95.0%, human rows still 46). r3 spells out the word order. Results: `golden/decider/runs/r2/`, `golden/decider/runs/r3/`.
+
+| | r1 | r3 |
+|---|---|---|
+| Tune: level, filter-consistent | 95.6% | 96.5% |
+| Tune: category | 96.5% | 95.9% |
+| Tune: subcategory primary | 93.9% | 93.8% |
+| Holdout (post-hoc): level | 92.4% | 94.3% |
+| Holdout (post-hoc): category | 96.2% | 96.2% |
+| Holdout (post-hoc): subcategory primary | 92.6% | 92.0% |
+| Holdout (post-hoc): "manager → senior" errors | 5 | 0 |
+| 57 human rows: category / level | 52 / 46 | 51 / **48** (bar 47: now passes) |
+
+Per-slug F1 is unchanged: `data_engineering` 0.55 on holdout is still the only threshold miss. The shared rubric is 597 words, under the 600 cap. Total Decider spend, everything included: $0.15.
 
 ## Review queue
 
-[`src/enricher/golden/decider/review/r1-review.html`](../../../src/enricher/golden/decider/review/r1-review.html) holds 50 jobs, spread across all 6 categories. They are the jobs where Opus and Decider disagree, plus low-confidence answers. Open it with:
+[`src/enricher/golden/decider/review/r3-review.html`](../../../src/enricher/golden/decider/review/r3-review.html) holds 50 jobs from the r3 run, spread across all 6 categories. They are the jobs where Opus and Decider disagree, plus low-confidence answers. Open it with:
 
 ```bash
-cd src/enricher && uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/r1-review.html --decisions golden/decider/review/r1-decisions.jsonl
+cd src/enricher && uv run python -m job_enricher.cli decider-review-serve --page golden/decider/review/r3-review.html --decisions golden/decider/review/r3-decisions.jsonl
 ```
 
 and go to `http://127.0.0.1:8766/`. The [decider-review skill](../../../src/enricher/.claude/skills/decider-review/SKILL.md) reads your picks back and reruns the whole loop when a slug or category changes.

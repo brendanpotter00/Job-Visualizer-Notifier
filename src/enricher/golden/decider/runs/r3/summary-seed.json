@@ -1,0 +1,172 @@
+{
+  "n": 57,
+  "category_correct": 51,
+  "level_correct_filter_consistent": 48,
+  "level_correct_exact": 48,
+  "pass_category": true,
+  "pass_level": true,
+  "bars": {
+    "category": 48,
+    "level": 47,
+    "haiku_2026_11_27": {
+      "category": 51,
+      "level": 50
+    }
+  },
+  "misses": [
+    {
+      "title": "Forward Deployed Engineer - Munich",
+      "gold": [
+        "software_engineering",
+        "mid"
+      ],
+      "decider": [
+        "software_engineering",
+        "senior"
+      ]
+    },
+    {
+      "title": "Forward Deployed Software Engineer - SF",
+      "gold": [
+        "software_engineering",
+        "mid"
+      ],
+      "decider": [
+        "software_engineering",
+        "senior"
+      ]
+    },
+    {
+      "title": "Forward Deployed Engineer, Agentic Platform (Korea)",
+      "gold": [
+        "software_engineering",
+        "senior"
+      ],
+      "decider": [
+        "software_engineering",
+        "mid"
+      ]
+    },
+    {
+      "title": "Forward Deployed Software Engineer - Munich",
+      "gold": [
+        "software_engineering",
+        "mid"
+      ],
+      "decider": [
+        "software_engineering",
+        "senior"
+      ]
+    },
+    {
+      "title": "Ex-Founder",
+      "gold": [
+        "software_engineering",
+        "mid"
+      ],
+      "decider": [
+        "business_ops",
+        "mid"
+      ]
+    },
+    {
+      "title": "Facilities Infrastructure Engineer (Data Center Infrastructure)",
+      "gold": [
+        "hardware_engineer",
+        "entry"
+      ],
+      "decider": [
+        "business_ops",
+        "mid"
+      ]
+    },
+    {
+      "title": "Service Technician, Service Operations, Labs",
+      "gold": [
+        "business_ops",
+        "entry"
+      ],
+      "decider": [
+        "business_ops",
+        "mid"
+      ]
+    },
+    {
+      "title": "Principal, Marketing Architecture & Strategy",
+      "gold": [
+        "business_ops",
+        "senior_plus"
+      ],
+      "decider": [
+        "growth",
+        "senior_plus"
+      ]
+    },
+    {
+      "title": "Product Manager L3",
+      "gold": [
+        "product_manager",
+        "senior_plus"
+      ],
+      "decider": [
+        "product_manager",
+        "senior"
+      ]
+    },
+    {
+      "title": "Principal Quantum Engineer",
+      "gold": [
+        "hardware_engineer",
+        "senior_plus"
+      ],
+      "decider": [
+        "software_engineering",
+        "senior_plus"
+      ]
+    },
+    {
+      "title": "Forward Deployed Engineer, Professional Services",
+      "gold": [
+        "software_engineering",
+        "senior"
+      ],
+      "decider": [
+        "software_engineering",
+        "mid"
+      ]
+    },
+    {
+      "title": "Forward Deployed Finance Engineer, Real Estate",
+      "gold": [
+        "business_ops",
+        "mid"
+      ],
+      "decider": [
+        "software_engineering",
+        "mid"
+      ]
+    },
+    {
+      "title": "Forward Deployed Strategist",
+      "gold": [
+        "business_ops",
+        "senior"
+      ],
+      "decider": [
+        "software_engineering",
+        "senior"
+      ]
+    },
+    {
+      "title": "Forward Deployment Strategy and Operations",
+      "gold": [
+        "business_ops",
+        "senior"
+      ],
+      "decider": [
+        "business_ops",
+        "senior_plus"
+      ]
+    }
+  ]
+}

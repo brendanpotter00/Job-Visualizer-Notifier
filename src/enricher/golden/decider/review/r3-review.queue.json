@@ -10,7 +10,8 @@
   "reasons": [
    "category",
    "subcategory",
-   "low category confidence"
+   "low category confidence",
+   "low level confidence"
   ],
   "gold_category": "business_ops",
   "opus": {
@@ -28,33 +29,33 @@
    "category_top": [
     [
      "product_manager",
-     0.481
+     0.465
     ],
     [
      "business_ops",
-     0.388
+     0.394
     ],
     [
      "software_engineering",
-     0.093
+     0.101
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.771
+     0.531
     ],
     [
      "senior_plus",
-     0.186
+     0.345
     ],
     [
-     "mid",
-     0.021
+     "manager",
+     0.053
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -86,33 +87,33 @@
    "category_top": [
     [
      "product_manager",
-     0.556
+     0.563
     ],
     [
      "business_ops",
-     0.222
+     0.2
     ],
     [
      "software_engineering",
-     0.185
+     0.198
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.981
+     0.949
     ],
     [
      "manager",
-     0.01
+     0.025
     ],
     [
-     "senior_plus",
-     0.003
+     "entry",
+     0.009
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -147,50 +148,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.615
+     0.618
     ],
     [
      "business_ops",
-     0.369
+     0.367
     ],
     [
      "data_scientist",
-     0.007
+     0.006
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.963
+     0.946
     ],
     [
      "senior_plus",
-     0.024
+     0.04
     ],
     [
      "senior",
-     0.004
+     0.006
     ]
    ],
    "subcategory_top": [
     [
      "quantitative",
-     0.655
+     0.665
     ],
     [
      "devops_sre",
-     0.277
+     0.269
     ],
     [
      "infrastructure_platform",
-     0.019
+     0.02
     ],
     [
      "none",
-     0.019
+     0.018
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -224,39 +225,39 @@
    "category_top": [
     [
      "hardware_engineer",
-     0.624
+     0.636
     ],
     [
      "business_ops",
-     0.362
+     0.349
     ],
     [
-     "data_scientist",
+     "growth",
      0.004
     ]
    ],
    "level_top": [
     [
      "manager",
-     0.778
+     0.792
     ],
     [
      "entry",
-     0.138
+     0.11
     ],
     [
      "senior_plus",
-     0.063
+     0.049
     ]
    ],
    "subcategory_top": [
     [
      "manufacturing_process",
-     0.906
+     0.911
     ],
     [
      "systems_engineering",
-     0.042
+     0.037
     ],
     [
      "none",
@@ -264,10 +265,10 @@
     ],
     [
      "mechanical",
-     0.015
+     0.013
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -301,50 +302,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.635
+     0.663
     ],
     [
      "business_ops",
-     0.281
+     0.257
     ],
     [
      "data_scientist",
-     0.07
+     0.064
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.944
+     0.891
     ],
     [
      "senior_plus",
-     0.051
+     0.096
     ],
     [
-     "mid",
-     0.002
+     "manager",
+     0.005
     ]
    ],
    "subcategory_top": [
     [
      "data_engineering",
-     0.869
+     0.851
     ],
     [
      "forward_deployed",
-     0.085
+     0.094
     ],
     [
      "none",
-     0.023
+     0.027
     ],
     [
      "infrastructure_platform",
-     0.007
+     0.01
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -373,25 +374,25 @@
    "category_top": [
     [
      "data_scientist",
-     0.715
+     0.748
     ],
     [
      "business_ops",
-     0.231
+     0.192
     ],
     [
-     "product_manager",
-     0.025
+     "software_engineering",
+     0.028
     ]
    ],
    "level_top": [
     [
      "entry",
-     0.925
+     0.906
     ],
     [
      "mid",
-     0.066
+     0.085
     ],
     [
      "new_grad",
@@ -399,7 +400,7 @@
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -428,33 +429,33 @@
    "category_top": [
     [
      "data_scientist",
-     0.786
+     0.79
     ],
     [
      "business_ops",
-     0.132
+     0.143
     ],
     [
      "growth",
-     0.071
+     0.059
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.996
+     0.994
+    ],
+    [
+     "manager",
+     0.002
     ],
     [
      "mid",
      0.001
-    ],
-    [
-     "senior_plus",
-     0.001
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -489,50 +490,125 @@
    "category_top": [
     [
      "software_engineering",
-     0.852
+     0.836
     ],
     [
      "business_ops",
-     0.118
+     0.128
     ],
     [
      "hardware_engineer",
-     0.022
+     0.028
     ]
    ],
    "level_top": [
     [
      "senior_plus",
-     0.997
+     0.994
+    ],
+    [
+     "manager",
+     0.002
     ],
     [
      "mid",
-     0.001
-    ],
-    [
-     "senior",
      0.001
     ]
    ],
    "subcategory_top": [
     [
      "infrastructure_platform",
-     0.571
+     0.562
     ],
     [
      "forward_deployed",
-     0.288
+     0.299
     ],
     [
      "low_level_systems",
-     0.064
+     0.065
     ],
     [
      "ai_engineering",
-     0.019
+     0.018
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "workday_api",
+  "job_listing_id": "R1003014",
+  "title": "Manager Data Science - Global Payment Network AI Foundations",
+  "company": "capitalone",
+  "location": null,
+  "split": "tune",
+  "description": "",
+  "reasons": [
+   "category",
+   "subcategory",
+   "low category confidence"
+  ],
+  "gold_category": "data_scientist",
+  "opus": {
+   "category": "data_scientist",
+   "level": "manager",
+   "subcategories": [],
+   "why": "The posting has only a title, which places it in data science. 'Manager Data Science' is a people-management title, so it is manager."
+  },
+  "decider": {
+   "category": "software_engineering",
+   "level": "manager",
+   "subcategories": [
+    "ml_engineering"
+   ],
+   "category_top": [
+    [
+     "software_engineering",
+     0.496
+    ],
+    [
+     "data_scientist",
+     0.487
+    ],
+    [
+     "business_ops",
+     0.008
+    ]
+   ],
+   "level_top": [
+    [
+     "manager",
+     0.792
+    ],
+    [
+     "mid",
+     0.104
+    ],
+    [
+     "senior",
+     0.092
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "ml_engineering",
+     0.683
+    ],
+    [
+     "ai_research",
+     0.137
+    ],
+    [
+     "ai_engineering",
+     0.078
+    ],
+    [
+     "none",
+     0.031
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -564,11 +640,11 @@
    "category_top": [
     [
      "software_engineering",
-     0.513
+     0.533
     ],
     [
      "data_scientist",
-     0.412
+     0.394
     ],
     [
      "business_ops",
@@ -578,36 +654,36 @@
    "level_top": [
     [
      "mid",
-     0.854
+     0.83
     ],
     [
      "senior",
-     0.066
+     0.093
     ],
     [
      "senior_plus",
-     0.056
+     0.057
     ]
    ],
    "subcategory_top": [
     [
      "ai_research",
-     0.713
+     0.731
     ],
     [
      "ml_engineering",
-     0.216
+     0.194
     ],
     [
      "none",
-     0.02
+     0.022
     ],
     [
-     "quantitative",
-     0.01
+     "data_engineering",
+     0.011
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -639,11 +715,11 @@
    "category_top": [
     [
      "software_engineering",
-     0.539
+     0.587
     ],
     [
      "data_scientist",
-     0.451
+     0.404
     ],
     [
      "product_manager",
@@ -653,36 +729,36 @@
    "level_top": [
     [
      "mid",
-     0.967
+     0.962
     ],
     [
      "senior",
-     0.024
+     0.027
     ],
     [
-     "entry",
-     0.002
+     "intern",
+     0.003
     ]
    ],
    "subcategory_top": [
     [
      "ml_engineering",
-     0.924
+     0.938
     ],
     [
      "backend",
-     0.039
+     0.027
     ],
     [
      "ai_research",
-     0.009
+     0.011
     ],
     [
      "none",
      0.008
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -695,10 +771,8 @@
   "description": "",
   "reasons": [
    "category",
-   "level",
    "subcategory",
-   "low category confidence",
-   "low level confidence"
+   "low category confidence"
   ],
   "gold_category": "data_scientist",
   "opus": {
@@ -709,58 +783,57 @@
   },
   "decider": {
    "category": "software_engineering",
-   "level": "senior",
+   "level": "manager",
    "subcategories": [
-    "ml_engineering",
-    "ai_research"
+    "ml_engineering"
    ],
    "category_top": [
     [
      "software_engineering",
-     0.648
+     0.665
     ],
     [
      "data_scientist",
-     0.329
+     0.315
     ],
     [
      "business_ops",
-     0.012
+     0.01
     ]
    ],
    "level_top": [
     [
-     "senior",
-     0.594
+     "manager",
+     0.957
     ],
     [
-     "manager",
-     0.385
+     "senior",
+     0.038
     ],
     [
      "senior_plus",
-     0.009
+     0.002
     ]
    ],
    "subcategory_top": [
     [
      "ml_engineering",
-     0.514
+     0.56
     ],
     [
      "ai_research",
-     0.265
+     0.248
     ],
     [
      "ai_engineering",
-     0.122
+     0.105
     ],
     [
      "none",
-     0.039
+     0.032
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -792,50 +865,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.683
+     0.754
     ],
     [
      "data_scientist",
-     0.306
+     0.235
     ],
     [
-     "business_ops",
-     0.004
+     "product_manager",
+     0.003
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.983
+     0.936
     ],
     [
      "senior",
-     0.006
+     0.036
     ],
     [
      "senior_plus",
-     0.005
+     0.017
     ]
    ],
    "subcategory_top": [
     [
      "ml_engineering",
-     0.723
+     0.716
     ],
     [
      "ai_engineering",
-     0.124
+     0.137
     ],
     [
      "data_engineering",
-     0.048
+     0.041
     ],
     [
      "backend",
-     0.031
+     0.03
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -870,11 +943,11 @@
    "category_top": [
     [
      "business_ops",
-     0.652
+     0.655
     ],
     [
      "growth",
-     0.337
+     0.333
     ],
     [
      "data_scientist",
@@ -884,36 +957,113 @@
    "level_top": [
     [
      "senior",
-     0.968
+     0.906
     ],
     [
      "entry",
-     0.019
+     0.061
     ],
     [
      "mid",
-     0.008
+     0.02
     ]
    ],
    "subcategory_top": [
     [
      "legal_compliance",
-     0.825
+     0.814
     ],
     [
      "none",
-     0.153
+     0.161
     ],
     [
      "program_project_mgmt",
-     0.008
+     0.011
     ],
     [
      "customer_success_support",
-     0.006
+     0.005
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "workday_api",
+  "job_listing_id": "JR2008450",
+  "title": "Senior GPU PCIe and Boot Architect",
+  "company": "nvidia",
+  "location": null,
+  "split": "tune",
+  "description": "",
+  "reasons": [
+   "category",
+   "subcategory",
+   "low category confidence"
+  ],
+  "gold_category": "hardware_engineer",
+  "opus": {
+   "category": "hardware_engineer",
+   "level": "senior",
+   "subcategories": [
+    "silicon_design"
+   ],
+   "why": "This is a title-only posting, and an NVIDIA GPU PCIe and boot architect is a chip architecture role. Senior in the title sets the tier even though Architect also appears."
+  },
+  "decider": {
+   "category": "software_engineering",
+   "level": "senior",
+   "subcategories": [
+    "low_level_systems"
+   ],
+   "category_top": [
+    [
+     "software_engineering",
+     0.496
+    ],
+    [
+     "hardware_engineer",
+     0.482
+    ],
+    [
+     "business_ops",
+     0.009
+    ]
+   ],
+   "level_top": [
+    [
+     "senior",
+     0.802
+    ],
+    [
+     "senior_plus",
+     0.184
+    ],
+    [
+     "mid",
+     0.004
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "low_level_systems",
+     0.857
+    ],
+    [
+     "embedded_systems",
+     0.109
+    ],
+    [
+     "infrastructure_platform",
+     0.009
+    ],
+    [
+     "none",
+     0.009
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -947,50 +1097,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.543
+     0.581
     ],
     [
      "hardware_engineer",
-     0.433
+     0.388
     ],
     [
      "business_ops",
-     0.009
+     0.016
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.879
+     0.788
     ],
     [
      "senior_plus",
-     0.111
+     0.196
     ],
     [
      "mid",
-     0.003
+     0.005
     ]
    ],
    "subcategory_top": [
     [
      "low_level_systems",
-     0.939
+     0.934
     ],
     [
      "infrastructure_platform",
-     0.019
+     0.022
     ],
     [
      "embedded_systems",
-     0.015
+     0.013
     ],
     [
      "none",
-     0.012
+     0.013
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1025,50 +1175,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.609
+     0.599
     ],
     [
      "hardware_engineer",
-     0.358
+     0.37
     ],
     [
      "business_ops",
-     0.014
+     0.013
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.998
-    ],
-    [
-     "senior_plus",
-     0.001
+     0.989
     ],
     [
      "manager",
-     0.001
+     0.003
+    ],
+    [
+     "new_grad",
+     0.003
     ]
    ],
    "subcategory_top": [
     [
      "embedded_systems",
-     0.451
+     0.476
     ],
     [
      "robotics_autonomy",
-     0.166
-    ],
-    [
-     "none",
-     0.1
+     0.182
     ],
     [
      "infrastructure_platform",
-     0.093
+     0.096
+    ],
+    [
+     "none",
+     0.088
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1102,29 +1252,29 @@
    "category_top": [
     [
      "software_engineering",
-     0.624
+     0.642
     ],
     [
      "hardware_engineer",
-     0.362
+     0.345
     ],
     [
-     "product_manager",
+     "business_ops",
      0.004
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.95
+     0.944
     ],
     [
      "senior",
-     0.031
+     0.029
     ],
     [
      "senior_plus",
-     0.007
+     0.012
     ]
    ],
    "subcategory_top": [
@@ -1134,18 +1284,18 @@
     ],
     [
      "low_level_systems",
-     0.171
+     0.169
     ],
     [
      "embedded_systems",
-     0.108
+     0.104
     ],
     [
      "none",
-     0.041
+     0.046
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1180,50 +1330,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.75
+     0.766
     ],
     [
      "hardware_engineer",
-     0.239
+     0.224
     ],
     [
      "product_manager",
-     0.004
+     0.003
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.977
+     0.971
     ],
     [
-     "manager",
-     0.008
+     "senior",
+     0.01
     ],
     [
      "senior_plus",
-     0.006
+     0.008
     ]
    ],
    "subcategory_top": [
     [
      "qa_testing",
-     0.478
+     0.489
     ],
     [
      "embedded_systems",
-     0.236
+     0.229
     ],
     [
      "low_level_systems",
-     0.19
+     0.186
     ],
     [
      "none",
-     0.039
+     0.036
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1258,50 +1408,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.787
+     0.778
     ],
     [
      "hardware_engineer",
-     0.153
+     0.169
     ],
     [
      "data_scientist",
-     0.051
+     0.044
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.91
+     0.927
     ],
     [
      "senior_plus",
-     0.067
+     0.034
     ],
     [
      "senior",
-     0.01
+     0.029
     ]
    ],
    "subcategory_top": [
     [
      "embedded_systems",
-     0.43
+     0.448
     ],
     [
      "none",
-     0.138
+     0.13
     ],
     [
      "robotics_autonomy",
-     0.111
+     0.113
     ],
     [
      "ml_engineering",
-     0.11
+     0.102
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1314,6 +1464,7 @@
   "description": "",
   "reasons": [
    "category",
+   "level",
    "subcategory",
    "low category confidence"
   ],
@@ -1326,18 +1477,18 @@
   },
   "decider": {
    "category": "business_ops",
-   "level": "senior",
+   "level": "manager",
    "subcategories": [
     "legal_compliance"
    ],
    "category_top": [
     [
      "business_ops",
-     0.777
+     0.754
     ],
     [
      "product_manager",
-     0.206
+     0.229
     ],
     [
      "software_engineering",
@@ -1346,111 +1497,112 @@
    ],
    "level_top": [
     [
-     "senior",
-     0.828
+     "manager",
+     0.861
     ],
     [
-     "manager",
-     0.147
+     "senior",
+     0.126
     ],
     [
      "senior_plus",
-     0.015
+     0.005
     ]
    ],
    "subcategory_top": [
     [
      "legal_compliance",
-     0.929
+     0.93
     ],
     [
      "none",
-     0.038
+     0.035
     ],
     [
      "program_project_mgmt",
-     0.027
+     0.028
     ],
     [
      "finance_accounting",
-     0.001
+     0.003
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
-  "source_id": "greenhouse_api",
-  "job_listing_id": "8351419",
-  "title": "Head of Creative Operations",
-  "company": "coinbase",
-  "location": "US - Remote Zone 1 (Job Requisitions Only)",
+  "source_id": "custom:u-4pbocf3o0k",
+  "job_listing_id": "344712",
+  "title": "Senior Manager, Support Engineering",
+  "company": "u-4pbocf3o0k",
+  "location": "US",
   "split": "tune",
-  "description": "Ready to do the most impactful work of your career? Coinbase is building the future of finance for people, institutions and their agents, with one place to trade crypto, equities, derivatives and prediction markets, use stablecoins, and connect AI agents with clear controls. The bar is high and the pace is intense, and we like it that way. This isn’t a place for complacency. It’s a place to be pushed past your perceived limits and do the best work of your career. If you’re ready to build the future of finance with a championship team who refuse to settle for “good enough,” you belong here. Coinbase is a remote-first, but not remote-only company. Expect to get together quarterly for in-person working sessions\n\nCoinbase Creative Studio operates at the intersection of art, culture, and technology. We create original, high-impact work that helps define the Coinbase brand and bring our products to life in differentiated ways. Our portfolio spans large-scale brand and product campaigns with month-long timelines, as well as high-priority assets that need to move from brief to delivery the same day. We partner closely with internal creatives, producers, strategists, marketers, and some of the world’s leading agencies and production partners to deliver work across channels and formats.\n\nAs Design Operations Manager, you will own and evolve the operating model that enables our design and motion teams to do their best work. You will sit at the center of our creative ecosystem, connecting people, processes, partners, and priorities across a diverse portfolio of work. You will own resource planning for full-time and contract design and motion talent, set resource and capacity strategy across the portfolio, and help scale the studio through a global ecosystem of agency and production partners. You will own the process for how work is planned, resourced, prioritized, reviewed, delivered, and reported, and lead selected creative initiatives across multiple workstreams. You will bring structure and clarity to a fast-moving environment while protecting the quality, timeliness, and ambition of the work. This role is ideal for an experienced design operations leader who has delivered creative work for world-class brands and products across a range of media, and who knows how to balance strategic planning with hands-on execution.\n\n## What You’ll Do\n\n * Define and own the design and motion operating model for Creative Studio, including how work is planned, resourced, prioritized, reviewed, delivered, and reported.\n * Set resource and capacity strategy across a broad portfolio of creative work, balancing business priorities, timelines, skill sets, and team health.\n * Build and scale a global ecosystem of contract talent, agencies, and production partners, including sourcing, onboarding, engagement, and management of external partner performance.\n * Establish operating rhythms, planning systems, and reporting that give senior stakeholders clear visibility into capacity, priorities, risks, and delivery.\n * Lead high-impact design and motion initiatives across multiple workstreams, ensuring the work meets a high bar for quality, scope, timeliness, and brand expression.\n * Partner with creatives, producers, strategists, marketers, and senior cross-functional stakeholders to translate complex business priorities into executable creative plans.\n * Identify bottlenecks and create scalable tools, processes, and solutions that increase the team’s speed, effectiveness, and ability to deliver exceptional work.\n\n## What We Look For in You\n\n * Bachelor’s degree in design, business, communications, or a related field; relevant professional experience may be considered in lieu of a degree.\n * Significant experience leading design operations, creative operations, production management, or a related function within a high-performing creative organization.\n * A track record of delivering creative work for world-class brands and products across multiple media, channels, and complex business contexts.\n * Proven experience developing resource strategy and managing global networks of contract design and motion talent, agencies, and production partners.\n * Exceptional organizational judgment, with the ability to set priorities, anticipate tradeoffs, and create clarity across complex and shifting workstreams.\n * Demonstrated ability to influence senior stakeholders, lead through ambiguity, and drive alignment across creative, marketing, production, and business teams.\n * A high bar for creative quality, strong communication and problem-solving skills, and the ability to move work forward across in-house teams and agency partners through clear processes and influence.\n\n#LI-Remote \nJob ID: P79023\n\n**Pay Transparency Notice:****__** Base salary varies by location (see range below). Total compensation may also include equity and bonus eligibility, and benefits (medical, dental, vision, 401(k)). \n\nAnnual base salary range (excluding equity and bonus):\n\n$205,785—$242,100 USD\n\n * **_Application Limit:_** Candidates may submit a maximum of 3 applications within a 6-month period.\n * _**Equal Opportunity Employer:** Coinbase is an Equal Opportunity Employer. All qualified applicants will receive consideration for employment without regard to race, color, religion, sex, sexual orientation, gender identity, national origin, disability, protected veteran status, or genetic information. Applicants with criminal histories will be considered consistent with applicable federal, state, and local laws._\n * _**US Applicants:** View Employee Rights, Know Your Rights, and E-Verify Notice of Participation._\n * _**Accommodations:** If you are an individual with a disability who needs a reasonable accommodation, email us your request and contact info at accommodations[at]coinbase.com.\n\n[…truncated for classification…]",
+  "description": "This position is located in Anthony, NM. The Senior Manager, Repair Center Operations leads the strategy, readiness, and execution of Oracle's Commercial Repair Center network supporting OCI data centers. This role owns staffing, throughput, repair quality, and cross-functional coordination to ensure repair centers are operationally ready to support both daily demand and surge events.",
   "reasons": [
    "subcategory",
-   "low category confidence"
+   "low category confidence",
+   "low subcategory confidence"
   ],
   "gold_category": "business_ops",
   "opus": {
    "category": "business_ops",
    "level": "manager",
    "subcategories": [],
-   "why": "Owns the operating model, resourcing and vendor management for a creative studio, which is operations work rather than making the creative. 'Head of' in the title makes it manager."
+   "why": "Leads repair center operations: staffing, throughput and coordination, with no code. The title is Senior Manager and the role leads the operation."
   },
   "decider": {
    "category": "business_ops",
    "level": "manager",
    "subcategories": [
-    "program_project_mgmt"
+    "customer_success_support"
    ],
    "category_top": [
     [
      "business_ops",
-     0.765
+     0.659
     ],
     [
-     "growth",
-     0.202
+     "hardware_engineer",
+     0.269
     ],
     [
-     "data_scientist",
-     0.024
+     "software_engineering",
+     0.064
     ]
    ],
    "level_top": [
     [
      "manager",
-     0.975
-    ],
-    [
-     "mid",
-     0.014
+     0.967
     ],
     [
      "senior",
-     0.005
+     0.027
+    ],
+    [
+     "senior_plus",
+     0.002
     ]
    ],
    "subcategory_top": [
     [
-     "program_project_mgmt",
-     0.656
+     "customer_success_support",
+     0.346
     ],
     [
      "none",
-     0.304
-    ],
-    [
-     "finance_accounting",
-     0.012
+     0.309
     ],
     [
      "supply_chain_procurement",
-     0.011
+     0.188
+    ],
+    [
+     "solutions_engineering",
+     0.073
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1479,27 +1631,27 @@
    "category": "hardware_engineer",
    "level": "senior",
    "subcategories": [
-    "silicon_design",
-    "electrical_hardware"
+    "electrical_hardware",
+    "silicon_design"
    ],
    "category_top": [
     [
      "hardware_engineer",
-     0.659
+     0.664
     ],
     [
      "software_engineering",
-     0.319
+     0.312
     ],
     [
      "business_ops",
-     0.009
+     0.01
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.992
+     0.991
     ],
     [
      "senior_plus",
@@ -1507,28 +1659,28 @@
     ],
     [
      "mid",
-     0.001
+     0.002
     ]
    ],
    "subcategory_top": [
     [
-     "silicon_design",
-     0.313
+     "electrical_hardware",
+     0.287
     ],
     [
-     "electrical_hardware",
-     0.269
+     "silicon_design",
+     0.278
     ],
     [
      "silicon_verification",
-     0.252
+     0.259
     ],
     [
      "none",
-     0.072
+     0.078
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1562,25 +1714,25 @@
    "category_top": [
     [
      "hardware_engineer",
-     0.875
+     0.885
     ],
     [
      "software_engineering",
-     0.097
+     0.089
     ],
     [
      "business_ops",
-     0.019
+     0.018
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.977
+     0.978
     ],
     [
-     "entry",
-     0.006
+     "senior",
+     0.007
     ],
     [
      "senior_plus",
@@ -1590,22 +1742,22 @@
    "subcategory_top": [
     [
      "hardware_test",
-     0.58
+     0.585
     ],
     [
      "silicon_verification",
-     0.3
+     0.285
     ],
     [
      "electrical_hardware",
-     0.088
+     0.097
     ],
     [
      "none",
      0.01
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1639,128 +1791,198 @@
    "category_top": [
     [
      "hardware_engineer",
-     0.955
+     0.961
     ],
     [
      "business_ops",
-     0.025
+     0.022
     ],
     [
-     "data_scientist",
-     0.009
+     "product_manager",
+     0.008
     ]
    ],
    "level_top": [
     [
      "entry",
-     0.853
+     0.843
     ],
     [
      "mid",
-     0.121
+     0.123
     ],
     [
      "new_grad",
-     0.019
+     0.025
     ]
    ],
    "subcategory_top": [
     [
      "manufacturing_process",
-     0.511
+     0.535
     ],
     [
      "mechanical",
-     0.419
+     0.389
     ],
     [
      "none",
-     0.04
+     0.042
     ],
     [
      "systems_engineering",
-     0.017
+     0.022
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
-  "source_id": "apple_scraper",
-  "job_listing_id": "200689311-3543",
-  "title": "Cellular Power Systems Engineer",
-  "company": "apple",
-  "location": "San Diego, California, United States",
+  "source_id": "greenhouse_api",
+  "job_listing_id": "8007788",
+  "title": "Campus Systems Engineer (Intern)",
+  "company": "jumptrading",
+  "location": "Chicago",
   "split": "tune",
-  "description": "As a member of systems engineering team working on cellular power, you will have the unique and rewarding opportunity to work on the most interesting and challenging problems related to power architecture and optimization. In our team, we have the mission to design and deliver most power efficient design for the cellular products. In this role you will be working cross-functionally across many disciplines to drive the optimal power architecture starting with the product requirements all the way to commercialization. You will work on defining system level specifications, proposing innovative ideas, defining power architecture, and driving the power optimizations to meet the product requirements.",
+  "description": "Jump Trading Group is committed to world class research. We empower exceptional talents in Mathematics, Physics, and Computer Science to seek scientific boundaries, push through them, and apply cutting edge research to global financial markets. Our culture is unique. Constant innovation requires fearlessness, creativity, intellectual honesty, and a relentless competitive streak. We believe in winning together and unlocking unique individual talent by incenting collaboration and mutual respect. At Jump, research outcomes drive more than superior risk adjusted returns. We design, develop, and deploy technologies that change our world, fund start-ups across industries, and partner with leading global research organizations and universities to solve problems.\n\nTrading Infrastructure is a global organization of Engineers who architect, build and maintain our world-class infrastructure. From colo design/implementation, to optimizing our exchange connectivity, to building world class low latent Wide Area Networks, we leverage research and automation to consistently adapt and innovate our infrastructure to scale and drive our trading and evolving business.\n\n**About the Role**\n\nOur technology operations internship is an intensive 10-week experience with our frontline technology teams that are responsible for managing, monitoring, and improving the real-time trading environment at Jump Trading.\n\nYou will be working directly with our experienced systems and network engineers, gaining broad technical and operational knowledge across all aspects of the trading platform and technology stack. Our internship program is the primary way we identify top young system engineers for our Technology Operations teams, paving the path toward earning full-time opportunities at Jump.\n\nWe are looking for bright and highly motivated individuals that want to grow their knowledge of systems and networking, understanding of modern trading at scale, and practical DevOps-based software engineering skills. \n\n**What You'll Do:**\n\n * Systems Engineer interns will work with traders, operations, exchanges, and developers to optimize the trading environment and investigate and solve system issues. \n \n\n * Proactively monitor the overall health and performance of the trading platform\n * Work closely with our world-class technology organization to:\n * Analyze and troubleshoot complex system, software, and networking infrastructure issues\n * Design, implement and optimize network infrastructure for proprietary low latency trading applications at various data centers throughout the world\n * Build automation to manage and improve the production trading environment\n * Work closely with risk management and trading teams to coordinate changes and manage incidents\n * Manage and assess operational risk of change control into the production environment\n * Define and document process and procedure\n * Other duties as assigned or needed\n\n * **Skills You'll Need**\n * Major in Computer Science/Engineering, Information Systems, or related technical field\n * Experience working with Linux/UNIX OS including advanced commands and shell scripts\n * Practical working knowledge of python\n * Understanding of networking concepts such as routing, multicast, ethernet\n * A rigorous, detail-oriented approach to operations\n * Ability to operate and communicate clearly under pressure\n * Desire to work in a collaborative, team environment with a positive can do attitude\n * Reliable and predictable availability \n\n**_* No finance or economics study or work experience required_**\n\nThe estimated base salary for this role is $200,000-$250,000 per year.",
   "reasons": [
    "subcategory",
+   "low category confidence",
    "low subcategory confidence"
   ],
-  "gold_category": "hardware_engineer",
+  "gold_category": "software_engineering",
   "opus": {
-   "category": "hardware_engineer",
-   "level": "mid",
+   "category": "software_engineering",
+   "level": "intern",
    "subcategories": [
-    "electrical_hardware",
-    "systems_engineering"
+    "devops_sre"
    ],
-   "why": "The role defines cellular power architecture and system-level specifications for hardware products. There is no seniority signal, so it is mid."
+   "why": "Monitors the production trading environment, handles incidents and builds automation with DevOps-style software skills. It is a 10-week internship for students."
   },
   "decider": {
-   "category": "hardware_engineer",
-   "level": "mid",
-   "subcategories": [
-    "systems_engineering",
-    "electrical_hardware"
-   ],
+   "category": "software_engineering",
+   "level": "intern",
+   "subcategories": [],
    "category_top": [
     [
-     "hardware_engineer",
-     0.967
-    ],
-    [
      "software_engineering",
-     0.024
+     0.885
     ],
     [
      "business_ops",
+     0.095
+    ],
+    [
+     "hardware_engineer",
+     0.014
+    ]
+   ],
+   "level_top": [
+    [
+     "intern",
+     0.981
+    ],
+    [
+     "new_grad",
+     0.011
+    ],
+    [
+     "mid",
      0.003
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "none",
+     0.33
+    ],
+    [
+     "devops_sre",
+     0.329
+    ],
+    [
+     "quantitative",
+     0.157
+    ],
+    [
+     "infrastructure_platform",
+     0.124
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "greenhouse_api",
+  "job_listing_id": "8751036002",
+  "title": "GNC Engineer, Orbit Determination/Stargaze (Starlink)",
+  "company": "spacex",
+  "location": "Redmond, WA",
+  "split": "tune",
+  "description": "SpaceX was founded under the belief that a future where humanity is out exploring the stars is fundamentally more exciting than one where we are not. Today SpaceX is actively developing the technologies to make this possible, with the ultimate goal of enabling human life on Mars.\n\n**GNC ENGINEER, ORBIT DETERMINATION/STARGAZE (STARLINK)**\n\nReliable knowledge of object orbits and accurate predictions are paramount in today's orbital environment, as they are essential to preventing collisions, ensuring mission success, and protecting critical space infrastructure. As the number of satellites and debris proliferates, advanced orbit determination capabilities enable proactive risk mitigation, fostering a sustainable space domain for exploration, communication, and scientific advancement. SpaceX is seeking talented engineers with expertise in orbit determination and object tracking to enhance our space surveillance efforts, leveraging optical or radar observations to maintain a precise catalog of space objects and support collision avoidance.\n\nThis role directly contributes to the safety of the Starlink constellation, which is revolutionizing global connectivity by delivering high-speed internet to underserved regions, bridging digital divides, and enabling transformative applications in education, healthcare, and disaster response worldwide. Join us to tackle the challenges of space traffic management and drive innovations that make space safer and more accessible for humanity.\n\n**RESPONSIBILITIES:**\n\n * Maintain, update, and operate orbit determination tools and pipelines to support collision avoidance and space safety operations\n * Develop and refine image processing algorithms for object detection and data association to enhance system performance\n * Operate surveillance systems and collaborate closely with collision avoidance and mission operations teams to support real-time decision-making\n * Improve overall system performance by updating orbit determination, image processing, and prediction algorithms for higher accuracy and reliability\n\n**BASIC QUALIFICATIONS:**\n\n * Bachelor's degree in aerospace engineering, physics, computer science, or other STEM discipline\n * Experience in software development using Python or C++\n\n**PREFERRED SKILLS AND EXPERIENCE:**\n\n * Advanced degree in aerospace engineering or a related field with a focus on orbit determination or space situational awareness\n * Expertise in sequential estimation techniques, including Kalman filtering, residual editing, filter tuning, covariance analysis, consider parameters, adaptive processes, and covariance realism\n * Strong background in orbital modeling and propagation, including high-fidelity orbit propagation, perturbations in low-Earth orbit, drag modeling, density models, and space weather parameters\n * Hands-on experience with sensors, telescopes, astrometry, photometry, and image reduction for optical observations\n * Proficiency in measurement and sensor handling, including measurement processing, measurement modeling, debiasing, sensor calibration, image processing, optical observations, and radar measurements\n * Experience with orbit determination methods, such as angles-only orbit determination and initial orbit determination\n * Proficiency in data analysis techniques, including statistical tests (e.g., chi-squared, Kolmogorov-Smirnov) and data correlation methods\n * Familiarity with space traffic management and situational awareness, including conjunction data messages (CDMs) and two-line element (TLE) sets\n * Proven ability to develop, test, and deploy algorithms for real-world space applications, with proficiency in version control systems like Git\n * Ability to solve complex problems independently in a fast-paced, innovative environment\n * Passion for space safety, satellite operations, and advancing the commercial space industry\n * Excellent communication skills for collaborating across multidisciplinary teams\n\n**COMPENSATION AND BENEFITS:**",
+  "reasons": [
+   "subcategory"
+  ],
+  "gold_category": "software_engineering",
+  "opus": {
+   "category": "software_engineering",
+   "level": "mid",
+   "subcategories": [],
+   "why": "The role builds and maintains orbit determination software, pipelines and image processing algorithms in Python/C++. No seniority word or years."
+  },
+  "decider": {
+   "category": "software_engineering",
+   "level": "mid",
+   "subcategories": [
+    "robotics_autonomy"
+   ],
+   "category_top": [
+    [
+     "software_engineering",
+     0.917
+    ],
+    [
+     "data_scientist",
+     0.056
+    ],
+    [
+     "business_ops",
+     0.016
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.978
-    ],
-    [
-     "senior_plus",
-     0.011
+     0.981
     ],
     [
      "senior",
-     0.004
+     0.006
+    ],
+    [
+     "entry",
+     0.003
     ]
    ],
    "subcategory_top": [
     [
-     "systems_engineering",
-     0.473
+     "robotics_autonomy",
+     0.624
     ],
     [
-     "electrical_hardware",
-     0.398
+     "embedded_systems",
+     0.097
     ],
     [
-     "rf_wireless",
-     0.084
+     "none",
+     0.095
     ],
     [
-     "silicon_design",
-     0.022
+     "infrastructure_platform",
+     0.051
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1793,123 +2015,50 @@
    "category_top": [
     [
      "software_engineering",
-     0.918
+     0.919
     ],
     [
      "hardware_engineer",
-     0.059
+     0.062
     ],
     [
-     "business_ops",
-     0.01
+     "data_scientist",
+     0.008
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.908
+     0.914
     ],
     [
      "senior_plus",
-     0.055
+     0.045
     ],
     [
      "senior",
-     0.022
+     0.03
     ]
    ],
    "subcategory_top": [
     [
      "ml_engineering",
-     0.461
+     0.491
     ],
     [
      "infrastructure_platform",
-     0.152
+     0.146
     ],
     [
      "ai_engineering",
-     0.12
+     0.121
     ],
     [
      "none",
-     0.075
+     0.07
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "greenhouse_api",
-  "job_listing_id": "8751036002",
-  "title": "GNC Engineer, Orbit Determination/Stargaze (Starlink)",
-  "company": "spacex",
-  "location": "Redmond, WA",
-  "split": "tune",
-  "description": "SpaceX was founded under the belief that a future where humanity is out exploring the stars is fundamentally more exciting than one where we are not. Today SpaceX is actively developing the technologies to make this possible, with the ultimate goal of enabling human life on Mars.\n\n**GNC ENGINEER, ORBIT DETERMINATION/STARGAZE (STARLINK)**\n\nReliable knowledge of object orbits and accurate predictions are paramount in today's orbital environment, as they are essential to preventing collisions, ensuring mission success, and protecting critical space infrastructure. As the number of satellites and debris proliferates, advanced orbit determination capabilities enable proactive risk mitigation, fostering a sustainable space domain for exploration, communication, and scientific advancement. SpaceX is seeking talented engineers with expertise in orbit determination and object tracking to enhance our space surveillance efforts, leveraging optical or radar observations to maintain a precise catalog of space objects and support collision avoidance.\n\nThis role directly contributes to the safety of the Starlink constellation, which is revolutionizing global connectivity by delivering high-speed internet to underserved regions, bridging digital divides, and enabling transformative applications in education, healthcare, and disaster response worldwide. Join us to tackle the challenges of space traffic management and drive innovations that make space safer and more accessible for humanity.\n\n**RESPONSIBILITIES:**\n\n * Maintain, update, and operate orbit determination tools and pipelines to support collision avoidance and space safety operations\n * Develop and refine image processing algorithms for object detection and data association to enhance system performance\n * Operate surveillance systems and collaborate closely with collision avoidance and mission operations teams to support real-time decision-making\n * Improve overall system performance by updating orbit determination, image processing, and prediction algorithms for higher accuracy and reliability\n\n**BASIC QUALIFICATIONS:**\n\n * Bachelor's degree in aerospace engineering, physics, computer science, or other STEM discipline\n * Experience in software development using Python or C++\n\n**PREFERRED SKILLS AND EXPERIENCE:**\n\n * Advanced degree in aerospace engineering or a related field with a focus on orbit determination or space situational awareness\n * Expertise in sequential estimation techniques, including Kalman filtering, residual editing, filter tuning, covariance analysis, consider parameters, adaptive processes, and covariance realism\n * Strong background in orbital modeling and propagation, including high-fidelity orbit propagation, perturbations in low-Earth orbit, drag modeling, density models, and space weather parameters\n * Hands-on experience with sensors, telescopes, astrometry, photometry, and image reduction for optical observations\n * Proficiency in measurement and sensor handling, including measurement processing, measurement modeling, debiasing, sensor calibration, image processing, optical observations, and radar measurements\n * Experience with orbit determination methods, such as angles-only orbit determination and initial orbit determination\n * Proficiency in data analysis techniques, including statistical tests (e.g., chi-squared, Kolmogorov-Smirnov) and data correlation methods\n * Familiarity with space traffic management and situational awareness, including conjunction data messages (CDMs) and two-line element (TLE) sets\n * Proven ability to develop, test, and deploy algorithms for real-world space applications, with proficiency in version control systems like Git\n * Ability to solve complex problems independently in a fast-paced, innovative environment\n * Passion for space safety, satellite operations, and advancing the commercial space industry\n * Excellent communication skills for collaborating across multidisciplinary teams\n\n**COMPENSATION AND BENEFITS:**",
-  "reasons": [
-   "subcategory"
-  ],
-  "gold_category": "software_engineering",
-  "opus": {
-   "category": "software_engineering",
-   "level": "mid",
-   "subcategories": [],
-   "why": "The role builds and maintains orbit determination software, pipelines and image processing algorithms in Python/C++. No seniority word or years."
-  },
-  "decider": {
-   "category": "software_engineering",
-   "level": "mid",
-   "subcategories": [
-    "robotics_autonomy"
-   ],
-   "category_top": [
-    [
-     "software_engineering",
-     0.927
-    ],
-    [
-     "data_scientist",
-     0.049
-    ],
-    [
-     "business_ops",
-     0.015
-    ]
-   ],
-   "level_top": [
-    [
-     "mid",
-     0.988
-    ],
-    [
-     "entry",
-     0.004
-    ],
-    [
-     "intern",
-     0.002
-    ]
-   ],
-   "subcategory_top": [
-    [
-     "robotics_autonomy",
-     0.617
-    ],
-    [
-     "embedded_systems",
-     0.106
-    ],
-    [
-     "none",
-     0.096
-    ],
-    [
-     "infrastructure_platform",
-     0.052
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -1939,29 +2088,29 @@
    "category_top": [
     [
      "software_engineering",
-     0.928
+     0.923
     ],
     [
      "hardware_engineer",
-     0.055
+     0.057
     ],
     [
      "business_ops",
-     0.008
+     0.011
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.848
+     0.77
     ],
     [
      "senior_plus",
-     0.14
+     0.214
     ],
     [
      "mid",
-     0.003
+     0.005
     ]
    ],
    "subcategory_top": [
@@ -1971,18 +2120,18 @@
     ],
     [
      "embedded_systems",
-     0.157
+     0.166
     ],
     [
      "infrastructure_platform",
-     0.154
+     0.155
     ],
     [
      "none",
-     0.09
+     0.08
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -2016,7 +2165,7 @@
    "category_top": [
     [
      "software_engineering",
-     0.929
+     0.927
     ],
     [
      "hardware_engineer",
@@ -2024,31 +2173,31 @@
     ],
     [
      "data_scientist",
-     0.021
+     0.023
     ]
    ],
    "level_top": [
     [
      "intern",
-     0.982
+     0.976
+    ],
+    [
+     "mid",
+     0.008
     ],
     [
      "new_grad",
      0.007
-    ],
-    [
-     "mid",
-     0.005
     ]
    ],
    "subcategory_top": [
     [
      "robotics_autonomy",
-     0.668
+     0.648
     ],
     [
      "ai_research",
-     0.294
+     0.314
     ],
     [
      "none",
@@ -2059,7 +2208,85 @@
      0.003
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "tiktok_scraper",
+  "job_listing_id": "7527441329384147208",
+  "title": "Software Engineer Graduate (Data Arch - Data Ecosystem ) - 2026 (PhD)",
+  "company": "tiktok",
+  "location": "San Jose, California, United States of America",
+  "split": "holdout",
+  "description": "About the team: The TikTok Data Ecosystem Team has the vital role of crafting and implementing a storage solution for offline data in TikTok's recommendation system, which caters to more than a billion users. Their primary objectives are to guarantee system reliability, uninterrupted service, and seamless performance. They aim to create a storage and computing infrastructure that can adapt to various data sources within the recommendation system, accommodating diverse storage needs. Their ultimate goal is to deliver efficient, affordable data storage with easy-to-use data management tools for the recommendation, search, and advertising functions. We are looking for talented individuals to join our team in 2026. As a graduate, you will get unparalleled opportunities for you to kickstart your career, pursue bold ideas and explore limitless growth opportunities. Co-create a future driven by your inspiration with TikTok. Successful candidates must be able to commit to an onboarding date by end of year 2026. Responsibilities: 1\\. Design and implement real-time and offline data architecture for large-scale recommendation systems. 2\\. Build scalable and high-performance streaming Lakehouse systems that power feature pipelines, model training, and real-time inference. 3\\. Collaborate with ML platform teams to support PyTorch-based model training workflows and design efficient data formats and access patterns for large-scale samples and features. 4\\. Own core components of our distributed storage and processing stack, from file format to stream compaction to metadata management. Minimum Qualifications: \\- Individuals who are completing or have recently completed a PhD degree in Software Development, Computer Science, Computer Engineering, or a related technical discipline. \\- Experience building large-scale distributed systems, preferably in storage, stream processing, or ML infrastructure. \\- Solid understanding of Apache Flink internals, with hands-on experience in state management, connectors, or UDFs. \\- Familiarity with modern Lakehouse technologies such as Apache Paimon, Iceberg, Delta Lake, or Hudi, especially around incremental ingestion, schema evolution, and snapshot isolation. Preferred Qualifications: \\- Experience in designing and optimizing Flink + Paimon architectures for unified batch/stream processing. \\- Familiarity with feature storage and training data pipelines, and their integration with PyTorch, especially for large-scale model training. \\- Knowledge of columnar file formats (Parquet, ORC, Lance) and how they are used in feature engineering or ML data loading. \\- Proficiency in Java/Scala/C++, and strong debugging/performance tuning ability. \\- Previous experience in Lakehouse metadata management, compaction scheduling, or data versioning is a plus. \\- (Optional) Knowledge of legacy data stores like HBase/Kudu is a bonus but not required.",
+  "reasons": [
+   "subcategory",
+   "low subcategory confidence"
+  ],
+  "gold_category": "software_engineering",
+  "opus": {
+   "category": "software_engineering",
+   "level": "new_grad",
+   "subcategories": [
+    "data_engineering",
+    "infrastructure_platform"
+   ],
+   "why": "The role builds streaming lakehouse storage and feature pipelines for recommendation systems. It is a 2026 graduate program for recent PhDs."
+  },
+  "decider": {
+   "category": "software_engineering",
+   "level": "new_grad",
+   "subcategories": [
+    "infrastructure_platform",
+    "data_engineering"
+   ],
+   "category_top": [
+    [
+     "software_engineering",
+     0.957
+    ],
+    [
+     "hardware_engineer",
+     0.031
+    ],
+    [
+     "data_scientist",
+     0.004
+    ]
+   ],
+   "level_top": [
+    [
+     "new_grad",
+     0.943
+    ],
+    [
+     "mid",
+     0.028
+    ],
+    [
+     "entry",
+     0.018
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "infrastructure_platform",
+     0.442
+    ],
+    [
+     "data_engineering",
+     0.413
+    ],
+    [
+     "none",
+     0.062
+    ],
+    [
+     "ml_engineering",
+     0.036
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -2091,288 +2318,60 @@
    "category_top": [
     [
      "software_engineering",
-     0.963
+     0.957
     ],
     [
      "data_scientist",
-     0.024
+     0.028
     ],
     [
      "hardware_engineer",
-     0.011
+     0.012
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.982
+     0.897
     ],
     [
      "senior",
-     0.006
+     0.06
     ],
     [
      "senior_plus",
-     0.006
+     0.026
     ]
    ],
    "subcategory_top": [
     [
      "ml_engineering",
-     0.716
+     0.703
     ],
     [
      "ai_engineering",
-     0.233
+     0.242
     ],
     [
      "infrastructure_platform",
-     0.023
+     0.024
     ],
     [
      "none",
-     0.005
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "ashby_api",
-  "job_listing_id": "1e4063f7-e1dc-4f2d-aa56-9ab9c212baf0",
-  "title": "Member of Technical Staff, TLM, Context Engineering",
-  "company": "profound",
-  "location": "San Francisco, California",
-  "split": "tune",
-  "description": "Profound is the fastest-growing AI marketing platform, used by 15% of the Fortune 500 including Comcast, Estée Lauder, and Walmart, and innovators like Ramp, MongoDB, and Figma. It is where marketing teams do the work: research, briefs, content, campaigns, reporting, all in one place, alongside agents that carry the load with them. \n\nBuilt on 2B+ real user prompts and growing, Profound’s data shows you what people ask AI and what the models say back. Profound's AI Marketer joins that data with deep context about our customers to find the opportunities worth acting on, and then puts agents to work: automating reporting, drafting content, auditing pages for readability, running competitive research. It measures what works and gets better every day.\n\nWe are hiring a Tech Lead Manager to build and lead our Context team in San Francisco. Context owns everything Profound knows about a customer and everything our agents reach for when they do work. Every integration a customer connects, every document and page we ingest, every entity we resolve, and every piece of durable memory an agent carries between sessions runs through this team. If our agents are the hands, Context is the memory and the senses. The quality of what we ship is bounded by the quality of the context we retrieve.\n\nThis is a hybrid role. You'll spend roughly half your time on technical leadership and architecture, and half on people management, hiring, and execution. We expect you to write code, review PRs, and be in the details on critical decisions. We also expect you to grow engineers, run a tight planning process, and own outcomes for the team.\n\nThe Context team owns the **integration service** (the shared substrate for connecting to third-party systems: OAuth flows and token lifecycle, API key management, MCP servers and clients, credential storage and rotation, webhook ingestion, and per-provider rate limiting and backoff); the **integration catalog** itself (CMS platforms, analytics and search consoles, CRMs, document stores, support desks, and commerce systems, each with its own auth model, pagination quirks, and failure modes); **knowledge base storage and retrieval** (ingestion and chunking, embeddings, hybrid keyword and vector search, reranking, freshness, and strict tenant isolation across a store handling billions of documents); **data synchronization** (incremental sync, backfills, change detection, deduplication, conflict resolution, and the observability that tells us a customer's data is current before they notice it isn't); and **context management** (the knowledge graph that resolves brands, products, competitors, topics, and pages into a coherent model of a customer's world, plus the long-term memory service that lets agents accumulate and reuse what they learn).\n\n## **What you'll do**\n\n * Lead the Context roadmap, partnering with the CTO, Head of Engineering, and product leadership on priorities\n\n * Hire and develop a team of 4 to 8 engineers, including running interview loops, calibrating performance, and setting expectations clearly\n\n * Drive technical decisions on hard problems: retrieval quality and how we measure it, graph and memory schemas that survive contact with real customer data, sync architectures that stay correct under partial failure, and an integration framework that makes the tenth connector cheaper to build than the first\n\n * Own retrieval quality as a measurable product surface, with evals that catch regressions before customers do\n\n * Ship code yourself on the highest-leverage parts of the system\n\n * Be the engineering point of contact when a customer's integration breaks, their data goes stale, or an agent retrieves the wrong thing\n\n * Represent Context in conversations with product, sales engineering, and the executive team when data access, freshness, or security commitments are on the line\n\n * Partner closely with the teams building our agent products, who are your primary internal customers\n\n## **Who you are**\n\n * 7+ years of backend engineering experience, with at least 2 years managing or tech-leading a team\n\n * Strong Python. This is the language the team lives in\n\n * Rust is strongly preferred. Parts of this system are performance and cost sensitive enough to justify it, and we expect that surface to grow\n\n * Hands-on experience building search or retrieval systems in production: embeddings, vector stores, hybrid search, reranking, and chunking strategies, along with an honest view of where each one stops helping\n\n * Experience integrating with third-party APIs at scale, including OAuth, token refresh, rate limits, and the operational reality of connectors that break on someone else's schedule\n\n * Experience with data synchronization and pipeline correctness: incremental sync, idempotency, backfills, and reconciliation\n\n * Strong Postgres skills; you can reason about indexes, query plans, multi-tenant data models, and migrations without reaching for a tutorial\n\n * Experience hiring senior ICs and giving direct, useful feedback\n\n * Comfortable being an IC contributor on the team you manage; we don't want a manager who has stopped writing code\n\nNice to have:\n\n * Experience with knowledge graphs or entity resolution at scale\n\n * Experience building memory systems or context management for LLM agents, including context budgeting and retrieval tuning against real workloads\n\n * Familiarity with MCP as both a server and a client implementer\n\n * Experience with high-volume event ingestion and streaming systems\n\n * Background at a B2B SaaS company that sold to enterprise, where customer data handling passed a real security review (SOC 2, ISO 27001, CMEK, private networking)\n\n * A track record of building evaluation harnesses for non-deterministic systems\n\n## **Location**\n\nThis is an on-site role based in our NY and SF office, designed for builders who thrive on speed, iteration, and meaningful impact.\n\n[…truncated for classification…]",
-  "reasons": [
-   "subcategory"
-  ],
-  "gold_category": "software_engineering",
-  "opus": {
-   "category": "software_engineering",
-   "level": "manager",
-   "subcategories": [
-    "backend",
-    "ai_engineering"
-   ],
-   "why": "A tech lead manager who writes backend retrieval, integration and sync code for LLM agents. The role hires and manages 4 to 8 engineers, so manager."
-  },
-  "decider": {
-   "category": "software_engineering",
-   "level": "manager",
-   "subcategories": [
-    "ai_engineering"
-   ],
-   "category_top": [
-    [
-     "software_engineering",
-     0.988
-    ],
-    [
-     "growth",
-     0.007
-    ],
-    [
-     "data_scientist",
-     0.002
-    ]
-   ],
-   "level_top": [
-    [
-     "manager",
-     0.632
-    ],
-    [
-     "senior",
-     0.274
-    ],
-    [
-     "senior_plus",
-     0.066
-    ]
-   ],
-   "subcategory_top": [
-    [
-     "ai_engineering",
-     0.623
-    ],
-    [
-     "backend",
-     0.14
-    ],
-    [
-     "infrastructure_platform",
-     0.094
-    ],
-    [
-     "none",
-     0.049
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "ashby_api",
-  "job_listing_id": "c51e48ce-31ad-4176-a6d5-4a785b44ab73",
-  "title": "Software Engineer, Monetization Product & Platform ",
-  "company": "openai",
-  "location": "San Francisco",
-  "split": "tune",
-  "description": "## **About the Team**\n\nThe Monetization team is a new cross-functional group working across engineering, product, research, and design to build the foundational systems that will help OpenAI scale access to intelligence responsibly. Our mission is to develop user-first, privacy-preserving monetization products—including next-generation ads experiences—that strengthen user trust, unlock economic opportunity, and support OpenAI’s long-term innovation.\n\nMonetization plays a critical role in enabling OpenAI to continue pushing the boundaries of AI capabilities while ensuring the benefits of AGI are broadly shared. We believe monetization must be aligned with user value, uphold rigorous privacy and safety standards, and sustain a healthy ecosystem of developers and businesses.\n\nThis team operates in a greenfield environment and moves quickly through prototyping, experimentation, and iterative deployment. We partner closely with Product, Design, and Research to bring research breakthroughs into real-world systems at global scale.\n\n## **About the Role**\n\nWe’re looking for an experienced Software Engineer to help build the core monetization and ads systems at OpenAI. This is a foundational role responsible for designing and implementing the infrastructure, APIs, and user-facing experiences that will power OpenAI’s next-generation monetization products—including ads.\n\nYou’ll work across the full technical stack to architect, build, and ship 0→1 systems that are robust, safe, and scalable. You will collaborate deeply with Product, Design, and Research to define the future of monetized AI experiences and ensure these systems meet OpenAI’s highest standards for safety, privacy, and policy alignment.\n\nThis role is exclusively based across our San Francisco and Seattle sites. We offer relocation assistance to new employees.\n\n## **In this role, you will:**\n\n * Design, build, and scale the core infrastructure behind OpenAI’s monetization and ads products\n\n * Develop advertiser-facing APIs and tools that enable the creation, management, and measurement of ads\n\n * Build integrations with external partners and help create enterprise-grade monetization products\n\n * Architect distributed systems and services that operate at massive scale with strong reliability, usability, privacy, and performance guarantees\n\n * Work closely with Product, Research, and Design to translate product requirements into high-quality technical solutions\n\n * Drive 0→1 product development through rapid prototyping, experimentation, and iterative deployment\n\n * Contribute to technical strategy, propose new directions, and help shape the roadmap for monetization and ads platforms\n\n * Maintain high engineering rigor through strong testing, documentation, and operational best practices\n\n * Uphold the highest levels of safety, privacy, fairness, and policy compliance across all monetization systems\n\n * Help continuously refine engineering processes, culture, and best practices within a fast-moving, multidisciplinary team\n\n## **You might thrive in this role if you:**\n\n * Have 7+ years of experience building high-scale consumer, enterprise, or ads-related systems\n\n * Have a track record of architecting and delivering complex distributed systems with high reliability and performance requirements\n\n * Are comfortable navigating ambiguous product spaces and contributing to technical roadmaps and long-term direction\n\n * Bring strong product intuition and enjoy collaborating deeply with Product, Design, and Research\n\n * Thrive in 0→1 environments where systems, architecture, and user experiences must be defined from scratch\n\n * Communicate clearly, think holistically, and make decisions rooted in both user needs and long-term sustainability\n\n * Are motivated by building privacy-preserving, safe, and user-first monetization systems\n\n * Bonus: Have experience in ads systems, marketplaces, or other monetization-heavy domains\n\n## **Location**\n\nThis role is exclusively based in our San Francisco HQ. We offer relocation assistance to new employees.\n\n**About OpenAI**\n\nOpenAI is an AI research and deployment company dedicated to ensuring that general-purpose artificial intelligence benefits all of humanity. We push the boundaries of the capabilities of AI systems and seek to safely deploy them to the world through our products. AI is an extremely powerful tool that must be created with safety and human needs at its core, and to achieve our mission, we must encompass and value the many different perspectives, voices, and experiences that form the full spectrum of humanity. \n\nWe are an equal opportunity employer, and we do not discriminate on the basis of race, religion, color, national origin, sex, sexual orientation, age, veteran status, disability, genetic information, or other applicable legally protected characteristic. \n\nFor additional information, please see _OpenAI’s Affirmative Action and Equal Employment Opportunity Policy Statement_.\n\nBackground checks for applicants will be administered in accordance with applicable law, and qualified applicants with arrest or conviction records will be considered for employment consistent with those laws, including the San Francisco Fair Chance Ordinance, the Los Angeles County Fair Chance Ordinance for Employers, and the California Fair Chance Act, for US-based candidates. For unincorporated Los Angeles County workers: we reasonably believe that criminal history may have a direct, adverse and negative relationship with the following job duties, potentially resulting in the withdrawal of a conditional offer of employment: protect computer hardware entrusted to you from theft, loss or damage; return all computer hardware in your possession (including the data contained therein) upon termination of employment or end of assignment; and maintain the confidentiality of proprietary, confidential, and non-public information.\n\n[…truncated for classification…]",
-  "reasons": [
-   "subcategory"
-  ],
-  "gold_category": "software_engineering",
-  "opus": {
-   "category": "software_engineering",
-   "level": "senior",
-   "subcategories": [
-    "backend"
-   ],
-   "why": "The engineer builds monetization and ads infrastructure, advertiser-facing APIs and distributed services, not ranking. There is no seniority word and it asks for 7+ years, so it is senior."
-  },
-  "decider": {
-   "category": "software_engineering",
-   "level": "senior",
-   "subcategories": [
-    "full_stack"
-   ],
-   "category_top": [
-    [
-     "software_engineering",
-     0.99
-    ],
-    [
-     "growth",
      0.006
-    ],
-    [
-     "data_scientist",
-     0.002
     ]
    ],
-   "level_top": [
-    [
-     "senior",
-     0.95
-    ],
-    [
-     "senior_plus",
-     0.034
-    ],
-    [
-     "mid",
-     0.011
-    ]
-   ],
-   "subcategory_top": [
-    [
-     "full_stack",
-     0.509
-    ],
-    [
-     "backend",
-     0.187
-    ],
-    [
-     "product_engineering",
-     0.087
-    ],
-    [
-     "infrastructure_platform",
-     0.086
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "ashby_api",
-  "job_listing_id": "10d184bd-7b94-4205-8dc5-d3e3ede9bdc2",
-  "title": "Product Engineer - Radar",
-  "company": "workos",
-  "location": "United States & Canada",
-  "split": "holdout",
-  "description": "**About WorkOS** 🚀\n\nWorkOS builds modern developer tools and APIs that make it easy for companies to become Enterprise Ready. Our platform powers authentication, identity, authorization, and other critical infrastructure that developers need to securely scale their products to large organizations. \n \nWe recently raised a $100M Series C, valuing the company at $2B, led by Meritech and Sapphire with participation from Greenoaks, Craft, Abstract, and Audacious. WorkOS powers enterprise features for many of the fastest-growing AI companies, including OpenAI, Cursor, and Perplexity, Sierra, and Plaid. \n \nAs AI reshapes software, WorkOS is at the frontier of Human and Agent Authentication, Identity, and Access Control helping companies answer a new critical question: who are your agents, and what are they allowed to do? Our fast-growing customer base includes hundreds of modern software companies building the next generation of enterprise-ready products.\n\n**About the role 💭**\n\nThe Radar team builds our real-time identity intelligence layer that helps developers detect risk, prevent threats, and protect their apps. Radar ingests high-volume authentication and identity events, enriches them with signals, and powers workflows that customers use to take action: enforcing challenges, blocking suspicious behavior, or triggering reviews.\n\nOur mission is to give developers a turnkey platform for identity security and risk evaluation. The hard and interesting part for engineers is detection quality: catching real threats with high precision and very few false positives, in real time, against adversaries who are actively trying to get around us. \n \nEngineers on Radar care deeply about correctness, performance, observability, detection quality, and the developer experience. We measure our work by real impact, often in the millions of dollars of fraud and abuse we save customers. \n \nThe engineers who thrive here are fascinated by data. Radar serves some of the fastest-growing AI companies in the world, which gives us one of the richest fraud-and-abuse datasets in the identity space.\n\n**Responsibilities ✔️**\n\n * Design and build performant, resilient systems for real-time identity event processing\n\n * Craft intuitive APIs and developer workflows that make Radar easy to adopt\n\n * Dig into large-scale authentication data to find fraud and abuse patterns, then design, test, and measure the signals and models that detect them\n\n * Develop a deep understanding of the identity-security landscape and shape Radar’s product direction\n\n * Work directly with customers, including some of the biggest names in AI, to understand their fraud problems, prototype solutions for them, and become a trusted expert they rely on\n\n * Maintain a strong focus on reliability, security, correctness, and observability across the stack\n\n * Collaborate with other product teams, solutions engineering, and our go-to-market team\n\n * Work directly with leadership on greenfield ideas\n\n * Help recruit and assess future engineering team members\n\n**Qualifications 🌟**\n\n * 5+ years of industry software development experience\n\n * Comfort working with data at scale - querying, analyzing, and drawing sound conclusions from large datasets\n\n * Background in large-scale systems, real-time pipelines, or event-driven architectures\n\n * Intellectually curious and data-driven, with a scientific mindset - you like forming hypotheses, testing them against data, and measuring the impact of what you build\n\n * A growth mindset, high emotional intelligence, and strong communication skills\n\n * Bonus: Experience with machine learning, anomaly detection, or fraud and abuse detection\n\n * Bonus: Experience in B2B SaaS, developer tools, or a related industry\n\n**Benefits and Perks** (**US Only)** 💖\n\nAt WorkOS, we offer resources that emphasize personal and familial well-being. We offer healthcare coverage for you and your family, including medical, dental, and vision. We offer parental leave, paid-time off and fully remote working arrangements.\n\n * 401k matching\n\n * Competitive Equity\n\n * Healthcare, dental and vision coverage\n\n * FSA, ST/LT Disability, Voluntary Life\n\n * Carrot fertility benefits\n\n * 20 days paid vacation + 10 holidays + unlimited sick leave\n\n * 12 weeks fully paid parental leave\n\n * **Fitness** : Monthly stipend for gyms, yoga classes, race registrations or whatever keeps you active\n\n * **Wellness** : Monthly stipend for a massage, meditations class, therapy, or activities that enhance your well-being\n\n * Commuter benefits for hybrid employees in SF/NYC\n\n * **Unlimited token usage!**\n\n_Please inquire directly with our recruiting team for benefits available to those working outside the US._\n\n**Equal Opportunity Employer**\n\nWorkOS is an equal opportunity employer, committed to diversity and inclusiveness. We will consider all qualified applicants without regard to race, color, nationality, gender, gender identity or expression, sexual orientation, religion, disability or age.\n\n_We may use artificial intelligence (AI) tools to support parts of the hiring process, such as reviewing applications, analyzing resumes, or assessing responses. These tools assist our recruitment team but do not replace human judgment. Final hiring decisions are ultimately made by humans. If you would like more information about how your data is processed, please contact us._",
-  "reasons": [
-   "subcategory"
-  ],
-  "gold_category": "software_engineering",
-  "opus": {
-   "category": "software_engineering",
-   "level": "senior",
-   "subcategories": [
-    "security",
-    "backend"
-   ],
-   "why": "The engineer builds real-time fraud and threat detection systems and APIs, so security is the subject and the output is code. With no seniority word, the 5+ years requirement makes it senior."
-  },
-  "decider": {
-   "category": "software_engineering",
-   "level": "senior",
-   "subcategories": [
-    "product_engineering",
-    "security"
-   ],
-   "category_top": [
-    [
-     "software_engineering",
-     0.991
-    ],
-    [
-     "data_scientist",
-     0.006
-    ],
-    [
-     "product_manager",
-     0.001
-    ]
-   ],
-   "level_top": [
-    [
-     "senior",
-     0.986
-    ],
-    [
-     "mid",
-     0.01
-    ],
-    [
-     "senior_plus",
-     0.002
-    ]
-   ],
-   "subcategory_top": [
-    [
-     "product_engineering",
-     0.53
-    ],
-    [
-     "security",
-     0.252
-    ],
-    [
-     "backend",
-     0.116
-    ],
-    [
-     "none",
-     0.032
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
   "source_id": "greenhouse_api",
-  "job_listing_id": "7770946",
-  "title": "Sr. Staff Software Engineer, Notifications & Growth Platform ",
-  "company": "pinterest",
-  "location": "San Francisco",
+  "job_listing_id": "8359953",
+  "title": "Senior Software Engineer",
+  "company": "okta",
+  "location": "Toronto",
   "split": "holdout",
-  "description": "**About Pinterest:**\n\nMillions of people around the world come to our platform to find creative ideas, dream about new possibilities and plan for memories that will last a lifetime. At Pinterest, we’re on a mission to bring everyone the inspiration to create a life they love, and that starts with the people behind the product.\n\nDiscover a career where you ignite innovation for millions, transform passion into growth opportunities, celebrate each other’s unique experiences and embrace the flexibility to do your best work. Creating a career you love? It’s Possible.\n\nAt Pinterest, AI isn't just a feature, it's a powerful partner that augments our creativity and amplifies our impact, and we’re looking for candidates who are excited to be a part of that. To get a complete picture of your experience and abilities, we’ll explore your foundational skills and how you collaborate with AI.\n\nThrough our interview process, what matters most is that you can always explain your approach, showing us not just what you know, but how you think. You can read more about our AI interview philosophy and how we use AI in our recruiting process here.\n\nThe Notifications & Growth Platform org builds the systems that power user communication and product-led growth across Pinterest. Our platforms enable product teams to reach users with the right message at the right time across channels (push, email, in-app, etc.) safely and at scale.\n\nWhat you’ll do: \n\n * Shape the technical vision and multi-year roadmap for the Notifications & Growth Platform org, aligning architecture and execution plans to Pinterest’s engagement and retention goals.\n * Lead cross-functional delivery of end-to-end solutions by partnering with Product, Data Science, Design, and engineering teams to ship notifications, in-app growth experiences, and internationalized (i18n) experiences for global markets.\n * Make durable architectural decisions that improve delivery quality, reliability, and scalability of Pinterest’s notifications and growth systems (e.g., orchestration, targeting hooks, scheduling, and multi-channel delivery).\n * Define success metrics and operating cadence (e.g., engagement lift, delivery success, latency, reliability, cost, adoption) and drive measurable improvements aligned to org OKRs.\n * Use AI to accelerate your work across exploration, drafting, analysis, and synthesis—while maintaining strong judgment, rigorous validation, and accountability for outcomes.\n\nWhat we’re looking for:\n\n * 10+ years of software engineering experience, including meaningful time as a Staff, Senior Staff, or equivalent-level IC building and operating complex production systems.\n * Experience building or partnering on ML-, AI-, or GenAI-adjacent systems, with a pragmatic understanding of where these technologies add value and how to deploy them responsibly.\n * Proven technical leadership: driving architecture across multiple services/teams and delivering org-critical initiatives.\n * Excellent communication skills and ability to influence across technical and non-technical stakeholders.\n * Notifications and growth platform experience is a strong plus.\n * Able to dive into data and identify opportunities to drive user growth is a strong plus.\n * Bachelor’s degree in Computer Science, a related field, or equivalent experience.\n\n**Relocation Statement** : \n\n * This position **is not** eligible for relocation assistance. Visit our PinFlex page to learn more about our working model.\n\n**In-Office Requirement Statement** : \n\n * We recognize that the ideal environment for work is situational and may differ across departments. What this looks like day-to-day can vary based on the needs of each organization or role.\n * This role will need to be in the office for in-person collaboration **1-2 times every 6-months** and therefore can be situated anywhere in the country. \n \n\n#LI-HYBRID \n\n#LI-KK6\n\nAt Pinterest we believe the workplace should be equitable, inclusive, and inspiring for every employee. In an effort to provide greater transparency, we are sharing the base salary range for this position. The position is also eligible for equity. Final salary is based on a number of factors including location, travel, relevant prior experience, or particular skills and expertise.\n\n_Information regarding the culture at Pinterest and benefits available for this position can be foundhere._\n\nUS based applicants only\n\n$208,592—$429,454 USD\n\n**Our Commitment to Inclusion:**\n\nPinterest is an equal opportunity employer and makes employment decisions on the basis of merit. We want to have the best qualified people in every job. All qualified applicants will receive consideration for employment without regard to race, color, ancestry, national origin, religion or religious creed, sex (including pregnancy, childbirth, or related medical conditions), sexual orientation, gender, gender identity, gender expression, age, marital status, status as a protected veteran, physical or mental disability, medical condition, genetic information or characteristics (or those of a family member) or any other consideration made unlawful by applicable federal, state or local laws. We also consider qualified applicants regardless of criminal histories, consistent with legal requirements. If you require a medical or religious accommodation during the job application process, please complete this form for support.\n\n_By submitting this application, I certify that all information submitted in my application and throughout the hiring process is true, accurate, and complete to the best of my knowledge. I understand that any false statement, omission, or misrepresentation may disqualify me from employment consideration or result in termination if discovered after hire._",
+  "description": "**Secure Every Identity, from AI to Human \n \n** Identity is the key to unlocking the potential of AI. Okta secures AI by building the trusted, neutral infrastructure that enables organizations to safely embrace this new era. This work requires a relentless drive to solve complex challenges with real-world stakes. We are looking for builders and owners who operate with speed and urgency and execute with excellence. \n \nThis is an opportunity to do career-defining work. We're all in on this mission. If you are too, let's talk.\n\nWe are looking for a Senior Software engineer who is passionate about writing the tools to integrate and support to build large-scale, high-demand software in a fast-paced agile environment. You will share our passion for test-driven development, continuous integration and automation to produce frequent high-quality releases.\n\nOur engineering team is fast, innovative and flexible; with a weekly release cycle and individual ownership. We expect great things from our engineers and reward them with stimulating new projects, emerging technologies and the chance to be part of a company that is changing the cloud computing landscape forever.\n\nYou will get an opportunity to work in scaling our infrastructure to the next generation. Our scale is already huge in running tens of thousands of tests for every commit automatically. This comes with challenges in speed by reducing compute time from days to a few minutes. \n\n**Responsibilities:**\n\n * You will be part of the team that builds, maintains, and improves our highly-automated build, release and testing infrastructure.\n * Scripting, tools-building, and automation are paramount to Okta Engineering; everybody automates. You will be creating and coding tools for internal use to support continuous delivery. \n * Team up with Development, QA and Ops to continuously innovate and enhance our build and automation infrastructure\n * Collaborate with peers and stake-holders to create new tools/process/technology. We use the latest technology from AWS and you can experiment, recommend, and implement new technologies in our build and CI system.\n * Work with internal customers to roll-out projects and process, monitor adoption, collect feedback, and fine-tune the project to respond to internal customers’ needs.\n\n**Requirements:**\n\n * 3+ years of experience with one or more programming languages including Python, Go, Java, Javascript \n\n**Experience in Site Reliability Engineering (SRE) with AI skills.**\n\n * Good understanding of application development, micro services architecture and successful elements of a multi-service ecosystem\n * Ability to coordinate cross-functional work towards task completion.\n * Understanding of Agile methodologies is a plus.\n * Past experience working on AWS or K8S \n * Good understanding of virtualization, dynamic provisioning, Docker, AWS and Linux\n * Experience in Kubernetes is a plus\n * B.S. Computer Science or equivalent.\n\nOkta is an Equal Opportunity Employer. \n \nP26056\n\nBelow is the annual salary range for candidates located in Canada. Your actual salary will depend on factors such as your skills, qualifications, and experience. In addition, Okta offers equity (where applicable), bonus, and benefits, including health, dental, and vision insurance, RRSP with a match, healthcare spending, telemedicine, and paid leave (including PTO and parental leave) in accordance with our applicable plans and policies. To learn more about our Total Rewards program, please visit: https://rewards.okta.com/can.\n\nThe annual base salary range for this position for candidates located in Canada is between:\n\n$140,000—$192,000 CAD\n\n**The Okta Experience**\n\n * Supporting Your Well-Being\n * Driving Social Impact \n * Developing Talent and Fostering Connection + Community\n\nWe are intentional about connection. Our global community, spanning over 20 offices worldwide, is united by a drive to innovate. Your journey begins with an immersive, in-person onboarding experience designed to accelerate your impact and connect you to our mission and team from day one. \n \nOkta is an Equal Opportunity Employer. All qualified applicants will receive consideration for employment without regard to race, color, religion, sex, sexual orientation, gender identity, national origin, ancestry, marital status, age, physical or mental disability, or status as a protected veteran. We also consider for employment qualified applicants with arrest and convictions records, consistent with applicable laws. \n \nIf reasonable accommodation is needed to complete any part of the job application, interview process, or onboarding please use this Form to request an accommodation. \n \nNotice for New York City Applicants & Employees: Okta may use Automated Employment Decision Tools (AEDT), as defined by New York City Local Law 144, that use artificial intelligence, machine learning, or other automated processes to assist in our recruitment and hiring process. In accordance with NYC Local Law 144, if you are an applicant or employee residing in New York City, please click here to view our full NYC AEDT Notice.",
   "reasons": [
    "subcategory",
    "low subcategory confidence"
@@ -2380,161 +2379,163 @@
   "gold_category": "software_engineering",
   "opus": {
    "category": "software_engineering",
-   "level": "senior_plus",
+   "level": "senior",
    "subcategories": [
-    "growth_engineering",
+    "devops_sre",
     "infrastructure_platform"
    ],
-   "why": "Architects the notifications and growth platform that product teams use, with an explicit engagement and retention mandate. 'Sr. Staff' in the title is senior_plus."
+   "why": "The engineer codes build, release, CI and test automation infrastructure for internal engineering teams, with SRE named in the requirements. The title says Senior, so the level is senior."
   },
   "decider": {
    "category": "software_engineering",
-   "level": "senior_plus",
+   "level": "senior",
    "subcategories": [
-    "infrastructure_platform"
+    "infrastructure_platform",
+    "devops_sre"
    ],
    "category_top": [
     [
      "software_engineering",
-     0.991
-    ],
-    [
-     "business_ops",
-     0.006
+     0.966
     ],
     [
      "growth",
-     0.002
+     0.024
+    ],
+    [
+     "business_ops",
+     0.007
     ]
    ],
    "level_top": [
     [
-     "senior_plus",
-     0.971
+     "senior",
+     0.991
     ],
     [
-     "senior",
-     0.025
+     "senior_plus",
+     0.005
     ],
     [
      "mid",
-     0.001
+     0.002
     ]
    ],
    "subcategory_top": [
     [
      "infrastructure_platform",
-     0.43
+     0.431
     ],
     [
-     "growth_engineering",
-     0.208
+     "devops_sre",
+     0.419
     ],
     [
-     "backend",
-     0.202
+     "data_engineering",
+     0.07
     ],
     [
      "none",
-     0.046
+     0.027
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
   "source_id": "ashby_api",
-  "job_listing_id": "375f9fc9-392e-4d0b-9a10-4b2013e05ad4",
-  "title": "Member of Technical Staff (Android Engineer, Computer Growth)",
-  "company": "perplexity",
-  "location": "San Francisco",
-  "split": "tune",
-  "description": "In 2026, we launched Computer, the defining product for the new era of agentic AI. Millions of people now use Perplexity to transform knowledge into action, and a growing share of them meet us first on their phone. The Growth team owns the product loops that help people discover, adopt, and build lasting habits around our most important AI experiences — and on mobile that means owning everything from the App Store listing to the first task a user finishes to the moment they upgrade.\n\nAs an Android growth engineer at Perplexity, you'll work across the full mobile funnel — install, activation, onboarding, push and lifecycle messaging, conversion, retention, and in-app purchase moments — for Perplexity, Comet, and Computer on Android. Engineers are responsible for end-to-end projects: rebuilding onboarding as a series of experiments, wiring in-app purchase and paywall surfaces to our billing systems, shipping notification experiences people actually keep enabled, and turning ASO and deep-link work into measurable adoption.\n\nGrowth at Perplexity goes beyond incremental funnel optimization. The team sits close to the core product — we translate behavioral signals, model outputs, and fast experimentation into durable product surfaces used across consumer and enterprise workflows. You'll move fast, run many experiments in parallel, and own the outcome end-to-end, while respecting the constraints mobile brings: release cycles, store review, and version fragmentation.\n\n## **Why Perplexity is different**\n\n * **Craftsmanship.** We build high quality, tasteful products targeting both the AI native and AI curious.\n\n * **Ownership.** You identify the problem, design the solution and ship it.\n\n * **Entrepreneurship.** We think like founders, act with urgency, and hustle to deliver for each other and our users.\n\n * **Scholarship.** Work among highly talented peers, pursuing knowledge and truth, upleveling ourselves, our teams, and our products.\n\n * **Partnership.** We amplify each others' strengths, break down silos, and give selflessly to help our colleagues deliver excellence.\n\n## **What you'll do**\n\n * Design, build, and own growth surfaces across the mobile funnel — install, activation, onboarding, lifecycle, conversion, retention, and paid upgrade moments — on Android.\n\n * Lead experiments end-to-end, from hypothesis and instrumentation through implementation, analysis, and rollout, shipping many in parallel despite app release cadence. Build the flag-driven and server-driven patterns that let us test without waiting on a store release.\n\n * Own in-app purchase and paywall surfaces: billing integrations, subscription and credit purchase flows, entitlement correctness, and pricing and packaging experiments.\n\n * Build push and lifecycle notification experiences that earn their opt-in — permission prompts, targeting, timing, deep links back into the right task, and the instrumentation to prove they drive retention rather than churn.\n\n * Make cross-platform surfaces feel native. Partner with web and design engineers so onboarding, upsells, and in-task nudges are consistent across web, iOS, and Android\n\n * Partner with rest of Growth to optimize app store performance and attribution\n\n * Hill-climb on the metrics that matter: install-to-activation, D1/D7/D30 retention, notification opt-in and engagement, paid conversion, and habit formation, instrumented with clean data and trustworthy experiment readouts.\n\n * Partner closely with Product, Design, Data Science, Monetization, Marketing, and the core Mobile team to translate behavioral signals into durable product surfaces.\n\n## **Qualifications**\n\n * 3+ years of professional mobile engineering experience shipping consumer apps at meaningful scale on Android.\n\n * Strong native skills — Kotlin/Jetpack Compose — and the willingness to flex into other parts of the stack to unblock yourself and others.\n\n * Experience owning a full release cycle: build and release tooling, phased rollouts, store review, crash and regression monitoring, and rolling back safely.\n\n * Strong execution: you ship many experiments and product improvements in parallel and drive them to a clear outcome.\n\n * Familiarity with A/B testing and experimentation platforms (Eppo, Statsig, Optimizely, or in-house equivalents) especially inside a versioned app.\n\n * Comfort data-informed decision-making — you can pull, segment, and interpret your own funnel data.\n\n * Strong product judgment; you translate user behavior and growth opportunities into simple, effective technical solutions.\n\n * Self-motivated with strong ownership instincts; you propose experiments, ship features ahead of schedule, and drive improvements without asking for permission.\n\n * Genuine interest and adoption of AI products and willingness to learn quickly.\n\n## **Nice to have**\n\n * Direct experience on a growth or experimentation-heavy team\n\n * Deep experience with in-app payments\n\n * Experience with mobile attribution and measurement stacks (AppsFlyer, Adjust, Branch) and paid mobile acquisition.\n\n * ASO experience, including store listing experiments and localized metadata.\n\n * Comfort reaching into the backend or web stack to unblock yourself end-to-end.\n\n * Time spent at a fast-growing startup or on a high-ownership engineering team.",
+  "job_listing_id": "2efd8803-3b24-4271-9c86-98a8b35be9ed",
+  "title": "Staff/Sr. Staff Software Engineer, Product Engineering",
+  "company": "harvey",
+  "location": "New York",
+  "split": "holdout",
+  "description": "# **Why Harvey**\n\nAt Harvey, we’re transforming how legal and professional services operate. By combining frontier agentic AI, an enterprise-grade platform, and deep domain expertise, we’re reshaping how critical knowledge work gets done for decades to come.\n\nThis is a rare chance to help build a generational company at a true inflection point. We have strong product-market fit and world-class investor support. We’re scaling fast and defining a new category in real time. The work is ambitious, the bar is high, and the opportunity for growth — personal, professional, and financial — is unmatched.\n\nOur team moves fast, takes ownership, and is deeply committed to the mission — operating with intensity, staying close to our customers, and pushing each other for excellence. We live by three values: Decisiveness, Simplicity, and Job's Not Finished. We act quickly on clear judgment over perfect information, we believe simplicity is what scales, and we're never satisfied with where we are. If you want to do the best work of your career alongside people who share that drive, we'd love to build with you.\n\nAt Harvey, the future of professional services is being written today — and we’re just getting started.\n\n# \n\n# **Role Overview**\n\nAs a Staff or Senior Staff Software Engineer on the Product Engineering team at Harvey, you will own and lead engineering projects that span multiple Product Engineering teams and product lines. You'll work closely with our AI, Legal, and GTM teams to build secure systems that deliver value to our customers.\n\nProduct Engineering covers a lot of ground, and we're looking for engineers across multiple domains — backend, full stack, and AI. We want people who have built great products across consumer, enterprise, and everything in between, and who are excited about building the future of application layer and genAI products. You'll build both the surfaces where lawyers meet Harvey — web, mobile, and embedded experiences in Word, Outlook, and Slack — and the agentic capabilities that power them.\n\nThis role can be based in New York City or San Francisco, with a hybrid schedule of three days a week in office.\n\n# **What You'll Do**\n\n * Bring AI to where our customers already work: build Harvey across every surface — web, desktop, mobile, and embedded experiences (Google Docs, MS Word, Outlook, and Slack), and API.\n\n * Lead large, high-priority projects that span multiple teams, and define the technical bets we make over the next several quarters.\n\n * Find the problems that are business critical, prioritize ruthlessly, and make the big tradeoff calls without slowing anyone down.\n\n * Build AI-platform and AI-native capabilities — the agent harness, agent building (custom agents and workflows), tool calling, retrieval, memory and context management, personalization and tone, the thread experience, and the evals that turn model quality into product quality.\n\n * Ship the systems that make Harvey work: retrieval over petabyte-scale document corpora, ingestion growing 10x every six months, data collection across 50+ jurisdictions, and government-level security for the world's most sensitive matters.\n\n * Ship across the stack — React and TypeScript alongside Python and Postgres — architecting intuitive UX and robust APIs for streaming results, long-running processes, and complex tool-calling workflows.\n\n * Mentor senior and staff engineers, and raise the bar for how the whole org builds.\n\n# **What You Have**\n\n * 10+ YoE (post-BS/MS) in a product-focused software engineering role, operating at Staff level or above.\n\n * Depth in full stack, backend, or agents/AI — and enough range to be useful outside it.\n\n * Experience building scalable, extensible systems that support multiple product lines.\n\n * Track record of shipping highly intuitive products in fast-growing SaaS, strong attention to detail.\n\n * Experience with React, TypeScript, CSS (we use TailwindCSS), Python, or related. For agents/AI, proficiency in Python plus hands-on work building and shipping agentic systems — agent harnesses/loops, tool use, memory, and evals — not just calling LLM APIs.\n\n * You embrace AI in how you build: AI coding tools (Claude Code, Cursor, Codex, or similar) are a core part of how you ship, and you have sharp instincts for where they accelerate work and where they fall short.\n\n * A history of influencing and aligning engineers and leaders well outside your direct scope.\n\n * Strong programming skills and general Computer Science knowledge.\n\n * Grit — experience working at early-stage startups is a plus.\n\n# **Compensation**\n\n$231,000 – $340,000 USD\n\n### **Depending on your location, an Applicant Privacy Notice may apply to you. You can find all of our Applicant Privacy Notices****here****.**\n\n#LI-PM1\n\n _We are an AI company and we use AI to improve all of our processes, including in the recruitment process. While we do use AI to help improve efficiency in our recruitment process, we do not rely on AI to make any automated decisions and ensure that a human reviews AI output._\n\n_Harvey is an equal opportunity employer and does not discriminate on the basis of race, gender, sexual orientation, gender identity/expression, national origin, disability, age, genetic information, veteran status, marital status, pregnancy or related condition, or any other basis protected by law._\n\n_We are committed to providing reasonable accommodations to applicants with disabilities, and requests can be made by emailing_ _accommodations@harvey.ai_",
   "reasons": [
    "subcategory"
   ],
   "gold_category": "software_engineering",
   "opus": {
    "category": "software_engineering",
-   "level": "mid",
+   "level": "senior_plus",
    "subcategories": [
-    "growth_engineering",
-    "mobile"
+    "full_stack",
+    "ai_engineering"
    ],
-   "why": "An Android growth engineer whose stated mandate is activation, retention and paid conversion. MTS is not a seniority signal, and 3+ years gives mid."
+   "why": "Ships product across React/TypeScript and Python/Postgres plus agent harnesses and evals. 'Staff/Sr. Staff' takes the lower level, Staff, which is senior_plus."
   },
   "decider": {
    "category": "software_engineering",
-   "level": "mid",
+   "level": "senior_plus",
    "subcategories": [
-    "mobile"
+    "ai_engineering"
    ],
    "category_top": [
     [
      "software_engineering",
-     0.992
+     0.984
     ],
     [
-     "growth",
-     0.005
+     "business_ops",
+     0.012
     ],
     [
-     "data_scientist",
-     0.001
+     "hardware_engineer",
+     0.002
     ]
    ],
    "level_top": [
     [
-     "mid",
-     0.853
-    ],
-    [
      "senior_plus",
-     0.133
+     0.954
     ],
     [
      "senior",
-     0.004
+     0.039
+    ],
+    [
+     "new_grad",
+     0.003
     ]
    ],
    "subcategory_top": [
     [
-     "mobile",
-     0.719
+     "ai_engineering",
+     0.555
     ],
     [
-     "growth_engineering",
-     0.244
-    ],
-    [
-     "none",
-     0.004
+     "full_stack",
+     0.161
     ],
     [
      "product_engineering",
-     0.004
+     0.101
+    ],
+    [
+     "none",
+     0.074
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
   "source_id": "greenhouse_api",
-  "job_listing_id": "7239320",
-  "title": "Senior Staff Manager, Data Science",
-  "company": "waymo",
-  "location": "Mountain View (US-MTV-EMF680)",
+  "job_listing_id": "5601879",
+  "title": "Data Scientist",
+  "company": "stripe",
+  "location": "US",
   "split": "tune",
-  "description": "Waymo is an autonomous driving technology company with the mission to be the world's most trusted driver. Since its start as the Google Self-Driving Car Project in 2009, Waymo has focused on building the Waymo Driver—The World's Most Experienced Driver™—to improve access to mobility while saving thousands of lives now lost to traffic crashes. The Waymo Driver powers Waymo’s fully autonomous ride-hail service and can also be applied to a range of vehicle platforms and product use cases. The Waymo Driver has provided over ten million rider-only trips, enabled by its experience autonomously driving over 100 million miles on public roads and tens of billions in simulation across 15+ U.S. states.\n\nRigorous evaluation of the Waymo Driver is a critical part of scaling our ride hailing service and achieving Waymo’s ambitious goals. In this role, you will lead a data science team specializing in evaluating the Waymo Driver’s ability to comply with rules of the road. Road rule-related behaviors are some of the most challenging to identify, and areas of work include understanding human baseline performance, partnering with ML engineers to improve detection capabilities, and delivering critical insight about the Driver’s current capabilities and opportunities for improvement. \n\nIn this hybrid role you will report to the DS Lead for Driving Quality.\n\n**You will:**\n\n * Define and uphold a high bar for measurement rigor. Ensure we can confidently rely on the evaluation signals informing deployment and scaling decisions. Identify and work to resolve any gaps where current evaluation signals are not scaling with Waymo’s business or providing the necessary actionability for stakeholders.\n * Develop and adapt our evaluation framework to accommodate road rules across multiple countries.\n * Collaborate with leads in product, engineering, and systems engineering to align to unlock key Waymo deployment milestones. Be an opinionated partner informing roadmaps for engineering work to improve our measurement capabilities.\n * Measure performance of the Waymo driver in new territories and hardware platforms, providing input on Waymo’s readiness to scale in new markets. Communicate these findings to senior stakeholders.\n * Be an active technical contributor on the team, as well as a technical lead and/or manager to several data scientists. Frame and solve ambiguous problems by scoping technical priorities and innovating on statistical methods. Champion data science excellence and provide constructive technical feedback within the team and across Waymo.\n\n**You have:**\n\n * Degree in a quantitative field (e.g. Statistics, Mathematics, Physics)\n * Either a PhD in a quantitative field and 8+ years of industry experience, or 12+ years of industry experience solving data science problems.\n * Experience as both a technical lead and a people manager.\n * Experience working in highly cross-functional teams and championing data-driven culture.\n * Expertise using advanced statistical methods in an applied setting; familiarity with ML systems/models\n * Demonstrated knowledge of data analysis libraries and packages in Python, R, and/or SQL. \n\n**We prefer:**\n\n * PhD in a quantitative field\n * A demonstrated track record of independently driving data science projects to deliver business value\n * Experience solving problems related to Autonomous Driving or Ride Hailing.\n * Experience with large-scale evaluation frameworks for software development.\n * Experience in adjacent relevant areas like Advanced Machine Learning, Traffic Modeling, Safety Evaluation or Prediction\n\nThe expected base salary range for this full-time position across US locations is listed below. Actual starting pay will be based on job-related factors, including exact work location, experience, relevant training and education, and skill level. Your recruiter can share more about the specific salary range for the role location or, if the role can be performed remote, the specific salary range for your preferred location, during the hiring process. \n\nWaymo employees are also eligible to participate in Waymo’s discretionary annual bonus program, equity incentive plan, and generous Company benefits program, subject to eligibility requirements.",
+  "description": "## Who we are\n\n### About Stripe\n\nStripe is a financial infrastructure platform for businesses. Millions of companies—from the world's largest enterprises to the most ambitious startups—use Stripe to accept payments, grow their revenue, and accelerate new business opportunities. Our mission is to increase the GDP of the internet, and we have a staggering amount of work ahead. That means you have an unprecedented opportunity to put the global economy within everyone's reach while doing the most important work of your career.\n\n### About the team\n\nOur Data Science team partners deeply with teams across Stripe to ensure that our users, our products, and our business have the models, data products, and insights needed to make decisions and grow responsibly. We're looking for data scientists with a passion for analyzing data, building machine learning and statistical models, and running experiments to drive impact. Our work is broad and varied, influencing how our products work (e.g., understanding user needs, preventing fraud, or optimizing charge flows), how our business works (forecasting key outcomes, managing liquidity, and quantifying risk exposure), how our go-to-market motions operate (designing growth experiments, optimizing marketing investments, refining sales processes, and estimating causal effects), and everything in between. We have a variety of Data Science roles and teams across Stripe and will seek to align you to the most relevant team based on your background.\n\n## What you'll do\n\nWe're looking for a variety of Data Scientists to partner with the Product, Finance, Payments, Security, Risk, Growth, and Go-to-Market teams. You'll work closely with a specific part of the business, playing a crucial role in optimizing our systems and leveraging data to make strategic business decisions. As Data Scientists at Stripe, it's our mission to ensure that the company strategy, products, and user interactions make smart use of our rich data, using techniques like machine learning, statistical modeling, causal inference, optimization, experimentation, and all forms of analytics.\n\n## Who you are\n\nWe're looking for someone who meets the minimum requirements to be considered for the role. If you meet these requirements, you are encouraged to apply. The preferred qualifications are a bonus, not a requirement.\n\n### Minimum requirements\n\n * PhD with 3 years, MS or MA with 6 years, or BS or BA with 8 years of data science or quantitative modeling experience\n * Proficiency in SQL and a computing language such as Python or R\n * Experience in working with cross-functional teams to deliver results\n * Ability to communicate results clearly and a focus on driving impact\n * A demonstrated ability to manage and deliver on multiple projects with a high attention to detail\n * Strong business acumen and experience in synthesizing complex analyses into actionable recommendations\n * Proficiency with AI tools to accelerate model development, analysis, and coding\n\n### Preferred qualifications\n\n * Strong knowledge and hands-on experience in several of the following areas: machine learning, statistics, optimization, product analytics, causal inference, and experimentation\n * Experience deploying models in production and adjusting model thresholds to improve performance\n * Experience designing, running, and analyzing complex experiments or leveraging causal inference designs\n * A builder's mindset with a willingness to question assumptions and conventional wisdom\n * Experience with distributed tools such as Spark, Hadoop, etc.\n * A PhD or MS in a quantitative field (e.g., Statistics, Engineering, Mathematics, Economics, Quantitative Finance, Sciences, Operations Research)",
   "reasons": [
-   "level"
+   "level",
+   "low level confidence"
   ],
   "gold_category": "data_scientist",
   "opus": {
    "category": "data_scientist",
-   "level": "manager",
+   "level": "mid",
    "subcategories": [],
-   "why": "Leads data scientists evaluating driver behaviour with statistical methods. 'Manager' in the title plus people management of several data scientists makes it manager."
+   "why": "A plain Data Scientist doing analytics, experimentation and statistical modelling. The title has no seniority word and the lowest stated requirement is 3 years (with a PhD), so it is mid."
   },
   "decider": {
    "category": "data_scientist",
@@ -2543,109 +2544,33 @@
    "category_top": [
     [
      "data_scientist",
-     0.908
+     0.979
     ],
     [
      "software_engineering",
-     0.058
+     0.016
     ],
     [
      "business_ops",
-     0.03
+     0.003
     ]
    ],
    "level_top": [
     [
      "senior_plus",
-     0.88
-    ],
-    [
-     "manager",
-     0.108
+     0.387
     ],
     [
      "senior",
-     0.005
-    ]
-   ],
-   "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "custom:u-4pbocf3o0k",
-  "job_listing_id": "343726",
-  "title": "Customer Acquisition Manager – Growth & Enablement",
-  "company": "u-4pbocf3o0k",
-  "location": "US",
-  "split": "holdout",
-  "description": "The Customer Acquisition Manager – Growth & Enablement, will own the strategy, design, governance, and end-to-end execution of a global portfolio of strategic customer events and hospitality programs. The role will establish a dedicated operating model, manage multiple concurrent events, and serve as the single-threaded leader across field marketing, sports marketing, sales, partner teams, regional stakeholders, agencies, vendors, and executives.",
-  "reasons": [
-   "level",
-   "low category confidence"
-  ],
-  "gold_category": "growth",
-  "opus": {
-   "category": "growth",
-   "level": "mid",
-   "subcategories": [
-    "demand_gen_field"
-   ],
-   "why": "Owns strategic customer events and hospitality programs alongside field marketing. Manager here is an IC programme title with no reports, so mid."
-  },
-  "decider": {
-   "category": "growth",
-   "level": "manager",
-   "subcategories": [
-    "demand_gen_field"
-   ],
-   "category_top": [
-    [
-     "growth",
-     0.895
-    ],
-    [
-     "business_ops",
-     0.094
-    ],
-    [
-     "product_manager",
-     0.005
-    ]
-   ],
-   "level_top": [
-    [
-     "manager",
-     0.648
+     0.312
     ],
     [
      "mid",
-     0.318
-    ],
-    [
-     "senior",
-     0.013
+     0.28
     ]
    ],
-   "subcategory_top": [
-    [
-     "demand_gen_field",
-     0.852
-    ],
-    [
-     "performance_lifecycle",
-     0.085
-    ],
-    [
-     "none",
-     0.054
-    ],
-    [
-     "brand_content_comms",
-     0.006
-    ]
-   ],
-   "rubric": "r1.9f292c0d7b"
+   "subcategory_top": [],
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -2681,176 +2606,121 @@
     ],
     [
      "data_scientist",
-     0.009
+     0.007
     ],
     [
      "business_ops",
-     0.005
+     0.006
     ]
    ],
    "level_top": [
     [
      "manager",
-     0.887
+     0.756
     ],
     [
      "senior_plus",
-     0.076
+     0.169
     ],
     [
-     "mid",
-     0.024
+     "senior",
+     0.036
     ]
    ],
    "subcategory_top": [
     [
      "brand_content_comms",
-     0.98
+     0.978
     ],
     [
      "none",
-     0.016
+     0.018
     ],
     [
      "demand_gen_field",
-     0.001
+     0.002
     ],
     [
      "performance_lifecycle",
      0.001
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
-  "source_id": "workday_api",
-  "job_listing_id": "R-102573",
-  "title": "Public Relations Communications Manager",
-  "company": "turo",
-  "location": "Toronto",
+  "source_id": "greenhouse_api",
+  "job_listing_id": "8248350",
+  "title": "Senior Manager, User Acquisition – Paid Social",
+  "company": "crunchyroll",
+  "location": "Los Angeles",
   "split": "tune",
-  "description": "",
+  "description": "## About Crunchyroll\n\nFounded by fans, Crunchyroll delivers the art and culture of anime to a passionate community. We super-serve over 100 million anime and manga fans across 200+ countries and territories, and help them connect with the stories and characters they crave. Whether that experience is online or in-person, streaming video, theatrical, games, merchandise, events and more, it’s powered by the anime content we all love.\n\nJoin our team, and help us shape the future of anime!\n\n## **About the role**\n\nAs a Senior Manager, User Acquisition – Paid Social, you will lead the strategy, execution, and optimization of paid social acquisition across multiple markets. You will own a significant area of the user-acquisition portfolio and be accountable for delivering sustainable subscriber growth, marketing efficiency, and measurable business impact.\n\nYou will operate as a senior individual contributor and subject-matter expert by translating global growth priorities into integrated, market-relevant strategies across established and emerging social platforms. You will independently address complex performance challenges, establish scalable operating practices, and influence portfolio strategy, investment allocation, and go-to-market decisions across Marketing, Creative, Product, Analytics, Finance, and regional teams.\n\n### **Core Areas of Responsibility**\n\n#### **Paid-Social Strategy and Business Ownership**\n\n * Own the paid-social user-acquisition strategy for a significant portfolio of markets, platforms, campaigns, or audience segments, aligned with broader growth and subscriber objectives and the strategic direction established by Growth Marketing leadership.\n * Develop and execute full-funnel strategies across Meta, TikTok, Snapchat, and emerging social platforms, with particular emphasis on performance-driven acquisition and conversion.\n * Translate company and global growth priorities into actionable channel strategies, investment recommendations, testing roadmaps, and market-specific execution plans.\n * Develop annual and quarterly portfolio plans, including strategic priorities, investment scenarios, performance targets, and key business assumptions.\n * Manage performance against defined business outcomes, including subscriber acquisition, customer acquisition cost, return on advertising spend, lifetime value, conversion, retention quality, and incremental growth.\n * Identify emerging opportunities, performance risks, and changing market conditions and independently recommend adjustments to strategy, investment, and execution.\n * Make day-to-day portfolio and campaign investment decisions within approved budgets and escalate material changes that involve significant financial or business risk.\n * Balance global consistency with regional consumer behavior, cultural considerations, platform dynamics, and local market requirements.\n\n#### **Performance Optimization and Measurement**\n\n * Establish scalable optimization frameworks across audience segmentation, bidding, placement, campaign structure, creative testing, and budget allocation.\n * Use advanced performance analysis to diagnose complex acquisition challenges and determine appropriate corrective actions.\n * Partner with Analytics and Data Science to strengthen attribution, incrementality testing, forecasting, experimentation, and performance measurement, including the evaluation of data limitations and conflicting performance signals.\n * Evaluate performance across markets and platforms to identify systemic trends, scalable practices, and opportunities to improve portfolio-level efficiency.\n * Develop business cases and investment recommendations using performance data, market insights, subscriber economics, and expected financial return.\n * Establish channel benchmarks, performance standards, reporting practices, and decision frameworks that improve the quality and consistency of paid social execution.\n * Synthesize complex performance data into portfolio-level insights to inform broader growth marketing strategy, forecasting, and investment planning.\n * Identify measurement risks and limitations and clearly communicate their implications for business decisions.\n\n#### **Creative and Experimentation Leadership**\n\n * Define paid-social creative strategy in partnership with Creative, Brand, Regional Marketing, and external agency teams, using performance evidence to influence creative priorities and resource allocation.\n * Establish a structured experimentation roadmap encompassing audiences, formats, messaging, platform capabilities, landing experiences, and conversion opportunities.\n * Lead complex, multi-market tests from hypothesis development through execution, measurement, interpretation, and broader application.\n * Translate performance data into clear, creative insights and actionable recommendations for internal and external partners.\n * Ensure creative approaches reflect platform-specific consumer behavior, cultural nuance, brand standards, and regional market needs.\n * Evaluate emerging tools and practices for analytical reliability, brand suitability, operational risk, and measurable business value before recommending broader adoption.\n\n#### **Cross-Functional and Global Leadership**\n\n[…truncated for classification…]",
   "reasons": [
    "level"
   ],
   "gold_category": "growth",
   "opus": {
    "category": "growth",
-   "level": "mid",
+   "level": "senior",
    "subcategories": [
-    "brand_content_comms"
+    "performance_lifecycle"
    ],
-   "why": "Public relations and communications is growth/comms. 'Communications Manager' is an individual-contributor function title with no other seniority signal, so mid."
+   "why": "Paid social user acquisition is performance marketing. The posting says the role is a senior individual contributor with no reports, so it is senior, not manager."
   },
   "decider": {
    "category": "growth",
    "level": "manager",
    "subcategories": [
-    "brand_content_comms"
+    "performance_lifecycle"
    ],
    "category_top": [
     [
      "growth",
-     0.992
+     0.995
     ],
     [
      "business_ops",
-     0.006
+     0.002
     ],
     [
-     "data_scientist",
-     0.0
+     "product_manager",
+     0.001
     ]
    ],
    "level_top": [
     [
      "manager",
-     0.631
-    ],
-    [
-     "mid",
-     0.345
+     0.871
     ],
     [
      "senior",
-     0.01
+     0.119
+    ],
+    [
+     "mid",
+     0.003
     ]
    ],
    "subcategory_top": [
     [
+     "performance_lifecycle",
+     0.978
+    ],
+    [
      "brand_content_comms",
-     0.984
+     0.013
     ],
     [
      "none",
-     0.013
+     0.007
     ],
     [
      "demand_gen_field",
      0.001
-    ],
-    [
-     "performance_lifecycle",
-     0.001
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "workday_api",
-  "job_listing_id": "R1006154",
-  "title": "Senior Manager, Product Manager - Fraud Decisioning",
-  "company": "capitalone",
-  "location": null,
-  "split": "tune",
-  "description": "",
-  "reasons": [
-   "level",
-   "low category confidence"
-  ],
-  "gold_category": "product_manager",
-  "opus": {
-   "category": "product_manager",
-   "level": "manager",
-   "subcategories": [],
-   "why": "A product management role in fraud decisioning. The title says Senior Manager, which signals people management."
-  },
-  "decider": {
-   "category": "product_manager",
-   "level": "senior",
-   "subcategories": [],
-   "category_top": [
-    [
-     "product_manager",
-     0.857
-    ],
-    [
-     "business_ops",
-     0.112
-    ],
-    [
-     "software_engineering",
-     0.016
-    ]
-   ],
-   "level_top": [
-    [
-     "senior",
-     0.745
-    ],
-    [
-     "manager",
-     0.231
-    ],
-    [
-     "senior_plus",
-     0.011
-    ]
-   ],
-   "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -2878,11 +2748,11 @@
    "category_top": [
     [
      "product_manager",
-     0.9
+     0.906
     ],
     [
      "business_ops",
-     0.055
+     0.048
     ],
     [
      "growth",
@@ -2892,73 +2762,74 @@
    "level_top": [
     [
      "senior",
-     0.905
+     0.839
     ],
     [
      "entry",
-     0.031
+     0.075
     ],
     [
      "mid",
-     0.028
+     0.044
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
-  "source_id": "workday_api",
-  "job_listing_id": "R1002871",
-  "title": "Sr. Manager, Product Manager- AI Enablement- GPN",
-  "company": "capitalone",
-  "location": null,
+  "source_id": "ashby_api",
+  "job_listing_id": "05a8cae8-81bd-4f7b-bc48-41ef1bd67e5d",
+  "title": "Product Manager, Integrity",
+  "company": "openai",
+  "location": "San Francisco",
   "split": "holdout",
-  "description": "",
+  "description": "## About the Team\n\nThe Integrity team builds the systems OpenAI uses to understand, prevent, and respond to misuse across our products. We partner with Product, Policy, Safety Systems, User Operations, Security, Legal, Privacy, OpenAI for Government, and research teams to turn policy and threat models into product controls, review workflows, measurement systems, and enforcement paths.\n\n## About the Role\n\nWe are hiring a Product Manager to own Integrity's product strategy for sensitive deployments: contexts where model capability, customer or deployment setting, privacy constraints, and misuse potential make the operating bar unusually high. This includes government and other high stakes deployments, regulated or high-trust enterprise contexts, zero data retention and privacy-constrained environments, and agentic workflows where harm can unfold across many steps rather than a single prompt.\n\nThe Integrity PM will focus on high-consequence use cases relevant to government deployments and broader deployment-readiness questions for high-risk domains (e.g., healthcare), while building reusable Integrity capabilities for agentic detection and enforcements in these environments.\n\nThis position is based in San Francisco, CA, with relocation assistance available. \n\n## In this role, you will:\n\n * Own the roadmap for sensitive deployment Integrity controls and readiness criteria.\n\n * Define how we measure residual risk, decision quality, review quality, and mitigation effectiveness.\n\n * Build agentic investigation and context-assembly workflows for complex, multi-step misuse patterns.\n\n * Partner with Policy, Legal, Privacy, Safety Systems, User Ops, Government, and product teams to build shared capabilities.\n\n * Create launch and deployment playbooks for sensitive customer, capability, and product contexts.\n\n## You might thrive in this role if you:\n\n * Have shipped complex product systems in AI, integrity, trust and safety, security, privacy, risk, government, regulated enterprise, or AI safety.\n\n * Can turn ambiguous policy and threat-model questions into product requirements, metrics, operational workflows, and tradeoff frameworks.\n\n * Are energized by agentic AI products and want to build the platform layer that makes them safer to deploy.\n\n * Care about security, privacy, and responsible deployment, while still wanting to build concrete product systems.\n\n**About OpenAI**\n\nOpenAI is an AI research and deployment company dedicated to ensuring that general-purpose artificial intelligence benefits all of humanity. We push the boundaries of the capabilities of AI systems and seek to safely deploy them to the world through our products. AI is an extremely powerful tool that must be created with safety and human needs at its core, and to achieve our mission, we must encompass and value the many different perspectives, voices, and experiences that form the full spectrum of humanity. \n\nWe are an equal opportunity employer, and we do not discriminate on the basis of race, religion, color, national origin, sex, sexual orientation, age, veteran status, disability, genetic information, or other applicable legally protected characteristic. \n\nFor additional information, please see _OpenAI’s Affirmative Action and Equal Employment Opportunity Policy Statement_.\n\nBackground checks for applicants will be administered in accordance with applicable law, and qualified applicants with arrest or conviction records will be considered for employment consistent with those laws, including the San Francisco Fair Chance Ordinance, the Los Angeles County Fair Chance Ordinance for Employers, and the California Fair Chance Act, for US-based candidates. For unincorporated Los Angeles County workers: we reasonably believe that criminal history may have a direct, adverse and negative relationship with the following job duties, potentially resulting in the withdrawal of a conditional offer of employment: protect computer hardware entrusted to you from theft, loss or damage; return all computer hardware in your possession (including the data contained therein) upon termination of employment or end of assignment; and maintain the confidentiality of proprietary, confidential, and non-public information. In addition, job duties require access to secure and protected information technology systems and related data security obligations.\n\nTo notify OpenAI that you believe this job posting is non-compliant, please submit a report through this form. No response will be provided to inquiries unrelated to job posting compliance.\n\nWe are committed to providing reasonable accommodations to applicants with disabilities, and requests can be made via this _link_.\n\nOpenAI Global Applicant Privacy Policy\n\nAt OpenAI, we believe artificial intelligence has the potential to help people solve immense global challenges, and we want the upside of AI to be widely shared. Join us in shaping the future of technology.",
   "reasons": [
-   "level"
+   "level",
+   "low level confidence"
   ],
   "gold_category": "product_manager",
   "opus": {
    "category": "product_manager",
-   "level": "manager",
+   "level": "mid",
    "subcategories": [],
-   "why": "The title-only posting is a product manager role on AI Enablement. 'Sr. Manager, <function>' maps to manager."
+   "why": "The role owns the roadmap and requirements for Integrity controls, so it is product management. There is no seniority word or years figure, so it defaults to mid."
   },
   "decider": {
    "category": "product_manager",
-   "level": "senior",
+   "level": "manager",
    "subcategories": [],
    "category_top": [
     [
      "product_manager",
-     0.903
-    ],
-    [
-     "software_engineering",
-     0.064
+     0.992
     ],
     [
      "business_ops",
-     0.021
+     0.003
+    ],
+    [
+     "data_scientist",
+     0.002
     ]
    ],
    "level_top": [
     [
-     "senior",
-     0.669
-    ],
-    [
      "manager",
-     0.308
+     0.595
     ],
     [
-     "senior_plus",
-     0.009
+     "mid",
+     0.374
+    ],
+    [
+     "entry",
+     0.017
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -2986,87 +2857,33 @@
    "category_top": [
     [
      "data_scientist",
-     0.42
+     0.401
     ],
     [
      "business_ops",
-     0.276
+     0.251
     ],
     [
      "hardware_engineer",
-     0.189
+     0.214
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.976
+     0.947
+    ],
+    [
+     "senior",
+     0.024
     ],
     [
      "senior_plus",
-     0.006
-    ],
-    [
-     "senior",
-     0.006
+     0.016
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
-  }
- },
- {
-  "source_id": "workday_api",
-  "job_listing_id": "R1003014",
-  "title": "Manager Data Science - Global Payment Network AI Foundations",
-  "company": "capitalone",
-  "location": null,
-  "split": "tune",
-  "description": "",
-  "reasons": [
-   "low category confidence"
-  ],
-  "gold_category": "data_scientist",
-  "opus": {
-   "category": "data_scientist",
-   "level": "manager",
-   "subcategories": [],
-   "why": "The posting has only a title, which places it in data science. 'Manager Data Science' is a people-management title, so it is manager."
-  },
-  "decider": {
-   "category": "data_scientist",
-   "level": "manager",
-   "subcategories": [],
-   "category_top": [
-    [
-     "data_scientist",
-     0.501
-    ],
-    [
-     "software_engineering",
-     0.484
-    ],
-    [
-     "business_ops",
-     0.007
-    ]
-   ],
-   "level_top": [
-    [
-     "manager",
-     0.812
-    ],
-    [
-     "mid",
-     0.104
-    ],
-    [
-     "senior",
-     0.058
-    ]
-   ],
-   "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3094,11 +2911,11 @@
    "category_top": [
     [
      "data_scientist",
-     0.545
+     0.507
     ],
     [
      "software_engineering",
-     0.442
+     0.479
     ],
     [
      "product_manager",
@@ -3108,11 +2925,11 @@
    "level_top": [
     [
      "senior",
-     0.991
+     0.988
     ],
     [
      "senior_plus",
-     0.006
+     0.009
     ],
     [
      "mid",
@@ -3120,7 +2937,7 @@
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3148,33 +2965,33 @@
    "category_top": [
     [
      "data_scientist",
-     0.657
+     0.612
     ],
     [
      "software_engineering",
-     0.321
+     0.368
     ],
     [
      "business_ops",
-     0.017
+     0.016
     ]
    ],
    "level_top": [
     [
      "intern",
-     0.996
+     0.992
     ],
     [
      "mid",
-     0.002
+     0.003
     ],
     [
      "new_grad",
-     0.001
+     0.002
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3206,50 +3023,125 @@
    "category_top": [
     [
      "growth",
-     0.778
+     0.795
     ],
     [
      "business_ops",
-     0.198
+     0.182
     ],
     [
      "product_manager",
-     0.009
+     0.008
     ]
    ],
    "level_top": [
     [
      "manager",
-     0.935
+     0.984
     ],
     [
      "mid",
-     0.049
+     0.013
     ],
     [
      "senior",
-     0.007
+     0.002
     ]
    ],
    "subcategory_top": [
     [
      "brand_content_comms",
-     0.832
+     0.839
     ],
     [
      "demand_gen_field",
-     0.125
+     0.113
     ],
     [
      "none",
-     0.039
+     0.044
     ],
     [
      "performance_lifecycle",
      0.002
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "custom:u-4pbocf3o0k",
+  "job_listing_id": "343726",
+  "title": "Customer Acquisition Manager – Growth & Enablement",
+  "company": "u-4pbocf3o0k",
+  "location": "US",
+  "split": "holdout",
+  "description": "The Customer Acquisition Manager – Growth & Enablement, will own the strategy, design, governance, and end-to-end execution of a global portfolio of strategic customer events and hospitality programs. The role will establish a dedicated operating model, manage multiple concurrent events, and serve as the single-threaded leader across field marketing, sports marketing, sales, partner teams, regional stakeholders, agencies, vendors, and executives.",
+  "reasons": [
+   "low category confidence"
+  ],
+  "gold_category": "growth",
+  "opus": {
+   "category": "growth",
+   "level": "mid",
+   "subcategories": [
+    "demand_gen_field"
+   ],
+   "why": "Owns strategic customer events and hospitality programs alongside field marketing. Manager here is an IC programme title with no reports, so mid."
+  },
+  "decider": {
+   "category": "growth",
+   "level": "mid",
+   "subcategories": [
+    "demand_gen_field"
+   ],
+   "category_top": [
+    [
+     "growth",
+     0.883
+    ],
+    [
+     "business_ops",
+     0.104
+    ],
+    [
+     "product_manager",
+     0.005
+    ]
+   ],
+   "level_top": [
+    [
+     "mid",
+     0.743
+    ],
+    [
+     "manager",
+     0.174
+    ],
+    [
+     "senior",
+     0.055
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "demand_gen_field",
+     0.846
+    ],
+    [
+     "performance_lifecycle",
+     0.087
+    ],
+    [
+     "none",
+     0.057
+    ],
+    [
+     "brand_content_comms",
+     0.007
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3261,8 +3153,7 @@
   "split": "holdout",
   "description": "## About Crunchyroll\n\nFounded by fans, Crunchyroll delivers the art and culture of anime to a passionate community. We super-serve over 100 million anime and manga fans across 200+ countries and territories, and help them connect with the stories and characters they crave. Whether that experience is online or in-person, streaming video, theatrical, games, merchandise, events and more, it’s powered by the anime content we all love.\n\nJoin our team, and help us shape the future of anime!\n\n# **Integrated Campaign Manager- Contract**\n\n## **About the Role**\n\nIn the role of Integrated Campaign Manager, you will report to the Director, Campaign Management.\n\nThis is a contract role.\n\nWe are considering applicants for our Los Angeles office.\n\nAs an Integrated Campaign Manager, you will independently lead the planning, integration, and orchestration of global marketing campaigns across Crunchyroll's Brand, Franchise, Growth, and Regional Marketing teams. You will translate approved business and marketing objectives into cohesive campaign plans that connect audiences, markets, channels, investments, and key moments.\n\nFrom early campaign discovery and greenlight through activation and performance evaluation, you will bring cross-functional teams together, anticipate dependencies, navigate competing priorities, and drive alignment and accountability. You will play a critical role in ensuring global campaigns are strategically connected, effectively planned, and positioned to deliver measurable business impact.\n\n## **Core Areas of Responsibility**\n\n * **Integrated Campaign Planning & Architecture:** Independently lead assigned global campaigns, translating approved business and marketing objectives into integrated campaign frameworks across audiences, markets, channels, and key moments. Define campaign scope, workstreams, global-to-regional participation, key milestones, and cross-functional dependencies in partnership with business and functional leads.\n * **Campaign Discovery, Portfolio & Investment Planning:** Support early-stage campaign discovery and greenlight planning to establish scope, scale, feasibility, resource requirements, and investment considerations. Maintain visibility across assigned campaigns, identifying competing priorities, capacity constraints, and opportunities for alignment. Develop and maintain consolidated campaign budgets, track investment allocations, and surface potential trade-offs or changes for stakeholder decisions.\n * **Cross-Functional & Regional Orchestration:** Lead integrated planning across Brand, Franchise, Growth, Creative, Media, Partnerships, and Regional Marketing teams, bringing individual workstream plans into one cohesive campaign approach. Establish clear ownership, decision points, and global-to-regional handoffs while enabling regional teams to develop and execute locally relevant plans. Build strong stakeholder relationships, facilitate productive discussions, and drive alignment across teams without direct reporting authority.\n * **Campaign Governance, Readiness & Risk Management:** Own integrated campaign timelines, operating cadences, and centralized sources of truth to maintain visibility and accountability. Proactively anticipate stakeholder needs, cross-functional dependencies, risks, and downstream implications before they impact campaign delivery. Lead campaign meetings and readiness reviews, recommend solutions, facilitate timely decisions, and escalate material changes to scope, budget, priorities, or milestones while ensuring functional teams retain ownership of their execution.\n * **Campaign Performance, Reporting & Optimization:** Partner with analytics and functional teams to align campaign measurement with business objectives and maintain visibility into campaign performance. Lead post-campaign reviews, consolidate insights and learnings, and identify opportunities to improve future planning and execution. Develop compelling presentations and leadership reporting that clearly communicate campaign progress, performance, risks, recommendations, and opportunities for improvement.\n\n## **About You**\n\nWe get excited about candidates, like you, because...\n\n[…truncated for classification…]",
   "reasons": [
-   "low category confidence",
-   "low level confidence"
+   "low category confidence"
   ],
   "gold_category": "growth",
   "opus": {
@@ -3286,56 +3177,131 @@
     ],
     [
      "business_ops",
-     0.092
+     0.094
     ],
     [
      "hardware_engineer",
-     0.011
+     0.009
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.465
-    ],
-    [
-     "manager",
-     0.41
+     0.721
     ],
     [
      "senior",
-     0.093
+     0.121
+    ],
+    [
+     "manager",
+     0.115
     ]
    ],
    "subcategory_top": [
     [
      "demand_gen_field",
-     0.926
+     0.921
     ],
     [
      "none",
-     0.045
+     0.046
     ],
     [
      "brand_content_comms",
-     0.022
+     0.025
+    ],
+    [
+     "performance_lifecycle",
+     0.006
+    ]
+   ],
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "greenhouse_api",
+  "job_listing_id": "5473362008",
+  "title": "Partner Marketing Lead, APAC",
+  "company": "anthropic",
+  "location": "Sydney, Australia",
+  "split": "tune",
+  "description": "## **About Anthropic**\n\nAnthropic’s mission is to create reliable, interpretable, and steerable AI systems. We want AI to be safe and beneficial for our users and for society as a whole. Our team is a quickly growing group of committed researchers, engineers, policy experts, and business leaders working together to build beneficial AI systems.\n\n## **About the role**\n\nWe are seeking a Partner Marketing Lead, APAC, reporting to the Global Head of Partner Marketing, to own partner marketing end to end across a region where partners are central to how Claude reaches enterprises. As our founding APAC Partner Marketing leader, you'll set the plan for the region rather than execute one set elsewhere: you'll build the operating model, carry partner pipeline goals, and turn our work with hyperscale cloud providers, global and regional systems integrators, resellers, and technology partners into a regional go-to-market motion that creates pipeline and drives adoption of Claude.\n\nThe central challenge is sequencing: ANZ, ASEAN, India, Japan, and Korea differ in their partner ecosystems, buyers, languages, and maturity. In some, local partners are the main route to enterprise customers, and India's systems integrators also deliver for customers worldwide. You'll decide where to invest first, where a global or partner-led program is enough for now, and where to wait.\n\nThis role calls for the seniority to lead a regional organization and the willingness to start hands-on with a very small team, defining the regional team plan and then hiring and managing the team as headcount opens. The role covers the whole region, including Japan, where you'll build on an established Partner Marketing presence, so that partners and sales teams experience one connected regional approach.\n\n## **Key responsibilities**\n\n * Set the APAC partner marketing strategy, annual plan, and investment priorities, aligned with global Partner Marketing, the regional Partnerships business plan, and APAC sales leadership\n * Decide which markets and partners to prioritize, in what order, and through which motions, and revisit those choices as the business changes\n * Represent Partner Marketing with regional and global leadership, and make clear recommendations on tradeoffs\n * Build the regional operating model, including planning, intake, approvals, reporting, and how global programs are adapted for local markets\n * Define the regional team plan and make the case for where to add capacity\n * Hire, manage, and develop the team as headcount opens, and set the standard for partner marketing in the region\n * Build a network of regional agencies and vendors to extend the team\n * Build joint marketing plans with priority partners, starting with hyperscale cloud providers and their co-sell and marketplace motions, alongside global and regional systems integrators, resellers, and technology partners\n * Equip partners to market and sell Claude on their own, with localized campaigns, content, and workshops they can run with their own teams and customers\n * Lead the regional partner calendar, including joint campaigns, executive engagements, workshops, partner events, and regional partner summits\n * Set pipeline and adoption goals with Partnerships and sales leadership, and take ownership of the results\n * Connect partner activity to priority accounts and open opportunities so that partner and direct sales motions reinforce each other\n * Build the regional pipeline of partner customer stories and public proof points\n * Own the regional partner marketing budget and market development funds, with strong financial discipline and a focus on return\n * Maximize partner co-investment and negotiate effectively with vendors\n * Define how success is measured, including sourced and influenced pipeline and adoption of Claude, and use results to decide where to invest and what to stop\n * Align the regional plan to the International Partnerships business plan, working with its leadership on overall goals and day to day with subregional and country partnerships leaders and partner managers\n * Work with APAC sales leaders on account priorities and where partners can help open or advance deals\n * Coordinate with APAC Field Marketing so that field and partner programs run from one regional plan\n * Work with global Partner Marketing on partners that span regions, such as cloud providers and global systems integrators, as well as Product Marketing, Customer Marketing, Communications, and Marketing Operations, and bring regional partner feedback back into their plans\n\n## **Minimum qualifications**\n\n[…truncated for classification…]",
+  "reasons": [
+   "low level confidence"
+  ],
+  "gold_category": "growth",
+  "opus": {
+   "category": "growth",
+   "level": "senior",
+   "subcategories": [
+    "demand_gen_field"
+   ],
+   "why": "Partner marketing is in the demand_gen_field slug. Lead in the title sets senior, and the team it will manage does not exist yet."
+  },
+  "decider": {
+   "category": "growth",
+   "level": "senior",
+   "subcategories": [
+    "demand_gen_field"
+   ],
+   "category_top": [
+    [
+     "growth",
+     0.97
+    ],
+    [
+     "business_ops",
+     0.019
+    ],
+    [
+     "hardware_engineer",
+     0.006
+    ]
+   ],
+   "level_top": [
+    [
+     "senior",
+     0.532
+    ],
+    [
+     "manager",
+     0.429
+    ],
+    [
+     "mid",
+     0.011
+    ]
+   ],
+   "subcategory_top": [
+    [
+     "demand_gen_field",
+     0.88
+    ],
+    [
+     "none",
+     0.112
     ],
     [
      "performance_lifecycle",
      0.004
+    ],
+    [
+     "product_marketing",
+     0.003
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
-  "source_id": "workday_api",
-  "job_listing_id": "2028434",
-  "title": "Communications Manager (Remote)",
-  "company": "cisco",
-  "location": null,
-  "split": "holdout",
-  "description": "",
+  "source_id": "ashby_api",
+  "job_listing_id": "46cd942e-2ec4-4998-b4e5-67811f16dafb",
+  "title": "Product Marketing Manager, Advertising",
+  "company": "openai",
+  "location": "San Francisco",
+  "split": "tune",
+  "description": "## **About the team**\n\nOpenAI’s mission is to ensure the responsible and widespread adoption of artificial intelligence. In support of that mission, the Marketing team helps deeply understand customer audiences and market dynamics, influence the development of the right products, build sustainable and customer-aligned monetization models, and drive awareness, adoption, and usage across OpenAI’s products and platform.\n\nWe take a data-driven approach to understand markets, develop monetization strategies, and uncover customer needs that shape product strategy and messaging. We partner closely with Sales, Partnerships, Product, Engineering, Research, Comms, and Design to deliver a cohesive end-to-end customer experience and lead go-to-market efforts for new product launches across channels.\n\n## **About the role**\n\nWe’re looking for a Product Marketing Manager, Advertising to bring together advertiser insights, market understanding, and product knowledge to shape positioning, inform product priorities, and deliver go-to-market initiatives that drive adoption and measurable business impact.\n\nYou’ll work closely with Product, Engineering, Sales, and Partnerships to understand advertiser needs, translate complex AI capabilities into clear customer value, and bring new products and features to market. This role is ideal for someone who combines strategic thinking with hands-on execution, independently navigates ambiguity, and brings cross-functional partners together to deliver results.\n\n## **In this role you will:**\n\n * Define the product and marketing strategy for a component of OpenAI’s advertising business in partnership with cross-functional partners\n\n * Develop a deep understanding of advertisers through customer research, market analysis, and competitive insights, identifying opportunities to improve positioning, adoption, and product-market fit.\n\n * Own positioning and messaging for your product area, translating complex capabilities into compelling narratives for different advertiser audiences and use cases.\n\n * Partner with Product and Engineering to bring advertiser needs and market insights into roadmap discussions and product decisions.\n\n * Develop and drive go-to-market plans for new products and features, owning marketing execution from planning through launch and ongoing adoption.\n\n * Create advertiser-facing content and sales enablement materials, including product narratives, sales decks, one-pagers, FAQs, and launch communications.\n\n * Partner with Sales, Partnerships, Data Science, and Analytics to define success metrics, assess launch and adoption performance, and turn findings into improvements.\n\n * Surface advertiser concerns and launch risks related to performance, safety, policy, and trust, working with the relevant teams to address them in launch plans and customer communications.\n\n * Align cross-functional partners around priorities, responsibilities, and timelines, making thoughtful tradeoffs and resolving blockers within your initiatives.\n\n * Build repeatable approaches to launches, messaging, and enablement, sharing learnings and mentoring peers to improve the team’s storytelling and execution.\n\n## **You might be a great fit if you…**\n\n * Have experience independently developing product and marketing strategies and bringing products to market, particularly in advertising, marketing technology, platforms, or data and AI.\n\n * Have experience in structured problem solving environments including but not limited to strategy/management consulting, investment banking, corporate strategy and venture capital\n\n * Understand advertiser goals and the advertising ecosystem, including measurement, targeting and relevance, creative, auctions, and performance tradeoffs.\n\n * Can turn customer research and market insights into clear positioning, actionable go-to-market plans, and recommendations that inform product priorities.\n\n * Communicate clearly and persuasively, translating technical concepts into differentiated customer value for a range of audiences.\n\n * Use qualitative and quantitative evidence—including customer interviews, surveys, adoption data, and experiments—to make decisions and improve results.\n\n * Bring structured problem solving and strong judgment to ambiguous challenges, independently setting priorities and managing initiatives from strategy through execution.\n\n * Build effective partnerships across Product, Engineering, Sales, and other teams, influencing decisions and driving alignment without formal authority.\n\n * Enjoy improving how teams work, sharing your expertise, and helping peers strengthen their craft.\n\n**About OpenAI**\n\nOpenAI is an AI research and deployment company dedicated to ensuring that general-purpose artificial intelligence benefits all of humanity. We push the boundaries of the capabilities of AI systems and seek to safely deploy them to the world through our products. AI is an extremely powerful tool that must be created with safety and human needs at its core, and to achieve our mission, we must encompass and value the many different perspectives, voices, and experiences that form the full spectrum of humanity. \n\nWe are an equal opportunity employer, and we do not discriminate on the basis of race, religion, color, national origin, sex, sexual orientation, age, veteran status, disability, genetic information, or other applicable legally protected characteristic. \n\nFor additional information, please see _OpenAI’s Affirmative Action and Equal Employment Opportunity Policy Statement_.\n\nBackground checks for applicants will be administered in accordance with applicable law, and qualified applicants with arrest or conviction records will be considered for employment consistent with those laws, including the San Francisco Fair Chance Ordinance, the Los Angeles County Fair Chance Ordinance for Employers, and the California Fair Chance Act, for US-based candidates.\n\n[…truncated for classification…]",
   "reasons": [
    "low level confidence"
   ],
@@ -3344,63 +3310,63 @@
    "category": "growth",
    "level": "mid",
    "subcategories": [
-    "brand_content_comms"
+    "product_marketing"
    ],
-   "why": "A Communications Manager is a comms role, so the category is growth with brand_content_comms. The title-only posting shows no direct reports and no seniority word, so it is labelled as an individual contributor at mid."
+   "why": "This is a product marketing manager owning positioning and go-to-market for advertising products. There is no seniority word and no years stated, so the level defaults to mid."
   },
   "decider": {
    "category": "growth",
    "level": "mid",
    "subcategories": [
-    "brand_content_comms"
+    "product_marketing"
    ],
    "category_top": [
     [
      "growth",
-     0.935
+     0.972
     ],
     [
-     "business_ops",
-     0.053
+     "product_manager",
+     0.021
     ],
     [
-     "software_engineering",
-     0.005
+     "data_scientist",
+     0.004
     ]
    ],
    "level_top": [
     [
      "mid",
-     0.492
+     0.557
     ],
     [
      "manager",
-     0.471
+     0.374
     ],
     [
      "senior",
-     0.018
+     0.04
     ]
    ],
    "subcategory_top": [
     [
+     "product_marketing",
+     0.981
+    ],
+    [
+     "performance_lifecycle",
+     0.008
+    ],
+    [
      "brand_content_comms",
-     0.926
-    ],
-    [
-     "none",
-     0.064
-    ],
-    [
-     "demand_gen_field",
      0.005
     ],
     [
-     "product_marketing",
+     "demand_gen_field",
      0.003
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3437,47 +3403,47 @@
      0.987
     ],
     [
-     "hardware_engineer",
-     0.006
+     "business_ops",
+     0.005
     ],
     [
-     "business_ops",
-     0.004
+     "hardware_engineer",
+     0.005
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.97
+     0.913
     ],
     [
      "manager",
-     0.023
+     0.058
     ],
     [
      "mid",
-     0.002
+     0.013
     ]
    ],
    "subcategory_top": [
     [
      "demand_gen_field",
-     0.426
+     0.483
     ],
     [
      "performance_lifecycle",
-     0.381
+     0.344
     ],
     [
      "none",
-     0.184
+     0.164
     ],
     [
      "brand_content_comms",
      0.006
     ]
    ],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
   }
  },
  {
@@ -3505,33 +3471,87 @@
    "category_top": [
     [
      "product_manager",
-     0.828
+     0.848
     ],
     [
      "growth",
-     0.156
+     0.138
     ],
     [
      "software_engineering",
-     0.007
+     0.005
     ]
    ],
    "level_top": [
     [
      "senior",
-     0.975
+     0.957
     ],
     [
      "manager",
-     0.018
+     0.031
     ],
     [
      "senior_plus",
-     0.003
+     0.005
     ]
    ],
    "subcategory_top": [],
-   "rubric": "r1.9f292c0d7b"
+   "rubric": "r3.051c3afe4f"
+  }
+ },
+ {
+  "source_id": "workday_api",
+  "job_listing_id": "R1006154",
+  "title": "Senior Manager, Product Manager - Fraud Decisioning",
+  "company": "capitalone",
+  "location": null,
+  "split": "tune",
+  "description": "",
+  "reasons": [
+   "low category confidence"
+  ],
+  "gold_category": "product_manager",
+  "opus": {
+   "category": "product_manager",
+   "level": "manager",
+   "subcategories": [],
+   "why": "A product management role in fraud decisioning. The title says Senior Manager, which signals people management."
+  },
+  "decider": {
+   "category": "product_manager",
+   "level": "manager",
+   "subcategories": [],
+   "category_top": [
+    [
+     "product_manager",
+     0.867
+    ],
+    [
+     "business_ops",
+     0.104
+    ],
+    [
+     "software_engineering",
+     0.015
+    ]
+   ],
+   "level_top": [
+    [
+     "manager",
+     0.909
+    ],
+    [
+     "senior",
+     0.079
+    ],
+    [
+     "senior_plus",
+     0.005
+    ]
+   ],
+   "subcategory_top": [],
+   "rubric": "r3.051c3afe4f"
   }
  }
 ]
