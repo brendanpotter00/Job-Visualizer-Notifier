@@ -1324,13 +1324,9 @@ export const COMPANIES: Company[] = [
   // D60 companies on unsupported ATSes (Comeet, Workable, custom pages, …) are
   // listed in the PR that added this block, not here.
 
-  // The Ashby board is live but lists no roles yet; it is tracked so postings show up
-  // the day they are published. accomplish.ai has no careers page (every path 404s).
-  createBackendScraperCompany('accomplish', 'Accomplish', 'https://jobs.ashbyhq.com/accomplish', {
-    sourceAts: 'ashby',
-    recruiterLinkedInUrl:
-      'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22111126113%22%5D',
-  }),
+  // `accomplish` was removed here on 2026-11-28 (Ashby board 404s, never had a
+  // job). The `companies` row stays with enabled=FALSE — the soft-disable
+  // precedent, see the retire_accomplish migration.
   // Moved Gem -> Ashby (2026-11-18). The Gem board was not deleted, it was drained:
   // api.gem.com/job_board/v0/boltz/job_posts/ still answers 200 with `[]`, so there
   // was never a 404 to mark the move. All 12 roles are on Ashby under the same token.
@@ -1667,7 +1663,6 @@ export const COMPANIES: Company[] = [
 ];
 
 export const enum COMPANY_IDS {
-  Accomplish = 'accomplish',
   Adobe = 'adobe',
   Affirm = 'affirm',
   Airbnb = 'airbnb',
