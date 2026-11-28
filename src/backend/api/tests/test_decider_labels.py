@@ -267,7 +267,7 @@ def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_ever
     # Every slug the backend ships must be askable, or it can never be labelled.
     assert SUBCATEGORY_SLUGS <= set(rubric.slugs("software_engineering"))
     # Same stamp the laptop records for this rubric (classify_model).
-    assert re.fullmatch(r"pplx-decider-v1\.3\+r3\.[0-9a-f]{10}", rubric.provenance)
+    assert rubric.provenance == "pplx-decider-v1.3+r3.051c3afe4f"
 
 
 def test_a_rubric_with_a_missing_level_is_rejected(tmp_path):

@@ -18,7 +18,6 @@ import pytest
 
 import api.tasks.enrich_pending as ep
 from api.config import Settings, settings
-from api.services.decider.labels import Rubric
 from api.tasks.enrich_pending import enrich_pending
 
 from .conftest import _insert_job, _make_job
@@ -27,7 +26,7 @@ from .test_internal_enrichment import enrichment_client  # noqa: F401 — fixtur
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
 KEY = "pplx-test-key-never-logged"
-PROVENANCE = Rubric.load().provenance
+PROVENANCE = "pplx-decider-v1.3+r3.051c3afe4f"
 
 BACKEND = "Senior Backend Engineer"
 GENERIC = "Software Engineer"
