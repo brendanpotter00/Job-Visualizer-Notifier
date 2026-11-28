@@ -234,4 +234,23 @@ def build_engine(
         return OpenCodeEngine(
             model=model, binary=settings_obj.opencode_binary, timeout=timeout
         )
-    raise ValueError(f"unknown engine {kind!r}; expected claude-code | ollama | opencode")
+    if kind == "decider":
+        # Classify-only. `model` is the Decider model id (decider:model). A
+        # missing key fails HERE, before any row is touched: a config error must
+        # not be retried per row until the rows go terminal.
+        from job_enricher import decider as dec
+        from job_enricher.engines.decider import DeciderEngine
+
+        if lane != "classify":
+            raise ValueError("the decider engine only runs the classify lane")
+        if not settings_obj.perplexity_api_key:
+            raise ValueError("decider engine needs PERPLEXITY_API_KEY in .env.local")
+        client = dec.DeciderClient(
+            settings_obj.perplexity_api_key,
+            base_url=settings_obj.decider_base_url,
+            timeout=timeout,
+        )
+        return DeciderEngine(model, client=client, rubric=dec.Rubric.load())
+    raise ValueError(
+        f"unknown engine {kind!r}; expected claude-code | ollama | opencode | decider"
+    )

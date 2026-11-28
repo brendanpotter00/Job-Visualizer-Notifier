@@ -141,8 +141,10 @@ run_inprocess_llm_stages() {
   esac
 }
 
+# `decider` (Perplexity Decider over HTTP, classify-only) is in-process too; with it,
+# judge-queue skips Decider rows, so only rows from other engines are judged.
 case "$CLASSIFY_ENGINE" in
-  ollama|opencode)
+  ollama|opencode|decider)
     echo "[wrapper] in-process engine (classify=$CLASSIFY_ENGINE judge=$JUDGE_ENGINE) — running the pipeline in the shell (no claude -p)"
     run_inprocess_llm_stages &
     PID=$!

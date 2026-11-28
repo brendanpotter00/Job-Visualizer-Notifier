@@ -520,6 +520,39 @@ class TestApplyResult:
         assert _count_job_locations(db_conn, "enr-partial") == 0
         assert any("partial location" in r.message for r in caplog.records)
 
+    def test_decider_shaped_result_keeps_existing_locations(self, db_conn):
+        """The enricher's `decider` engine labels category, level and subcategories
+        only: its result carries `tags: []` and `locations: []`. Arriving after the
+        job's location is already normalized, it must relabel the job and leave the
+        existing job_locations rows and normalization_status alone."""
+        _insert_job(db_conn, _make_job({"id": "enr-decider"}))
+        apply_result(db_conn, {
+            "job_listing_id": "enr-decider", "source_id": "google_scraper",
+            "category": "software_engineering", "level": "mid", "tags": [],
+            "raw_location": "Austin, TX",
+            "locations": [{"canonical_name": "Austin, TX, US", "kind": "city",
+                           "city": "Austin", "region": "TX", "country": "US",
+                           "confidence": 0.95}],
+        }, require_judge_pass=False)
+        db_conn.commit()
+        assert _count_job_locations(db_conn, "enr-decider") == 1
+
+        apply_result(db_conn, {
+            "job_listing_id": "enr-decider", "source_id": "google_scraper",
+            "category": "software_engineering", "level": "senior", "tags": [],
+            "raw_location": "Austin, TX", "locations": [],
+            "subcategories": ["backend"], "subcategory_source": "classify",
+            "subcategory_confidence": 0.93,
+            "classify_reasoning": "decider r1: category software_engineering 0.99",
+        }, require_judge_pass=False)
+        db_conn.commit()
+
+        facets = _fetch_listing_facets(db_conn, "enr-decider")
+        assert facets["enrichment_level"] == "senior"
+        assert facets["enrichment_subcategories"] == ["backend"]
+        assert facets["normalization_status"] == "done"
+        assert _count_job_locations(db_conn, "enr-decider") == 1
+
     # --- F3: needs_human demote nulls stale facets --------------------------- #
 
     def test_needs_human_demote_nulls_previously_published_facets(self, db_conn):

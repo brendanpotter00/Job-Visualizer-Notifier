@@ -21,6 +21,7 @@ from job_enricher import enrich_config as ec
 from job_enricher import lock as lock_mod
 from job_enricher import taxonomy as tax
 from job_enricher.clean import clean_description, truncate_for_agent
+from job_enricher.decider import is_decider_model
 from job_enricher.eval.params import (
     PARAM_DRAW_SEED,
     PARAM_PRELABEL_ERROR_RATE,
@@ -720,6 +721,11 @@ def _cmd_judge_queue(args: argparse.Namespace) -> int:
     enr = store.enriched_unjudged()
     out = []
     for e in enr:
+        # A Decider row is never judged. The judge can rewrite category, level,
+        # tags and locations, and the Decider engine writes category, level and
+        # subcategories only; the experiment measured Decider unjudged.
+        if is_decider_model(e["classify_model"]):
+            continue
         if scope == "low_confidence" and not _needs_judge(e, ceiling):
             continue
         out.append(
@@ -866,6 +872,8 @@ def _stage_engine_model(
         claude_model = ec.get_judge_model(store)
     if engine_kind == "claude-code":
         return engine_kind, (model_override or claude_model)
+    if engine_kind == "decider":
+        return engine_kind, (model_override or ec.get_decider_model(store))
     return engine_kind, (model_override or ec.get_opencode_model(store))
 
 
@@ -925,7 +933,12 @@ def _cmd_classify_run(args: argparse.Namespace) -> int:
             ]
             newly_failed += len(store.record_classify_failure(pairs))
             continue
-        res = record_enrichment_items(store, items, version, classify_model=model)
+        # The decider engine stamps model + rubric version/hash, so a label can be
+        # traced to the rubric that produced it (and judge-queue can skip it).
+        res = record_enrichment_items(
+            store, items, version,
+            classify_model=getattr(engine, "provenance", model),
+        )
         for k in totals:
             totals[k] += res.get(k, 0)
     store.bump_tick_counters(
@@ -991,6 +1004,213 @@ def _cmd_judge_run(args: argparse.Namespace) -> int:
         f"skipped={totals['skipped']} rejected_corrections={totals['rejected_corrections']} "
         f"lost_chunks={lost_chunks} chunks={len(chunk_files)}"
     )
+    return 0
+
+
+# ---- decider-run / decider-score (the Decider experiment harness) ----------
+DECIDER_GOLDEN_PATH = REPO_ROOT / "golden" / "decider" / "golden.jsonl"
+SEED_GOLDEN_PATH = REPO_ROOT / "golden" / "seed" / "golden.json"
+
+
+def _human_seed_jobs(path: Path) -> list[dict[str, Any]]:
+    """The human-labelled rows of golden/seed/golden.json, cleaned the way the
+    pipeline cleans before a model sees a job."""
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    for r in rows:
+        if r.get("label_source") != "human":
+            continue
+        html = r.get("description_html") or ""
+        out.append({
+            "source_id": r["source_id"], "job_listing_id": str(r["job_listing_id"]),
+            "title": r.get("title"), "company": r.get("company"),
+            "raw_location": r.get("raw_location"),
+            "clean_description": truncate_for_agent(clean_description(html)) if html else "",
+            "category": r.get("category"), "level": r.get("level"),
+        })
+    return out
+
+
+def _ledger_total(path: Path | None) -> float:
+    if path is None or not path.exists():
+        return 0.0
+    total = 0.0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            total += float(json.loads(line).get("cost_usd") or 0.0)
+        except (ValueError, AttributeError):
+            continue
+    return total
+
+
+def _cmd_decider_run(args: argparse.Namespace) -> int:
+    """Label golden jobs with Decider; append one prediction per job to --out."""
+    from job_enricher import decider as dec
+    from job_enricher.config import settings
+    from job_enricher.eval import decider_eval as de
+
+    rubric = dec.Rubric.load(args.rubric)
+    model = args.model or dec.DECIDER_MODEL_DEFAULT
+    design = args.design or rubric.design
+    golden_all = de.read_jsonl(args.golden)
+    seed_jobs = _human_seed_jobs(Path(args.seed))
+    # EXPERIMENT.md anti-overfitting: no golden job title or company in a rubric.
+    quoted = de.overfit_guard(json.dumps(rubric.raw), golden_all + seed_jobs)
+    titles = [q for q in quoted if q.startswith("title:")]
+    if quoted:
+        print("decider-run: rubric quotes golden text: " + "; ".join(quoted), file=sys.stderr)
+    if titles and not args.allow_quotes:
+        return 2
+    jobs = seed_jobs if args.seed_human else de.select_split(golden_all, args.split)
+    if args.limit:
+        jobs = jobs[: args.limit]
+    ledger = Path(args.ledger) if args.ledger else None
+    spent_before = _ledger_total(ledger)
+    budget_left = None if args.budget_usd is None else args.budget_usd - spent_before
+    if budget_left is not None and budget_left <= 0:
+        print(f"decider-run: budget spent ({spent_before:.4f} of {args.budget_usd} USD)",
+              file=sys.stderr)
+        return 2
+    client = dec.DeciderClient(settings.perplexity_api_key or "",
+                               base_url=settings.decider_base_url)
+
+    def label_fn(job: dict[str, Any]) -> dict[str, Any]:
+        lab = dec.label_job(client, job, rubric, model=model, design=design)
+        return {**lab.to_dict(), "cost_usd": round(lab.cost_usd(model), 8), "model": model,
+                "design": design, "rubric_version": rubric.version,
+                "rubric_hash": rubric.content_hash()}
+
+    res = de.run_predictions(jobs, label_fn, Path(args.out), concurrency=args.concurrency,
+                             budget_left_usd=budget_left)
+    if ledger is not None:
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        with open(ledger, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({
+                "at": now_iso(), "out": str(args.out), "rubric": rubric.version,
+                "rubric_hash": rubric.content_hash(), "design": design, "model": model,
+                "jobs": len(jobs), **res,
+            }) + "\n")
+    print(json.dumps({**res, "jobs": len(jobs), "rubric": rubric.version, "design": design,
+                      "model": model, "ledger_total_usd": round(spent_before + res["cost_usd"], 6),
+                      "word_counts": rubric.word_counts()}))
+    return 0 if res["errors"] == 0 else 1
+
+
+def _cmd_decider_score(args: argparse.Namespace) -> int:
+    """Score Decider predictions: a summary JSON and an errors JSONL."""
+    from job_enricher.eval import decider_eval as de
+
+    preds = de.read_jsonl(args.pred)
+    if args.seed_human:
+        summary = de.score_human_seed(_human_seed_jobs(Path(args.seed)), preds)
+        errors = summary.get("misses", [])
+        headline = {k: summary[k] for k in (
+            "n", "category_correct", "level_correct_filter_consistent",
+            "pass_category", "pass_level")}
+    else:
+        golden = de.select_split(de.read_jsonl(args.golden), args.split)
+        summary, errors = de.score(golden, preds)
+        summary["split"] = args.split
+        headline = {**summary["metrics"], "all_thresholds_pass": summary["all_thresholds_pass"],
+                    "n_scored": summary["n_scored"], "n_missing": summary["n_missing"]}
+    Path(args.summary).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.summary).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    if args.errors:
+        with open(args.errors, "w", encoding="utf-8") as fh:
+            for e in errors:
+                fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+    print(json.dumps(headline))
+    return 0
+
+
+def _cmd_decider_compare(args: argparse.Namespace) -> int:
+    """Print metric and per-slug deltas between two decider-score summaries."""
+    base = json.loads(Path(args.base).read_text(encoding="utf-8"))
+    new = json.loads(Path(args.new).read_text(encoding="utf-8"))
+    rows = []
+    for m, v in new["metrics"].items():
+        b = base["metrics"].get(m)
+        if isinstance(v, (int, float)) and isinstance(b, (int, float)):
+            rows.append({"metric": m, "base": b, "new": v, "delta": round(v - b, 4)})
+    slugs = []
+    for s, v in new.get("per_slug", {}).items():
+        b = base.get("per_slug", {}).get(s)
+        if b is None or abs(v["f1"] - b["f1"]) >= args.min_delta:
+            slugs.append({"slug": s, "support": v["support"], "base_f1": b and b["f1"],
+                          "new_f1": v["f1"], "delta": None if b is None else round(v["f1"] - b["f1"], 4)})
+    regressed = [r for r in rows if r["delta"] < -args.min_delta] + [
+        s for s in slugs if s["delta"] is not None and s["delta"] < -args.min_delta]
+    print(json.dumps({"metrics": rows, "slugs_changed": slugs,
+                      "regressions": regressed}, indent=2))
+    return 1 if regressed and args.fail_on_regression else 0
+
+
+def _cmd_decider_review_build(args: argparse.Namespace) -> int:
+    from job_enricher.eval import decider_eval as de
+    from job_enricher.eval import decider_review as dr
+
+    golden = de.read_jsonl(args.golden)
+    preds = []
+    for p in args.pred:
+        preds.extend(de.read_jsonl(p))
+    reviewed = {de.key(d) for d in dr.read_decisions(Path(args.decisions))} if args.decisions else set()
+    queue = dr.build_queue(golden, preds, reviewed=reviewed, limit=min(args.limit, dr.MAX_QUEUE))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    queue_path = out.with_suffix(".queue.json")
+    queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=1), encoding="utf-8")
+    out.write_text(dr.render_html(queue, title=args.title, run_label=",".join(args.pred)),
+                   encoding="utf-8")
+    reasons: dict[str, int] = {}
+    cats: dict[str, int] = {}
+    for e in queue:
+        for r in e["reasons"]:
+            reasons[r] = reasons.get(r, 0) + 1
+        cats[e["gold_category"]] = cats.get(e["gold_category"], 0) + 1
+    print(json.dumps({"queue": len(queue), "page": str(out), "queue_json": str(queue_path),
+                      "by_gold_category": cats, "reasons": reasons,
+                      "skipped_already_reviewed": len(reviewed)}))
+    return 0
+
+
+def _cmd_decider_review_serve(args: argparse.Namespace) -> int:
+    from job_enricher.eval import decider_review as dr
+
+    server = dr.make_server(Path(args.page), Path(args.decisions), args.port)
+    print(f"decider-review-serve: http://127.0.0.1:{args.port}/  (decisions -> {args.decisions}; "
+          "Ctrl-C to stop)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def _cmd_decider_review_apply(args: argparse.Namespace) -> int:
+    from job_enricher.eval import decider_review as dr
+
+    queue = json.loads(Path(args.queue).read_text(encoding="utf-8"))
+    decisions = dr.read_decisions(Path(args.decisions))
+    res = dr.apply_decisions(decisions, queue)
+    if args.out:
+        existing = {}
+        out = Path(args.out)
+        if out.exists():
+            for line in out.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    existing[(r["source_id"], r["job_listing_id"])] = r
+        for r in res["rows"]:
+            existing[(r["source_id"], r["job_listing_id"])] = r
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            for r in existing.values():
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(json.dumps({k: res[k] for k in ("decided", "queue", "picks", "unknown_jobs")}
+                     | {"eval_rows_written": len(res["rows"]) if args.out else 0,
+                        "needs_label": res["needs_label"]}, indent=2))
     return 0
 
 
@@ -2881,6 +3101,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("set-judge-scope", "judge:scope", ec.set_judge_scope, str),
         ("set-judge-ceiling", "judge:confidence_ceiling", ec.set_judge_confidence_ceiling, float),
         ("set-opencode-model", "opencode:model", ec.set_opencode_model, str),
+        ("set-decider-model", "decider:model", ec.set_decider_model, str),
         ("set-enrich-per-tick-limit", "enrich:per_tick_limit", ec.set_enrich_per_tick_limit, int),
         ("set-backfill-batch", "backfill:batch_size", ec.set_backfill_batch_size, int),
         ("set-backfill-max-attempts", "backfill:max_attempts", ec.set_backfill_max_attempts, int),
@@ -2949,7 +3170,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="run classify IN-PROCESS via the classify:engine (ollama/opencode/"
              "claude-code) over the classify-*.json chunks + record results",
     )
-    cr.add_argument("--engine", default=None, choices=list(ec.ENGINE_CHOICES),
+    cr.add_argument("--engine", default=None, choices=list(ec.CLASSIFY_ENGINE_CHOICES),
                     help="override the classify:engine knob for this run")
     cr.add_argument("--chunk-file", default=None, help="run one chunk file (default: all)")
     cr.set_defaults(func=_cmd_classify_run)
@@ -3358,6 +3579,80 @@ def build_parser() -> argparse.ArgumentParser:
              "warning — for a deliberate category-only merge before ADM-5 ships",
     )
     gm.set_defaults(func=_cmd_golden_merge)
+
+    dr = subs.add_parser(
+        "decider-run",
+        help="label golden jobs with Perplexity Decider (the rubric in decider/rubric.json); "
+             "append one prediction per job, with every option's probability, to --out",
+    )
+    dr.add_argument("--golden", default=str(DECIDER_GOLDEN_PATH))
+    dr.add_argument("--seed", default=str(SEED_GOLDEN_PATH),
+                    help="golden/seed/golden.json (its human rows are the regression set)")
+    dr.add_argument("--seed-human", action="store_true",
+                    help="label the 57 human-labelled seed rows instead of --golden")
+    dr.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    dr.add_argument("--rubric", default=None, help="rubric JSON (default decider/rubric.json)")
+    dr.add_argument("--design", default=None, choices=["one_call", "two_call"])
+    dr.add_argument("--model", default=None)
+    dr.add_argument("--out", required=True, help="predictions JSONL (appended; resumes)")
+    dr.add_argument("--concurrency", type=int, default=4)
+    dr.add_argument("--limit", type=int, default=None)
+    dr.add_argument("--ledger", default=None, help="cost ledger JSONL shared across runs")
+    dr.add_argument("--budget-usd", type=float, default=None,
+                    help="refuse/stop once the ledger total reaches this")
+    dr.add_argument("--allow-quotes", action="store_true",
+                    help="run even if the rubric quotes a golden job title")
+    dr.set_defaults(func=_cmd_decider_run)
+
+    ds = subs.add_parser(
+        "decider-score",
+        help="score decider-run predictions against the golden set (summary JSON + errors JSONL)",
+    )
+    ds.add_argument("--golden", default=str(DECIDER_GOLDEN_PATH))
+    ds.add_argument("--seed", default=str(SEED_GOLDEN_PATH))
+    ds.add_argument("--seed-human", action="store_true")
+    ds.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    ds.add_argument("--pred", required=True)
+    ds.add_argument("--summary", required=True)
+    ds.add_argument("--errors", default=None)
+    ds.set_defaults(func=_cmd_decider_score)
+
+    dc = subs.add_parser("decider-compare",
+                         help="metric + per-slug deltas between two decider-score summaries")
+    dc.add_argument("--base", required=True)
+    dc.add_argument("--new", required=True)
+    dc.add_argument("--min-delta", type=float, default=0.01)
+    dc.add_argument("--fail-on-regression", action="store_true")
+    dc.set_defaults(func=_cmd_decider_compare)
+
+    rvb = subs.add_parser(
+        "decider-review-build",
+        help="pick up to 50 jobs where Opus gold and Decider disagree (or Decider is "
+             "unsure), spread across categories, and render one review page",
+    )
+    rvb.add_argument("--golden", default=str(DECIDER_GOLDEN_PATH))
+    rvb.add_argument("--pred", action="append", required=True,
+                     help="decider-run predictions JSONL (repeatable)")
+    rvb.add_argument("--decisions", default=None,
+                     help="existing decisions JSONL: already-reviewed jobs are skipped")
+    rvb.add_argument("--limit", type=int, default=50)
+    rvb.add_argument("--title", default="Decider review")
+    rvb.add_argument("--out", required=True, help="the HTML page (a .queue.json goes beside it)")
+    rvb.set_defaults(func=_cmd_decider_review_build)
+
+    rvs = subs.add_parser("decider-review-serve",
+                          help="serve the review page on 127.0.0.1 and save picks to JSONL")
+    rvs.add_argument("--page", required=True)
+    rvs.add_argument("--decisions", required=True)
+    rvs.add_argument("--port", type=int, default=8766)
+    rvs.set_defaults(func=_cmd_decider_review_serve)
+
+    rva = subs.add_parser("decider-review-apply",
+                          help="read review picks back; write them as human-verified eval rows")
+    rva.add_argument("--queue", required=True, help="the .queue.json beside the page")
+    rva.add_argument("--decisions", required=True)
+    rva.add_argument("--out", default=None, help="eval JSONL to merge the picks into")
+    rva.set_defaults(func=_cmd_decider_review_apply)
 
     mp = subs.add_parser(
         "metrics-push",

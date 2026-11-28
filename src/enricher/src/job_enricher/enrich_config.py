@@ -85,6 +85,22 @@ JUDGE_CONFIDENCE_CEILING_META_KEY = "judge:confidence_ceiling"
 # for the Ollama tag (e.g. qwen3:32b). See docs/LOCAL-OPEN-MODEL.md.
 ENGINE_CHOICES: tuple[str, ...] = ("claude-code", "ollama", "opencode")
 
+# The classify stage can also run on Perplexity's Decider decision model
+# ('decider', engines/decider.py): one API call per job answers category, level
+# and subcategories from the rubric in decider/rubric.json. It is classify-only
+# (it cannot judge), so it is NOT in ENGINE_CHOICES, which stays the set both
+# stages accept. OFF by default: CLASSIFY_ENGINE_DEFAULT below is unchanged.
+CLASSIFY_ENGINE_CHOICES: tuple[str, ...] = ENGINE_CHOICES + ("decider",)
+
+# The Decider model the `decider` engine calls (a versioned id, so thresholds
+# measured on it stay valid; docs.perplexity.ai warns the -latest alias moves).
+DECIDER_MODEL_DEFAULT = "pplx-decider-v1.3"
+DECIDER_MODEL_META_KEY = "decider:model"
+DECIDER_MODEL_CHOICES: tuple[str, ...] = (
+    "pplx-decider-v1.3", "pplx-decider-flash-v1.3",
+    "pplx-decider-v1.2", "pplx-decider-flash-v1.2",
+)
+
 # Default engine for both stages is the fully-local, subscription-free open model
 # (qwen3:32b via Ollama). Chosen for $0 marginal cost; the tradeoff is throughput
 # (a single GPU serializes — no fan-out — so run OFF the 10-min tick as a
@@ -249,7 +265,13 @@ def get_judge_confidence_ceiling(store: _MetaStore) -> float:
 
 
 def get_classify_engine(store: _MetaStore) -> str:
-    return _get_choice(store, CLASSIFY_ENGINE_META_KEY, CLASSIFY_ENGINE_DEFAULT, ENGINE_CHOICES)
+    return _get_choice(
+        store, CLASSIFY_ENGINE_META_KEY, CLASSIFY_ENGINE_DEFAULT, CLASSIFY_ENGINE_CHOICES
+    )
+
+
+def get_decider_model(store: _MetaStore) -> str:
+    return _get_choice(store, DECIDER_MODEL_META_KEY, DECIDER_MODEL_DEFAULT, DECIDER_MODEL_CHOICES)
 
 
 def get_judge_engine(store: _MetaStore) -> str:
@@ -412,9 +434,16 @@ def set_judge_confidence_ceiling(store: _MetaStore, value: float) -> float:
 
 
 def set_classify_engine(store: _MetaStore, value: str) -> str:
-    if value not in ENGINE_CHOICES:
-        raise ValueError(f"invalid engine {value!r}; expected one of {ENGINE_CHOICES}")
+    if value not in CLASSIFY_ENGINE_CHOICES:
+        raise ValueError(f"invalid engine {value!r}; expected one of {CLASSIFY_ENGINE_CHOICES}")
     store.set_meta(CLASSIFY_ENGINE_META_KEY, value)
+    return value
+
+
+def set_decider_model(store: _MetaStore, value: str) -> str:
+    if value not in DECIDER_MODEL_CHOICES:
+        raise ValueError(f"invalid decider model {value!r}; expected one of {DECIDER_MODEL_CHOICES}")
+    store.set_meta(DECIDER_MODEL_META_KEY, value)
     return value
 
 
@@ -456,6 +485,7 @@ def config_snapshot(store: _MetaStore) -> dict[str, object]:
         "judge_subcategory_corrections": get_judge_subcategory_corrections(store),
         "writeback_send_subcategories": get_writeback_send_subcategories(store),
         "opencode_model": get_opencode_model(store),
+        "decider_model": get_decider_model(store),
         "enrich_per_tick_limit": get_enrich_per_tick_limit(store),
         "backfill_enabled": get_backfill_enabled(store),
         "backfill_batch_size": get_backfill_batch_size(store),
@@ -484,6 +514,7 @@ KNOB_META_KEYS: frozenset[str] = frozenset(
         JUDGE_SUBCATEGORY_CORRECTIONS_META_KEY,
         WRITEBACK_SEND_SUBCATEGORIES_META_KEY,
         OPENCODE_MODEL_META_KEY,
+        DECIDER_MODEL_META_KEY,
         ENRICH_PER_TICK_LIMIT_META_KEY,
         BACKFILL_ENABLED_META_KEY,
         BACKFILL_BATCH_SIZE_META_KEY,

@@ -1,0 +1,96 @@
+{
+  "version": "r1",
+  "model": "pplx-decider-v1.3",
+  "design": "one_call",
+  "second_subcategory_min_p": 0.25,
+  "shared": {
+    "category": {
+      "instructions": "Pick the role's primary function: what the person is hired to produce day to day. Read the responsibilities, not just the title or the company's industry. Anyone whose main job is writing production code is software_engineering, whatever team they sit on: firmware and driver engineers, security engineers, forward-deployed engineers, AI research scientists and research engineers, and applied scientists. Program, project and TPM roles are business_ops. Solutions, sales and customer engineers who demo, scope or advise are business_ops. Support roles that troubleshoot tickets are business_ops; support roles that ship code are software_engineering. A manager's category is the discipline they manage. 'Member of Technical Staff' is a house title: decide by its qualifier and body.",
+      "criteria": {
+        "software_engineering": "Writes and ships production code: software, backend, frontend, full-stack, mobile, platform, infrastructure, SRE, security, data and ML engineers; firmware, embedded and driver engineers; forward-deployed engineers; AI research scientists and engineers; applied scientists; their managers.",
+        "hardware_engineer": "Designs, builds, tests or manufactures physical hardware: electrical, mechanical, silicon design and verification, RF, systems integration, hardware test, manufacturing and process engineering; their managers. Not firmware or software.",
+        "product_manager": "Owns product direction, deciding what gets built and why: product managers, product owners, technical and growth PMs.",
+        "data_scientist": "Analysis, statistics and modelling that is not AI research: product analytics, experimentation and decision science, quantitative research in finance, domain science, data scientists including ML-titled ones.",
+        "growth": "Marketing and communications: demand gen, field and event marketing, product marketing, brand, content, PR, community, social, performance, lifecycle, CRM and SEO.",
+        "business_ops": "Everything else: sales, customer success and support, solutions and sales engineers, program and project management, legal, compliance, risk, finance, supply chain, procurement, recruiting, HR, operations, analysts who report without production code, technicians and facilities staff."
+      }
+    },
+    "level": {
+      "instructions": "Pick the seniority tier from explicit signals only, in this order. 1) A seniority word or grade in the title sets the tier, whatever the years say. 2) With no seniority word in the title, use the stated years by their lower bound: under 2 is entry, 2-4 is mid, 5-7 is senior, 8 or more is senior_plus. 3) With neither, choose mid. Difficulty, ownership or mission language is never a signal. When a title lists two levels ('II & Senior', 'Senior/Staff'), choose the lower one; 'Senior Staff' is one level, senior_plus. 'Member of Technical Staff' alone is no signal. Choose manager only for real people management. Tech Lead, Team Lead and '<function> Manager' titles (product, account, program, customer success) are individual contributors. A sales Director who carries a quota with no team is senior_plus.",
+      "criteria": {
+        "intern": "Internship or co-op for a current student who returns to school.",
+        "new_grad": "Full-time role for recent graduates: 'New Grad', a graduation year, a university or campus program.",
+        "entry": "'Junior', 'Associate', Engineer I or grade I, or under 2 years required.",
+        "mid": "Engineer II or grade II, 2-4 years, or no explicit seniority signal (the default).",
+        "senior": "'Senior', 'Sr.', 'Lead' or 'Tech Lead' in the title, Engineer III, or 5-7 years with no seniority word.",
+        "senior_plus": "'Staff', 'Senior Staff', 'Principal', 'Distinguished', 'Fellow' or staff-scope 'Architect', or 8+ years with no seniority word.",
+        "manager": "Manages people: Engineering Manager, 'Manager, <function>', Director, Head of, VP, or stated direct reports."
+      }
+    }
+  },
+  "subcategories": {
+    "software_engineering": {
+      "instructions": "Assume the role is software engineering. Which subcategory best describes what the person ships? Decide by the deliverable and who consumes the code, never by the company's mission or a passing AI mention. Code built on a model the team did not train (agents, RAG, prompts, evals, LLM-backed services) is a deliverable: ai_engineering, as the primary or second to the surface it ships in. A specialty named in the title (Backend, Frontend, Full Stack, iOS, Android, Data Engineer, SRE, Security, ML Engineer, Compiler, Firmware) is the answer. A generic 'Software Engineer' with no stated specialty is none.",
+      "criteria": {
+        "none": "No stated specialty, or a generic software role. Common, and better than a guess.",
+        "ai_engineering": "Builds features, services or tools on a model it did not train: agents, RAG, prompting, evals, LLM integration. Often second to backend, frontend or full_stack.",
+        "ai_research": "AI and ML research: invents, trains and evaluates new models (pre-training, alignment, RL, multimodal). Research scientists and research engineers.",
+        "backend": "Server-side code for the product's own users or client apps: APIs, services, business logic.",
+        "data_engineering": "Pipelines, ETL, warehouses, streaming and data models; the output is tables, not request-serving services.",
+        "devops_sre": "Keeps other teams shipping and running: CI/CD, on-call, SLOs, reliability, observability.",
+        "embedded_systems": "Code that runs on a device: firmware, drivers, RTOS, bare metal, flight and mission software.",
+        "forward_deployed": "Forward-deployed engineering: builds and deploys the product inside specific customers' environments.",
+        "frontend": "Owns UI (web or desktop client, design systems), not the server.",
+        "full_stack": "Explicitly owns both frontend and backend.",
+        "growth_engineering": "An explicit growth title or mandate: code judged by signups, activation, retention or revenue.",
+        "infrastructure_platform": "Code consumed by other engineers or services: internal platforms, developer tooling, cloud and distributed infrastructure, storage, compute.",
+        "low_level_systems": "Compilers, kernels and operating systems, GPU and CUDA, graphics and rendering, performance engineering.",
+        "ml_engineering": "Trains or fine-tunes models, or builds the systems that train and serve them; applied scientists; ads and recommendation ranking.",
+        "mobile": "Ships an iOS or Android app or a mobile SDK.",
+        "product_engineering": "Owns a named user-facing product surface end to end and decides what ships.",
+        "qa_testing": "Software test coverage or test infrastructure: automation frameworks, QA, SDET.",
+        "quantitative": "Trading systems, market data, execution, low-latency financial infrastructure.",
+        "robotics_autonomy": "Perception, planning, control or autonomy software for robots and vehicles, including their simulation.",
+        "security": "Security is the subject and the deliverable is code: appsec, cryptography, detection, security platforms."
+      }
+    },
+    "hardware_engineer": {
+      "instructions": "Assume the role is hardware engineering. Which area best describes the work? Decide by what the person designs, builds or proves. If no area fits (for example optics), choose none.",
+      "criteria": {
+        "none": "No listed area fits, or the posting doesn't say.",
+        "manufacturing_process": "Factory and process engineering (fabs included), manufacturing and supplier quality, factory automation and controls.",
+        "electrical_hardware": "Boards and PCBs, power electronics, harnesses, avionics, EMC.",
+        "mechanical": "Mechanical design, thermal, structures, propulsion, aerodynamics.",
+        "silicon_design": "Chip design: RTL, microarchitecture, physical design, DFT, analog and mixed-signal circuits, CPU and GPU architecture.",
+        "hardware_test": "Test, reliability and qualification: proving a physical product works, not designing it.",
+        "silicon_verification": "Proving a chip works: design verification and pre- or post-silicon validation.",
+        "systems_engineering": "Requirements, architecture and integration of whole systems: GNC, flight and mission systems.",
+        "rf_wireless": "RF, wireless, antennas, radar."
+      }
+    },
+    "business_ops": {
+      "instructions": "Assume the role is business operations. Which function best describes the job? If none fits (operations, strategy, HR, IT, admin, analysts), choose none.",
+      "criteria": {
+        "none": "No listed function fits: operations, strategy, HR, IT, admin, analysts, technicians.",
+        "sales": "Sells: account executives, account managers, sales reps and leaders, SDRs, BDRs, business development, partner sales.",
+        "customer_success_support": "Serves existing customers: customer success, support and troubleshooting, implementation and onboarding, engagement managers.",
+        "solutions_engineering": "Technical pre-sales and advisory: solutions and sales engineers, solutions architects, customer engineers who demo and scope.",
+        "program_project_mgmt": "Coordinates delivery: program, project and delivery managers, TPMs, scrum masters, PMO.",
+        "legal_compliance": "Legal, compliance, risk, fraud and AML, GRC, policy, regulatory.",
+        "finance_accounting": "Accounting, controllership, tax, FP&A, treasury, payroll, audit.",
+        "supply_chain_procurement": "Supply chain, sourcing, procurement, buyers, logistics, planning, inventory.",
+        "recruiting": "Recruiters, sourcers, talent acquisition, recruiting coordinators."
+      }
+    },
+    "growth": {
+      "instructions": "Assume the role is marketing or communications. Which area best describes the job? A head of marketing or a regional generalist is none.",
+      "criteria": {
+        "none": "Marketing leadership or generalist roles that span every channel.",
+        "demand_gen_field": "Demand generation, field and event marketing, ABM, integrated campaigns, partner marketing.",
+        "product_marketing": "Product marketing: positioning, messaging, launches, competitive and customer marketing.",
+        "brand_content_comms": "Brand, content, communications, PR, community, social, creative and brand design.",
+        "performance_lifecycle": "Performance and paid marketing, lifecycle, CRM, email, SEO, user acquisition, conversion."
+      }
+    }
+  }
+}

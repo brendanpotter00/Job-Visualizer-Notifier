@@ -105,6 +105,18 @@ bumps the taxonomy version hash recorded per enrichment; bump the frontmatter `v
 **manual**: `cli reenrich --taxonomy-below v<N>+<hash>` resets only rows with a strictly
 smaller declared version (same-N different-hash is NOT below).
 
+## Decider engine (classify-only, OFF by default)
+`classify:engine = decider` labels with Perplexity Decider (`pplx-decider-v1.3`, knob
+`decider:model`): one API call per job answers category, level and subcategories from
+`decider/rubric.json`. Key: `PERPLEXITY_API_KEY` in `.env.local` (never print or log it).
+It writes category, level and subcategories ONLY — no tags, and `locations: []`, which JVN's
+writer treats as "leave the job's locations alone". It is never judged (`judge-queue` skips
+rows whose `classify_model` is `pplx-decider…`) and is not a valid `judge:engine`. A slug the
+shipped list doesn't have yet leaves the row's subcategories NULL (not evaluated).
+The experiment harness is `decider-run` / `decider-score` / `decider-compare`, and the human
+review queue is `decider-review-build` / `-serve` / `-apply` over `golden/decider/` — see the
+`decider-review` skill (`.claude/skills/decider-review/SKILL.md`).
+
 ## Durability rules (ported from job-watcher)
 - Single-flight O_EXCL lock (`data/.tick.lock`, 3h stale backstop; a lock whose mtime
   predates the current boot is reclaimed immediately — power-loss orphans can't stall the
