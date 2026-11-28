@@ -726,7 +726,7 @@ async def fetch_custom_company(
                 # every consequence of that is silent:
                 #
                 #   * a published board on ``custom:`` rides the ~10% private-board
-                #     enrichment brake (``routers/internal_enrichment``), and
+                #     enrichment brake (``services/enrichment_claim``), and
                 #   * a private board on ``recipe:`` drops out of the orphan guard
                 #     (``services/database._ORPHANED_CUSTOM_PREDICATE``) and out of
                 #     the owner-scoped read exemption on ``/api/jobs/search``.

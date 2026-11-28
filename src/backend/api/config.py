@@ -152,7 +152,7 @@ class Settings(BaseSettings):
     # tier-0 history (old "intern" titles buried 20k rows down) from outranking
     # every other company's fresh postings. Unclaimed, not absolute: the window
     # SLIDES as rows are enriched, so nothing is walled off forever — see
-    # routers/internal_enrichment.py.
+    # services/enrichment_claim.py.
     enrichment_custom_per_company_cap: int = Field(default=500, gt=0)
 
     # Backend Decider labelling (tasks/enrich_pending.py). OFF by default: with it
