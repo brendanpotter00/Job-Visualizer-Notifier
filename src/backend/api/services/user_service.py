@@ -25,7 +25,7 @@ from psycopg2 import sql
 from psycopg2.extensions import connection as Connection
 from psycopg2.extras import Json
 
-from .enrichment_writer import SUBCATEGORY_PARENT
+from .enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
 from .saved_filters_service import (
     SavedFiltersRow,
     default_saved_filters,
@@ -472,9 +472,10 @@ def complete_onboarding(
        Trend ``'90d'``, from ``default_saved_filters``): the columns' own DB
        defaults are the stale ``'3h'`` / ``'7d'``.
 
-    ``subcategory`` is a software-engineering refinement, so it is saved only
-    when ``software_engineering`` is among ``category``; otherwise it is
-    stored as ``[]`` (no filter).
+    ``subcategory`` refines a category, so a slug is saved only when its own
+    category is among ``category`` (``backend`` needs ``software_engineering``,
+    ``sales`` needs ``business_ops``); the rest, unknown slugs included, are
+    dropped, which can leave ``[]`` (no filter).
 
     ``company_category`` (step 4) follows the saved-filters PUT's exception:
     ``None`` (an SPA that does not send it) keeps the stored value, and a new
@@ -484,8 +485,9 @@ def complete_onboarding(
     the caller upserts it first). Rolls back and re-raises on
     ``psycopg2.Error``.
     """
-    if SUBCATEGORY_PARENT not in category:
-        subcategory = []
+    subcategory = [
+        slug for slug in subcategory if SUBCATEGORY_PARENT_BY_SLUG.get(slug) in category
+    ]
     defaults = default_saved_filters()
     cursor = conn.cursor()
     try:

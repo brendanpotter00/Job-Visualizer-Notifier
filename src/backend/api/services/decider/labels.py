@@ -40,12 +40,7 @@ from typing import Any
 
 import httpx
 
-from ..enrichment_writer import (
-    CATEGORY_SLUGS,
-    LEVEL_SLUGS,
-    SUBCATEGORY_PARENT,
-    SUBCATEGORY_SLUGS,
-)
+from ..enrichment_writer import CATEGORY_SLUGS, LEVEL_SLUGS, subcategories_for
 from .clean import truncate_for_agent
 
 RUBRIC_PATH = Path(__file__).resolve().parents[2] / "data" / "decider_rubric.json"
@@ -382,22 +377,22 @@ async def label_job(
 
 
 def deployable_subcategories(category: str | None, subcategories: list[str]) -> list[str] | None:
-    """Map Decider's subcategories onto what this backend ships TODAY.
-
-    The rubric asks the full decided lists, but the writer only accepts the slugs
-    in ``enrichment_writer.SUBCATEGORY_SLUGS``, and only on ``SUBCATEGORY_PARENT``
-    rows. So:
-      * Decider said none -> ``[]`` (evaluated, none apply — TERMINAL);
-      * the primary is shippable -> the shippable slugs, primary first;
-      * the primary is not shippable yet (a new slug such as ``ai_research``, or
-        any non-SWE slug) -> ``None``: not evaluated under the shipped list, so
-        the column stays NULL and a later run can label it once the slug ships.
-    When the shipped list grows, this follows it with no change here."""
+    """Map Decider's subcategories onto what this backend ships for ``category``
+    (``enrichment_writer.SUBCATEGORIES_BY_CATEGORY``):
+      * Decider said none -> ``[]`` (evaluated, none apply — TERMINAL; the writer
+        turns it into NULL for a category that has no subcategories);
+      * the primary ships for this category -> the shipped slugs, primary first;
+      * the primary does not (a rubric slug added before the backend ships it)
+        -> ``None``: not evaluated under the shipped list, so the column stays
+        NULL and ``classify_reasoning`` keeps the answer for later.
+    Every slug the r3 rubric asks ships today, so the last case needs a rubric
+    that runs ahead of the taxonomy."""
     if not subcategories:
         return []
-    if category != SUBCATEGORY_PARENT or subcategories[0] not in SUBCATEGORY_SLUGS:
+    shipped = subcategories_for(category)
+    if subcategories[0] not in shipped:
         return None
-    return [s for s in subcategories if s in SUBCATEGORY_SLUGS]
+    return [s for s in subcategories if s in shipped]
 
 
 def reasoning(label: DeciderLabel, shipped: list[str] | None, version: str) -> str:
@@ -426,7 +421,8 @@ def enrichment_result(
 ) -> dict[str, Any]:
     """The ``apply_result`` payload for one Decider label:
 
-    * no tags — Decider only classifies;
+    * no ``tags`` key — Decider only classifies, so the writer leaves the row's
+      existing tags alone (a relabelled old-model row keeps its keyword tags);
     * ``locations: []`` and no ``raw_location`` — the writer then never touches
       the job's locations (the location pipeline owns them);
     * ``judge`` not run, so ``needs_human`` is false and the row publishes;
@@ -446,7 +442,6 @@ def enrichment_result(
         "source_id": source_id,
         "category": label.category,
         "level": label.level,
-        "tags": [],
         "clean_description": clean_description,
         "classify_confidence": confidence,
         "classify_reasoning": reasoning(label, subs, rubric.version),

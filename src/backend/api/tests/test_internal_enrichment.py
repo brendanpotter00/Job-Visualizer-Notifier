@@ -59,29 +59,51 @@ _LEVEL_SEED = [
     ("manager", "Manager", 6, None),
     ("new_grad", "New Grad", 1, "entry"),  # child last (self-FK)
 ]
-# Mirrors SCHEMA-7's seed (`*seed_job_subcategories*.py`). Added here the moment
-# the fixture and prod agree again: phase 1 shipped `job_subcategories` EMPTY, so
-# seeding it before SCHEMA-7 would have made every subcategory assertion pass
-# against a state production was not in. `parent_slug` is a real FK onto
-# job_categories, so `software_engineering` above must exist first.
+# Mirrors the post-migration `job_subcategories` (the full dimension in
+# `*decider_subcategories_for_every_category*.py`: 39 rows across four
+# categories, one dense sort order). `parent_slug` is a real FK onto
+# job_categories, so the categories above must exist first. Hand-typed on
+# purpose — `test_seeded_subcategory_rows_equal_code` compares it to the code.
 _SUBCATEGORY_SEED = [
     ("ai_engineering", "AI Engineering", "software_engineering", 0),
-    ("backend", "Backend", "software_engineering", 1),
-    ("data_engineering", "Data Engineering", "software_engineering", 2),
-    ("devops_sre", "DevOps & Site Reliability", "software_engineering", 3),
-    ("embedded_systems", "Embedded & Low-Level Systems", "software_engineering", 4),
-    ("forward_deployed", "Forward Deployed", "software_engineering", 5),
-    ("frontend", "Frontend", "software_engineering", 6),
-    ("full_stack", "Full Stack", "software_engineering", 7),
-    ("growth_engineering", "Growth Engineering", "software_engineering", 8),
-    ("infrastructure_platform", "Infrastructure & Platform", "software_engineering", 9),
-    ("ml_engineering", "Machine Learning", "software_engineering", 10),
-    ("mobile", "Mobile", "software_engineering", 11),
-    ("product_engineering", "Product Engineering", "software_engineering", 12),
-    ("qa_testing", "QA & Testing", "software_engineering", 13),
-    ("quantitative", "Quantitative & Trading Systems", "software_engineering", 14),
-    ("robotics_autonomy", "Robotics & Autonomy", "software_engineering", 15),
-    ("security", "Security", "software_engineering", 16),
+    ("ai_research", "AI Research", "software_engineering", 1),
+    ("backend", "Backend", "software_engineering", 2),
+    ("data_engineering", "Data Engineering", "software_engineering", 3),
+    ("devops_sre", "DevOps & Site Reliability", "software_engineering", 4),
+    ("embedded_systems", "Embedded Systems", "software_engineering", 5),
+    ("forward_deployed", "Forward Deployed", "software_engineering", 6),
+    ("frontend", "Frontend", "software_engineering", 7),
+    ("full_stack", "Full Stack", "software_engineering", 8),
+    ("growth_engineering", "Growth Engineering", "software_engineering", 9),
+    ("infrastructure_platform", "Infrastructure & Platform", "software_engineering", 10),
+    ("low_level_systems", "Low-Level Systems", "software_engineering", 11),
+    ("ml_engineering", "Machine Learning", "software_engineering", 12),
+    ("mobile", "Mobile", "software_engineering", 13),
+    ("product_engineering", "Product Engineering", "software_engineering", 14),
+    ("qa_testing", "QA & Testing", "software_engineering", 15),
+    ("quantitative", "Quantitative & Trading Systems", "software_engineering", 16),
+    ("robotics_autonomy", "Robotics & Autonomy", "software_engineering", 17),
+    ("security", "Security", "software_engineering", 18),
+    ("electrical_hardware", "Electrical Hardware", "hardware_engineer", 19),
+    ("hardware_test", "Hardware Test & Reliability", "hardware_engineer", 20),
+    ("manufacturing_process", "Manufacturing & Process", "hardware_engineer", 21),
+    ("mechanical", "Mechanical Engineering", "hardware_engineer", 22),
+    ("rf_wireless", "RF & Wireless", "hardware_engineer", 23),
+    ("silicon_design", "Silicon Design", "hardware_engineer", 24),
+    ("silicon_verification", "Silicon Verification", "hardware_engineer", 25),
+    ("systems_engineering", "Systems Engineering", "hardware_engineer", 26),
+    ("brand_content_comms", "Brand, Content & Comms", "growth", 27),
+    ("demand_gen_field", "Demand Gen & Field Marketing", "growth", 28),
+    ("performance_lifecycle", "Performance & Lifecycle Marketing", "growth", 29),
+    ("product_marketing", "Product Marketing", "growth", 30),
+    ("customer_success_support", "Customer Success & Support", "business_ops", 31),
+    ("finance_accounting", "Finance & Accounting", "business_ops", 32),
+    ("legal_compliance", "Legal & Compliance", "business_ops", 33),
+    ("program_project_mgmt", "Program & Project Management", "business_ops", 34),
+    ("recruiting", "Recruiting", "business_ops", 35),
+    ("sales", "Sales", "business_ops", 36),
+    ("solutions_engineering", "Solutions Engineering", "business_ops", 37),
+    ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 38),
 ]
 
 # Enrichment-side tables this module truncates itself so writer state never leaks
@@ -875,20 +897,73 @@ class TestApplySubcategories:
             "enrichment_subcategories"
         ] == []
 
-    def test_non_swe_with_a_non_empty_array_is_forced_to_null_with_a_warning(
+    def test_a_category_without_subcategories_is_forced_to_null_with_a_warning(
         self, db_conn
     ):
         self._seed(db_conn, "sub-nonswe")
         warnings = apply_result(
             db_conn,
-            self._base("sub-nonswe", category="growth", subcategories=["backend"]),
+            self._base("sub-nonswe", category="product_manager", subcategories=["backend"]),
             require_judge_pass=False,
         )
         db_conn.commit()
         assert _fetch_listing_facets(db_conn, "sub-nonswe")[
             "enrichment_subcategories"
         ] is None
-        assert any("not 'software_engineering'" in w for w in warnings)
+        assert any("has no subcategories" in w for w in warnings)
+
+    def test_each_category_keeps_only_its_own_slugs(self, db_conn):
+        """A slug of ANOTHER category is dropped with a warning that names its
+        real parent; the category's own slugs are kept, primary first."""
+        self._seed(db_conn, "sub-growth")
+        warnings = apply_result(
+            db_conn,
+            self._base(
+                "sub-growth", category="growth",
+                subcategories=["backend", "product_marketing", "sales"],
+            ),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+        facets = _fetch_listing_facets(db_conn, "sub-growth")
+        assert facets["enrichment_subcategories"] == ["product_marketing"]
+        assert facets["enrichment_subcategory_source"] == "classify"
+        assert any("belongs to 'software_engineering', not 'growth'" in w for w in warnings)
+        assert any("belongs to 'business_ops', not 'growth'" in w for w in warnings)
+
+    @pytest.mark.parametrize(
+        ("category", "subs"),
+        [
+            ("software_engineering", ["ai_research", "low_level_systems"]),
+            ("hardware_engineer", ["silicon_design", "silicon_verification"]),
+            ("growth", ["brand_content_comms"]),
+            ("business_ops", ["program_project_mgmt", "sales"]),
+        ],
+    )
+    def test_every_parent_accepts_its_own_slugs(self, db_conn, category, subs):
+        job_id = f"sub-own-{category}"
+        self._seed(db_conn, job_id)
+        warnings = apply_result(
+            db_conn,
+            self._base(job_id, category=category, subcategories=subs),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+        assert _fetch_listing_facets(db_conn, job_id)["enrichment_subcategories"] == subs
+        assert not any("subcategor" in w for w in warnings), warnings
+
+    def test_a_keyless_payload_that_recategorises_clears_the_stale_array(self, db_conn):
+        """`_UNSET` may only leave the array alone while it belongs to the new
+        category: a SWE array on a row moved to Growth is cleared."""
+        self._seed(db_conn, "sub-move", subcats=["backend"], source="classify")
+        warnings = apply_result(
+            db_conn, self._base("sub-move", category="growth"), require_judge_pass=False
+        )
+        db_conn.commit()
+        facets = _fetch_listing_facets(db_conn, "sub-move")
+        assert facets["enrichment_subcategories"] is None
+        assert facets["enrichment_subcategory_source"] is None
+        assert any("not valid for category 'growth'" in w for w in warnings)
 
     def test_full_stack_suppresses_frontend_and_backend(self, db_conn):
         self._seed(db_conn, "sub-fs")
@@ -964,14 +1039,19 @@ class TestApplySubcategories:
         Refusing here would permanently exclude the human-labelled pool from the
         backfill, and that pool is exactly what the eval gate is built on."""
         self._seed(db_conn, "lock-null")
+        cur = db_conn.cursor()
+        cur.execute(
+            "UPDATE job_listings SET enrichment_category = 'software_engineering', "
+            "enrichment_level = 'mid' WHERE id = 'lock-null'"
+        )
         self._lock(db_conn, "lock-null")
 
         warnings = apply_result(
             db_conn,
             self._base(
-                # The payload's own resolved category has to be SWE — the parent
-                # rule is checked against what THIS payload claims, not against
-                # whatever the locked row happens to hold.
+                # The payload's category has to match the HUMAN's: its slugs were
+                # validated against the payload's category, and the locked row
+                # keeps the human's.
                 "lock-null", category="software_engineering", level="senior",
                 subcategories=["backend"], subcategory_source="backfill",
                 subcategory_confidence=0.9,
@@ -986,9 +1066,31 @@ class TestApplySubcategories:
         assert _fetch_job_enrichment(db_conn, "lock-null")["subcategory_confidence"] == 0.9
         # EVERYTHING ELSE stays refused — the lock is still absolute for the
         # facets a human actually decided.
-        assert facets["enrichment_category"] is None
-        assert facets["enrichment_level"] is None
+        assert facets["enrichment_category"] == "software_engineering"
+        assert facets["enrichment_level"] == "mid"
         assert any("human-corrected" in w for w in warnings)
+
+    def test_a_human_locked_row_of_ANOTHER_category_gets_no_subcategories(self, db_conn):
+        """The human said Growth; a SWE payload's slugs would put SWE
+        specialties on a Growth row, so nothing is written."""
+        self._seed(db_conn, "lock-other")
+        cur = db_conn.cursor()
+        cur.execute(
+            "UPDATE job_listings SET enrichment_category = 'growth' WHERE id = 'lock-other'"
+        )
+        self._lock(db_conn, "lock-other")
+
+        warnings = apply_result(
+            db_conn,
+            self._base("lock-other", subcategories=["backend"]),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+
+        facets = _fetch_listing_facets(db_conn, "lock-other")
+        assert facets["enrichment_category"] == "growth"
+        assert facets["enrichment_subcategories"] is None
+        assert any("skipped: human-corrected" in w for w in warnings)
 
     def test_a_human_locked_row_with_a_NON_NULL_array_is_NOT_written(self, db_conn):
         self._seed(db_conn, "lock-set", subcats=["frontend"], source="human")
@@ -1912,7 +2014,7 @@ class TestWritePath:
                 ],
             },
         ]
-        assert _write_sync(results) == (2, 0, 0)  # BOTH written; bad location degraded
+        assert _write_sync(results) == (2, 0, 0, 0)  # BOTH written; bad location degraded
 
         assert _fetch_listing_facets(db_conn, "r-good")["enrichment_status"] == "done"
         badloc = _fetch_listing_facets(db_conn, "r-badloc")
@@ -1936,7 +2038,7 @@ class TestWritePath:
                 "locations": [],
             },
         ]
-        assert _write_sync(results) == (1, 1, 0)
+        assert _write_sync(results) == (1, 1, 0, 0)
         assert _fetch_listing_facets(db_conn, "r-ok")["enrichment_status"] == "done"
         assert _fetch_job_enrichment(db_conn, "r-nosrc") is None
 
@@ -1995,7 +2097,7 @@ class TestWritePath:
             "level": "mid",
             "tags": ["ghost"],
             "locations": [],
-        }]) == (0, 1, 0)
+        }]) == (0, 1, 0, 0)
         assert _fetch_job_enrichment_by_pk(db_conn, "src-empty", "") is None
         cur = db_conn.cursor()
         cur.execute("SELECT COUNT(*) AS n FROM job_tags WHERE source_id = %s", ("src-empty",))
@@ -2026,7 +2128,7 @@ class TestWritePath:
                     "confidence": "high",   # str, not a float -> degrades
                 }
             ],
-        }]) == (1, 0, 0)
+        }]) == (1, 0, 0, 0)
 
         facets = _fetch_listing_facets(db_conn, "r-typeloc")
         assert facets["enrichment_status"] == "done"                 # labels landed
@@ -2055,7 +2157,7 @@ class TestWritePath:
                 "tags": ["python"],
                 "raw_location": "Berlin",
                 "locations": ["Berlin"],   # a bare string, not a dict
-            }]) == (1, 0, 0)
+            }]) == (1, 0, 0, 0)
 
         facets = _fetch_listing_facets(db_conn, "r-nondictloc")
         assert facets["enrichment_status"] == "done"                 # labels landed
@@ -2081,7 +2183,7 @@ class TestWritePath:
                 "job_listing_id": "  ", "source_id": "google_scraper",
                 "category": "business_ops", "level": "mid", "tags": ["ghost"], "locations": [],
             },
-        ]) == (0, 2, 0)
+        ]) == (0, 2, 0, 0)
         # Neither wrote anything: the seeded row keeps no facets, no orphan side rows.
         assert _fetch_listing_facets(db_conn, "r-ws")["enrichment_status"] is None
         assert _fetch_job_enrichment(db_conn, "r-ws") is None
@@ -2100,7 +2202,7 @@ class TestWritePath:
         assert _write_sync([{
             "job_listing_id": "ghost-id", "source_id": "ghost-src",
             "category": "business_ops", "level": "mid", "tags": ["ghost"], "locations": [],
-        }]) == (0, 1, 0)
+        }]) == (0, 1, 0, 0)
         assert _fetch_job_enrichment_by_pk(db_conn, "ghost-src", "ghost-id") is None
         assert _fetch_tags_by_pk(db_conn, "ghost-src", "ghost-id") == set()
 
@@ -2109,7 +2211,7 @@ class TestWritePath:
         assert _write_sync([{
             "job_listing_id": "r-nulled", "source_id": "google_scraper",
             "category": "underwater_basket_weaving", "level": "mid",
-        }]) == (1, 0, 1)
+        }]) == (1, 0, 1, 0)
 
     # --- SCHEMA-3: the `_UNSET` distinction through validation --------------- #
     #
@@ -2155,7 +2257,7 @@ class TestWritePath:
         self._seed_subcategorised(
             db_conn, "r-v6", ["backend", "full_stack"], "backfill", 0.77
         )
-        assert _write_sync([self._v6_item("r-v6")]) == (1, 0, 0)
+        assert _write_sync([self._v6_item("r-v6")]) == (1, 0, 0, 0)
 
         facets = _fetch_listing_facets(db_conn, "r-v6")
         assert facets["enrichment_subcategories"] == ["backend", "full_stack"]
@@ -2168,7 +2270,7 @@ class TestWritePath:
         self._seed_subcategorised(
             db_conn, "r-null", ["backend"], "classify", 0.55
         )
-        assert _write_sync([self._v6_item("r-null", subcategories=None)]) == (1, 0, 0)
+        assert _write_sync([self._v6_item("r-null", subcategories=None)]) == (1, 0, 0, 0)
 
         facets = _fetch_listing_facets(db_conn, "r-null")
         assert facets["enrichment_subcategories"] is None
@@ -2313,10 +2415,10 @@ class TestTaxonomyParity:
         assert actual == expected  # {'entry': {'entry', 'new_grad'}}
 
     def test_subcategory_slug_set_shape(self):
-        """Seventeen slugs, lowercase, no whitespace, no duplicates."""
+        """Thirty-nine slugs, lowercase, no whitespace, no duplicates."""
         from api.services.enrichment_writer import SUBCATEGORY_SLUGS
 
-        assert len(SUBCATEGORY_SLUGS) == 17
+        assert len(SUBCATEGORY_SLUGS) == 39
         for slug in SUBCATEGORY_SLUGS:
             assert slug == slug.strip().lower()
             assert " " not in slug
@@ -2338,79 +2440,83 @@ class TestTaxonomyParity:
         assert SUBCATEGORY_SLUGS.isdisjoint(CATEGORY_SLUGS)
         assert SUBCATEGORY_SLUGS.isdisjoint(LEVEL_SLUGS)
 
-    def test_subcategory_parent_is_a_real_category(self, db_conn):
-        from api.services.enrichment_writer import CATEGORY_SLUGS, SUBCATEGORY_PARENT
-
-        assert SUBCATEGORY_PARENT in CATEGORY_SLUGS
-        cur = db_conn.cursor()
-        cur.execute(
-            "SELECT 1 FROM job_categories WHERE slug = %s", (SUBCATEGORY_PARENT,)
+    def test_subcategory_parents_are_real_categories(self, db_conn):
+        from api.services.enrichment_writer import (
+            CATEGORY_SLUGS,
+            SUBCATEGORIES_BY_CATEGORY,
         )
-        assert cur.fetchone() is not None, (
-            f"{SUBCATEGORY_PARENT!r} is not a seeded category — the subcategory "
-            "dimension's FK target does not exist"
+
+        assert set(SUBCATEGORIES_BY_CATEGORY) <= CATEGORY_SLUGS
+        cur = db_conn.cursor()
+        cur.execute("SELECT slug FROM job_categories")
+        seeded = {r["slug"] for r in cur.fetchall()}
+        assert set(SUBCATEGORIES_BY_CATEGORY) <= seeded, (
+            "a subcategory parent is not a seeded category — the dimension's FK "
+            "target does not exist"
         )
 
     def test_seeded_subcategory_rows_equal_code(self, db_conn):
-        """FULL EQUALITY, tightened from SCHEMA-5's `<=` now that prod is seeded.
-
-        SCHEMA-5 could only assert a subset: phase 1 shipped
-        `job_subcategories` EMPTY, so an equality assertion would have been a
-        FALSE GREEN, passing only against a fixture that seeded the table. Now
-        that SCHEMA-7 has seeded it, `==` is the assertion that actually catches
-        a slug added to the code and forgotten in a migration (or the reverse).
-        """
-        from api.services.enrichment_writer import (
-            SUBCATEGORY_PARENT,
-            SUBCATEGORY_SLUGS,
-        )
+        """FULL EQUALITY, slug AND parent: the dimension the fixture seeds (a
+        copy of the post-migration table) is exactly the code's map."""
+        from api.services.enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
 
         cur = db_conn.cursor()
         cur.execute("SELECT slug, parent_slug FROM job_subcategories")
-        rows = cur.fetchall()
-        seeded = {r["slug"] for r in rows}
-        assert seeded == set(SUBCATEGORY_SLUGS), (
-            f"in DB not code: {sorted(seeded - set(SUBCATEGORY_SLUGS))}; "
-            f"in code not DB: {sorted(set(SUBCATEGORY_SLUGS) - seeded)}"
-        )
-        for r in rows:
-            assert r["parent_slug"] == SUBCATEGORY_PARENT
+        seeded = {r["slug"]: r["parent_slug"] for r in cur.fetchall()}
+        assert seeded == dict(SUBCATEGORY_PARENT_BY_SLUG)
 
     def test_subcategory_code_matches_migration_seed(self):
-        """The code constant equals SCHEMA-7's seed, IMPORTED not re-typed."""
-        from api.services.enrichment_writer import SUBCATEGORY_SLUGS
+        """The code map equals the newest seed's whole dimension, IMPORTED not
+        re-typed, and every row the older seed inserted is still in it."""
+        from api.services.enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
 
-        sub_mig = _load_enrichment_migration("*seed_job_subcategories*.py")
-        assert SUBCATEGORY_SLUGS == {
-            slug for slug, _label, _order, _parent in sub_mig.ADDED_SUBCATEGORIES
-        }
-        # sort_order is the contiguous set 0..16, so `sorted(SUBCATEGORY_SLUGS)`
-        # reproduces the seed order — a property `enrichment_monitor` and the
-        # frontend fallback both lean on.
-        assert sorted(SUBCATEGORY_SLUGS) == [
-            slug for slug, _label, _order, _parent in sorted(
-                sub_mig.ADDED_SUBCATEGORIES, key=lambda row: row[2]
-            )
-        ]
+        sub_mig = _load_enrichment_migration(
+            "*decider_subcategories_for_every_category*.py"
+        )
+        assert {
+            slug: parent for slug, _label, _order, parent in sub_mig.SUBCATEGORY_ROWS
+        } == dict(SUBCATEGORY_PARENT_BY_SLUG)
+        old = _load_enrichment_migration("*seed_job_subcategories*.py")
+        old_slugs = {slug for slug, _l, _o, _p in old.ADDED_SUBCATEGORIES}
+        assert old_slugs | sub_mig.ADDED_SLUGS == set(SUBCATEGORY_PARENT_BY_SLUG)
+        assert old_slugs.isdisjoint(sub_mig.ADDED_SLUGS)
+
+    def test_subcategory_seed_order_is_dense_and_grouped_by_category(self):
+        """One sort order: category order (the job_categories seed), then
+        label-alphabetical within the category, which is also slug-alphabetical.
+        `ORDER BY sort_order` therefore groups by category."""
+        mig = _load_enrichment_migration()
+        sub_mig = _load_enrichment_migration(
+            "*decider_subcategories_for_every_category*.py"
+        )
+        category_order = {slug: order for slug, _label, order in mig.CATEGORY_SEED}
+        rows = sorted(sub_mig.SUBCATEGORY_ROWS, key=lambda row: row[2])
+        assert [row[2] for row in rows] == list(range(len(rows)))
+        expected = sorted(rows, key=lambda row: (category_order[row[3]], row[0]))
+        assert rows == expected
+        by_label = sorted(rows, key=lambda row: (category_order[row[3]], row[1]))
+        assert by_label == expected
 
     def test_subcategory_seed_parents_exist(self):
-        """Every seeded parent_slug is a LIVE category and equals the constant.
+        """Every seeded parent_slug is a LIVE category.
 
         "Live" matters: `project_manager` was retired by SCHEMA-11, so the base
         seed alone is the wrong denominator here — the same subtraction the
         category parity test does.
         """
-        from api.services.enrichment_writer import SUBCATEGORY_PARENT
+        from api.services.enrichment_writer import SUBCATEGORIES_BY_CATEGORY
 
         mig = _load_enrichment_migration()
         retire_mig = _load_enrichment_migration("*retire_project_manager_category*.py")
-        sub_mig = _load_enrichment_migration("*seed_job_subcategories*.py")
+        sub_mig = _load_enrichment_migration(
+            "*decider_subcategories_for_every_category*.py"
+        )
 
         live_categories = {slug for slug, _label, _order in mig.CATEGORY_SEED}
         live_categories -= set(retire_mig.REMOVED_CATEGORIES)
 
-        parents = {parent for _s, _l, _o, parent in sub_mig.ADDED_SUBCATEGORIES}
-        assert parents == {SUBCATEGORY_PARENT}
+        parents = {parent for _s, _l, _o, parent in sub_mig.SUBCATEGORY_ROWS}
+        assert parents == set(SUBCATEGORIES_BY_CATEGORY)
         assert parents <= live_categories
 
     def test_subcategory_filter_expansion_matches_seed_edges(self):

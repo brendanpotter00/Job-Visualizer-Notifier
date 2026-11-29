@@ -1,4 +1,5 @@
-"""The enrichment CLAIM: hand out a batch of unenriched OPEN jobs, exactly once.
+"""The enrichment CLAIM: hand out a batch of unenriched OPEN jobs, exactly once,
+plus the RELABEL lease for OPEN jobs still carrying a retired model's labels.
 
 The caller is the backend Decider task (``tasks/enrich_pending.py``). The claim
 is ``FOR UPDATE SKIP LOCKED``, so two overlapping claims can never be handed the
@@ -15,7 +16,7 @@ from typing import Any
 from scripts.shared.constants import CUSTOM_SOURCE_PREFIX
 
 from ..config import settings
-from .enrichment_monitor import DESCRIPTION_SQL
+from .enrichment_monitor import DECIDER_TAXONOMY_PREFIX, DESCRIPTION_SQL
 
 # RETURNING projection of a claimed row: what the task needs to label it.
 # The description COALESCEs across the real per-ATS storage shapes (Ashby/Lever:
@@ -214,6 +215,67 @@ def _claim_custom(cur: Any, budget: int, desc_guard: str) -> list[Any]:
         "  LIMIT %s FOR UPDATE SKIP LOCKED"
         f") RETURNING {JOB_PROJECTION}",
         (candidates, budget),
+    )
+    rows: list[Any] = cur.fetchall()
+    return rows
+
+
+def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
+    """Lease up to ``limit`` OPEN rows that still carry a RETIRED model's labels.
+
+    The relabel tier. ~41k OPEN rows were labelled by the retired laptop models
+    (``taxonomy_version`` ``v6+…``/``v7+…``) and are ``enrichment_status='done'``,
+    so the ordinary claim (``enrichment_status IS NULL``) never sees them again.
+    The task calls this with the batch's SPARE capacity only, after
+    ``claim_batch``, so new jobs always go first and the per-run cap is shared.
+
+    Eligible: OPEN, ``'done'``, its ``job_enrichment`` row is not a Decider label
+    (``taxonomy_version`` not ``pplx-…``, or NULL) and not human-corrected, and
+    its subcategories are not a human's. Once none are left it claims nothing,
+    with no flag. A job reopened with old labels becomes eligible again.
+
+    THE LEASE KEEPS THE LABELS VISIBLE. ``enrichment_status`` stays ``'done'``
+    and only ``enrichment_claimed_at`` is stamped, so the category, level and
+    subcategories every read path serves are untouched until ``apply_result``
+    overwrites them in one UPDATE (which also clears the lease). Flipping the
+    row to ``'claimed'`` would change ``enrichmentStatus`` on ``/api/jobs`` and
+    let ``reclaim_expired_claims`` hand it to the new-job queue with NULL
+    status. A crashed or failed run's lease simply expires: a
+    lease older than ``ENRICHMENT_CLAIM_TTL_MINUTES`` is eligible again, the
+    same TTL as the ordinary claim.
+
+    Same ``FOR UPDATE SKIP LOCKED``, title tiers and recency as the published
+    claim, over every source (no custom split — this is a one-off, finite set).
+    """
+    if limit <= 0:
+        return []
+    desc_guard = (
+        "" if settings.enrichment_claim_without_description
+        else f"  AND {DESCRIPTION_SQL} IS NOT NULL "
+    )
+    cur.execute(
+        "UPDATE job_listings SET enrichment_claimed_at = now() "
+        "WHERE (source_id, id) IN ("
+        "  SELECT source_id, id FROM job_listings "
+        "  WHERE enrichment_status = 'done' AND status = 'OPEN' "
+        "  AND (enrichment_claimed_at IS NULL "
+        "       OR enrichment_claimed_at < now() - make_interval(mins => %s)) "
+        "  AND enrichment_subcategory_source IS DISTINCT FROM 'human' "
+        "  AND NOT EXISTS ("
+        "    SELECT 1 FROM job_enrichment je "
+        "    WHERE je.source_id = job_listings.source_id "
+        "    AND je.job_listing_id = job_listings.id "
+        "    AND (je.taxonomy_version LIKE %s OR je.human_corrected_at IS NOT NULL)"
+        "  ) "
+        f"{desc_guard}"
+        f"  ORDER BY {_TITLE_TIER_SQL}, first_seen_at DESC "
+        "  LIMIT %s FOR UPDATE SKIP LOCKED"
+        f") RETURNING {JOB_PROJECTION}",
+        (
+            settings.enrichment_claim_ttl_minutes,
+            DECIDER_TAXONOMY_PREFIX + "%",
+            limit,
+        ),
     )
     rows: list[Any] = cur.fetchall()
     return rows

@@ -30,9 +30,8 @@ from .enrichment_writer import (
     LEVEL_SLUGS,
     MAX_SUBCATEGORIES,
     MAX_TAGS_PER_JOB,
-    SUBCATEGORY_PARENT,
-    SUBCATEGORY_SLUGS,
     SUBCATEGORY_SOURCES,
+    subcategories_for,
 )
 
 logger = logging.getLogger(__name__)
@@ -238,36 +237,42 @@ class _Unset:
 _UNSET = _Unset()
 
 
+def _subcategory_slugs_for(cur: Any, category: str) -> set[str]:
+    """The subcategories a job of ``category`` may carry, from the LIVE
+    dimension (the same rule as the category/level validation), falling back to
+    the code map while the dimension has no rows for this category yet."""
+    cur.execute(
+        "SELECT slug FROM job_subcategories WHERE parent_slug = %s", (category,)
+    )
+    return {r["slug"] for r in cur.fetchall()} or set(subcategories_for(category))
+
+
 def _validate_subcategories(
-    cur: Any, value: list[str] | None, category: str | None
+    cur: Any, value: list[str] | None, category: str
 ) -> list[str] | None:
-    """Validate an EXPLICITLY SENT subcategory array for a correction.
+    """Validate an EXPLICITLY SENT subcategory array for a correction to a
+    category that has subcategories.
 
     Never called for the absent-key case — that is handled by the caller, and
     keeping the two apart is the whole point (see `apply_correction`).
 
     Order is PRESERVED and dedupe is order-preserving: index 0 is the primary
-    specialty, so `set()` anywhere in this function would be a bug.
+    specialty, so `set()` anywhere in this function would be a bug. A slug of
+    ANOTHER category is a 409 like an unknown one: the parent constraint an
+    array column has no FK to express.
     """
     if value is None:
         return None
-    if category != SUBCATEGORY_PARENT:
-        # The parent constraint an array column has no FK to express.
-        raise CorrectionError(
-            f"subcategories are only valid for category {SUBCATEGORY_PARENT!r}, "
-            f"got {category!r}"
-        )
-    # Live dims first — the same pattern as the category/level validation two
-    # lines above. Phase 1 ships job_subcategories EMPTY, so the code constants
-    # are what actually answer until SCHEMA-7 seeds it.
-    allowed = _facet_slugs(cur, "job_subcategories") or set(SUBCATEGORY_SLUGS)
+    allowed = _subcategory_slugs_for(cur, category)
     cleaned: list[str] = []
     for raw in value:
         slug = str(raw).strip().lower()
         if not slug:
             continue
         if slug not in allowed:
-            raise CorrectionError(f"unknown subcategory slug {slug!r}")
+            raise CorrectionError(
+                f"unknown subcategory slug {slug!r} for category {category!r}"
+            )
         if slug not in cleaned:      # order-preserving dedupe; NEVER set()
             cleaned.append(slug)
     if len(cleaned) > MAX_SUBCATEGORIES:
@@ -304,30 +309,37 @@ def apply_correction(
     `subcategories_provided='subcategories' in body.model_fields_set`. Do not
     "simplify" the branch below into `if subcategories is None`.
 
-    | resolved category | key sent?     | what happens to enrichment_subcategories |
-    |-------------------|---------------|------------------------------------------|
-    | SWE               | not sent      | **UNTOUCHED** — not in the SET list       |
-    | SWE               | a list        | validated, order-preserving, primary first|
-    | SWE               | explicit null | set to NULL — an explicit re-queue        |
-    | another slug      | not sent      | forced to `'{}'`                          |
-    | another slug      | null or `[]`  | forced to `'{}'`                          |
-    | another slug      | non-empty     | **409** — CorrectionError                 |
-    | NULL (unlabelled) | not sent      | **UNTOUCHED**                             |
-    | NULL (unlabelled) | non-empty     | **409**                                   |
-    | NULL (unlabelled) | null or `[]`  | written as sent                           |
+    "Has subcategories" = the category is a key of
+    `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` (SWE, Hardware, Growth,
+    Business Ops); Product Manager and Data Scientist have none.
+
+    | resolved category    | key sent?     | what happens to enrichment_subcategories |
+    |----------------------|---------------|------------------------------------------|
+    | has subcategories    | not sent      | **UNTOUCHED** if the row was this (or no) |
+    |                      |               | category and its slugs fit; else NULL     |
+    | has subcategories    | a list        | validated against THIS category, ordered  |
+    | has subcategories    | explicit null | set to NULL — an explicit re-queue        |
+    | has none             | not sent      | forced to `'{}'`                          |
+    | has none             | null or `[]`  | forced to `'{}'`                          |
+    | has none             | non-empty     | **409** — CorrectionError                 |
+    | NULL (unlabelled)    | not sent      | **UNTOUCHED**                             |
+    | NULL (unlabelled)    | non-empty     | **409**                                   |
+    | NULL (unlabelled)    | null or `[]`  | written as sent                           |
 
     The UNTOUCHED row is the fix, and it is not cosmetic. Appending
     `enrichment_subcategories = %s` unconditionally would mean a LEVEL-ONLY
     correction NULLs the array and then stamps `human_corrected_at`, locking the
     row — so no backfill could ever repair it. Silent, permanent, and invisible
-    in the response.
+    in the response. It only holds while the category is unchanged: a stored
+    array names the OLD category's specialties, and nobody has evaluated the new
+    one's, so a re-categorisation without the key NULLs it.
 
     The `category IS NULL` rows are deliberately UNTOUCHED rather than forced to
     `'{}'`. A NULL category means "not labelled", not "labelled as something
-    other than software engineering", so writing the terminal empty array would
-    be asserting a fact nobody established — and it would do so on exactly the
+    without subcategories", so writing the terminal empty array would be
+    asserting a fact nobody established — and it would do so on exactly the
     level-only correction path this step exists to protect. Forcing only fires
-    for an EXPLICIT non-SWE slug.
+    for an EXPLICIT category that has no subcategories.
 
     `enrichment_subcategory_source` is written alongside, and only alongside:
     `'human'` whenever an array is written (including the forced `'{}'`), and
@@ -353,22 +365,40 @@ def apply_correction(
         # "sent null" from "not sent".
         write_subcategories = False
         subcategory_value: list[str] | None = None
-        if category == SUBCATEGORY_PARENT:
+        if category is not None and subcategories_for(category):
             if subcategories_provided:
                 write_subcategories = True
                 subcategory_value = _validate_subcategories(cur, subcategories, category)
-            # else: NOT SENT -> leave the column out of the SET list entirely.
+            else:
+                cur.execute(
+                    "SELECT enrichment_category, enrichment_subcategories "
+                    "FROM job_listings WHERE source_id = %s AND id = %s",
+                    (source_id, job_listing_id),
+                )
+                current = cur.fetchone()
+                if current is not None and (
+                    current["enrichment_category"] not in (None, category)
+                    or not set(current["enrichment_subcategories"] or [])
+                    <= subcategories_for(category)
+                ):
+                    # RE-CATEGORISED without the key: the stored array names the
+                    # old category's specialties (or says none of them apply),
+                    # and nobody has evaluated this one's, so it is re-queued.
+                    write_subcategories = True
+                    subcategory_value = None
+                # else: NOT SENT on an unchanged (or never-set) category -> leave
+                # the column out of the SET list entirely.
         elif subcategories_provided and subcategories:
-            # A non-empty array under any other category is a client bug: the
-            # parent constraint an array column has no FK to express.
+            # A non-empty array under a category without subcategories (or no
+            # category) is a client bug: the parent constraint an array column
+            # has no FK to express.
             raise CorrectionError(
-                f"subcategories are only valid for category "
-                f"{SUBCATEGORY_PARENT!r}, got {category!r}"
+                f"category {category!r} has no subcategories; got {subcategories!r}"
             )
         elif category is not None:
-            # An EXPLICIT non-SWE slug: "no SWE specialty" is a true and
-            # permanent statement about this job, so write the terminal empty
-            # array whether or not the client sent the key.
+            # An EXPLICIT category without subcategories: "no specialty" is a
+            # true and permanent statement about this job, so write the terminal
+            # empty array whether or not the client sent the key.
             write_subcategories = True
             subcategory_value = []
         elif subcategories_provided:
@@ -432,9 +462,9 @@ def apply_correction(
         # satisfies §1.2's hard invariant ("confidence MUST be null when the
         # array is `[]` or null") on the two paths that reach it here: an
         # explicit re-queue (`null`) and the forced `'{}'` of a re-categorise
-        # away from SWE. Guarded on `write_subcategories` for the same reason
-        # the array itself is: a LEVEL-ONLY correction must leave the whole
-        # subcategory triple exactly as it found it.
+        # to a category without subcategories. Guarded on `write_subcategories`
+        # for the same reason the array itself is: a LEVEL-ONLY correction must
+        # leave the whole subcategory triple exactly as it found it.
         # The INSERT arm needs no equivalent — a row created here has never
         # carried a confidence, and the column is omitted (so NULL).
         cur.execute(
@@ -744,15 +774,15 @@ def get_facets(conn: Connection) -> dict[str, list[dict[str, Any]]]:
         # process running ahead of the migration must render today's flat
         # dropdown rather than 500 the catalog for every visitor.
         #
-        # PHASE 2 (SCHEMA-7) SEEDS THE SEVENTEEN ROWS, so this arm now returns a
-        # populated list. Seeding IS the user-visible publish — the reveal flag
-        # is a second, independent gate on the TREE, not on these options.
+        # The seed migrations publish 39 rows across four categories. Seeding IS
+        # the user-visible publish — the reveal flag is a second, independent
+        # gate on the TREE, not on these options.
         #
-        # `parent_slug` here is a GROUPING edge ('software_engineering' on every
-        # row), NOT the filter-expansion edge `job_levels` uses for
-        # new_grad ⊂ entry. Same field name on the wire, two meanings; the
-        # frontend must never feed this one to the level-expansion builder,
-        # which would silently expand one category selection into seventeen.
+        # `parent_slug` here is a GROUPING edge (the row's category), NOT the
+        # filter-expansion edge `job_levels` uses for new_grad ⊂ entry. Same
+        # field name on the wire, two meanings; the frontend must never feed
+        # this one to the level-expansion builder, which would silently expand
+        # one category selection into all of its subcategories.
         subcategories: list[dict[str, Any]] = []
         if _regclass(cur, "job_subcategories"):
             cur.execute(

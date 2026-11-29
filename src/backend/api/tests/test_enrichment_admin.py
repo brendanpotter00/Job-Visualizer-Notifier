@@ -15,6 +15,7 @@ itself the same way test_admin_router does).
 import json
 from datetime import datetime, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 from .conftest import _insert_company, _insert_job, _make_job
@@ -347,17 +348,88 @@ class TestAdminEnrichmentCorrect:
     def test_recategorising_away_from_swe_clears_the_confidence_too(
         self, client, db_conn
     ):
-        """The forced `'{}'` path. `[]` is terminal, so the score beside it has
-        nothing left to score."""
+        """The forced `'{}'` path (a category without subcategories). `[]` is
+        terminal, so the score beside it has nothing left to score."""
         _seed_flagged_job(db_conn, subcategories=["backend"],
                           subcategory_source="classify", subcategory_confidence=0.88)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "product_manager", "level": "mid"},
+        )
+        assert resp.status_code == 200, resp.text
+        assert self._subcats(db_conn)["subcats"] == []
+        assert self._confidence(db_conn) is None
+
+    def test_recategorising_to_another_parent_without_the_key_requeues(
+        self, client, db_conn
+    ):
+        """Growth has its own subcategories: the stored SWE array does not fit
+        it, and nobody evaluated Growth's, so the row goes back to NULL (not the
+        terminal `'{}'`), source and confidence with it."""
+        _seed_flagged_job(db_conn, category="software_engineering", level="mid",
+                          subcategories=["backend"], subcategory_source="classify",
+                          subcategory_confidence=0.88)
         resp = client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
             json={"category": "growth", "level": "mid"},
         )
         assert resp.status_code == 200, resp.text
-        assert self._subcats(db_conn)["subcats"] == []
+        row = self._subcats(db_conn)
+        assert row["subcats"] is None
+        assert row["source"] is None
         assert self._confidence(db_conn) is None
+
+    def test_a_swe_empty_array_moved_to_another_parent_requeues(self, client, db_conn):
+        """`'{}'` said "no SWE specialty" — not "no Business Ops specialty"."""
+        _seed_flagged_job(db_conn, category="software_engineering", level="mid",
+                          subcategories=[], subcategory_source="classify")
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "business_ops", "level": "mid"},
+        )
+        assert resp.status_code == 200, resp.text
+        assert self._subcats(db_conn)["subcats"] is None
+
+    def test_an_unchanged_parent_without_the_key_leaves_its_array(self, client, db_conn):
+        _seed_flagged_job(db_conn, category="business_ops", level="mid",
+                          subcategories=["sales"], subcategory_source="classify")
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "business_ops", "level": "senior"},
+        )
+        assert resp.status_code == 200, resp.text
+        row = self._subcats(db_conn)
+        assert row["subcats"] == ["sales"]
+        assert row["source"] == "classify"
+
+    @pytest.mark.parametrize(
+        ("category", "subs"),
+        [
+            ("software_engineering", ["ai_research"]),
+            ("hardware_engineer", ["silicon_design", "rf_wireless"]),
+            ("growth", ["product_marketing"]),
+            ("business_ops", ["sales", "recruiting"]),
+        ],
+    )
+    def test_every_parent_takes_a_human_list(self, client, db_conn, category, subs):
+        _seed_flagged_job(db_conn)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": category, "subcategories": subs},
+        )
+        assert resp.status_code == 200, resp.text
+        row = self._subcats(db_conn)
+        assert row["subcats"] == subs
+        assert row["source"] == "human"
+
+    def test_a_slug_of_another_category_is_a_409(self, client, db_conn):
+        _seed_flagged_job(db_conn)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "growth", "subcategories": ["sales"]},
+        )
+        assert resp.status_code == 409
+        assert "sales" in resp.json()["detail"]
 
     def test_a_LEVEL_ONLY_correction_leaves_the_confidence_alone(
         self, client, db_conn
@@ -434,12 +506,13 @@ class TestAdminEnrichmentCorrect:
         assert resp.status_code == 409, resp.text
 
     def test_non_swe_forces_the_terminal_empty_array(self, client, db_conn):
-        """Re-categorizing away from SWE ends the row's subcategory life."""
+        """Re-categorizing to a category WITHOUT subcategories ends the row's
+        subcategory life."""
         _seed_flagged_job(db_conn, subcategories=["backend"],
                           subcategory_source="classify")
         resp = client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
-            json={"category": "growth", "level": "mid"},
+            json={"category": "data_scientist", "level": "mid"},
         )
         assert resp.status_code == 200, resp.text
         row = self._subcats(db_conn)
@@ -892,23 +965,30 @@ class TestJobFacets:
 
         The prod equivalent is
         `curl .../api/jobs/facets | jq '[.subcategories|length,(.categories|length)]'`
-        returning `[17, 6]`.
+        returning `[39, 6]`.
         """
         body = client.get("/api/jobs/facets").json()
 
         assert set(body) >= {"categories", "levels", "subcategories"}
         subs = body["subcategories"]
-        assert len(subs) == 17
+        assert len(subs) == 39
         assert len(body["categories"]) == 6
         assert "project_manager" not in [c["slug"] for c in body["categories"]]
 
-        # `parentSlug` on THIS dimension is a GROUPING edge — uniformly the one
-        # parent category — and must never be fed to the client's LEVEL
+        # `parentSlug` on THIS dimension is a GROUPING edge — the category each
+        # row belongs to — and must never be fed to the client's LEVEL
         # expansion builder, where the same field name means something else.
-        assert [s["parentSlug"] for s in subs] == ["software_engineering"] * 17
-
-        # Ordered by sort_order, contiguous 0..16.
-        assert [s["sortOrder"] for s in subs] == list(range(17))
-        assert [s["slug"] for s in subs] == sorted(s["slug"] for s in subs)
-        assert subs[1]["slug"] == "backend"
-        assert subs[1]["label"] == "Backend"
+        # Ordered by sort_order, contiguous 0..38, grouped by category.
+        assert [s["sortOrder"] for s in subs] == list(range(39))
+        parents = [s["parentSlug"] for s in subs]
+        assert parents == (
+            ["software_engineering"] * 19 + ["hardware_engineer"] * 8
+            + ["growth"] * 4 + ["business_ops"] * 8
+        )
+        swe = [s["slug"] for s in subs if s["parentSlug"] == "software_engineering"]
+        assert swe == sorted(swe)
+        assert subs[2]["slug"] == "backend"
+        assert subs[2]["label"] == "Backend"
+        by_slug = {s["slug"]: s["label"] for s in subs}
+        assert by_slug["program_project_mgmt"] == "Program & Project Management"
+        assert by_slug["embedded_systems"] == "Embedded Systems"
