@@ -6,6 +6,11 @@ the retired laptop enricher's taxonomy skill (restated under Levels below). Wher
 two disagree, the README's 2026-11-27 decisions win (they move some roles between
 categories). The labeller never sees Decider output.
 
+**Updated 2026-11-29** (user decisions, see
+`docs/implementations/financeSplitManagerLevel/EXPERIMENT.md`): `finance_accounting` is
+split into `finance` and `accounting`, and management-tier "<function> Manager" titles
+are level `manager` (Levels rule 5).
+
 For each job, give:
 - `category`: exactly one of the 6 categories below.
 - `level`: exactly one of the 7 levels below.
@@ -95,7 +100,7 @@ A generic "Software Engineer" with no stated specialty is `[]`.
 
 Optics gets no slug.
 
-### business_ops (8)
+### business_ops (9)
 | slug | covers |
 |---|---|
 | `sales` | Account executives, account managers, sales reps and leaders, SDRs, BDRs, business development. |
@@ -103,7 +108,8 @@ Optics gets no slug.
 | `solutions_engineering` | Solutions and sales engineers, solutions architects, pre-sales, customer engineers who demo, scope and advise. |
 | `program_project_mgmt` | Program, project and delivery managers, TPMs, scrum masters, PMO. |
 | `legal_compliance` | Legal, compliance, risk, fraud and AML, GRC, policy. |
-| `finance_accounting` | Accountants, controllers, tax, FP&A, treasury. |
+| `finance` | Finance, not the books: FP&A, strategic and corporate finance, treasury, financial analysts and finance business partners, corporate development, investor relations. A finance leader over both (Head of Finance, VP Finance, CFO) is `finance`, with `accounting` second when the posting also runs the books. |
+| `accounting` | The books: accountants, the close and general ledger, controllership, revenue, technical and fund accounting, tax, audit (internal and external), payroll, AP/AR and billing. |
 | `supply_chain_procurement` | Supply chain, sourcing, procurement, buyers, logistics, planning. |
 | `recruiting` | Recruiters, sourcers, talent acquisition, recruiting coordinators. |
 
@@ -132,14 +138,18 @@ No subcategories: always `[]`.
 | `mid` | Engineer II or grade II, about 2-4 years, or no explicit seniority signal at all (the default). |
 | `senior` | "Senior", "Sr.", "Lead" or "Tech Lead" in the title, Engineer III, or about 5-7 years required when the title has no seniority word. |
 | `senior_plus` | "Staff", "Senior Staff", "Principal", "Distinguished", "Fellow", staff-scope "Architect", or about 8+ years required when the title has no seniority word. |
-| `manager` | Manages people: Engineering Manager, "Manager, <function>", "Senior Manager, <function>", Director, Head of, VP, or a posting that says the role has direct reports. |
+| `manager` | Manages people or holds a management-tier title: Engineering Manager, "Manager, <function>", "Senior Manager, <function>", Director, Head of, VP, a posting that says the role has direct reports, or a management-tier "<function> Manager" (rule 5). |
 
 Rules, in order:
 1. **A seniority word in the title sets the tier**, whatever the years say ("Senior" asking for 10+ years is still senior).
 2. **Only with no seniority word, use the stated years by their lower bound**: "4+ years" is mid, "5+ years" is senior, "8+ years" is senior_plus. A years figure under "Preferred" still counts.
 3. **With neither, choose `mid`.** Difficulty, ownership, agency or mission language is never a seniority signal.
 4. **When a title lists two levels** ("Software Engineer II & Senior Software Engineer", "Senior/Staff"), choose the lower one. "Senior Staff" is one level, `senior_plus`.
-5. **Manager only for real people management.** "Tech Lead", "Technical Lead" and "Team Lead" are senior individual contributors unless the posting says they manage people. "<function> Manager" titles that are individual contributors (Product Manager, Account Manager, Program Manager, Customer Success Manager, Product Marketing Manager) are judged by their seniority signals, not as `manager`.
+5. **Manager for people management or a management-tier title.**
+   - **Management tier → `manager`**, even when the posting states no direct reports: "<function> Manager" and "Senior <function> Manager" where the function uses Manager as a rank — accounting (general ledger, revenue, technical, fund accounting), finance (FP&A, treasury), audit, payroll, tax, HR and people, recruiting and talent acquisition, office, and any "Operations Manager" (business, site, field, workplace, facilities operations).
+   - **Individual roles everywhere → judged by their seniority signals**, never `manager` from the title alone: product, program, project, delivery, account, customer success, client and relationship, partner, partnership and alliance, sourcing, commodity, supply, vendor and category managers, and marketing-channel managers (product, field, partner, performance, lifecycle, content, brand, community marketing).
+   - **Any other "<function> Manager"** (compliance, contracts, policy, strategy, sales, solutions, enablement, …) is `manager` only if the posting states reports or a team the person leads; otherwise judge it by its seniority signals.
+   - "Tech Lead", "Technical Lead" and "Team Lead" are senior individual contributors unless the posting says they manage people.
 6. **A sales "Director"** who is an individual seller (owns accounts or a quota, no team mentioned) is not `manager`; label it `senior_plus`. A director who leads a sales team is `manager`.
 7. **"Member of Technical Staff" is not a seniority signal**: bare MTS is `mid` unless a level word or years say otherwise. AMTS is entry, SMTS senior, LMTS and PMTS senior_plus.
 8. **Intern vs new grad**: a student who returns to school is `intern`, even with a class year. When unsure between `new_grad` and `entry`, choose `entry`.
