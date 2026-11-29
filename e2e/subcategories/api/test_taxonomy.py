@@ -6,12 +6,12 @@ vacuous if the slug set moves — a filter on a slug nobody publishes any more
 matches nothing, and "matches nothing" is what half of them expect.
 
 This is also the one place the import direction is allowed to close.
-`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 17 rather than importing
+`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 39 rather than importing
 them, precisely so a gate cannot read the taxonomy out of the code it is
 gating; here the three copies are made to agree:
 
     fixtures.py  (the gate's own declaration)
-      == enrichment_writer.SUBCATEGORY_SLUGS  (the code arbiter)
+      == enrichment_writer.SUBCATEGORIES_BY_CATEGORY  (the code arbiter)
       == job_subcategories                     (the seeded dimension)
       == GET /api/jobs/facets                  (what the UI tree is built from)
 
@@ -26,11 +26,11 @@ import fixtures
 from conftest import db, DB_DSN, dump_json
 
 
-def test_sc00_the_gate_and_the_code_agree_on_the_seventeen_slugs():
+def test_sc00_the_gate_and_the_code_agree_on_the_slugs():
     from api.services.enrichment_writer import (
         MAX_SUBCATEGORIES,
+        SUBCATEGORIES_BY_CATEGORY,
         SUBCATEGORY_FILTER_EXPANSION,
-        SUBCATEGORY_PARENT,
         SUBCATEGORY_SLUGS,
     )
 
@@ -42,9 +42,15 @@ def test_sc00_the_gate_and_the_code_agree_on_the_seventeen_slugs():
         "Update fixtures.EXPECTED_SUBCATEGORY_SLUGS *deliberately*, and check whether "
         "any case's expected set changed with it."
     )
-    assert SUBCATEGORY_PARENT == fixtures.SWE_CATEGORY, (
-        f"the subcategory dimension now hangs off {SUBCATEGORY_PARENT!r}, not "
-        f"{fixtures.SWE_CATEGORY!r} — SC-01's whole premise moved"
+    code_tree = {c: sorted(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()}
+    gate_tree = {c: sorted(s) for c, s in fixtures.EXPECTED_SUBCATEGORIES_BY_CATEGORY.items()}
+    assert code_tree == gate_tree, (
+        f"a slug moved parent category: code says {code_tree!r}, the gate expects "
+        f"{gate_tree!r}"
+    )
+    assert fixtures.NON_SWE_CATEGORY not in SUBCATEGORIES_BY_CATEGORY, (
+        f"{fixtures.NON_SWE_CATEGORY!r} now has subcategories — SC-01's control "
+        "category is no longer one that may not carry any"
     )
     assert MAX_SUBCATEGORIES == 2, (
         f"MAX_SUBCATEGORIES is {MAX_SUBCATEGORIES}; the fixture corpus seeds a "
@@ -70,16 +76,22 @@ def test_sc00_the_seeded_dimension_matches(db_conn, case_dir):
 
     slugs = [r["slug"] for r in rows]
     assert sorted(slugs) == sorted(fixtures.EXPECTED_SUBCATEGORY_SLUGS), (
-        f"job_subcategories holds {len(slugs)} rows {slugs!r}; expected the 17 seeded "
-        "by migration 5a7d3e9c1b46"
+        f"job_subcategories holds {len(slugs)} rows {slugs!r}; expected the "
+        f"{len(fixtures.EXPECTED_SUBCATEGORY_SLUGS)} seeded by the job_subcategories "
+        "migrations"
     )
-    assert slugs == sorted(slugs), (
-        "the seed's sort_order no longer reproduces `sorted(SUBCATEGORY_SLUGS)`. The "
-        "seed is DERIVED from that sort on both sides precisely so inserting a slug "
-        "renumbers everything after it; a hand-numbered row breaks that."
+    assert slugs == fixtures.EXPECTED_SUBCATEGORY_SLUGS, (
+        "the seed's sort_order no longer groups by category (SWE, Hardware, Growth, "
+        "Business Ops) and then sorts alphabetically within each category"
     )
-    assert {r["parent_slug"] for r in rows} == {fixtures.SWE_CATEGORY}, (
-        "a subcategory row hangs off something other than software_engineering"
+    parents = {r["slug"]: r["parent_slug"] for r in rows}
+    expected_parents = {
+        slug: category
+        for category, slugs_ in fixtures.EXPECTED_SUBCATEGORIES_BY_CATEGORY.items()
+        for slug in slugs_
+    }
+    assert parents == expected_parents, (
+        "a subcategory row hangs off the wrong parent category"
     )
 
 
@@ -93,7 +105,8 @@ def test_sc00_the_facets_endpoint_publishes_the_same_list(http, case_dir):
 
     published = sorted(option["slug"] for option in body.get("subcategories", []))
     assert published == sorted(fixtures.EXPECTED_SUBCATEGORY_SLUGS), (
-        f"GET /api/jobs/facets published {published!r}; expected the 17 slugs. The "
+        f"GET /api/jobs/facets published {published!r}; expected the "
+        f"{len(fixtures.EXPECTED_SUBCATEGORY_SLUGS)} slugs. The "
         "frontend gates the tree on `flag && facets.subcategories.length > 0`, so an "
         "empty or short list here renders a parent row that expands into nothing."
     )

@@ -13,9 +13,9 @@ Two compositions, because they fail differently:
                             isolate its fixtures
 
 And the ONE deliberate exception to "every dimension ANDs" (bottom of this
-file): a subcategory is a software-engineering specialty, so beside another
-selected category it narrows only the SWE rows and that category keeps all of
-its rows.
+file): a subcategory narrows only its own category, so beside another
+selected category it narrows only that parent's rows (here SWE) and the other
+category keeps all of its rows.
 """
 
 from __future__ import annotations
@@ -157,8 +157,8 @@ def test_sc03_three_dimensions_still_and(http):
 
 # --- The specialty scope (onboarding PR, PLAN.md §7 of e2e/onboarding) --------
 #
-# A subcategory is a SOFTWARE ENGINEERING specialty, so it narrows only the
-# software rows. Another selected category keeps ALL of its rows. This replaced
+# A subcategory narrows only its own category (`backend` -> the software rows).
+# Another selected category keeps ALL of its rows. This replaced
 # the old rule ("a subcategory paired with the wrong parent is unsatisfiable"),
 # deliberately: the first-sign-in questions let a reader pick Product Manager
 # AND Backend, and under the old rule that answer hid every Product Manager job.

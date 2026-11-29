@@ -215,7 +215,7 @@ export async function expectQuestionsNeverOpen(
 // --- Controls ----------------------------------------------------------------
 
 /** A category row on question 1. Software Engineering's accessible name also
- * carries its specialty count (Chromium computes "Software Engineering , 17
+ * carries its specialty count (Chromium computes "Software Engineering , 19
  * specialties" — the visually hidden span adds the space); the anchored end
  * keeps "Growth" from matching the "Growth Engineering" chip. */
 export function roleBox(dialog: Locator, label: string): Locator {
