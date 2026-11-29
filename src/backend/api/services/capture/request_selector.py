@@ -425,7 +425,7 @@ def prefilter_candidates(responses: list[Any]) -> list[Candidate]:
 # all four: removing either optional from any one of them fails a test.
 #
 # ``description`` (Δ2) is the whole reason custom-company jobs got zero enrichment rows:
-# the claim in ``routers/internal_enrichment`` has no source filter at all — the ONLY
+# the claim in ``services/enrichment_claim`` has no source filter at all — the ONLY
 # thing excluding them is ``enrichment_monitor.DESCRIPTION_SQL IS NOT NULL``, which
 # reads ``details->>'description'``, and a closed six-key object with no description key
 # meant the model could not return one even while looking straight at 5.8 KB of it.

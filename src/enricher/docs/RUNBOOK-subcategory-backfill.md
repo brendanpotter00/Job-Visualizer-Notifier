@@ -125,8 +125,8 @@ in rows/day and seconds/tick.
 
 * `inbox.status` is **pipeline** state, not job state:
   `CHECK (status IN ('claimed','cleaned','enriched','sent','failed'))` (`store.py:75-76`).
-* JVN's `_JOB_PROJECTION` (`internal_enrichment.py:61-72`) narrows `details` to
-  exactly `department` + `experience_level`, **so JVN has never shipped the
+* JVN's `JOB_PROJECTION` (`services/enrichment_claim.py`) narrows `details` to
+  exactly `experience_level`, **so JVN has never shipped the
   enricher a status or company tags.**
 
 Backfilling CLOSED jobs is pure waste, so the scope is exported from prod

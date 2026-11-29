@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decider in the Backend</title>
+<style>
+  :root {
+    --bg: #fbfbf9; --ink: #1d232b; --muted: #5d6773; --line: #dde1e5;
+    --card: #ffffff; --accent: #1f6f5c; --accent-soft: #e3f1ec; --warn: #9a5b12; --warn-soft: #fbf0df;
+    --old: #8a3b3b; --old-soft: #f7e7e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181d; --ink: #e6e9ec; --muted: #9aa4ae; --line: #2b323a;
+      --card: #1b2027; --accent: #6cc4a7; --accent-soft: #1d3530; --warn: #e5b06a; --warn-soft: #372a17;
+      --old: #e39b9b; --old-soft: #3a2323;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 "Source Sans 3", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 72px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 40px 0 12px; }
+  p.lede { color: var(--muted); margin: 0 0 8px; max-width: 70ch; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  code { font: 13.5px/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--line); padding: 1px 5px; border-radius: 4px; }
+  b { font-weight: 650; }
+  .flows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .flow { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .flow h3 { margin: 0 0 10px; font-size: 15px; }
+  .flow.old h3 { color: var(--old); }
+  .flow.new h3 { color: var(--accent); }
+  .chain { list-style: none; padding: 0; margin: 0; }
+  .chain li { padding: 7px 10px; border-radius: 6px; margin: 0; font-size: 14.5px; }
+  .old .chain li { background: var(--old-soft); }
+  .new .chain li { background: var(--accent-soft); }
+  .chain li + li { margin-top: 18px; position: relative; }
+  .chain li + li::before { content: "↓"; position: absolute; top: -17px; left: 12px; color: var(--muted); font-size: 13px; }
+  .flow .foot { margin-top: 12px; font-size: 13.5px; color: var(--muted); }
+  .step { display: grid; grid-template-columns: 34px 1fr; gap: 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 12px 0; }
+  .num { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--card);
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .step h3 { margin: 2px 0 4px; font-size: 17px; }
+  .step .what { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+  .done-when { margin-top: 8px; font-size: 14px; border-left: 3px solid var(--accent); padding-left: 10px; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .ask { background: var(--warn-soft); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+  .ask h2 { margin-top: 0; color: var(--warn); }
+  .ask ol { margin: 6px 0 0; padding-left: 20px; }
+  @media (max-width: 640px) { .flows { grid-template-columns: 1fr; } h1 { font-size: 25px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Run Decider from the backend, retire the laptop</h1>
+  <p class="lede">Decider is just an API call plus a database write. The backend already does exactly that for locations (Claude Haiku in a Procrastinate task). So we move the Decider call into a backend task and switch the laptop off.</p>
+
+  <h2>Today vs. after</h2>
+  <div class="flows">
+    <div class="flow old">
+      <h3>Today: laptop enricher</h3>
+      <ol class="chain">
+        <li>launchd fires every 60 s on the laptop</li>
+        <li><code>GET /internal/enrichment/pending</code> (claim 200)</li>
+        <li>Local SQLite: clean the description</li>
+        <li>Perplexity Decider, one call per job</li>
+        <li><code>POST /results</code> + <code>POST /metrics</code></li>
+      </ol>
+      <p class="foot">Also on the laptop: ollama + qwen (20 GB, idle), deploy.sh, a prod checkout, its own DB, park/lock scripts. Stops when the laptop sleeps.</p>
+    </div>
+    <div class="flow new">
+      <h3>After: one backend task</h3>
+      <ol class="chain">
+        <li>Procrastinate periodic task on Railway, every minute</li>
+        <li>Claim pending jobs with the <b>same SQL</b> as <code>/pending</code></li>
+        <li>Clean the description (ported, ~120 lines)</li>
+        <li>Perplexity Decider, one call per job</li>
+        <li><code>apply_result()</code> + <code>record_tick()</code>: the <b>same functions</b> <code>/results</code> and <code>/metrics</code> use today</li>
+      </ol>
+      <p class="foot">No new tables, no migration. The admin page, re-enrich button and job board keep working unchanged.</p>
+    </div>
+  </div>
+
+  <h2>Steps</h2>
+
+  <div class="step"><div class="num">1</div><div>
+    <h3>Build the backend task (one PR, no flag)</h3>
+    <p class="what">It runs as soon as Railway has the key. Nothing changes in prod until the key is set.</p>
+    <ul>
+      <li>New <code>api/tasks/enrich_pending.py</code>: periodic, one run at a time (queueing lock), claims up to 200 jobs, labels each, writes each with <code>apply_result()</code>, records one tick with <code>record_tick()</code>.</li>
+      <li>Port only what Decider needs: <code>clean.py</code>, the label part of <code>decider.py</code> (rubric, client, <code>label_job</code>, shipped-slug filter) and <code>decider/rubric.json</code>.</li>
+      <li>No feature flag. The task runs whenever <code>PERPLEXITY_API_KEY</code> is set in Railway.</li>
+      <li>Tests replay the recorded Decider fixtures already in the repo.</li>
+    </ul>
+    <p class="done-when">Done when: merged and deployed.</p>
+  </div></div>
+
+  <div class="step"><div class="num">2</div><div>
+    <h3>Switch over</h3>
+    <ul>
+      <li>Set <code>PERPLEXITY_API_KEY</code> on the backend service before merging step 1.</li>
+      <li>Once the deploy is live, unload the laptop's launchd job. Until then both claim with <code>FOR UPDATE SKIP LOCKED</code>, so they split the jobs and never label the same one.</li>
+      <li>Watch the admin page for an hour: ticks keep arriving, Recent enrichments show <b>done</b>, 0 errors.</li>
+      <li><b>Rollback:</b> remove the key from Railway and load the laptop's launchd job again.</li>
+    </ul>
+    <p class="done-when">Done when: an hour of clean backend ticks with the laptop off.</p>
+  </div></div>
+
+  <div class="step"><div class="num">3</div><div>
+    <h3>Turn the laptop off</h3>
+    <ul>
+      <li>Remove the <code>com.bp.job-enricher</code> launchd job.</li>
+      <li><code>brew services stop ollama</code> and <code>ollama rm qwen3:32b</code> (frees 20 GB).</li>
+      <li>Back up <code>data/enricher.db</code> once, then archive <code>~/developer/personal/enricher-prod</code>.</li>
+      <li>Drop the enricher and ollama checks from the everything-running and health-watch skills.</li>
+    </ul>
+    <p class="done-when">Done when: nothing enricher-related runs on the laptop, and the stack checks are green without it.</p>
+  </div></div>
+
+  <div class="step"><div class="num">4</div><div>
+    <h3>Delete the old code (one PR)</h3>
+    <ul>
+      <li>Delete <code>src/enricher/</code>. Keep only the Decider eval (golden set + run/score), moved to <code>src/backend/api/eval/</code> next to <code>eval_locations.py</code>.</li>
+      <li>Delete the laptop-only endpoints (<code>/internal/enrichment/pending</code>, <code>/results</code>, <code>/subcategories</code>, <code>/metrics</code>, <code>/sample</code>, <code>/corrections</code>) and <code>ENRICHMENT_USE_EXTERNAL</code>.</li>
+      <li>Delete the CI "Enricher" job and the <code>enricher</code> / <code>enricher-cutover</code> e2e sections.</li>
+    </ul>
+    <p class="done-when">Done when: one enrichment path exists, and it's in the backend.</p>
+  </div></div>
+
+  <h2>What we drop on purpose</h2>
+  <table>
+    <tr><th>Gone</th><th>Why it's safe</th></tr>
+    <tr><td>qwen / ollama, Claude engines</td><td>Decider replaced them. qwen has made no calls since 15:18 CST today.</td></tr>
+    <tr><td>The judge</td><td>Already off; Decider rows were never judged.</td></tr>
+    <tr><td>Subcategory backfill + push</td><td>Decider returns subcategories in the same call.</td></tr>
+    <tr><td>Local SQLite store, deploy.sh, park/lock, local dashboard</td><td>Backend state lives in Postgres; Railway deploys on merge.</td></tr>
+  </table>
+
+  <h2>Risks</h2>
+  <ul>
+    <li><b>Speed:</b> about 0.45 s per job, so about 200 jobs per run and roughly 8,000 jobs/hour. The 22k backlog clears in about 3 hours instead of about 8.</li>
+    <li><b>Perplexity outage or 429s:</b> a failed job stays claimed, and JVN's existing 4-hour claim timeout hands it back. A 401 stops the run, logs it and hands the rows back at once.</li>
+    <li><b>Cost:</b> about $0.07 per 1,000 jobs: around $2 for the backlog, around $1 a month after.</li>
+    <li><b>Bad labels at scale:</b> removing the key stops it, and the admin Re-enrich button still works (it sets the row back to pending).</li>
+  </ul>
+
+  <div class="ask">
+    <h2>Decided</h2>
+    <ol>
+      <li>No feature flag: the key is the only switch.</li>
+      <li>Keep the Decider eval by moving it into the backend.</li>
+      <li>Delete the qwen weights (20 GB) in step 3.</li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>

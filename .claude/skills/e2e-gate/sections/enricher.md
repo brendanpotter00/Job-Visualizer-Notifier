@@ -40,7 +40,8 @@ Before claiming "ready to test" on anything touching:
 - `src/enricher/src/job_enricher/{cli,store,lock,writeback,jvn_client,metrics,enrich_config}.py`
 - `src/enricher/src/job_enricher/engines/{ollama,base,prompts}.py`
 - `src/enricher/src/job_enricher/taxonomy.py` or `.claude/skills/taxonomy/` (EN-00)
-- the backend's `routers/internal_enrichment.py`, `services/enrichment_writer.py`,
+- the backend's `routers/internal_enrichment.py`, `services/enrichment_claim.py`,
+  `services/enrichment_writer.py`,
   `services/enrichment_monitor.py` (`record_tick`), `auth/internal_key.py`
 - `e2e/shared/stack/stack_up.sh` (this section uses all three of its newest knobs)
 

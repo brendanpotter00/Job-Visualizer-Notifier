@@ -101,6 +101,8 @@ All configuration via environment variables:
 | `ENRICHMENT_CLAIM_WITHOUT_DESCRIPTION` | If true, allow claiming description-less rows (e.g. Workday/Eightfold) | `false` |
 | `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each `/pending` batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
 | `ENRICHMENT_CUSTOM_PER_COMPANY_CAP` | Per-custom-company eligibility window: only a company's newest N *unclaimed* OPEN rows compete for the custom slice | `500` |
+| `ENRICHMENT_BACKEND_BATCH` | Jobs the backend Decider task claims per run (one run a minute, ~0.45s and ~$0.00007 per job). The spend cap | `200` |
+| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim with the same claim as `/pending`, label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs; unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
 | `POSTHOG_PROJECT_TOKEN` | PostHog analytics API key — if unset, all analytics is disabled (`get_posthog()` returns `None`) | *(optional)* |
 | `POSTHOG_HOST` | PostHog ingestion host (US cloud endpoint) | `https://us.i.posthog.com` |
 | `FEEDBACK_RATE_LIMIT_MAX` | Max feedback submissions per client IP per window | `5` |
@@ -479,7 +481,9 @@ src/backend/api/
 │   ├── companies_service.py # Curated-companies directory queries
 │   ├── companies_seed.py    # Seed/reconcile the companies table from static config
 │   ├── company_categories.py # Seed company_categories + members from data/company_categories.json on boot; facets + search-filter reads
+│   ├── enrichment_claim.py      # The enrichment claim shared by GET /pending and tasks/enrich_pending.py
 │   ├── enrichment_monitor.py    # Admin enrichment triage queries (needs-human queue, ticks, recent)
+│   ├── decider/                 # Perplexity Decider labelling (description clean, rubric, client, labels); rubric in api/data/decider_rubric.json
 │   ├── enrichment_writer.py     # Write-back path for enrichment results and corrections
 │   ├── app_settings.py      # Allowlisted runtime settings (key/value, JSONB) + the public flag read
 │   ├── llm_client.py        # Shared Anthropic API client wrapper
@@ -510,7 +514,8 @@ src/backend/api/
     ├── claim_custom_companies.py    # Periodic task (*/15 min): claim due custom companies and defer fetch_custom_company, with jitter and a global concurrency ceiling
     ├── discover_custom_company.py   # One-time capture task: run discovery for a non-ATS careers URL (browser + Claude Haiku → accept or refuse)
     ├── normalize_location.py        # Leaf task: normalize one job's free-text location via Claude Haiku
-    └── scan_unnormalized.py         # Periodic safety-net task: find NULL-status jobs and defer normalize_location
+    ├── scan_unnormalized.py         # Periodic safety-net task: find NULL-status jobs and defer normalize_location
+    └── enrich_pending.py            # Periodic (every minute, one run at a time): label claimed jobs with Perplexity Decider; runs when PERPLEXITY_API_KEY is set
 ```
 
 ## Evals
@@ -545,7 +550,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **Database**: Connection pool managed by `dependencies.py`; table naming reused from `scripts/shared/database.py`
 - **Response serialization**: Pydantic models with `alias_generator=to_camel` produce camelCase JSON matching frontend expectations
 - **Background workers**: Three tasks run in the FastAPI lifespan context — **two Procrastinate workers on disjoint queue sets**, plus the auto-scraper:
-  1. **Bulk Procrastinate worker** (`_BULK_QUEUES` in `main.py`, concurrency 5) — the six public ATS fan-outs + per-company fetches, the `*/15` custom-company claim tick and the recurring custom re-harvests it defers (`custom_ats_fetch`, one per board per `companies.cadence_hours` — **1 h**, matching the `*/30` public crons as closely as the INTEGER column allows; it was 24 h while a harvest still meant a browser session), the `*/30` PUBLISHED recipe-board fan-out and its per-company harvests (`recipe_fetch` — its own queue, so curated boards never spend the custom claim's per-tick ceiling of 3), `heartbeat`, `normalize`. Scheduled, unattended, tens of thousands of jobs.
+  1. **Bulk Procrastinate worker** (`_BULK_QUEUES` in `main.py`, concurrency 5) — the six public ATS fan-outs + per-company fetches, the `*/15` custom-company claim tick and the recurring custom re-harvests it defers (`custom_ats_fetch`, one per board per `companies.cadence_hours` — **1 h**, matching the `*/30` public crons as closely as the INTEGER column allows; it was 24 h while a harvest still meant a browser session), the `*/30` PUBLISHED recipe-board fan-out and its per-company harvests (`recipe_fetch` — its own queue, so curated boards never spend the custom claim's per-tick ceiling of 3), `heartbeat`, `normalize`, `enrichment` (the backend Decider task, runs when PERPLEXITY_API_KEY is set). Scheduled, unattended, tens of thousands of jobs.
   2. **Interactive Procrastinate worker** (`_INTERACTIVE_QUEUES`, concurrency 2) — a **reserved lane** for work a human is watching a spinner for: `custom_discovery` (a pasted URL + its five-step checklist), `custom_ats_first_fetch` (the add-time first harvest, which closes the checklist's last step), and `interactive_heartbeat`. It exists because these used to share one worker with the bulk queues, so a fan-out tick holding all five slots left a user's discovery job sitting in `todo` (2026-08-26). Splitting by queue rather than by `priority` is deliberate — priority only decides who goes next when a slot frees, and the problem was that no slot ever freed.
   - Both are supervised with auto-restart, and both pass **`install_signal_handlers=False`**. This is load-bearing: Procrastinate's default installs `loop.add_signal_handler(SIGTERM, worker.stop)`, which clobbers the `signal.signal(SIGTERM, server.handle_exit)` uvicorn set in `Server.capture_signals()`. One SIGTERM then stops only the worker — `run_worker_async` returns *normally*, so nothing is logged — and uvicorn keeps serving with no worker while still holding the port. That is exactly what happened on 2026-08-26 (14h of no jobs drained; the operator's replacement uvicorn died on "address already in use"). A normal return from `run_worker_async` is now logged as an error and restarted, never returned from.
   - **Observability:** each lane has its own heartbeat queue, so `worker_heartbeats.lane` tells you *which* worker died and `/health/worker` 503s on either lane going stale. A single undifferentiated heartbeat would let one dead lane hide behind the survivor's ticks.

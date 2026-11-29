@@ -24,5 +24,6 @@ from . import reap_ownerless_companies  # noqa: F401  (registers the ownerless-r
 from . import heartbeat  # noqa: F401  (registers heartbeat + cleanup periodic tasks)
 from . import normalize_location  # noqa: F401  (registers task on app)
 from . import scan_unnormalized  # noqa: F401  (registers periodic task on app)
+from . import enrich_pending  # noqa: F401  (registers the backend Decider periodic task; runs when PERPLEXITY_API_KEY is set)
 
 __all__ = ["procrastinate_app"]

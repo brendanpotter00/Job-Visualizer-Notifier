@@ -152,8 +152,20 @@ class Settings(BaseSettings):
     # tier-0 history (old "intern" titles buried 20k rows down) from outranking
     # every other company's fresh postings. Unclaimed, not absolute: the window
     # SLIDES as rows are enriched, so nothing is walled off forever — see
-    # routers/internal_enrichment.py.
+    # services/enrichment_claim.py.
     enrichment_custom_per_company_cap: int = Field(default=500, gt=0)
+
+    # Backend Decider labelling (tasks/enrich_pending.py). Every minute it claims
+    # with the SAME claim as /pending (services/enrichment_claim.py), labels each
+    # job with one Perplexity Decider call and writes through the same
+    # apply_result() /results uses. There is no on/off flag: it runs whenever
+    # PERPLEXITY_API_KEY is set.
+    # Jobs claimed per run. One run a minute, one Decider call per job (~0.45s),
+    # so 200 is ~90s of calls and ~$0.014 a run. This is the spend cap.
+    enrichment_backend_batch: int = Field(default=200, ge=1, le=500)
+    # Perplexity API key for Decider. Unset = the task logs once and claims
+    # nothing (local dev, CI). repr=False keeps it out of any repr(settings).
+    perplexity_api_key: str | None = Field(default=None, repr=False)
 
     # Custom company sources (E7). Gates the whole user-pasted-careers-URL
     # feature: today only ``POST /api/companies/resolve`` (which 503s with the
