@@ -1252,58 +1252,69 @@ class JobSearchResponse(BaseModel):
 # --- Enrichment MONITOR models (admin oversight of the labelling pipeline) ----
 
 
-class AdminEnrichmentHealthResponse(BaseModel):
-    """Health snapshot for the admin enrichment page
-    (GET /api/admin/enrichment/health)."""
+class AdminEnrichmentCategoryCount(BaseModel):
+    """One category's slice of the summary. Both counts are OPEN jobs labelled
+    by the current labeller (the backend Decider task)."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    schema_present: bool
-    # PERPLEXITY_API_KEY is set, so the Decider task labels; false = IDLE.
-    enabled: bool
-    # OPEN jobs by COALESCE(enrichment_status,'unenriched'). Keys:
-    # unenriched | claimed | done | needs_human (absent => 0).
-    open_by_status: dict[str, int]
-    # Of the unenriched OPEN rows, how many the claim query could actually
-    # hand out (description present, allowlist respected). The gap
-    # (unenriched - eligible) is permanently invisible to enrichment — the
-    # dark-vs-idle distinction the bare 'unenriched' count can't make.
-    eligible_unenriched: int = Field(ge=0)
-    stale_claims: int = Field(ge=0)
-    claim_ttl_minutes: int = Field(ge=0)
-    # Open, un-corrected needs-human queue depth (the actionable number, unlike
-    # a raw job_enrichment.needs_human count, which includes CLOSED jobs and
-    # already-corrected rows).
-    needs_human_open: int = Field(ge=0)
-    human_corrected_total: int = Field(ge=0)
-    # --- Subcategory coverage: the number the 90% reveal is read off ---------
-    #
-    # `swe_open_total` is OPEN + enrichment_category='software_engineering'. It
-    # MUST use the same definition as the backfill's PARAM_BACKFILL_DENOMINATOR,
-    # or the tile and the backfill disagree about what 90% means.
-    swe_open_total: int = Field(default=0, ge=0)
-    # EVALUATED rows (`enrichment_subcategories IS NOT NULL`), NOT non-empty
-    # ones — `'{}'` is a legitimate terminal answer. The non-empty definition
-    # asymptotes near 91% and can never cross the 90% threshold.
-    swe_subcategorized: int = Field(default=0, ge=0)
-    # The non-empty subset, reported separately so both numbers are visible.
-    swe_subcategory_labelled: int = Field(default=0, ge=0)
-    # Persisted slugs absent from job_subcategories — the compensating control
-    # for the array having no FK. MUST BE PERMANENTLY 0.
-    subcategory_unknown_slugs: int = Field(default=0, ge=0)
-    last_enriched_at: datetime | None = None
-    last_enriched_age_s: float | None = None
-    # Latest pushed tick (enrichment_ticks); all None when nothing pushed yet.
-    last_tick_uuid: str | None = None
-    last_tick_status: str | None = None
-    last_tick_started_at: datetime | None = None
-    last_tick_age_s: float | None = None
-    last_tick_drift_suspected: bool = False
-    # Aggregates over the trailing window (default 24h): enriched throughput
-    # from job_enrichment, tick error count from enrichment_ticks.
-    window_hours: int = Field(ge=1)
-    enriched_in_window: int = Field(ge=0)
-    error_ticks_in_window: int = Field(ge=0)
+    slug: str
+    labelled: int = Field(ge=0)
+    low_confidence: int = Field(ge=0)
+
+
+class AdminEnrichmentSummaryResponse(BaseModel):
+    """GET /api/admin/enrichment/summary. `labelled` and `low_confidence` are
+    the sums of `categories`; `threshold` is the bar a label is low below."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    open_total: int = Field(ge=0)
+    labelled: int = Field(ge=0)
+    low_confidence: int = Field(ge=0)
+    threshold: float
+    categories: list[AdminEnrichmentCategoryCount]
+
+
+class AdminEnrichmentLowConfidenceRow(BaseModel):
+    """One low-confidence Decider label (job_enrichment ⋈ job_listings)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    source_id: str
+    job_listing_id: str
+    title: str | None = None
+    # The company's display name (the owner's rename first); the raw id only
+    # when there is no companies row.
+    company: str | None = None
+    url: str | None = None
+    category: str | None = None              # published facet (job_listings)
+    level: str | None = None
+    # ORDERED (index 0 = primary), tri-state. Nullable, never
+    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
+    # nothing applies) are different facts.
+    subcategories: list[str] | None = None
+    subcategory_confidence: float | None = None
+    tags: list[str] = Field(default_factory=list)
+    # The lower of the two below (clamped to 0.5 for a title-only label).
+    classify_confidence: float | None = None
+    # Parsed out of `classify_reasoning`; None when absent or unparseable.
+    category_confidence: float | None = None
+    level_confidence: float | None = None
+    classify_reasoning: str | None = None
+    enriched_at: datetime | None = None
+
+
+class AdminEnrichmentLowConfidenceResponse(BaseModel):
+    """GET /api/admin/enrichment/low-confidence — paginated queue."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    rows: list[AdminEnrichmentLowConfidenceRow]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+    threshold: float
 
 
 class AdminSettingRow(BaseModel):
@@ -1381,134 +1392,6 @@ class AdminSubcategoryResetResponse(BaseModel):
     applied: int = Field(ge=0)
 
 
-class AdminEnrichmentNeedsHumanRow(BaseModel):
-    """One needs-human queue row (job_enrichment ⋈ job_listings)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    source_id: str
-    job_listing_id: str
-    title: str | None = None
-    company: str | None = None
-    url: str | None = None
-    job_status: str | None = None            # job_listings.status (OPEN/CLOSED)
-    enrichment_status: str | None = None
-    category: str | None = None              # published facet (job_listings)
-    level: str | None = None
-    # ORDERED (index 0 = primary), tri-state. Nullable, never
-    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
-    # nothing applies) are different facts and the triage UI renders them
-    # differently.
-    subcategories: list[str] | None = None
-    subcategory_confidence: float | None = None
-    tags: list[str] = Field(default_factory=list)
-    clean_description: str | None = None
-    classify_confidence: float | None = None
-    classify_reasoning: str | None = None
-    taxonomy_version: str | None = None
-    judged: bool = False
-    judge_passed: bool | None = None
-    judge_confidence: float | None = None
-    judge_notes: str | None = None
-    enriched_at: datetime | None = None
-    human_corrected_at: datetime | None = None
-    human_corrected_by: str | None = None
-    human_decision: str | None = None        # NULL | 'corrected' | 'confirmed_correct'
-
-
-class AdminEnrichmentNeedsHumanResponse(BaseModel):
-    """GET /api/admin/enrichment/needs-human — paginated queue."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    rows: list[AdminEnrichmentNeedsHumanRow]
-    total: int = Field(ge=0)
-    limit: int = Field(ge=1)
-    offset: int = Field(ge=0)
-
-
-class AdminEnrichmentTickRow(BaseModel):
-    """One pushed tick (GET /api/admin/enrichment/ticks)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    tick_uuid: str
-    started_at: datetime
-    ended_at: datetime | None = None
-    status: str
-    notes: str | None = None
-    claimed: int = 0
-    cleaned: int = 0
-    classified: int = 0
-    judged: int = 0
-    corrected: int = 0
-    needs_human: int = 0
-    sent: int = 0
-    errors: int = 0
-    nulled_facets: int = 0
-    duration_s: float | None = None
-    taxonomy_version: str | None = None
-    stage_timings: list[dict[str, Any]] | None = None
-    heartbeat_age_s: float | None = None
-    drift_suspected: bool = False
-    received_at: datetime | None = None
-
-
-class AdminEnrichmentTicksResponse(BaseModel):
-    """GET /api/admin/enrichment/ticks — trailing-window tick series plus the
-    latest pushed scorecard/knobs (returned once, not per row, to keep the
-    series light)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    ticks: list[AdminEnrichmentTickRow]
-    window_hours: int = Field(ge=1)
-    latest_scorecard: dict[str, Any] | None = None
-    latest_scorecard_tick_uuid: str | None = None
-    latest_knobs: dict[str, Any] | None = None
-
-
-class AdminEnrichmentRecentRow(BaseModel):
-    """One recently-enriched job (GET /api/admin/enrichment/recent)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    source_id: str
-    job_listing_id: str
-    title: str | None = None
-    company: str | None = None
-    url: str | None = None
-    enrichment_status: str | None = None
-    category: str | None = None
-    level: str | None = None
-    # ORDERED (index 0 = primary), tri-state. Nullable, never
-    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
-    # nothing applies) are different facts and the triage UI renders them
-    # differently.
-    subcategories: list[str] | None = None
-    subcategory_confidence: float | None = None
-    tags: list[str] = Field(default_factory=list)
-    classify_confidence: float | None = None
-    classify_reasoning: str | None = None
-    judged: bool = False
-    judge_passed: bool | None = None
-    judge_confidence: float | None = None
-    judge_notes: str | None = None
-    taxonomy_version: str | None = None
-    needs_human: bool = False
-    human_corrected_at: datetime | None = None
-    human_decision: str | None = None        # NULL | 'corrected' | 'confirmed_correct'
-    enriched_at: datetime | None = None
-
-
-class AdminEnrichmentRecentResponse(BaseModel):
-    """GET /api/admin/enrichment/recent — latest enrichment writes."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    rows: list[AdminEnrichmentRecentRow]
-
-
 class AdminEnrichmentCorrectionRequest(BaseModel):
     """Body for POST /api/admin/enrichment/jobs/{source_id}/{job_id}/correct.
 
@@ -1553,7 +1436,7 @@ class AdminEnrichmentCorrectionRequest(BaseModel):
 
 
 class AdminEnrichmentCorrectionResponse(BaseModel):
-    """Result of a correct / confirm / re-enrich action."""
+    """Result of a correct / re-enrich action."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 

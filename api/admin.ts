@@ -51,12 +51,9 @@ const PROXIED_ROUTES = [
   'locations/re-normalize-all', // POST
   'locations/reverse', // GET
   // enrichment
-  'enrichment/health', // GET
-  'enrichment/needs-human', // GET
-  'enrichment/recent', // GET
-  'enrichment/ticks', // GET
+  'enrichment/summary', // GET
+  'enrichment/low-confidence', // GET
   'enrichment/jobs/:sourceId/:jobId/correct', // POST
-  'enrichment/jobs/:sourceId/:jobId/confirm', // POST
   'enrichment/jobs/:sourceId/:jobId/reenrich', // POST
   // app settings (the SWE-subcategory reveal flag lives here)
   'settings', // GET — the admin settings list

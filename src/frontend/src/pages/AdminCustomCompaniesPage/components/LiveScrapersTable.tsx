@@ -20,7 +20,7 @@ import Typography from '@mui/material/Typography';
 import type { AdminCustomCompanyRow } from '../../../features/admin/adminApi';
 import { TABLE_SCROLL_SX } from '../../../config/responsive';
 import { useIsMobile } from '../../../hooks/useIsMobile';
-import { formatAge } from '../../AdminEnrichmentPage/verdict';
+import { formatAge } from '../../../lib/date';
 import { formatTimestamp } from '../format';
 import { healthStateChip, liveStatusChip } from '../statusChips';
 

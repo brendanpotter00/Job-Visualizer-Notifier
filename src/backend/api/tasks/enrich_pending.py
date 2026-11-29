@@ -84,7 +84,7 @@ _MAX_CONSECUTIVE_FAILURES = 5
 # loses at most one chunk of paid calls.
 _WRITE_CHUNK = 50
 _NOTES_MAX = 2000
-# Stage names the admin page's TickCharts stacks (pull/clean/classify/judge/write_back).
+# Per-stage timing keys recorded on each enrichment_ticks row.
 _STAGES = ("pull", "clean", "classify", "write_back")
 
 _missing_key_logged = False

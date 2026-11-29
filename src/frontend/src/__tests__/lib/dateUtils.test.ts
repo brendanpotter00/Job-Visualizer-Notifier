@@ -6,6 +6,7 @@ import {
   formatBucketLabel,
   roundToBucketStart,
   calculateJobDateRange,
+  formatAge,
 } from '../../lib/date';
 import { TIME_WINDOW_DURATIONS, BUCKET_SIZES, TIME_UNITS } from '../../constants/time';
 import type { TimeWindow, TimeBucket } from '../../types';
@@ -276,5 +277,14 @@ describe('dateUtils', () => {
       expect(result.oldestJobDate).toBe('2024-12-31T23:59:59.000Z');
       expect(result.newestJobDate).toBe('2025-01-01T00:00:00.000Z');
     });
+  });
+});
+
+describe('formatAge', () => {
+  it('formats seconds, minutes, hours, days', () => {
+    expect(formatAge(45)).toBe('45s');
+    expect(formatAge(180)).toBe('3m');
+    expect(formatAge(5400)).toBe('1.5h');
+    expect(formatAge(2 * 86400)).toBe('2d');
   });
 });
