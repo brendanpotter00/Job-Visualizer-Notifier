@@ -62,7 +62,7 @@ $EVAL score --seed-human --pred $R/pred-seed.jsonl --summary $R/summary-seed.jso
 $EVAL compare --base src/backend/api/eval/decider/baseline/summary-tune.json --new $R/summary-tune.json
 ```
 
-When a new rubric is accepted and shipped, copy its three summaries over `eval/decider/baseline/`. The r3 predictions behind the current baseline are in git history (`src/enricher/golden/decider/runs/r3/` before the enricher was removed).
+When a new rubric is accepted and shipped, copy its three summaries over `eval/decider/baseline/` and update the rubric id pinned in `test_the_baseline_is_the_rubric_in_prod` (`api/tests/test_decider_eval.py`). The r3 predictions behind the current baseline are in git history (`src/enricher/golden/decider/runs/r3/` before the enricher was removed).
 
 To tune: have an Opus agent read the summary JSON + errors JSONL + rubric + guide and propose small, general rubric changes. Change one thing per round, write down "this change should fix X", rerun tune, repeat.
 

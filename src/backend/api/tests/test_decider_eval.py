@@ -244,7 +244,9 @@ def test_run_labels_with_the_tasks_code_and_records_what_scoring_needs(
     assert backend["category_confidence"] != backend["category_probs"]["software_engineering"]
     assert set(backend["sub_answers"]) == {"software_engineering", "hardware_engineer",
                                            "business_ops", "growth"}
-    assert backend["rubric_version"] == "r3" and backend["rubric_hash"] == "051c3afe4f"
+    prod_rubric = Rubric.load()
+    assert backend["rubric_version"] == prod_rubric.version
+    assert backend["rubric_hash"] == prod_rubric.content_hash()
     assert backend["model"] == "pplx-decider-v1.3" and backend["cost_usd"] > 0
     # A slug the backend does not ship yet is still scored as Decider answered it.
     assert preds["2"]["category"] == "business_ops" and preds["2"]["subcategories"]

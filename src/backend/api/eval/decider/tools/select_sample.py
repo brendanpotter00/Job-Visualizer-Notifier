@@ -2,8 +2,9 @@
 
 Input: the JSON array the sampling SQL returned (stratum, grp, source_id, id,
 title, company, cat, lvl, subs, desc_len), ranked by md5 within each stratum.
-Rules: drop rows already in ../seed-human.jsonl (the regression set stays
-separate); one row per (source_id, id); one row per (company, title) so the same
+Rules: drop rows already in ../seed-human.jsonl (the 57 human-labelled
+regression rows stay separate; the old enricher seed's draft rows are not
+excluded); one row per (source_id, id); one row per (company, title) so the same
 posting cloned across locations is not counted twice; scarce strata are filled
 first so a row shared by two strata goes to the one that needs it.
 """
