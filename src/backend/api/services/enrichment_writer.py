@@ -1,14 +1,15 @@
-"""Write one external-enrichment result into the schema.
+"""Write one enrichment result into the schema.
 
-Called by the internal enrichment router for each item in a POST /results batch,
-each wrapped in its own SAVEPOINT by the caller so one bad row never fails the
-whole batch. The filterable facets (category/level) land as columns on
-job_listings; the heavy/audit payload lands in job_enrichment; tags in job_tags;
-and locations reuse JVN's existing Tier-2 writer (persist_llm_result) so cloud
-Haiku and the local enricher converge on the same locations/job_locations tables
-and the same normalization_status='done' bookkeeping.
+Called by the backend Decider task (``tasks/enrich_pending.py``) for each
+labelled job, each wrapped in its own SAVEPOINT by the caller so one bad row
+never fails the whole batch. The filterable facets (category/level) land as
+columns on job_listings; the heavy/audit payload lands in job_enrichment; tags in
+job_tags; and locations (when a result carries any — Decider results never do)
+reuse JVN's existing Tier-2 writer (persist_llm_result), so they converge on the
+same locations/job_locations tables and the same normalization_status='done'
+bookkeeping.
 
-No function here commits — the router owns the transaction.
+No function here commits — the caller owns the transaction.
 """
 
 from __future__ import annotations
@@ -25,9 +26,10 @@ from .location_normalization import normalize_string, persist_llm_result
 
 logger = logging.getLogger(__name__)
 
-# Must match the seeded job_categories / job_levels dimensions + the enricher
-# taxonomy SKILL.md. An out-of-enum value is nulled (never 422s the batch) so a
-# taxonomy drift on the laptop degrades to "unlabelled", not a dropped batch.
+# Must match the seeded job_categories / job_levels dimensions + the Decider
+# rubric's options (``Rubric.validate`` refuses a rubric that disagrees). An
+# out-of-enum value is nulled (never fails the row) so a taxonomy drift degrades
+# to "unlabelled", not a dropped write.
 #
 # SIX categories, not seven: `project_manager` was retired by the
 # `retire_project_manager_category` migration. It had been an orphan — seeded in
@@ -77,10 +79,10 @@ LEGACY_CATEGORY_SLUGS: frozenset[str] = frozenset()
 # --- SWE subcategories (the second dimension) -------------------------------
 #
 # This module is the CODE ARBITER for the subcategory taxonomy: the migration
-# seed, the frontend fallback constant, the enricher's `taxonomy.SUBCATEGORIES`
-# and the ollama response schema all have to agree with THIS list, and the
-# parity tests assert exactly that. `enrichment_monitor.py` is a CONSUMER — it
-# already imports the facet slug sets from here.
+# seed, the frontend fallback constant and the Decider rubric
+# (`api/data/decider_rubric.json`, a superset) all have to agree with THIS list,
+# and the parity tests assert exactly that. `enrichment_monitor.py` is a
+# CONSUMER — it already imports the facet slug sets from here.
 #
 # Label-alphabetical (which for this set is also slug-alphabetical), so
 # `sorted(SUBCATEGORY_SLUGS)` reproduces the seed's sort_order 0..16.
@@ -143,7 +145,7 @@ SUBCATEGORY_FILTER_EXPANSION: dict[str, tuple[str, ...]] = {
     "backend": ("backend", "full_stack"),
 }
 
-# Bounds on what one /results item may persist into the public read path
+# Bounds on what one result may persist into the public read path
 # (job_tags feeds every /api/jobs row via the tags subquery). Extras are
 # truncated with a warning — degraded, never a dropped batch, mirroring the
 # facet soft-nulling contract.
@@ -168,9 +170,9 @@ def _valid(
             )
         return str(value)
     logger.warning("enrichment: dropping invalid %s=%r for job %s", facet, value, job_id)
-    # Also surfaced in the /results response so the enricher SEES the
-    # degradation — silently-nulled facets are how taxonomy drift stays
-    # invisible for weeks.
+    # Also returned to the caller, which logs it and counts nulled facets on
+    # the tick — silently-nulled facets are how taxonomy drift stays invisible
+    # for weeks.
     warnings.append(f"invalid {facet} {value!r} nulled (not in taxonomy)")
     return None
 
@@ -247,7 +249,7 @@ def _valid_subcategories(
     if category != SUBCATEGORY_PARENT:
         # Warn only when the payload actually SENT something to drop. `_UNSET`
         # is truthy, so a bare `if value:` would fire this on every non-SWE row
-        # of every v6 tick — pure noise in the /results warnings echo.
+        # of every v6 tick — pure noise in the warnings.
         if value is not _UNSET and value:
             warnings.append(
                 f"subcategories dropped: category {category!r} is not "
@@ -302,92 +304,6 @@ def _valid_subcategories(
     return cleaned
 
 
-def apply_subcategory_result(
-    conn: Connection, item: dict[str, Any]
-) -> tuple[bool, list[str]]:
-    """Write ONLY the subcategory triple for one row. Returns (written, warnings).
-
-    WHY THIS EXISTS AT ALL. ``/results`` is FULL-REPLACE: every item ships
-    ``clean_description``, and its upsert overwrites the whole audit row. Pushing
-    ~8k backfilled labels through it would mean re-shipping ~8k full job
-    descriptions to set two columns, and at the enricher's write-back batch size
-    the coverage counter would lag an overnight backfill by roughly two weeks —
-    contradicting the entire "overnight instead of a week" premise.
-
-    This function issues EXACTLY TWO narrow UPDATEs and nothing else. Not the
-    description, not category/level, not tags, not ``enriched_at``. If that ever
-    stops being true, the endpoint stops being cheap and starts being a second
-    way to clobber enrichment state.
-
-    PER-FIELD HUMAN LOCK: a row is skipped only when
-    ``enrichment_subcategory_source = 'human'``. NOT when ``human_corrected_at``
-    is set — that stamp means a human fixed the category or level, usually before
-    subcategories existed at all, and treating it as a subcategory lock would make
-    the backfill permanently miss exactly the human-labelled pool the eval gate
-    is built on.
-
-    Returns ``written=False`` for a skipped row so the caller can report it in
-    ``skipped[]`` rather than inflating ``written``.
-    """
-    warnings: list[str] = []
-    job_id = item["job_listing_id"]
-    source_id = item.get("source_id")
-    if not source_id:
-        raise ValueError(f"missing source_id for job_listing_id={job_id!r}")
-
-    cur = conn.cursor()
-    try:
-        cur.execute(
-            "SELECT enrichment_category, enrichment_subcategory_source "
-            "FROM job_listings WHERE source_id = %s AND id = %s",
-            (source_id, job_id),
-        )
-        row = cur.fetchone()
-        if row is None:
-            raise ValueError(
-                f"no job_listings row for (source_id={source_id!r}, id={job_id!r})"
-            )
-        if row["enrichment_subcategory_source"] == "human":
-            warnings.append("skipped: subcategory human-locked")
-            return False, warnings
-
-        subcategories = _valid_subcategories(
-            item.get("subcategories", _UNSET),
-            row["enrichment_category"],
-            job_id,
-            warnings,
-        )
-        if subcategories is _UNSET:
-            # The key may not be absent on this endpoint — there is nothing else
-            # in the payload, so an absent key means the request said nothing.
-            raise ValueError(
-                f"missing subcategories for (source_id={source_id!r}, id={job_id!r})"
-            )
-        source = (
-            None
-            if subcategories is None
-            else _valid_source(item.get("subcategory_source"), job_id, warnings)
-        )
-        confidence = None if not subcategories else item.get("subcategory_confidence")
-
-        # The ::text[] cast is REQUIRED — psycopg2 renders [] untyped and
-        # Postgres raises "cannot determine type of empty array".
-        cur.execute(
-            "UPDATE job_listings SET enrichment_subcategories = %s::text[], "
-            "enrichment_subcategory_source = %s WHERE source_id = %s AND id = %s",
-            (subcategories, source, source_id, job_id),
-        )
-        cur.execute(
-            "UPDATE job_enrichment SET subcategory_confidence = %s, "
-            "taxonomy_version = COALESCE(%s, taxonomy_version) "
-            "WHERE source_id = %s AND job_listing_id = %s",
-            (confidence, item.get("taxonomy_version"), source_id, job_id),
-        )
-        return True, warnings
-    finally:
-        cur.close()
-
-
 def apply_result(
     conn: Connection, result: dict[str, Any], *, require_judge_pass: bool
 ) -> list[str]:
@@ -395,30 +311,29 @@ def apply_result(
     SAVEPOINT rolls back just this row.
 
     Returns the row's degradation warnings (facet nulled, tags truncated,
-    human-correction skip); the router echoes them in the /results response —
-    the write-side feedback channel that makes laptop-side drift observable
-    instead of silent."""
+    human-correction skip); the caller logs them and counts nulled facets on the
+    tick, so taxonomy drift is observable instead of silent."""
     warnings: list[str] = []
     job_id = result["job_listing_id"]
     # job_listings' PK is the COMPOSITE (source_id, id); `id` is NOT globally
-    # unique, so every job_listings UPDATE below keys on BOTH columns. The
-    # enricher sends source_id in each /results item — a missing one is a
-    # per-row failure (rolled back by the caller's SAVEPOINT), never a guess.
+    # unique, so every job_listings UPDATE below keys on BOTH columns. A
+    # missing source_id is a per-row failure (rolled back by the caller's
+    # SAVEPOINT), never a guess.
     source_id = result.get("source_id")
     if not source_id:
         raise ValueError(f"missing source_id for job_listing_id={job_id!r}")
     judge = result.get("judge") or {}
     needs_human = bool(judge.get("needs_human", False))
-    # The judge already applied its corrections on the laptop; publish unless the
+    # A judge (when one ran) already applied its corrections; publish unless the
     # JVN-side gate is on AND this row is flagged for a human.
     publish = (not require_judge_pass) or (not needs_human)
 
     category = _valid(result.get("category"), CATEGORY_SLUGS, job_id, "category", warnings)
     level = _valid(result.get("level"), LEVEL_SLUGS, job_id, "level", warnings)
     # `_UNSET` when the caller's dict has no `subcategories` key at all. The
-    # router pops the key when Pydantic reports it unset, so "absent on the wire"
-    # survives `model_dump()` — which otherwise flattens absent and null into the
-    # same `None`.
+    # caller pops the key when Pydantic reports it unset, so "absent" survives
+    # `model_dump()` — which otherwise flattens absent and null into the same
+    # `None`.
     subcategories = _valid_subcategories(
         result.get("subcategories", _UNSET), category, job_id, warnings
     )
@@ -445,8 +360,8 @@ def apply_result(
         # 0. Human-correction guard: a row an admin has corrected is LOCKED
         #    against automated overwrite — a human label must outlive any later
         #    agent re-write (reenrich sweeps, duplicate deliveries, taxonomy
-        #    re-runs). The item still counts as written (the enricher marks it
-        #    sent and stops retrying); the warning tells it why nothing changed.
+        #    re-runs). The item still counts as written (so the caller does not
+        #    retry it); the warning says why nothing changed.
         #    Only the admin re-enrich action (which clears human_corrected_at)
         #    reopens the row.
         cur.execute(

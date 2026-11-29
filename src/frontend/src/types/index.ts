@@ -91,7 +91,7 @@ export interface Job {
   tags?: string[];
 
   /**
-   * Enrichment facets from the job-enricher pipeline (null/absent until a job
+   * Enrichment facets from the backend Decider labeller (null/absent until a job
    * is enriched). `enrichmentTags` is deliberately separate from `tags`: the
    * latter is synthesized from ATS details (experience level / remote flag)
    * and already feeds free-text search.

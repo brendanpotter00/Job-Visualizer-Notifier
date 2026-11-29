@@ -98,34 +98,23 @@ class Settings(BaseSettings):
     # str|None to match internal_api_key (NOT SecretStr).
     anthropic_api_key: str | None = None
 
-    # External enrichment (job-enricher pull integration). All default OFF. The
-    # flag gates ONLY /pending: with it off, /pending hands out nothing, so no
-    # rows are ever claimed/enriched and the cloud-Haiku location pipeline remains
-    # the floor. (/results, /sample, /health are NOT flag-gated — they run
-    # regardless; already-enriched facets persist even if the flag is later off.)
-    # The laptop authenticates with the existing internal_api_key; JVN never
-    # calls the laptop (pull model).
-    enrichment_use_external: bool = False          # master flag; gates /pending
-    # Stale-claim reclaim window. MUST exceed a full enricher tick (one /pending →
-    # classify → /results batch round-trip); otherwise an in-flight batch's rows
-    # are reclaimed mid-flight and double-handed (wasting laptop tokens; only made
-    # safe by the idempotent /results upsert). 240 = the enricher's 3h tick
-    # watchdog (ENRICH_TICK_TIMEOUT_SECS) + an hour of slack — the old 15m
-    # default guaranteed false stale_claims alerts during every normal long
-    # tick and mid-flight reclaims on any tick past 15 minutes.
+    # Job enrichment: the claim and the writer the Decider task uses
+    # (services/enrichment_claim.py, services/enrichment_writer.py).
+    # Stale-claim reclaim window: a claimed row not written within this many
+    # minutes goes back to the queue. It must exceed one run (the task's run
+    # budget is 5 minutes); a failed row waits this long before it is retried.
     enrichment_claim_ttl_minutes: int = Field(default=240, gt=0)
-    # If True, /results HOLDS judge-flagged rows as 'needs_human' (keyed on
+    # If True, the writer HOLDS judge-flagged rows as 'needs_human' (keyed on
     # judge.needs_human) instead of publishing them 'done'. Rows are held, NOT
-    # dropped — the audit payload is still written either way.
+    # dropped — the audit payload is still written either way. Decider results
+    # are never judged, so this does not hold any of them.
     enrichment_require_judge_pass: bool = False
-    # If True, /pending drops the "row must have a description" guard and claims
+    # If True, the claim drops the "row must have a description" guard and claims
     # description-less rows too (workday_api/eightfold_api capture no description
-    # under any known key). The enricher classifies these title-only at low
-    # confidence — an interim stopgap until their scrapers capture real text.
-    # Default OFF: flip ON only AFTER the enricher's title-only handling ships,
-    # so description-less rows aren't classified at full confidence in the gap.
+    # under any known key). They are labelled title-only, with confidence capped
+    # at 0.5 — an interim stopgap until their scrapers capture real text.
     enrichment_claim_without_description: bool = False
-    # Share of each /pending batch RESERVED for custom (user-added) companies.
+    # Share of each claim batch RESERVED for custom (user-added) companies.
     # The claim orders first_seen_at DESC. That used to mean a freshly-added custom
     # board's rows were unconditionally the NEWEST in the table and sorted to the
     # FRONT of the queue. It no longer does: first_seen_at is now seeded from the
@@ -137,14 +126,13 @@ class Settings(BaseSettings):
     # posting today) still front-runs every published company exactly as before —
     # one user pasting one 47k-job careers URL holding ~100% of the claim for years.
     # A board with real dates has the opposite problem: its rows land behind a
-    # 16,201-row published backlog that (at one local ollama worker) does not drain,
-    # so without a reserved slice they would never be claimed at all. A floor that
-    # is also a ceiling is what makes neither of those depend on what dates the
-    # board happens to publish. 10% is deliberately the smallest
-    # number that is visibly not zero: the pipeline (one local ollama worker) is
-    # saturated, so every point above this comes straight out of a published
-    # backlog that already never drains. 0 disables custom claiming entirely
-    # (kill switch); 100 hands the whole batch to custom.
+    # 16,201-row published backlog that (at the retired laptop worker's rate) did
+    # not drain, so without a reserved slice they would never be claimed at all. A
+    # floor that is also a ceiling is what makes neither of those depend on what
+    # dates the board happens to publish. 10% is deliberately the smallest number
+    # that is visibly not zero: when the pipeline is saturated, every point above
+    # this comes straight out of the published backlog. 0 disables custom
+    # claiming entirely (kill switch); 100 hands the whole batch to custom.
     enrichment_custom_share_pct: int = Field(default=10, ge=0, le=100)
     # Per-custom-company eligibility cap: only a company's newest N *unclaimed*
     # OPEN rows compete in the custom slice. It bounds how many of ONE board's
@@ -156,10 +144,9 @@ class Settings(BaseSettings):
     enrichment_custom_per_company_cap: int = Field(default=500, gt=0)
 
     # Backend Decider labelling (tasks/enrich_pending.py). Every minute it claims
-    # with the SAME claim as /pending (services/enrichment_claim.py), labels each
-    # job with one Perplexity Decider call and writes through the same
-    # apply_result() /results uses. There is no on/off flag: it runs whenever
-    # PERPLEXITY_API_KEY is set.
+    # a batch (services/enrichment_claim.py), labels each job with one Perplexity
+    # Decider call and writes it with apply_result(). There is no on/off flag: it
+    # runs whenever PERPLEXITY_API_KEY is set.
     # Jobs claimed per run. One run a minute, one Decider call per job (~0.45s),
     # so 200 is ~90s of calls and ~$0.014 a run. This is the spend cap.
     enrichment_backend_batch: int = Field(default=200, ge=1, le=500)

@@ -122,14 +122,13 @@ export const FALLBACK_LEVELS: FacetOption[] = [
  * LABEL-ALPHABETICAL, which for this set is also slug-alphabetical, with
  * `sortOrder` 0..16 and `parentSlug: 'software_engineering'` on every row.
  *
- * BYTE-BOUND. This list must match, exactly, in six places:
+ * BYTE-BOUND. This list must match, exactly, in four places:
  *   1. the backend seed migration's `ADDED_SUBCATEGORIES`
  *   2. `enrichment_writer.SUBCATEGORY_SLUGS`
  *   3. THIS constant
- *   4. the enricher's `taxonomy.SUBCATEGORIES`
- *   5. the enricher's `ollama._SUBCATEGORY_SCHEMA` enum
- *   6. the taxonomy skill's SKILL.md §1b
- * Parity tests on both sides of both repos are what hold that line.
+ *   4. `src/backend/taxonomy.json` (generated from 1 and 2)
+ * The Decider rubric (`src/backend/api/data/decider_rubric.json`) must offer
+ * every one of them. Parity tests on both sides are what hold that line.
  *
  * NOTE ON ONE LABEL: an early design mock rendered `quantitative` as
  * "Quantitative & Trading". The MOCK is the odd one out and gets corrected; the

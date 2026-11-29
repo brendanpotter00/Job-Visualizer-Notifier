@@ -303,8 +303,8 @@ labels the eval gate is built on.
   seeded at INSERT from the board's own posting date when the board publishes a real one,
   and from first sight when it does not. Set once and **preserved across close→reopen**
   (`upsert_job` ON CONFLICT keeps it; `database.py`). This is **the** recency field — order by
-  it for "freshest first" (the keyset ordering below; the `/api/internal/enrichment/pending`
-  claim orders `first_seen_at DESC`). The full rule — including why a relative bucket like
+  it for "freshest first" (the keyset ordering below; the enrichment claim,
+  `services/enrichment_claim.py`, orders `first_seen_at DESC`). The full rule — including why a relative bucket like
   Workday's `"Posted 30+ Days Ago"` counts as no date at all — is in
   **`scripts/AGENTS.md` § Job Lifecycle**.
 - **`last_seen_at`** (on **`job_freshness`**, NOT `job_listings` — see below) — last scrape

@@ -16,9 +16,9 @@ JVN half: it asserts FOUR-WAY equality in one place —
                    ==  the migration seeds
                    ==  what get_facets actually returns
 
-so editing ANY ONE of the four alone fails here. The ENR half (`ENR-PAR-2`)
-vendors this file with a recorded sha256 and asserts set equality against its own
-constants.
+so editing ANY ONE of the four alone fails here. The enricher half that
+vendored this file went with the laptop enricher (2026-11); the frontend's
+`enrichmentFallbackParity.test.ts` still reads it.
 
 Runs in the existing `backend` CI job (`cd src/backend && pytest`) with no
 workflow change.

@@ -1,11 +1,11 @@
 """SCHEMA-3a: freeze the subcategory taxonomy constants.
 
 `services/enrichment_writer.py` is the CODE ARBITER for the three facet
-dimensions — the migration seed, the frontend fallback constant, the enricher's
-`taxonomy.SUBCATEGORIES` and the ollama response schema all have to agree with
-it. These are pure-constant assertions: no DB, no app, no migration, so they run
-in the bare `cd src/backend && pytest` step and fail on the branch that
-introduces the typo rather than at seed time.
+dimensions — the migration seed, the frontend fallback constant and the
+Decider rubric's options all have to agree with it. These are pure-constant
+assertions: no DB, no app, no migration, so they run in the bare
+`cd src/backend && pytest` step and fail on the branch that introduces the typo
+rather than at seed time.
 
 The sorted-list assertion is the load-bearing one. A count check alone passes a
 rename; a set check alone passes a reordering of the seed's sort_order.

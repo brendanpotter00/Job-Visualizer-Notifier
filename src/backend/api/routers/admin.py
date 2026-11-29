@@ -666,13 +666,12 @@ async def admin_re_normalize_all(
     )
 
 
-# --- Enrichment pipeline oversight (admin mirror of the pull integration) -----
+# --- Enrichment pipeline oversight -------------------------------------------
 #
 # Read endpoints back the AdminEnrichmentPage (verdict banner, funnel, tick
 # charts, needs-human queue, recent writes); the two POSTs are the human side
-# of the agent loop — corrections lock a row against automated overwrite (and
-# feed the enricher's golden set via GET /api/internal/enrichment/corrections),
-# re-enrich is the sanctioned unlock that hands a row back to the agent.
+# of the agent loop — corrections lock a row against automated overwrite,
+# re-enrich is the sanctioned unlock that hands a row back to the labeller.
 
 
 @router.get("/enrichment/health", response_model=AdminEnrichmentHealthResponse)
@@ -836,7 +835,7 @@ def admin_enrichment_confirm(
     """Confirm a needs-human row's proposal as correct in one click: keeps the
     published facets, clears the needs-human flag, and LOCKS the row (same lock
     as a correction) while recording human_decision='confirmed_correct' — the
-    'flagged but the AI was right' signal for the golden-merge feed. 409 for a
+    'flagged but the AI was right' signal. 409 for a
     row with no proposed labels (a demoted row — use Correct), 404 for an
     unknown job."""
     try:
@@ -944,7 +943,7 @@ def admin_enrichment_reenrich(
 ) -> AdminEnrichmentCorrectionResponse:
     """Reset a job to unenriched: facets/tags cleared, needs-human cleared, and
     the human-correction lock LIFTED — the one sanctioned way to hand a
-    corrected row back to the agent. The next /pending poll re-claims it."""
+    corrected row back to the agent. The next enrichment run re-claims it."""
     try:
         result = request_reenrich(conn, source_id=source_id, job_listing_id=job_id)
     except CorrectionError as exc:

@@ -22,7 +22,6 @@ from api.tasks.enrich_pending import enrich_pending
 
 from .conftest import _insert_job, _make_job
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse
-from .test_internal_enrichment import enrichment_client  # noqa: F401 — fixture
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
 KEY = "pplx-test-key-never-logged"
@@ -137,16 +136,6 @@ def test_key_and_batch_defaults(monkeypatch):
     assert fresh.perplexity_api_key is None
     monkeypatch.setenv("PERPLEXITY_API_KEY", KEY)
     assert KEY not in repr(Settings(_env_file=None))
-
-
-@pytest.mark.asyncio
-async def test_ignores_the_laptop_switch(db_conn, decider, monkeypatch):
-    """ENRICHMENT_USE_EXTERNAL is the laptop's /pending switch. The task must run
-    whatever it says."""
-    monkeypatch.setattr(settings, "enrichment_use_external", False)
-    _job(db_conn, "sw-1", BACKEND)
-    assert await enrich_pending(timestamp=0) == 1
-    assert _listing(db_conn, "sw-1")["enrichment_status"] == "done"
 
 
 @pytest.mark.asyncio
@@ -391,17 +380,15 @@ async def test_an_idle_run_still_records_a_tick(db_conn, decider):
     assert tick["status"] == "ok" and tick["claimed"] == 0
 
 
-# --- sharing the claim with /pending -------------------------------------------------
+# --- rows another run holds ---------------------------------------------------------
 @pytest.mark.asyncio
-async def test_rows_claimed_by_pending_are_never_handed_to_the_task(
-    db_conn, decider, enrichment_client, monkeypatch
-):
-    monkeypatch.setattr(settings, "enrichment_use_external", True)
-    _job(db_conn, "share-1", BACKEND)
-    _job(db_conn, "share-2", GENERIC)
-
-    resp = enrichment_client.get("/api/internal/enrichment/pending?limit=10")
-    assert {j["job_id"] for j in resp.json()["jobs"]} == {"share-1", "share-2"}
+async def test_rows_claimed_by_another_run_are_never_labelled(db_conn, decider):
+    _job(db_conn, "share-1", BACKEND, enrichment_status="claimed")
+    _job(db_conn, "share-2", GENERIC, enrichment_status="claimed")
+    cur = db_conn.cursor()
+    cur.execute("UPDATE job_listings SET enrichment_claimed_at = now() "
+                "WHERE id IN ('share-1', 'share-2')")
+    db_conn.commit()
 
     assert await enrich_pending(timestamp=0) == 0
     assert decider.requests == []

@@ -95,14 +95,13 @@ All configuration via environment variables:
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID for One Tap validation | *(optional)* |
 | `INTERNAL_API_KEY` | Shared secret for X-Internal-Key middleware (server-to-server auth); unset = allow all requests, log warning | *(optional)* |
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude Haiku Tier-2 location normalization and eval runs | *(required for normalization)* |
-| `ENRICHMENT_USE_EXTERNAL` | Master flag enabling external enrichment pull integration (gates `GET /pending`) | `false` |
-| `ENRICHMENT_CLAIM_TTL_MINUTES` | Stale-claim reclaim window in minutes (must exceed a full enricher tick round-trip) | `240` |
+| `ENRICHMENT_CLAIM_TTL_MINUTES` | Stale-claim reclaim window in minutes: a claimed row not written in time goes back to the queue (must exceed one Decider run, 5 minutes at most) | `240` |
 | `ENRICHMENT_REQUIRE_JUDGE_PASS` | If true, hold judge-flagged rows as `needs_human` instead of publishing `done` | `false` |
 | `ENRICHMENT_CLAIM_WITHOUT_DESCRIPTION` | If true, allow claiming description-less rows (e.g. Workday/Eightfold) | `false` |
-| `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each `/pending` batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
+| `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each claim batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
 | `ENRICHMENT_CUSTOM_PER_COMPANY_CAP` | Per-custom-company eligibility window: only a company's newest N *unclaimed* OPEN rows compete for the custom slice | `500` |
 | `ENRICHMENT_BACKEND_BATCH` | Jobs the backend Decider task claims per run (one run a minute, ~0.45s and ~$0.00007 per job). The spend cap | `200` |
-| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim with the same claim as `/pending`, label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs; unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
+| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim a batch (`services/enrichment_claim.py`), label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs (and the admin enrichment health reports `enabled`); unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
 | `POSTHOG_PROJECT_TOKEN` | PostHog analytics API key — if unset, all analytics is disabled (`get_posthog()` returns `None`) | *(optional)* |
 | `POSTHOG_HOST` | PostHog ingestion host (US cloud endpoint) | `https://us.i.posthog.com` |
 | `FEEDBACK_RATE_LIMIT_MAX` | Max feedback submissions per client IP per window | `5` |
@@ -369,30 +368,23 @@ filter set in SQL and pages the *result*. Router `routers/jobs_search.py`, SQL
   `downgrade()` drops the index but NOT the extension — an extension is
   database-global and a `DROP … CASCADE` could take unrelated objects with it.
 
-**Internal Enrichment Router (`/api/internal/enrichment`, X-Internal-Key):** `GET /pending` (claim batch; title-priority order — entry-level/intern, then software-engineering (which includes the "Member of Technical Staff"/MTS house title and the MTS/SMTS/LMTS/PMTS acronyms), then everything else, newest `first_seen_at` within each tier; the batch is **split** — `ENRICHMENT_CUSTOM_SHARE_PCT` of it is reserved for custom companies, dealt round-robin across them, and each slice absorbs the other's unused budget so the reservation never idles the enricher), `POST /results` (idempotent write-back; returns `written`/`failed[]`(+`source_id`)/`warnings[]`), `GET /sample`, `GET /health`, `POST /metrics` (per-tick push → `enrichment_ticks`, idempotent on `tick_uuid`), `GET /corrections` (human-correction feed for the enricher's golden-merge).
 
-**Three enrichment write-path contracts — worth stating once, plainly:**
+**Job enrichment** (labelling) runs in the backend Decider task, not behind an endpoint: the task (`tasks/enrich_pending.py`) claims with `services/enrichment_claim.py` (title-priority order — entry-level/intern, then software-engineering (which includes the "Member of Technical Staff"/MTS house title and the MTS/SMTS/LMTS/PMTS acronyms), then everything else, newest `first_seen_at` within each tier; the batch is **split** — `ENRICHMENT_CUSTOM_SHARE_PCT` of it is reserved for custom companies, dealt round-robin across them, and each slice absorbs the other's unused budget), labels each job with one Perplexity Decider call (`services/decider/`), writes with `services/enrichment_writer.apply_result()` and records one tick per run in `enrichment_ticks` (`enrichment_monitor.record_tick()`). Rubric quality is measured by the human-run golden-set eval `api/eval/decider_eval.py` (the `decider-review` skill). The laptop enricher and its `/api/internal/enrichment/*` routes were removed in November 2026.
 
-1. **`POST /api/internal/enrichment/results` is FULL-REPLACE, EXCEPT subcategories.**
+**Two enrichment write-path contracts — worth stating once, plainly:**
+
+1. **`apply_result()` is FULL-REPLACE, EXCEPT subcategories.**
    Its `job_enrichment` upsert overwrites the whole audit row from the payload, so
-   every item has to ship `clean_description`. The subcategory triple is the one
-   exception: an item that OMITS the `subcategories` key leaves both columns
-   untouched (`_UNSET`), which is what lets an enricher that has not shipped
-   subcategories keep posting ordinary ticks without NULLing the column on every
-   row — a reversible deploy ORDER instead of a code push.
+   every result has to carry `clean_description`. The subcategory triple is the one
+   exception: a result that OMITS the `subcategories` key leaves both columns
+   untouched (`_UNSET`); `null` means "never evaluated" and clears them. Decider
+   results always carry the key.
 2. **`job_listings.enrichment_subcategories` has NO FOREIGN KEY.** Postgres cannot
    FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`
    and the admin health snapshot's permanently-zero `subcategory_unknown_slugs`
    counter) is the enforcement.
-3. **`POST /api/internal/enrichment/subcategories` is the ONLY partial write path**
-   into enrichment: two narrow UPDATEs per row and nothing else — not the
-   description, not category/level, not tags, not `enriched_at`. It exists because
-   draining ~8k backfilled labels through `/results` would mean re-shipping ~8k
-   full job descriptions to set two columns.
 
-**Internal Enrichment Router (`/api/internal/enrichment`, X-Internal-Key):** `GET /pending` (claim batch; title-priority order — entry-level/intern, then software-engineering, then everything else, newest `first_seen_at` within each tier), `POST /results` (idempotent write-back; returns `written`/`failed[]`(+`source_id`)/`warnings[]`), `GET /sample`, `GET /health`, `POST /metrics` (per-tick push → `enrichment_ticks`, idempotent on `tick_uuid`), `GET /corrections` (human-correction feed for the enricher's golden-merge — carries `subcategories` AND `taxonomy_version`, the latter being what tells a pre-v7 `confirmed_correct` row from a real subcategory confirmation), `POST /subcategories` (bulk PARTIAL write-back, max 500 items; `extra='forbid'` on each item because it has one client and no legacy fleet).
-
-**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /health`, `GET /needs-human` (paginated triage queue), `GET /ticks`, `GET /recent`, `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`), `POST /jobs/{source_id}/{job_id}/confirm` (one-click validate the proposal as-is + lock row; sets `human_decision='confirmed_correct'`; 409 if the row has no proposed labels), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`) is the human verdict — distinct from the judge's `judged`/`judge_passed` — and rides the `/api/internal/enrichment/corrections` feed as `decision` so the enricher can tell a fix from a validated raise.
+**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /health`, `GET /needs-human` (paginated triage queue), `GET /ticks`, `GET /recent`, `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`), `POST /jobs/{source_id}/{job_id}/confirm` (one-click validate the proposal as-is + lock row; sets `human_decision='confirmed_correct'`; 409 if the row has no proposed labels), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
 
 **Admin settings (`/api/admin/settings`, requires admin):** `GET /settings` (every allowlisted runtime setting, with defaults MATERIALIZED for keys that have no row), `PUT /settings/{key}`. The allowlist lives in `services/app_settings.py`, never in the DDL. `app_settings` has **no seed row** — absent means the code default, so a fresh DB, a deleted flag and a rolled-back migration behave identically.
 
@@ -467,7 +459,6 @@ src/backend/api/
 │   ├── locations.py             # Public canonical-location search (GET /api/locations/search; internal-key auth)
 │   ├── jobs_search.py           # Server-side filtered job search (GET /api/jobs/search; optional auth)
 │   ├── dev_reset.py             # Dev-only reset endpoint (registered only when DEV_RESET_ENABLED=true)
-│   └── internal_enrichment.py  # Internal enrichment API (X-Internal-Key; GET /pending, POST /results, etc.)
 ├── services/
 │   ├── database.py      # API query functions (reuses scripts/shared/database.py)
 │   ├── db_rows.py       # TypedDict definitions for raw DB row shapes
@@ -481,7 +472,7 @@ src/backend/api/
 │   ├── companies_service.py # Curated-companies directory queries
 │   ├── companies_seed.py    # Seed/reconcile the companies table from static config
 │   ├── company_categories.py # Seed company_categories + members from data/company_categories.json on boot; facets + search-filter reads
-│   ├── enrichment_claim.py      # The enrichment claim shared by GET /pending and tasks/enrich_pending.py
+│   ├── enrichment_claim.py      # The enrichment claim tasks/enrich_pending.py uses
 │   ├── enrichment_monitor.py    # Admin enrichment triage queries (needs-human queue, ticks, recent)
 │   ├── decider/                 # Perplexity Decider labelling (description clean, rubric, client, labels); rubric in api/data/decider_rubric.json
 │   ├── enrichment_writer.py     # Write-back path for enrichment results and corrections
@@ -535,6 +526,13 @@ model, schema, `CanonicalLocation`/`LocationSpec`, the `anthropic` SDK pin) and
 before a `re-normalize-all` backfill. The **pure scorer** (`api/eval/scoring.py`)
 is unit-tested in the normal suite (`api/tests/test_eval_scoring.py`). Full how/when:
 **`api/eval/README.md`**.
+
+The same dir holds the **Decider eval** (`api/eval/decider_eval.py`): it scores the
+backend Decider labeller (the rubric in `api/data/decider_rubric.json`) against an
+Opus-labelled golden set in `api/eval/decider/`. `run` spends real Perplexity money
+(about $0.02 per tune split); `score`/`compare`/`review-*` are free. Its tests
+(`api/tests/test_decider_eval.py`) replay recorded responses. Workflow: the
+`decider-review` skill.
 
 A read-only, on-demand **prod monitor** (`api/eval/monitor_prod.py`) verifies the
 *live* normalization pipeline (deployment, backlog drain, integrity invariants,
@@ -593,7 +591,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 
 Schema is managed by **Alembic** (not the old `scripts/shared/migrations/` runner, which was removed in the Alembic migration PR). Source of truth is `src/backend/api/db_models.py` (SQLAlchemy declarative models). Revision files live in `src/backend/alembic/versions/`, one per schema change, anchored by the empty baseline revision `91337142414f`.
 
-**`src/backend/taxonomy.json`** is the ONE artifact both the backend and the enricher (`src/enricher/`) read. It is GENERATED from the migration seeds + `services/enrichment_writer.py` (`python tools/generate_taxonomy_artifact.py`), never hand-typed, and `api/tests/test_taxonomy_artifact.py` asserts four-way equality across the artifact, the code constants, the migration seeds and `get_facets`. It exists because every other taxonomy guard is intra-repo — which is exactly how `job_categories` (7 rows) and the enricher's `taxonomy.CATEGORIES` (6) drifted apart for months with both suites green.
+**`src/backend/taxonomy.json`** is the ONE taxonomy artifact the backend and the frontend's fallback-parity test (`enrichmentFallbackParity.test.ts`) both read. It is GENERATED from the migration seeds + `services/enrichment_writer.py` (`python tools/generate_taxonomy_artifact.py`), never hand-typed, and `api/tests/test_taxonomy_artifact.py` asserts four-way equality across the artifact, the code constants, the migration seeds and `get_facets`. It exists because every other taxonomy guard is intra-repo — which is exactly how `job_categories` (7 rows) and the enricher's `taxonomy.CATEGORIES` (6) drifted apart for months with both suites green.
 
 For a human-readable overview of every table — an ER diagram plus per-column notes and conventions — see **`src/backend/docs/database-schema.md`** (point-in-time snapshot of `db_models.py`; refresh it when the schema changes).
 

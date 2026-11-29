@@ -1,12 +1,11 @@
 """Procrastinate periodic task: label pending jobs with Perplexity Decider.
 
-It does what the laptop enricher did, from the backend. It runs whenever
-``PERPLEXITY_API_KEY`` is set. Every minute, one run at a time:
+This is the only job labeller (the laptop enricher it replaced is gone). It
+runs whenever ``PERPLEXITY_API_KEY`` is set. Every minute, one run at a time:
 
-    claim (same claim as GET /pending) + COMMIT, close the connection
+    claim (services/enrichment_claim.py) + COMMIT, close the connection
       -> per job: clean the description, ONE Decider call (no DB connection open)
-      -> write each result with apply_result() (what POST /results uses), one
-         SAVEPOINT per row, in chunks
+      -> write each result with apply_result(), one SAVEPOINT per row, in chunks
       -> record ONE tick with record_tick() (the table /admin/enrichment charts)
 
 CONNECTION DISCIPLINE (Decision #3, as in ``normalize_location``): no DB
@@ -24,9 +23,8 @@ Failures:
     the run's time budget -> stop early; rows never attempted are handed back.
   * ``PERPLEXITY_API_KEY`` unset -> log once per process, claim nothing.
 
-The task ignores ``enrichment_use_external`` (the laptop's /pending switch).
-Both claim with ``FOR UPDATE SKIP LOCKED``, so while both run they split the
-jobs; neither ever labels a row the other holds.
+The rubric's quality is measured by the golden-set eval in
+``api/eval/decider_eval.py`` (human-run; the ``decider-review`` skill).
 """
 
 from __future__ import annotations
@@ -318,7 +316,8 @@ def _claim_sync(limit: int) -> list[dict[str, Any]]:
 
 
 def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int]:
-    """Write results exactly as POST /results does. Returns (written, failed, nulled)."""
+    """Write each result through apply_result(), one SAVEPOINT per row.
+    Returns (written, failed, nulled)."""
     written = failed = nulled = 0
     conn = _connect("task_enrich_pending_write")
     try:
@@ -329,8 +328,9 @@ def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int]:
                     cur.execute("SAVEPOINT enr_row")
                     item = EnrichmentResultItem.model_validate(raw)
                     payload = item.model_dump()
-                    # Same absent-vs-null carry as /results: an unset key means
-                    # "leave subcategories alone". Decider always sets it.
+                    # model_dump() flattens "key absent" and "key null"; an
+                    # unset key means "leave subcategories alone", so pop it.
+                    # Decider always sets it.
                     if "subcategories" not in item.model_fields_set:
                         payload.pop("subcategories", None)
                     warnings = apply_result(
@@ -404,8 +404,7 @@ def _notes(run: _Run, rubric: Rubric) -> str:
 
 
 def _tick_payload(run: _Run, rubric: Rubric) -> dict[str, Any]:
-    """The same shape the laptop's metrics-push sends to POST /metrics,
-    validated through the same model."""
+    """The tick row, validated through ``EnrichmentMetricsBody``."""
     ended_at = datetime.now(timezone.utc)
     body = EnrichmentMetricsBody.model_validate({
         "tick_uuid": run.tick_uuid,

@@ -50,8 +50,7 @@ def _coerce_bool(value: Any) -> bool:
     raise SettingError(f"expected a boolean, got {value!r}")
 
 
-# THE ALLOWLIST. `{key: (coercer, default)}`, mirroring the enricher's
-# `_KNOB_SETTERS` idiom in dashboard.py. A key absent from this dict does not
+# THE ALLOWLIST. `{key: (coercer, default)}`. A key absent from this dict does not
 # exist as far as this module is concerned, whatever the table happens to hold.
 _SETTING_SPECS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     # The SWE-subcategories rollout switch. A UI REVEAL switch only: the backend

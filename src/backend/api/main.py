@@ -25,7 +25,6 @@ from .routers import (
     dev_reset,
     feedback,
     features,
-    internal_enrichment,
     jobs,
     jobs_qa,
     jobs_search,
@@ -649,11 +648,6 @@ app.include_router(feedback.router, prefix="/api/feedback", tags=["feedback"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 # Stripe calls /api/billing/webhook directly; the rest go through api/billing.ts.
 app.include_router(billing.router, prefix="/api/billing", tags=["billing"])
-app.include_router(
-    internal_enrichment.router,
-    prefix="/api/internal/enrichment",
-    tags=["internal-enrichment"],
-)
 
 
 @app.exception_handler(Exception)

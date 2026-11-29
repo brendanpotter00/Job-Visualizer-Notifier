@@ -106,6 +106,66 @@ class TestAdminEnrichmentHealth:
         assert body["lastTickUuid"] is None
         assert body["lastTickStatus"] is None
 
+    def test_enabled_is_whether_the_decider_key_is_set(self, client, monkeypatch):
+        """`enabled` drives the page's IDLE verdict: the Decider task only runs
+        when PERPLEXITY_API_KEY is set."""
+        from api.config import settings
+
+        monkeypatch.setattr(settings, "perplexity_api_key", None)
+        assert client.get("/api/admin/enrichment/health").json()["enabled"] is False
+        monkeypatch.setattr(settings, "perplexity_api_key", "pplx-test-key")
+        assert client.get("/api/admin/enrichment/health").json()["enabled"] is True
+
+    def test_eligible_counts_only_claimable_rows(self, client, db_conn):
+        _insert_job(db_conn, _make_job({
+            "id": "el-1", "source_id": "s",
+            "details": json.dumps({"description_html": "<p>x</p>"}),
+        }))
+        _insert_job(db_conn, _make_job({
+            "id": "el-2", "source_id": "s", "details": json.dumps({}),
+        }))
+        body = client.get("/api/admin/enrichment/health").json()
+        assert body["openByStatus"]["unenriched"] == 2
+        assert body["eligibleUnenriched"] == 1
+
+    def test_eligible_includes_description_less_when_titleonly_flag_on(
+        self, client, db_conn, monkeypatch
+    ):
+        """With title-only claiming ON, description-less rows ARE claimable, so
+        eligible_unenriched must count them too — otherwise a title-only-draining
+        pipeline reads as idle/starved. Keeps the metric equal to what the claim
+        hands out."""
+        from api.config import settings
+
+        _insert_job(db_conn, _make_job({
+            "id": "el-desc", "source_id": "s",
+            "details": json.dumps({"description_html": "<p>x</p>"}),
+        }))
+        _insert_job(db_conn, _make_job({
+            "id": "el-nodesc", "source_id": "s", "details": json.dumps({}),
+        }))
+        monkeypatch.setattr(settings, "enrichment_claim_without_description", True)
+        body = client.get("/api/admin/enrichment/health").json()
+        assert body["openByStatus"]["unenriched"] == 2
+        assert body["eligibleUnenriched"] == 2  # both claimable under title-only
+
+    def test_needs_human_open_excludes_corrected_and_closed(self, client, db_conn):
+        for jid, status in (("nh-open", "OPEN"), ("nh-closed", "CLOSED"), ("nh-fixed", "OPEN")):
+            _insert_job(db_conn, _make_job({
+                "id": jid, "source_id": "s", "status": status,
+                "details": json.dumps({"description_html": "<p>x</p>"}),
+            }))
+        cur = db_conn.cursor()
+        for jid, corrected in (("nh-open", False), ("nh-closed", False), ("nh-fixed", True)):
+            cur.execute(
+                "INSERT INTO job_enrichment (source_id, job_listing_id, needs_human, "
+                "human_corrected_at) VALUES ('s', %s, true, %s)",
+                (jid, "2026-01-01T00:00:00Z" if corrected else None),
+            )
+        db_conn.commit()
+        body = client.get("/api/admin/enrichment/health").json()
+        assert body["needsHumanOpen"] == 1     # OPEN + uncorrected only
+
     def test_subcategory_coverage_counters(self, client, db_conn):
         """Coverage counts EVALUATED rows, and the denominator is OPEN SWE only.
 
@@ -820,10 +880,9 @@ class TestAdminEnrichmentCorrect:
         `request_reenrich` promises the row is "fully reopened" with the
         human-correction lock LIFTED. Leaving the subcategory triple behind
         breaks that three ways: (a) a NULL-category row keeps publishing
-        subcategory labels to /api/jobs; (b) a surviving `source='human'` makes
-        `apply_subcategory_result` refuse the row forever with
-        `reason: "human-locked"` — on a row whose lock was just lifted, which
-        is the ONLY way to undo a wrongly-written terminal `'{}'`; and (c) a
+        subcategory labels to /api/jobs; (b) a surviving `source='human'` keeps
+        marking the row human-labelled — on a row whose lock was just lifted,
+        which is the ONLY way to undo a wrongly-written terminal `'{}'`; and (c) a
         stale confidence sits beside a NULL array.
 
         NULLing the array is also what re-enters the backfill queue: a NULL

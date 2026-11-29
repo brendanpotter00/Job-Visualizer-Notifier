@@ -1,6 +1,6 @@
-"""Deterministic description cleaning (NO LLM). Ported from the enricher's
-``job_enricher/clean.py`` unchanged in behaviour, so a row labelled here stores
-the same ``job_enrichment.clean_description`` the laptop would have sent.
+"""Deterministic description cleaning (NO LLM). Ported unchanged in behaviour
+from the retired laptop enricher, so ``job_enrichment.clean_description`` reads
+the same for rows either one labelled.
 
 bs4 unwrap -> html2text -> cut EEO/benefits/"about us" boilerplate -> collapse
 whitespace. Pure and idempotent. Store the FULL cleaned text; send Decider a

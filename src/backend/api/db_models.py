@@ -84,7 +84,7 @@ class JobListing(Base):
     experience_level = Column(Text, nullable=True)
     is_remote_eligible = Column(Boolean, nullable=True)
 
-    # External enrichment (job-enricher pull integration). All nullable /
+    # Job enrichment (written by tasks/enrich_pending.py). All nullable /
     # catalog-only (no backfill) so the migration can't rewrite this large
     # table — see docs/incidents/2026-04-18-migration-filled-postgres-volume/.
     enrichment_status = Column(Text, nullable=True)      # NULL | 'claimed' | 'done' | 'needs_human'
@@ -140,7 +140,7 @@ class JobListing(Base):
         PrimaryKeyConstraint("source_id", "id"),
         Index("idx_job_listings_status", "status"),
         Index("idx_job_listings_company", "company"),
-        # Drives the /pending claim scan (find NULL-status OPEN jobs fast) and
+        # Drives the enrichment claim scan (find NULL-status OPEN jobs fast) and
         # the analytics/dashboard GROUP BYs on category within OPEN jobs.
         Index("idx_job_listings_enrichment_status", "enrichment_status"),
         Index("idx_job_listings_status_category", "status", "enrichment_category"),
@@ -166,15 +166,15 @@ class JobListing(Base):
             "id",
             postgresql_where=text("status = 'OPEN'"),
         ),
-        # Drives the /pending claim ORDER BY (freshest first_seen_at first) so the
-        # enricher labels fresh jobs first even with a deep backlog. Partial index
+        # Drives the enrichment claim ORDER BY (freshest first_seen_at first) so
+        # fresh jobs are labelled first even with a deep backlog. Partial index
         # that mirrors the claim's predicate exactly (enrichment_status IS NULL AND
         # status='OPEN' — the claimable set), keyed on first_seen_at so Postgres
         # scans it backward for the DESC + LIMIT instead of sorting the ~19k-row
         # backlog per tick. Partial so it stays small (only claimable rows) and
         # cheap to build (no rewrite of the large table — see the 2026-04-18
-        # volume incident). Not last_seen_at/posted_on — see the /pending claim
-        # comment and docs/database-schema.md "recency fields".
+        # volume incident). Not last_seen_at/posted_on — see the claim comment in
+        # services/enrichment_claim.py and docs/database-schema.md "recency fields".
         Index(
             "idx_job_listings_enrichment_claim",
             "first_seen_at",
@@ -1562,18 +1562,16 @@ class JobEnrichment(Base):
 
 
 class EnrichmentTick(Base):
-    # One row per enricher tick, pushed by the laptop via
-    # POST /api/internal/enrichment/metrics (best-effort, idempotent on
-    # tick_uuid). This is the ONLY channel that makes the laptop-side pipeline
-    # observable from JVN — per-stage latency, throughput, heartbeat and eval
-    # scorecards live in the enricher's local SQLite and never appear in
-    # job_enrichment. Counters are real columns (not JSONB) so the admin charts
-    # can aggregate in SQL; the free-shape payloads (knobs, stage timings,
-    # scorecard) stay JSONB.
+    # One row per enrichment run, recorded by the Decider task through
+    # record_tick() (best-effort, idempotent on tick_uuid): per-stage latency,
+    # throughput and counters for the admin page. Rows from before 2026-11-29
+    # came from the retired laptop enricher. Counters are real columns (not
+    # JSONB) so the admin charts can aggregate in SQL; the free-shape payloads
+    # (knobs, stage timings, scorecard) stay JSONB.
     __tablename__ = "enrichment_ticks"
 
     id = Column(Integer, primary_key=True)                # autoincrement surrogate
-    tick_uuid = Column(Text, nullable=False)              # idempotency key from the laptop
+    tick_uuid = Column(Text, nullable=False)              # idempotency key
     started_at = Column(TIMESTAMP(timezone=True), nullable=False)
     ended_at = Column(TIMESTAMP(timezone=True), nullable=True)
     status = Column(Text, nullable=False)                 # 'ok' | 'error' | 'running'
