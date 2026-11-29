@@ -1,11 +1,11 @@
-"""Admin + internal SQL for observing/steering the external-enrichment pipeline.
+"""Admin + internal SQL for observing/steering the enrichment pipeline.
 
-Backs the admin enrichment endpoints (health / needs-human queue / ticks /
-recent / correct / re-enrich) and the Decider task's tick (``record_tick``).
-Read functions are SELECT-only and never commit (``conn.rollback()`` in a
-``finally`` so the pooled connection is never left mid-transaction); the two mutation functions
-(``apply_correction`` / ``request_reenrich``) own their commit/rollback like
-``location_admin``.
+Backs the admin enrichment endpoints (summary / low-confidence queue / correct
+/ re-enrich / subcategory reset), the jobs facets catalog (``get_facets``) and
+the Decider task's tick (``record_tick``). Read functions are SELECT-only and
+never commit (``conn.rollback()`` in a ``finally`` so the pooled connection is
+never left mid-transaction); the mutation functions own their commit/rollback
+like ``location_admin``.
 
 Search-path correctness: table-existence guards use ``to_regclass`` so they
 behave identically inside the per-worker test schema and prod (mirrors
@@ -16,13 +16,14 @@ non-raising on a non-autocommit connection).
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from psycopg2.extensions import connection as Connection
 
 from scripts.shared.database import recompute_search_text_for
 
-from ..config import settings
+from .custom_companies_service import EFFECTIVE_DISPLAY_NAME_SQL
 from .db_rows import scalar
 from .enrichment_writer import (
     CATEGORY_SLUGS,
@@ -36,8 +37,8 @@ from .enrichment_writer import (
 
 logger = logging.getLogger(__name__)
 
-# The claimable-description predicate, shared by the claim
-# (services/enrichment_claim.py) and the eligible-backlog health count. COALESCE
+# The claimable-description predicate used by the claim
+# (services/enrichment_claim.py). COALESCE
 # across the real per-ATS storage shapes (verified against prod 2026-07-12):
 # Ashby/Lever store description_html, Greenhouse under 'content', Gem under
 # 'content_html', the Apple/Microsoft scrapers under 'description', and the
@@ -75,450 +76,148 @@ def _regclass(cur: Any, name: str) -> bool:
     return scalar(cur.fetchone(), "oid") is not None
 
 
-def _schema_present(cur: Any) -> bool:
-    """All enrichment relations resolve on the active search_path."""
-    return all(
-        _regclass(cur, t)
-        for t in ("job_listings", "job_enrichment", "job_categories", "job_levels")
-    )
+# --- The current labeller's output: summary + low-confidence queue ------------
+#
+# "Labelled" means labelled by the CURRENT labeller, the backend Decider task.
+# It stamps `job_enrichment.taxonomy_version` with `Rubric.provenance`
+# (`<model>+<rubric version>.<hash>`, e.g. `pplx-decider-v1.3+r3.051c3afe4f`),
+# and every Decider model id starts with this prefix. The retired laptop
+# enricher's qwen/Claude labels carry other stamps (`v4+…`, `v6+…`, `v7+…`) and
+# are not counted. No `_` in the prefix: it is a LIKE wildcard.
+DECIDER_TAXONOMY_PREFIX = "pplx-"
 
+# A labelled row whose `classify_confidence` is BELOW this is low confidence.
+# 0.7 itself is not. Note the Decider clamps every title-only label (no
+# description) to 0.5, so a row can sit here with confident category and level
+# probabilities; `parse_decider_confidences` is how the page tells them apart.
+LOW_CONFIDENCE_THRESHOLD = 0.7
 
-def get_admin_health(conn: Connection, window_hours: int = 24) -> dict[str, Any]:
-    """Health snapshot for the admin enrichment page (snake_case keys; the
-    router's Pydantic model camelCases them). ``enabled`` is whether the
-    Decider task can run at all: ``PERPLEXITY_API_KEY`` is set."""
-    cur = conn.cursor()
-    try:
-        if not _schema_present(cur):
-            return {
-                "schema_present": False,
-                "enabled": bool(settings.perplexity_api_key),
-                "open_by_status": {},
-                "eligible_unenriched": 0,
-                "stale_claims": 0,
-                "claim_ttl_minutes": settings.enrichment_claim_ttl_minutes,
-                "needs_human_open": 0,
-                "human_corrected_total": 0,
-                "swe_open_total": 0,
-                "swe_subcategorized": 0,
-                "swe_subcategory_labelled": 0,
-                "subcategory_unknown_slugs": 0,
-                "last_enriched_at": None,
-                "last_enriched_age_s": None,
-                "last_tick_uuid": None,
-                "last_tick_status": None,
-                "last_tick_started_at": None,
-                "last_tick_age_s": None,
-                "last_tick_drift_suspected": False,
-                "window_hours": window_hours,
-                "enriched_in_window": 0,
-                "error_ticks_in_window": 0,
-            }
-
-        cur.execute(
-            "SELECT COALESCE(enrichment_status, 'unenriched') AS status, COUNT(*) AS n "
-            "FROM job_listings WHERE status = 'OPEN' GROUP BY 1"
-        )
-        open_by_status = {r["status"]: r["n"] for r in cur.fetchall()}
-
-        # Of the unenriched OPEN rows, how many the claim could actually hand out.
-        # Mirrors the claim's guard: description-present when title-only
-        # claiming is OFF, else ALL OPEN unenriched (description-less rows are
-        # claimable title-only). The gap vs 'unenriched' is the
-        # permanently-invisible backlog when the flag is OFF — without this an
-        # idle labeller and a starved one look identical.
-        desc_guard = (
-            "" if settings.enrichment_claim_without_description
-            else f"AND {DESCRIPTION_SQL} IS NOT NULL"
-        )
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM job_listings "
-            "WHERE enrichment_status IS NULL AND status = 'OPEN' "
-            f"{desc_guard}"
-        )
-        eligible_unenriched = int(scalar(cur.fetchone(), "n") or 0)
-
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM job_listings "
-            "WHERE enrichment_status = 'claimed' "
-            "AND enrichment_claimed_at < now() - make_interval(mins => %s)",
-            (settings.enrichment_claim_ttl_minutes,),
-        )
-        stale_claims = int(scalar(cur.fetchone(), "n") or 0)
-
-        # The ACTIONABLE queue depth: flagged rows on OPEN jobs not yet
-        # corrected by a human (a raw needs_human count would include CLOSED
-        # jobs and corrected rows, so it would only ever grow).
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM job_enrichment je "
-            "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            "WHERE je.needs_human AND je.human_corrected_at IS NULL AND jl.status = 'OPEN'"
-        )
-        needs_human_open = int(scalar(cur.fetchone(), "n") or 0)
-
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM job_enrichment WHERE human_corrected_at IS NOT NULL"
-        )
-        human_corrected_total = int(scalar(cur.fetchone(), "n") or 0)
-
-        # --- Subcategory coverage: the number the 90% reveal is read off ------
-        #
-        # THE GUARD IS LOAD-BEARING. `_schema_present` above does not cover the
-        # new relations, and the table and the columns ship in the SAME revision,
-        # so the table's presence is a sound proxy for the columns'. Without it,
-        # a process running against a pre-migration database raises
-        # `UndefinedColumn`, the router turns that into a 500 on the ENTIRE
-        # health endpoint, and the whole verdict banner goes blank — not just the
-        # new tile.
-        swe_open_total = 0
-        swe_subcategorized = 0
-        swe_subcategory_labelled = 0
-        subcategory_unknown_slugs = 0
-        if _regclass(cur, "job_subcategories"):
-            # COVERAGE COUNTS **EVALUATED** ROWS (`IS NOT NULL`), NOT non-empty
-            # ones. `'{}'` is a legitimate terminal answer — "we looked, no
-            # specialty applies" — and roughly 9% of the corpus is expected to
-            # land there. Defining coverage as non-empty asymptotes near 91% and
-            # can therefore NEVER cross the 90% reveal threshold.
-            #
-            # The denominator is OPEN + enrichment_category='software_engineering'
-            # and it MUST match the backfill's PARAM_BACKFILL_DENOMINATOR, or the
-            # tile and the backfill disagree about what 90% means. One index scan
-            # over the OPEN slice per poll (idx_job_listings_status_category).
-            cur.execute(
-                "SELECT COUNT(*) AS total, "
-                "COUNT(*) FILTER (WHERE enrichment_subcategories IS NOT NULL) "
-                "  AS evaluated, "
-                "COUNT(*) FILTER (WHERE cardinality(enrichment_subcategories) > 0) "
-                "  AS labelled "
-                "FROM job_listings "
-                "WHERE status = 'OPEN' AND enrichment_category = 'software_engineering'"
-            )
-            cov = cur.fetchone() or {}
-            swe_open_total = int(cov.get("total") or 0)
-            swe_subcategorized = int(cov.get("evaluated") or 0)
-            swe_subcategory_labelled = int(cov.get("labelled") or 0)
-
-            # The compensating control for the array having NO foreign key:
-            # persisted slugs that are absent from the taxonomy. THIS MUST BE
-            # PERMANENTLY 0. Anything else means a producer is writing slugs the
-            # taxonomy does not contain, and the facet dropdown will never offer
-            # them — so those jobs are unreachable through the UI.
-            #
-            # ⚠ THE REFERENCE SET IS THE TAXONOMY, AND THE DIMENSION TABLE IS
-            # ONLY ITS PERSISTED FORM. Phase 1 ships `job_subcategories` EMPTY
-            # (SCHEMA-7 seeds it later), so comparing against the table alone
-            # makes EVERY legitimate slug "unknown": the counter would read
-            # non-zero from the moment PR-C/D start labelling until SCHEMA-7
-            # lands, AdminEnrichmentPage would render a permanently red warning,
-            # and the only compensating control this array has would be ignored
-            # exactly when it is doing real work. So while the table is empty we
-            # fall back to the CODE ARBITER (`enrichment_writer.SUBCATEGORY_SLUGS`,
-            # which the SCHEMA-15 parity test pins to the same taxonomy.json the
-            # seed is generated from). A genuinely off-taxonomy slug still counts
-            # in both branches — the control is never inert.
-            #
-            # The fallback is SCOPED TO THE EMPTY TABLE and nothing else: the
-            # moment the dimension has rows it is authoritative again, so a seed
-            # that drifts from the code is still caught.
-            cur.execute("SELECT EXISTS (SELECT 1 FROM job_subcategories) AS n")
-            dimension_seeded = bool(scalar(cur.fetchone(), "n"))
-            if dimension_seeded:
-                cur.execute(
-                    "SELECT COUNT(*) AS n FROM ("
-                    "  SELECT DISTINCT unnest(jl.enrichment_subcategories) AS slug "
-                    "  FROM job_listings jl "
-                    "  WHERE jl.enrichment_subcategories IS NOT NULL"
-                    ") s "
-                    "WHERE NOT EXISTS ("
-                    "  SELECT 1 FROM job_subcategories d WHERE d.slug = s.slug"
-                    ")"
-                )
-            else:
-                cur.execute(
-                    "SELECT COUNT(*) AS n FROM ("
-                    "  SELECT DISTINCT unnest(jl.enrichment_subcategories) AS slug "
-                    "  FROM job_listings jl "
-                    "  WHERE jl.enrichment_subcategories IS NOT NULL"
-                    ") s "
-                    "WHERE NOT (s.slug = ANY(%s))",
-                    (sorted(SUBCATEGORY_SLUGS),),
-                )
-            subcategory_unknown_slugs = int(scalar(cur.fetchone(), "n") or 0)
-
-        cur.execute(
-            "SELECT MAX(enriched_at) AS last, "
-            "EXTRACT(EPOCH FROM now() - MAX(enriched_at))::float AS age_s "
-            "FROM job_enrichment"
-        )
-        last_row = cur.fetchone()
-
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM job_enrichment "
-            "WHERE enriched_at > now() - make_interval(hours => %s)",
-            (window_hours,),
-        )
-        enriched_in_window = int(scalar(cur.fetchone(), "n") or 0)
-
-        # Latest pushed tick + windowed error count (enrichment_ticks may be
-        # absent mid-deploy — guard like the procrastinate tables in
-        # location_monitor).
-        last_tick: dict[str, Any] | None = None
-        error_ticks_in_window = 0
-        if _regclass(cur, "enrichment_ticks"):
-            cur.execute(
-                "SELECT tick_uuid, status, started_at, drift_suspected, "
-                "EXTRACT(EPOCH FROM now() - started_at)::float AS age_s "
-                "FROM enrichment_ticks ORDER BY started_at DESC LIMIT 1"
-            )
-            last_tick = cur.fetchone()
-            cur.execute(
-                "SELECT COUNT(*) AS n FROM enrichment_ticks "
-                "WHERE status = 'error' "
-                "AND started_at > now() - make_interval(hours => %s)",
-                (window_hours,),
-            )
-            error_ticks_in_window = int(scalar(cur.fetchone(), "n") or 0)
-
-        return {
-            "schema_present": True,
-            "enabled": bool(settings.perplexity_api_key),
-            "open_by_status": open_by_status,
-            "eligible_unenriched": eligible_unenriched,
-            "stale_claims": stale_claims,
-            "claim_ttl_minutes": settings.enrichment_claim_ttl_minutes,
-            "needs_human_open": needs_human_open,
-            "human_corrected_total": human_corrected_total,
-            "swe_open_total": swe_open_total,
-            "swe_subcategorized": swe_subcategorized,
-            "swe_subcategory_labelled": swe_subcategory_labelled,
-            "subcategory_unknown_slugs": subcategory_unknown_slugs,
-            "last_enriched_at": last_row["last"],
-            "last_enriched_age_s": last_row["age_s"],
-            "last_tick_uuid": last_tick["tick_uuid"] if last_tick else None,
-            "last_tick_status": last_tick["status"] if last_tick else None,
-            "last_tick_started_at": last_tick["started_at"] if last_tick else None,
-            "last_tick_age_s": last_tick["age_s"] if last_tick else None,
-            "last_tick_drift_suspected": bool(last_tick["drift_suspected"]) if last_tick else False,
-            "window_hours": window_hours,
-            "enriched_in_window": enriched_in_window,
-            "error_ticks_in_window": error_ticks_in_window,
-        }
-    finally:
-        cur.close()
-        conn.rollback()
-
-
-_NEEDS_HUMAN_COLUMNS = (
-    "je.source_id, je.job_listing_id, jl.title, jl.company, jl.url, "
-    "jl.status AS job_status, jl.enrichment_status, "
-    "jl.enrichment_category AS category, jl.enrichment_level AS level, "
-    "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
-    "  WHERE job_tags.source_id = je.source_id "
-    "  AND job_tags.job_listing_id = je.job_listing_id), '[]'::json) AS tags, "
-    "je.clean_description, je.classify_confidence, je.classify_reasoning, "
-    "je.taxonomy_version, je.judged, je.judge_passed, je.judge_confidence, "
-    "je.judge_notes, je.enriched_at, je.human_corrected_at, je.human_corrected_by, "
-    "je.human_decision, "
-    "jl.enrichment_subcategories AS subcategories, je.subcategory_confidence"
+_LABELLED_FROM = (
+    "FROM job_enrichment je "
+    "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
+)
+_LABELLED_WHERE = (
+    "jl.status = 'OPEN' AND jl.enrichment_status = 'done' "
+    "AND jl.enrichment_category IS NOT NULL "
+    "AND je.taxonomy_version LIKE %s"
+)
+_LOW_CONFIDENCE_WHERE = (
+    "je.human_corrected_at IS NULL AND je.classify_confidence < %s"
 )
 
-# Sort allowlist for the triage queue. A whitelist, not string interpolation of
-# whatever the client sent — these values are concatenated into the ORDER BY.
-#
-# `subcategory_confidence` is unconditional: SCHEMA-1 ships the column in the
-# same revision as everything else here, so there is no window where it is
-# missing.
-_NEEDS_HUMAN_SORTS = {
-    "enriched_at": "je.enriched_at",
-    "classify_confidence": "je.classify_confidence",
-    "judge_confidence": "je.judge_confidence",
-    "subcategory_confidence": "je.subcategory_confidence",
-}
-
-# `subcategory_state` lenses.
-#   any            - no predicate
-#   unlabelled_swe - SWE rows the classifier never evaluated. THIS IS THE LENS
-#                    THAT SURFACES HUMAN-LOCKED SWE ROWS, which the backfill's
-#                    per-field unlock can reach but which are invisible in every
-#                    other view.
-#   labelled       - a non-empty array
-_NEEDS_HUMAN_SUBCATEGORY_STATES = {
-    "any": None,
-    "unlabelled_swe": (
-        "jl.enrichment_category = 'software_engineering' "
-        "AND jl.enrichment_subcategories IS NULL"
-    ),
-    "labelled": "cardinality(jl.enrichment_subcategories) > 0",
-}
+# `reasoning()` in services/decider/labels.py writes one fixed line, e.g.
+#   decider r3: category business_ops 0.99; level mid 0.29; subcategories ...
+# A probability is formatted `{:.2f}`, or `?` when Decider gave none.
+_DECIDER_REASONING_RE = re.compile(
+    r"^decider \S+: category [a-z_]+ (?P<category>\d+(?:\.\d+)?|\?); "
+    r"level [a-z_]+ (?P<level>\d+(?:\.\d+)?|\?);"
+)
 
 
-def list_needs_human(
-    conn: Connection,
-    *,
-    limit: int,
-    offset: int,
-    company: str | None = None,
-    category: str | None = None,
-    level: str | None = None,
-    include_corrected: bool = False,
-    only_open: bool = True,
-    sort: str = "enriched_at",
-    sort_dir: str = "desc",
-    subcategory: str | None = None,
-    subcategory_state: str = "any",
-) -> tuple[list[dict[str, Any]], int]:
-    """Paginated needs-human queue (rows, total). Filters compose with AND;
-    ``category``/``level`` filter on the enricher's PROPOSED facet only when a
-    row was published (demoted rows have NULL facets — they match no facet
-    filter, by design: the human decides).
+def _prefix_pattern() -> str:
+    return DECIDER_TAXONOMY_PREFIX + "%"
 
-    SORTING — two details that are not cosmetic
-    -------------------------------------------
-    **``NULLS LAST`` IN BOTH DIRECTIONS.** Postgres defaults to ``NULLS FIRST``
-    on DESC, so a descending confidence sort would open with a wall of unscored
-    rows — defeating the only query an auditor actually runs ("show me the
-    labels we are least sure about"). Ascending gets the same treatment for
-    symmetry: an unscored row is not a low-confidence row.
 
-    **THE COMPOSITE-PK TAIL IS REQUIRED FOR CORRECTNESS, not tidiness.** Without
-    ``, je.source_id ASC, je.job_listing_id ASC`` the order over ties is
-    unspecified, and OFFSET paging across an unspecified order silently
-    duplicates some rows and HIDES others. Confidences tie constantly (0.5 is a
-    common value), so this is the normal case, not an edge one.
+def parse_decider_confidences(reasoning: str | None) -> tuple[float | None, float | None]:
+    """(category, level) top-option probabilities from a Decider reasoning line.
 
-    ``sort`` is resolved through the ``_NEEDS_HUMAN_SORTS`` allowlist — the value
-    lands in an ORDER BY, so an unknown key falls back to ``enriched_at`` rather
-    than being interpolated.
-    """
-    conditions = ["je.needs_human"]
-    params: list[Any] = []
-    if not include_corrected:
-        conditions.append("je.human_corrected_at IS NULL")
-    if only_open:
-        conditions.append("jl.status = 'OPEN'")
-    if company:
-        conditions.append("jl.company = %s")
-        params.append(company)
-    if category:
-        conditions.append("jl.enrichment_category = %s")
-        params.append(category)
-    if level:
-        conditions.append("jl.enrichment_level = %s")
-        params.append(level)
-    if subcategory:
-        # `= ANY(NULL)` is NULL, not false — so this predicate ALSO excludes
-        # every never-evaluated row, which is the intended reading of "show me
-        # the rows proposed as backend".
-        conditions.append("%s = ANY(jl.enrichment_subcategories)")
-        params.append(subcategory)
-    state_predicate = _NEEDS_HUMAN_SUBCATEGORY_STATES.get(subcategory_state)
-    if state_predicate:
-        conditions.append(f"({state_predicate})")
-    where = " AND ".join(conditions)
+    `None` for a `?` value, and both `None` when the line is not in the
+    Decider's format. They show WHICH half of `classify_confidence` (the lower
+    of the two) the model was unsure about."""
+    match = _DECIDER_REASONING_RE.match(reasoning or "")
+    if match is None:
+        return None, None
 
-    sort_column = _NEEDS_HUMAN_SORTS.get(sort, _NEEDS_HUMAN_SORTS["enriched_at"])
-    direction = "ASC" if str(sort_dir).lower() == "asc" else "DESC"
-    order_by = f"{sort_column} {direction} NULLS LAST"
-    if sort_column != _NEEDS_HUMAN_SORTS["enriched_at"]:
-        # Secondary recency ordering so a page of ties is still meaningful.
-        order_by += ", je.enriched_at DESC"
-    # Total order. See the docstring — without this, OFFSET paging over ties
-    # duplicates rows and hides others.
-    order_by += ", je.source_id ASC, je.job_listing_id ASC"
+    def value(raw: str) -> float | None:
+        return None if raw == "?" else float(raw)
 
+    return value(match["category"]), value(match["level"])
+
+
+def get_labelling_summary(conn: Connection) -> dict[str, Any]:
+    """How many OPEN jobs the Decider has labelled, and how many of those are
+    low confidence, overall and per category (snake_case keys; the router's
+    Pydantic model camelCases them). Categories with no labelled rows are
+    left out; the rest are ordered by labelled DESC, then slug."""
     cur = conn.cursor()
     try:
+        cur.execute("SELECT COUNT(*) AS n FROM job_listings WHERE status = 'OPEN'")
+        open_total = int(scalar(cur.fetchone(), "n") or 0)
         cur.execute(
-            "SELECT COUNT(*) AS n FROM job_enrichment je "
-            "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            f"WHERE {where}",
-            tuple(params),
+            "SELECT jl.enrichment_category AS slug, COUNT(*) AS labelled, "
+            f"COUNT(*) FILTER (WHERE {_LOW_CONFIDENCE_WHERE}) AS low_confidence "
+            f"{_LABELLED_FROM}"
+            f"WHERE {_LABELLED_WHERE} "
+            "GROUP BY jl.enrichment_category "
+            "ORDER BY labelled DESC, slug ASC",
+            (LOW_CONFIDENCE_THRESHOLD, _prefix_pattern()),
         )
-        total = int(scalar(cur.fetchone(), "n") or 0)
-        cur.execute(
-            f"SELECT {_NEEDS_HUMAN_COLUMNS} FROM job_enrichment je "
-            "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            f"WHERE {where} "
-            f"ORDER BY {order_by} LIMIT %s OFFSET %s",
-            tuple(params) + (limit, offset),
-        )
-        rows = [dict(r) for r in cur.fetchall()]
-        return rows, total
-    finally:
-        cur.close()
-        conn.rollback()
-
-
-def list_ticks(conn: Connection, window_hours: int = 24) -> dict[str, Any]:
-    """Trailing-window tick series (ascending by started_at, for charts) plus
-    the latest scorecard/knobs pushed in ANY tick (scorecards only ride along
-    when new, so the latest one may be older than the window)."""
-    cur = conn.cursor()
-    try:
-        if not _regclass(cur, "enrichment_ticks"):
-            return {
-                "ticks": [],
-                "window_hours": window_hours,
-                "latest_scorecard": None,
-                "latest_scorecard_tick_uuid": None,
-                "latest_knobs": None,
+        categories = [
+            {
+                "slug": r["slug"],
+                "labelled": int(r["labelled"]),
+                "low_confidence": int(r["low_confidence"]),
             }
-        cur.execute(
-            "SELECT tick_uuid, started_at, ended_at, status, notes, claimed, cleaned, "
-            "classified, judged, corrected, needs_human, sent, errors, nulled_facets, "
-            "duration_s, taxonomy_version, stage_timings, heartbeat_age_s, "
-            "drift_suspected, received_at "
-            "FROM enrichment_ticks "
-            "WHERE started_at > now() - make_interval(hours => %s) "
-            "ORDER BY started_at ASC",
-            (window_hours,),
-        )
-        ticks = [dict(r) for r in cur.fetchall()]
-        cur.execute(
-            "SELECT tick_uuid, scorecard FROM enrichment_ticks "
-            "WHERE scorecard IS NOT NULL ORDER BY started_at DESC LIMIT 1"
-        )
-        score_row = cur.fetchone()
-        cur.execute(
-            "SELECT knobs FROM enrichment_ticks "
-            "WHERE knobs IS NOT NULL ORDER BY started_at DESC LIMIT 1"
-        )
-        knobs_row = cur.fetchone()
+            for r in cur.fetchall()
+        ]
         return {
-            "ticks": ticks,
-            "window_hours": window_hours,
-            "latest_scorecard": score_row["scorecard"] if score_row else None,
-            "latest_scorecard_tick_uuid": score_row["tick_uuid"] if score_row else None,
-            "latest_knobs": knobs_row["knobs"] if knobs_row else None,
+            "open_total": open_total,
+            "labelled": sum(c["labelled"] for c in categories),
+            "low_confidence": sum(c["low_confidence"] for c in categories),
+            "threshold": LOW_CONFIDENCE_THRESHOLD,
+            "categories": categories,
         }
     finally:
         cur.close()
         conn.rollback()
 
 
-def list_recent(conn: Connection, limit: int = 25) -> list[dict[str, Any]]:
-    """Latest enrichment writes — eyeball-the-results table for the admin page."""
+def list_low_confidence(
+    conn: Connection, *, limit: int, offset: int, category: str | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """One page of low-confidence Decider labels on OPEN jobs (rows, total),
+    least confident first.
+
+    The composite-PK tail of the ORDER BY is required, not tidy: confidences
+    tie constantly (every title-only label is exactly 0.5), and OFFSET paging
+    over an unspecified order duplicates some rows and hides others."""
+    where = f"{_LABELLED_WHERE} AND {_LOW_CONFIDENCE_WHERE}"
+    params: list[Any] = [_prefix_pattern(), LOW_CONFIDENCE_THRESHOLD]
+    if category:
+        where += " AND jl.enrichment_category = %s"
+        params.append(category)
+
     cur = conn.cursor()
     try:
+        cur.execute(f"SELECT COUNT(*) AS n {_LABELLED_FROM}WHERE {where}", tuple(params))
+        total = int(scalar(cur.fetchone(), "n") or 0)
         cur.execute(
-            "SELECT je.source_id, je.job_listing_id, jl.title, jl.company, jl.url, "
-            "jl.enrichment_status, jl.enrichment_category AS category, "
-            "jl.enrichment_level AS level, "
+            # The human name, not the raw id (a custom board's id is `u-…`):
+            # the owner's rename, then the derived name, then the id itself
+            # when there is no companies row.
+            "SELECT je.source_id, je.job_listing_id, jl.title, "
+            f"COALESCE({EFFECTIVE_DISPLAY_NAME_SQL}, jl.company) AS company, jl.url, "
+            "jl.enrichment_category AS category, jl.enrichment_level AS level, "
+            "jl.enrichment_subcategories AS subcategories, je.subcategory_confidence, "
             "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
             "  WHERE job_tags.source_id = je.source_id "
             "  AND job_tags.job_listing_id = je.job_listing_id), '[]'::json) AS tags, "
-            "jl.enrichment_subcategories AS subcategories, "
-            "je.classify_confidence, je.classify_reasoning, je.judged, je.judge_passed, "
-            "je.judge_confidence, je.judge_notes, je.taxonomy_version, je.needs_human, "
-            "je.subcategory_confidence, "
-            "je.human_corrected_at, je.human_decision, je.enriched_at "
-            "FROM job_enrichment je "
-            "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            "ORDER BY je.enriched_at DESC LIMIT %s",
-            (limit,),
+            "je.classify_confidence, je.classify_reasoning, je.enriched_at "
+            f"{_LABELLED_FROM}LEFT JOIN companies c ON c.id = jl.company "
+            f"WHERE {where} "
+            "ORDER BY je.classify_confidence ASC NULLS LAST, je.enriched_at DESC, "
+            "je.source_id ASC, je.job_listing_id ASC "
+            "LIMIT %s OFFSET %s",
+            tuple(params) + (limit, offset),
         )
-        return [dict(r) for r in cur.fetchall()]
+        rows = []
+        for r in cur.fetchall():
+            row = dict(r)
+            row["category_confidence"], row["level_confidence"] = (
+                parse_decider_confidences(row["classify_reasoning"])
+            )
+            rows.append(row)
+        return rows, total
     finally:
         cur.close()
         conn.rollback()
@@ -815,7 +514,7 @@ def reset_subcategories(
     ``job_enrichment.subcategory_confidence`` is cleared for the same rows.
     It scores the very label being withdrawn, so leaving it would strand a
     confidence beside a NULL array — the disagreement §1.2 forbids, and one the
-    NeedsHuman/Recent admin tables render.
+    admin low-confidence table renders.
 
     Owns commit/rollback, like the other mutations in this module.
     """
@@ -861,93 +560,6 @@ def reset_subcategories(
             applied = cur.rowcount
         conn.commit()
         return {"source": source, "matched": matched, "applied": applied}
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        cur.close()
-
-
-def apply_confirmation(
-    conn: Connection,
-    *,
-    source_id: str,
-    job_listing_id: str,
-    admin_email: str,
-) -> dict[str, Any]:
-    """Confirm a needs-human row's proposal as correct WITHOUT changing labels —
-    the one-click "this is right" action. Keeps the enricher's published facets,
-    clears needs_human, and stamps human_corrected_at/by + human_decision=
-    'confirmed_correct'. That stamp locks the row exactly like a correction (the
-    writer's guard keys on human_corrected_at) and records that a flagged row
-    was VALIDATED rather than fixed. Refuses (409) a row with no published
-    facets — a demoted needs_human row has NULL facets, so there is nothing to
-    validate; the human must use Correct to set them. Owns commit/rollback
-    (apply_correction convention)."""
-    cur = conn.cursor()
-    try:
-        cur.execute(
-            "SELECT enrichment_category FROM job_listings "
-            "WHERE source_id = %s AND id = %s",
-            (source_id, job_listing_id),
-        )
-        current = cur.fetchone()
-        if current is None:
-            raise CorrectionError(
-                f"no job_listings row for (source_id={source_id!r}, id={job_listing_id!r})",
-                not_found=True,
-            )
-        if current["enrichment_category"] is None:
-            raise CorrectionError(
-                "no proposed labels to confirm — use Correct to set them"
-            )
-        # Facets/tags are left exactly as the enricher published them; we only
-        # promote the lifecycle to 'done' (a flag-off needs_human row is already
-        # 'done', but be explicit) and clear any stale claim stamp.
-        cur.execute(
-            "UPDATE job_listings SET enrichment_status = 'done', "
-            "enrichment_claimed_at = NULL WHERE source_id = %s AND id = %s",
-            (source_id, job_listing_id),
-        )
-        cur.execute(
-            "INSERT INTO job_enrichment (source_id, job_listing_id, needs_human, "
-            "human_corrected_at, human_corrected_by, human_decision) "
-            "VALUES (%s, %s, false, now(), %s, 'confirmed_correct') "
-            "ON CONFLICT (source_id, job_listing_id) DO UPDATE SET "
-            "needs_human = false, human_corrected_at = now(), "
-            "human_corrected_by = %s, human_decision = 'confirmed_correct'",
-            (source_id, job_listing_id, admin_email, admin_email),
-        )
-        cur.execute(
-            "SELECT jl.enrichment_status, jl.enrichment_category AS category, "
-            "jl.enrichment_level AS level, "
-            # Read back like the other facets. A confirmation changes no labels,
-            # so the array it reports is whatever the row still holds — omitting
-            # it made the response say `null` on a row carrying real labels.
-            "jl.enrichment_subcategories AS subcategories, "
-            "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
-            "  WHERE job_tags.source_id = jl.source_id "
-            "  AND job_tags.job_listing_id = jl.id), '[]'::json) AS tags, "
-            "je.human_corrected_at, je.human_corrected_by, je.human_decision "
-            "FROM job_listings jl "
-            "JOIN job_enrichment je ON je.source_id = jl.source_id AND je.job_listing_id = jl.id "
-            "WHERE jl.source_id = %s AND jl.id = %s",
-            (source_id, job_listing_id),
-        )
-        row = cur.fetchone()
-        conn.commit()
-        return {
-            "source_id": source_id,
-            "job_listing_id": job_listing_id,
-            "enrichment_status": row["enrichment_status"],
-            "category": row["category"],
-            "level": row["level"],
-            "subcategories": row["subcategories"],
-            "tags": row["tags"],
-            "human_corrected_at": row["human_corrected_at"],
-            "human_corrected_by": row["human_corrected_by"],
-            "human_decision": row["human_decision"],
-        }
     except Exception:
         conn.rollback()
         raise

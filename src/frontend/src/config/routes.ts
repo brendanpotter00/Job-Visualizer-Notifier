@@ -187,7 +187,7 @@ export const ADMIN_NAV_ITEMS = [
   },
   {
     path: ROUTES.ADMIN_ENRICHMENT,
-    label: 'Enrichment Pipeline',
+    label: 'Enrichment',
     icon: 'AutoAwesome',
   },
   {

@@ -13,8 +13,15 @@
 > the metrics push and corrections feed in §3, the flag in §4) are gone.
 > Labelling now runs in the backend task `src/backend/api/tasks/enrich_pending.py`
 > (Perplexity Decider), which records its ticks in the same `enrichment_ticks`
-> table; `ENRICHMENT_USE_EXTERNAL` no longer exists, and the admin health's
-> `enabled` means `PERPLEXITY_API_KEY` is set. The admin page below is unchanged.
+> table; `ENRICHMENT_USE_EXTERNAL` no longer exists.
+>
+> **Later 2026-11 update:** the admin page was rebuilt to do two things only: count
+> the OPEN jobs the current model has labelled, per category
+> (`GET /api/admin/enrichment/summary`), and page through its labels scored below
+> 0.7 with Correct and Re-label (`GET /api/admin/enrichment/low-confidence`). The
+> verdict banner, funnel, tick charts, scorecard, needs-human queue, recent table,
+> Confirm action and their endpoints (`health`, `needs-human`, `ticks`, `recent`,
+> `confirm`) are gone. The admin sections below describe the old page.
 
 ---
 

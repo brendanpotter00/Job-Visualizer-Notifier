@@ -30,11 +30,11 @@ interface CorrectionDialogProps {
 }
 
 /**
- * Human correction editor for one needs-human row (the AliasEditDialog analog).
- * Pre-fills the agent's proposal; saving publishes the corrected facets, clears
- * the flag, and locks the row against automated overwrite. The judge's notes
- * and the classifier's reasoning are shown IN the editor — the human corrects
- * with the agent's evidence in view, not from the title alone.
+ * Human correction editor for one labelled job (the AliasEditDialog analog).
+ * Pre-fills the model's labels; saving publishes the corrected labels and
+ * locks the row against automated overwrite. The model's reasoning is shown IN
+ * the editor, so the human corrects with its evidence in view, not from the
+ * title alone.
  *
  * The form lives in an inner component keyed by the row identity, so switching
  * rows remounts it and `useState` initializers re-seed from the new row — no
@@ -49,7 +49,13 @@ export function CorrectionDialog({ open, row, onClose }: CorrectionDialogProps) 
   );
 }
 
-function CorrectionForm({ row, onClose }: { row: EnrichmentCorrectionTarget; onClose: () => void }) {
+function CorrectionForm({
+  row,
+  onClose,
+}: {
+  row: EnrichmentCorrectionTarget;
+  onClose: () => void;
+}) {
   const { data: facets } = useGetFacetsQuery();
   const [correct, { isLoading, error }] = useCorrectEnrichmentMutation();
 
@@ -137,21 +143,11 @@ function CorrectionForm({ row, onClose }: { row: EnrichmentCorrectionTarget; onC
         </Typography>
       </DialogTitle>
       <DialogContent>
-        {(row.judgeNotes || row.classifyReasoning) && (
-          <Box sx={{ mb: 2 }}>
-            {row.judgeNotes && (
-              <Typography variant="body2" sx={{ mb: 0.5 }}>
-                <strong>Judge:</strong> {row.judgeNotes}
-              </Typography>
-            )}
-            {row.classifyReasoning && (
-              <Typography variant="body2" color="text.secondary">
-                <strong>Classifier:</strong> {row.classifyReasoning}
-                {row.classifyConfidence != null &&
-                  ` (confidence ${row.classifyConfidence.toFixed(2)})`}
-              </Typography>
-            )}
-          </Box>
+        {row.classifyReasoning && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <strong>Model:</strong> {row.classifyReasoning}
+            {row.classifyConfidence != null && ` (score ${row.classifyConfidence.toFixed(2)})`}
+          </Typography>
         )}
         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mb: 2, mt: 1 }}>
           <FacetSelect
@@ -202,7 +198,7 @@ function CorrectionForm({ row, onClose }: { row: EnrichmentCorrectionTarget; onC
           fullWidth
           multiline
           minRows={2}
-          placeholder="Why the agent's label was wrong — feeds the golden set"
+          placeholder="Why the label was wrong"
         />
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>

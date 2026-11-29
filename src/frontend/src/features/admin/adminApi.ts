@@ -531,54 +531,30 @@ function validateCanonicalLocation(loc: unknown, ctx: string, withPosition: bool
   }
 }
 
-// --- Enrichment pipeline oversight types ---------------------------------
+// --- Enrichment types ------------------------------------------------------
 
-/** GET /api/admin/enrichment/health response. */
-export interface EnrichmentHealth {
-  schemaPresent: boolean;
-  enabled: boolean;
-  /** OPEN jobs by enrichment bucket: unenriched | claimed | done | needs_human. */
-  openByStatus: Record<string, number>;
-  /** Unenriched OPEN rows /pending could actually hand out. */
-  eligibleUnenriched: number;
-  staleClaims: number;
-  claimTtlMinutes: number;
-  /** Actionable queue depth: OPEN + not yet human-corrected. */
-  needsHumanOpen: number;
-  humanCorrectedTotal: number;
-  /**
-   * Subcategory coverage. `sweSubcategorized` counts EVALUATED rows
-   * (`IS NOT NULL`), not non-empty ones — `[]` is a legitimate terminal answer,
-   * and the non-empty definition can never cross the 90% reveal threshold.
-   * `subcategoryUnknownSlugs` is the compensating control for the array having
-   * no FK and MUST be permanently 0 — including through Phase 1, where the
-   * backend compares against the code taxonomy because the dimension table is
-   * still empty.
-   *
-   * All four are OPTIONAL-BY-DEFAULT at runtime: a backend that predates them
-   * omits them and the transform coerces to 0 rather than throwing. See the
-   * comment on the health guard for why that exception exists.
-   */
-  sweOpenTotal: number;
-  sweSubcategorized: number;
-  sweSubcategoryLabelled: number;
-  subcategoryUnknownSlugs: number;
-  lastEnrichedAt: string | null;
-  lastEnrichedAgeS: number | null;
-  lastTickUuid: string | null;
-  lastTickStatus: string | null;
-  lastTickStartedAt: string | null;
-  lastTickAgeS: number | null;
-  lastTickDriftSuspected: boolean;
-  windowHours: number;
-  enrichedInWindow: number;
-  errorTicksInWindow: number;
+/** One category on GET /api/admin/enrichment/summary. */
+export interface EnrichmentCategoryCount {
+  slug: string;
+  labelled: number;
+  lowConfidence: number;
 }
 
 /**
- * The fields the correction editor needs from a row — the structural subset
- * shared by the needs-human queue and the recent-enrichments table, so any
- * row an admin can see is also a row they can correct.
+ * GET /api/admin/enrichment/summary: OPEN jobs labelled by the current model
+ * (the Railway labeller), and how many of those scored below `threshold`.
+ */
+export interface EnrichmentSummary {
+  openTotal: number;
+  labelled: number;
+  lowConfidence: number;
+  threshold: number;
+  categories: EnrichmentCategoryCount[];
+}
+
+/**
+ * The fields the correction editor needs from a row. A low-confidence row is
+ * one, so any row an admin can see is also a row they can correct.
  */
 export interface EnrichmentCorrectionTarget {
   sourceId: string;
@@ -597,128 +573,34 @@ export interface EnrichmentCorrectionTarget {
   tags: string[];
   classifyConfidence: number | null;
   classifyReasoning: string | null;
-  judgeNotes: string | null;
 }
 
-/** One needs-human queue row. */
-export interface EnrichmentNeedsHumanRow {
-  sourceId: string;
-  jobListingId: string;
-  title: string | null;
-  company: string | null;
+/** One row of GET /api/admin/enrichment/low-confidence, least sure first. */
+export interface EnrichmentLowConfidenceRow extends EnrichmentCorrectionTarget {
   url: string | null;
-  jobStatus: string | null;
-  enrichmentStatus: string | null;
-  category: string | null;
-  level: string | null;
   /**
-   * ORDERED SWE subcategory slugs (index 0 = primary), tri-state:
-   * `null` = never evaluated, `[]` = evaluated and nothing applies.
-   * NEVER coerce to `[]` — the two states drive different UI.
+   * The model's probability for the category and for the level, parsed from
+   * `classifyReasoning`. `classifyConfidence` is the lower of the two (or 0.5
+   * when the job had no description), so these show WHICH one it doubted.
+   * Null when the reasoning carries no number.
    */
-  subcategories: string[] | null;
-  subcategoryConfidence: number | null;
-  tags: string[];
-  cleanDescription: string | null;
-  classifyConfidence: number | null;
-  classifyReasoning: string | null;
-  taxonomyVersion: string | null;
-  judged: boolean;
-  judgePassed: boolean | null;
-  judgeConfidence: number | null;
-  judgeNotes: string | null;
+  categoryConfidence: number | null;
+  levelConfidence: number | null;
   enrichedAt: string | null;
-  humanCorrectedAt: string | null;
-  humanCorrectedBy: string | null;
-  /** NULL not reviewed | 'corrected' | 'confirmed_correct'. */
-  humanDecision: string | null;
 }
 
-export interface EnrichmentNeedsHumanResponse {
-  rows: EnrichmentNeedsHumanRow[];
+export interface EnrichmentLowConfidenceResponse {
+  rows: EnrichmentLowConfidenceRow[];
   total: number;
   limit: number;
   offset: number;
+  threshold: number;
 }
 
-export interface EnrichmentNeedsHumanArgs {
+export interface EnrichmentLowConfidenceArgs {
   limit: number;
   offset: number;
-  company?: string;
   category?: string;
-  level?: string;
-  includeCorrected?: boolean;
-  onlyOpen?: boolean;
-  /** One of enriched_at | classify_confidence | judge_confidence | subcategory_confidence. */
-  sort?: string;
-  sortDir?: 'asc' | 'desc';
-  subcategory?: string;
-  /** any | unlabelled_swe | labelled. */
-  subcategoryState?: string;
-}
-
-/** One pushed enricher tick. */
-export interface EnrichmentTickRow {
-  tickUuid: string;
-  startedAt: string;
-  endedAt: string | null;
-  status: string;
-  notes: string | null;
-  claimed: number;
-  cleaned: number;
-  classified: number;
-  judged: number;
-  corrected: number;
-  needsHuman: number;
-  sent: number;
-  errors: number;
-  nulledFacets: number;
-  durationS: number | null;
-  taxonomyVersion: string | null;
-  stageTimings: { stage: string; ms: number; items: number; retries: number }[] | null;
-  heartbeatAgeS: number | null;
-  driftSuspected: boolean;
-  receivedAt: string | null;
-}
-
-export interface EnrichmentTicksResponse {
-  ticks: EnrichmentTickRow[];
-  windowHours: number;
-  latestScorecard: Record<string, unknown> | null;
-  latestScorecardTickUuid: string | null;
-  latestKnobs: Record<string, unknown> | null;
-}
-
-/** One recently-enriched job. */
-export interface EnrichmentRecentRow {
-  sourceId: string;
-  jobListingId: string;
-  title: string | null;
-  company: string | null;
-  url: string | null;
-  enrichmentStatus: string | null;
-  category: string | null;
-  level: string | null;
-  /**
-   * ORDERED SWE subcategory slugs (index 0 = primary), tri-state:
-   * `null` = never evaluated, `[]` = evaluated and nothing applies.
-   * NEVER coerce to `[]` — the two states drive different UI.
-   */
-  subcategories: string[] | null;
-  subcategoryConfidence: number | null;
-  tags: string[];
-  classifyConfidence: number | null;
-  classifyReasoning: string | null;
-  judged: boolean;
-  judgePassed: boolean | null;
-  judgeConfidence: number | null;
-  judgeNotes: string | null;
-  taxonomyVersion: string | null;
-  needsHuman: boolean;
-  humanCorrectedAt: string | null;
-  /** NULL not reviewed | 'corrected' | 'confirmed_correct'. */
-  humanDecision: string | null;
-  enrichedAt: string | null;
 }
 
 /** POST .../correct request body. */
@@ -783,10 +665,8 @@ export const adminApi = createApi({
     'LocationIntegrity',
     'LocationAliases',
     'LocationProblemJobs',
-    'EnrichmentHealth',
-    'EnrichmentNeedsHuman',
-    'EnrichmentTicks',
-    'EnrichmentRecent',
+    'EnrichmentSummary',
+    'EnrichmentLowConfidence',
     'AdminCustomCompanies',
     'AdminCustomCompanyAttempts',
 
@@ -1296,340 +1176,107 @@ export const adminApi = createApi({
       invalidatesTags: ['LocationProblemJobs', 'LocationHealth'],
     }),
 
-    // --- Enrichment pipeline oversight -----------------------------------
+    // --- Enrichment -------------------------------------------------------
 
-    getEnrichmentHealth: builder.query<EnrichmentHealth, { windowHours?: number } | void>({
-      query: (args) => ({
-        url: '/enrichment/health',
-        params: args && args.windowHours ? { windowHours: args.windowHours } : undefined,
-      }),
-      transformResponse: (res: unknown): EnrichmentHealth => {
-        // Throwing guard (hard house rule): the verdict banner must never be
-        // computed from undefined fields of a wrong-shaped 2xx body.
+    getEnrichmentSummary: builder.query<EnrichmentSummary, void>({
+      query: () => ({ url: '/enrichment/summary' }),
+      transformResponse: (res: unknown): EnrichmentSummary => {
+        // Every number here renders through toLocaleString() or a bar width;
+        // a string would print as-is or produce NaN% with no error signal.
+        const ctx = 'Invalid /api/admin/enrichment/summary response';
         if (!isRecord(res)) {
-          throw new Error('Invalid /api/admin/enrichment/health response: body is not an object');
+          throw new Error(`${ctx}: body is not an object`);
         }
-        for (const field of [
-          'eligibleUnenriched',
-          'staleClaims',
-          'claimTtlMinutes',
-          'needsHumanOpen',
-          'humanCorrectedTotal',
-          'windowHours',
-          'enrichedInWindow',
-          'errorTicksInWindow',
-        ] as const) {
+        for (const field of ['openTotal', 'labelled', 'lowConfidence', 'threshold'] as const) {
           if (typeof res[field] !== 'number') {
-            throw new Error(
-              `Invalid /api/admin/enrichment/health response: ${field} must be a number`
-            );
+            throw new Error(`${ctx}: ${field} must be a number`);
           }
         }
-        for (const field of ['schemaPresent', 'enabled', 'lastTickDriftSuspected'] as const) {
-          if (typeof res[field] !== 'boolean') {
-            throw new Error(
-              `Invalid /api/admin/enrichment/health response: ${field} must be a boolean`
-            );
-          }
+        if (!Array.isArray(res.categories)) {
+          throw new Error(`${ctx}: categories must be an array`);
         }
-        if (!isRecord(res.openByStatus)) {
-          throw new Error(
-            'Invalid /api/admin/enrichment/health response: openByStatus must be an object'
-          );
-        }
-        for (const v of Object.values(res.openByStatus)) {
-          if (typeof v !== 'number') {
-            throw new Error(
-              'Invalid /api/admin/enrichment/health response: openByStatus contains a non-number'
-            );
-          }
-        }
-        for (const field of ['lastEnrichedAgeS', 'lastTickAgeS'] as const) {
-          if (res[field] !== null && typeof res[field] !== 'number') {
-            throw new Error(
-              `Invalid /api/admin/enrichment/health response: ${field} must be number or null`
-            );
-          }
-        }
-        // ⚠ THE COVERAGE COUNTERS ARE A DELIBERATE EXCEPTION TO THE THROWING
-        // GUARD ABOVE. They are NOT in the throw list, and they must not be: a
-        // backend that predates them omits all four, and a throwing check would
-        // blank the ENTIRE admin SPA during the deploy window between the
-        // frontend shipping and Railway catching up. A missing counter renders
-        // as 0, which is both harmless and true (nothing has been evaluated
-        // yet). The banner-critical fields above keep their hard guard because
-        // a wrong verdict is worse than no page.
-        const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
-        return {
-          ...(res as unknown as EnrichmentHealth),
-          sweOpenTotal: num(res.sweOpenTotal),
-          sweSubcategorized: num(res.sweSubcategorized),
-          sweSubcategoryLabelled: num(res.sweSubcategoryLabelled),
-          subcategoryUnknownSlugs: num(res.subcategoryUnknownSlugs),
-        };
-      },
-      providesTags: ['EnrichmentHealth'],
-    }),
-
-    listEnrichmentNeedsHuman: builder.query<EnrichmentNeedsHumanResponse, EnrichmentNeedsHumanArgs>(
-      {
-        query: ({
-          limit,
-          offset,
-          company,
-          category,
-          level,
-          includeCorrected,
-          onlyOpen,
-          sort,
-          sortDir,
-          subcategory,
-          subcategoryState,
-        }) => ({
-          url: '/enrichment/needs-human',
-          params: {
-            limit,
-            offset,
-            ...(company ? { company } : {}),
-            ...(category ? { category } : {}),
-            ...(level ? { level } : {}),
-            ...(includeCorrected ? { includeCorrected } : {}),
-            ...(onlyOpen === false ? { onlyOpen } : {}),
-            ...(sort ? { sort } : {}),
-            ...(sortDir ? { sortDir } : {}),
-            ...(subcategory ? { subcategory } : {}),
-            ...(subcategoryState && subcategoryState !== 'any' ? { subcategoryState } : {}),
-          },
-        }),
-        transformResponse: (res: unknown): EnrichmentNeedsHumanResponse => {
-          // Throwing guard (mirrors the thorough location guards above): the only
-          // ErrorBoundary is app-root, so a render throw here blanks the whole
-          // SPA. Validate every render-critical value field per its DECLARED type
-          // so a wrong-shaped 2xx surfaces as a localized ErrorState, not a
-          // ``.toFixed is not a function`` / Invalid-Date crash in the table.
-          if (!isRecord(res) || !Array.isArray(res.rows) || typeof res.total !== 'number') {
-            throw new Error('Invalid /api/admin/enrichment/needs-human response');
-          }
-          for (const row of res.rows) {
-            if (
-              !isRecord(row) ||
-              typeof row.jobListingId !== 'string' ||
-              typeof row.sourceId !== 'string'
-            ) {
-              throw new Error('Invalid /api/admin/enrichment/needs-human response: malformed row');
-            }
-            if (!Array.isArray(row.tags)) {
-              throw new Error(
-                'Invalid /api/admin/enrichment/needs-human response: tags must be an array'
-              );
-            }
-            // Confidences render via ``.toFixed(2)`` behind only a ``!= null``
-            // check — a stringified number ("0.5") would crash the row.
-            for (const field of [
-              'classifyConfidence',
-              'judgeConfidence',
-              'subcategoryConfidence',
-            ] as const) {
-              const val = row[field];
-              if (val !== null && val !== undefined && typeof val !== 'number') {
-                throw new Error(
-                  `Invalid /api/admin/enrichment/needs-human response: ${field} must be number or null`
-                );
-              }
-            }
-            // ⚠ SEPARATE Array.isArray GUARD, deliberately NOT folded into the
-            // `string | null` loop below — a CORRECT array value would throw
-            // there. `null` is legal (never evaluated) and so is `[]`.
-            if (
-              row.subcategories !== null &&
-              row.subcategories !== undefined &&
-              !Array.isArray(row.subcategories)
-            ) {
-              throw new Error(
-                'Invalid /api/admin/enrichment/needs-human response: subcategories must be an array or null'
-              );
-            }
-            // Every ``string | null`` field the NeedsHumanTable renders as a
-            // React child. An object value in any of them is an "Objects are not
-            // valid as a React child" (or Invalid-Date) crash — and the only
-            // ErrorBoundary is app-root, so it blanks the whole SPA. ``title``/
-            // ``company``/``url`` render directly (title as text, url into a
-            // <Link href>); ``enrichedAt`` feeds ``new Date(...)`` in the
-            // Enriched column; ``cleanDescription`` renders in the expander +
-            // full-description dialog; ``category``/``level`` render as Chip
-            // labels (``FACET_LABELS[slug] ?? slug`` — an object slug keys to
-            // undefined then falls through to the raw object);
-            // ``classifyReasoning``/``judgeNotes`` render as expander text;
-            // ``taxonomyVersion`` renders as ``taxonomy {v ?? '—'}`` footer text.
-            // (``jobStatus``/``enrichmentStatus`` are intentionally NOT validated
-            // per Ledger #1 — forward-compat status strings consumed via ``===``.)
-            for (const field of [
-              'title',
-              'company',
-              'url',
-              'cleanDescription',
-              'enrichedAt',
-              'category',
-              'level',
-              'classifyReasoning',
-              'judgeNotes',
-              'taxonomyVersion',
-            ] as const) {
-              const val = row[field];
-              if (val !== null && val !== undefined && typeof val !== 'string') {
-                throw new Error(
-                  `Invalid /api/admin/enrichment/needs-human response: ${field} must be string or null`
-                );
-              }
-            }
-          }
-          return res as unknown as EnrichmentNeedsHumanResponse;
-        },
-        providesTags: ['EnrichmentNeedsHuman'],
-      }
-    ),
-
-    getEnrichmentTicks: builder.query<EnrichmentTicksResponse, { windowHours?: number } | void>({
-      query: (args) => ({
-        url: '/enrichment/ticks',
-        params: args && args.windowHours ? { windowHours: args.windowHours } : undefined,
-      }),
-      transformResponse: (res: unknown): EnrichmentTicksResponse => {
-        if (!isRecord(res) || !Array.isArray(res.ticks) || typeof res.windowHours !== 'number') {
-          throw new Error('Invalid /api/admin/enrichment/ticks response');
-        }
-        // ``latestScorecardTickUuid`` is an envelope-level ``string | null`` that
-        // ScorecardPanel renders directly (``from tick {scorecardTickUuid}``) — an
-        // object value is an "Objects are not valid as a React child" whole-SPA
-        // crash via the app-root ErrorBoundary.
-        if (
-          res.latestScorecardTickUuid !== null &&
-          res.latestScorecardTickUuid !== undefined &&
-          typeof res.latestScorecardTickUuid !== 'string'
-        ) {
-          throw new Error(
-            'Invalid /api/admin/enrichment/ticks response: latestScorecardTickUuid must be string or null'
-          );
-        }
-        for (const tick of res.ticks) {
-          // ``startedAt`` feeds ``format(new Date(t.startedAt))`` in TickCharts'
-          // two useMemos — a missing/non-string value yields an Invalid Date →
-          // date-fns ``format`` ``RangeError`` in render, which the app-root
-          // ErrorBoundary turns into a whole-SPA blank. (A number would instead
-          // render a wrong epoch-ms date, not crash — so we reject non-strings.)
+        for (const cat of res.categories) {
           if (
-            !isRecord(tick) ||
-            typeof tick.tickUuid !== 'string' ||
-            typeof tick.status !== 'string' ||
-            typeof tick.startedAt !== 'string'
+            !isRecord(cat) ||
+            typeof cat.slug !== 'string' ||
+            typeof cat.labelled !== 'number' ||
+            typeof cat.lowConfidence !== 'number'
           ) {
-            throw new Error('Invalid /api/admin/enrichment/ticks response: malformed tick');
-          }
-          // ``stageTimings`` (``{ stage; ms; items; retries }[] | null``) feeds
-          // ``t.stageTimings?.find((s) => s.stage === stage)`` in a TickCharts
-          // useMemo — a truthy NON-array value is a ``.find is not a function``
-          // crash in render (whole-SPA blank via the app-root ErrorBoundary).
-          if (tick.stageTimings != null && !Array.isArray(tick.stageTimings)) {
-            throw new Error(
-              'Invalid /api/admin/enrichment/ticks response: stageTimings must be an array or null'
-            );
-          }
-          // ``notes`` renders directly as a React child in TickStrip's per-tick
-          // tooltip (``{tick.notes && <div>{tick.notes}</div>}``) — a truthy
-          // object value is an "Objects are not valid as a React child" whole-SPA
-          // crash. ``string | null`` by contract. (``status`` is a required
-          // string already asserted above; per Ledger #1 it is NOT union-checked.)
-          if (tick.notes !== null && tick.notes !== undefined && typeof tick.notes !== 'string') {
-            throw new Error(
-              'Invalid /api/admin/enrichment/ticks response: notes must be string or null'
-            );
+            throw new Error(`${ctx}: malformed category`);
           }
         }
-        return res as unknown as EnrichmentTicksResponse;
+        return res as unknown as EnrichmentSummary;
       },
-      providesTags: ['EnrichmentTicks'],
+      providesTags: ['EnrichmentSummary'],
     }),
 
-    getEnrichmentRecent: builder.query<EnrichmentRecentRow[], { limit?: number } | void>({
-      query: (args) => ({
-        url: '/enrichment/recent',
-        params: args && args.limit ? { limit: args.limit } : undefined,
+    listEnrichmentLowConfidence: builder.query<
+      EnrichmentLowConfidenceResponse,
+      EnrichmentLowConfidenceArgs
+    >({
+      query: ({ limit, offset, category }) => ({
+        url: '/enrichment/low-confidence',
+        params: { limit, offset, ...(category ? { category } : {}) },
       }),
-      transformResponse: (res: unknown): EnrichmentRecentRow[] => {
+      transformResponse: (res: unknown): EnrichmentLowConfidenceResponse => {
+        // The only ErrorBoundary is app-root, so a field that renders as a
+        // React child (or through toFixed) must be checked here, not trusted.
+        const ctx = 'Invalid /api/admin/enrichment/low-confidence response';
         if (!isRecord(res) || !Array.isArray(res.rows)) {
-          throw new Error('Invalid /api/admin/enrichment/recent response');
+          throw new Error(ctx);
+        }
+        for (const field of ['total', 'limit', 'offset', 'threshold'] as const) {
+          if (typeof res[field] !== 'number') {
+            throw new Error(`${ctx}: ${field} must be a number`);
+          }
         }
         for (const row of res.rows) {
           if (
             !isRecord(row) ||
-            typeof row.jobListingId !== 'string' ||
-            typeof row.sourceId !== 'string'
+            typeof row.sourceId !== 'string' ||
+            typeof row.jobListingId !== 'string'
           ) {
-            throw new Error('Invalid /api/admin/enrichment/recent response: malformed row');
+            throw new Error(`${ctx}: malformed row`);
           }
-          // RecentEnrichmentsTable reads ``row.tags.slice(0, 3)`` / ``.length``
-          // unconditionally — a non-array is an unguarded ``TypeError`` in
-          // render (whole-SPA crash via the app-root ErrorBoundary).
           if (!Array.isArray(row.tags)) {
-            throw new Error('Invalid /api/admin/enrichment/recent response: tags must be an array');
+            throw new Error(`${ctx}: tags must be an array`);
           }
-          // Confidences render via ``.toFixed(2)`` behind only a ``!= null``
-          // check; a stringified number would crash the row.
-          for (const field of [
-            'classifyConfidence',
-            'judgeConfidence',
-            'subcategoryConfidence',
-          ] as const) {
-            const val = row[field];
-            if (val !== null && val !== undefined && typeof val !== 'number') {
-              throw new Error(
-                `Invalid /api/admin/enrichment/recent response: ${field} must be number or null`
-              );
-            }
-          }
-          // ⚠ SEPARATE Array.isArray guard — see the identical note on the
-          // needs-human transform. Putting `subcategories` in the string|null
-          // loop below would throw on a correct value.
           if (
             row.subcategories !== null &&
             row.subcategories !== undefined &&
             !Array.isArray(row.subcategories)
           ) {
-            throw new Error(
-              'Invalid /api/admin/enrichment/recent response: subcategories must be an array or null'
-            );
+            throw new Error(`${ctx}: subcategories must be an array or null`);
           }
-          // Every ``string | null`` field RecentEnrichmentsTable renders as a
-          // React child (app-root is the only ErrorBoundary, so any object value
-          // blanks the whole SPA). ``enrichedAt`` feeds ``new Date(...)``;
-          // ``title``/``company``/``url`` render directly (url into an <a href>);
-          // ``category``/``level`` render as Chip labels
-          // (``FACET_LABELS[slug] ?? slug`` falls through to the raw object for a
-          // non-string slug); ``classifyReasoning``/``judgeNotes`` render as
-          // expander text; ``taxonomyVersion`` renders as ``taxonomy {v ?? '—'}``.
-          // (``enrichmentStatus`` is intentionally NOT validated per Ledger #1.)
+          for (const field of [
+            'classifyConfidence',
+            'categoryConfidence',
+            'levelConfidence',
+            'subcategoryConfidence',
+          ] as const) {
+            const val = row[field];
+            if (val !== null && val !== undefined && typeof val !== 'number') {
+              throw new Error(`${ctx}: ${field} must be number or null`);
+            }
+          }
           for (const field of [
             'title',
             'company',
             'url',
-            'enrichedAt',
             'category',
             'level',
             'classifyReasoning',
-            'judgeNotes',
-            'taxonomyVersion',
+            'enrichedAt',
           ] as const) {
             const val = row[field];
             if (val !== null && val !== undefined && typeof val !== 'string') {
-              throw new Error(
-                `Invalid /api/admin/enrichment/recent response: ${field} must be string or null`
-              );
+              throw new Error(`${ctx}: ${field} must be string or null`);
             }
           }
         }
-        return res.rows as unknown as EnrichmentRecentRow[];
+        return res as unknown as EnrichmentLowConfidenceResponse;
       },
-      providesTags: ['EnrichmentRecent'],
+      providesTags: ['EnrichmentLowConfidence'],
     }),
 
     // Runtime settings. The backend materializes a default row for every
@@ -1680,21 +1327,7 @@ export const adminApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['EnrichmentNeedsHuman', 'EnrichmentHealth', 'EnrichmentRecent'],
-    }),
-
-    // One-click "this is correct": keeps the enricher's proposed labels, clears
-    // needs-human, and stamps human_decision='confirmed_correct'. No body — the
-    // whole point is zero friction versus the Correct dialog.
-    confirmEnrichment: builder.mutation<
-      EnrichmentCorrectionResult,
-      { sourceId: string; jobListingId: string }
-    >({
-      query: ({ sourceId, jobListingId }) => ({
-        url: `/enrichment/jobs/${encodeURIComponent(sourceId)}/${encodeURIComponent(jobListingId)}/confirm`,
-        method: 'POST',
-      }),
-      invalidatesTags: ['EnrichmentNeedsHuman', 'EnrichmentHealth', 'EnrichmentRecent'],
+      invalidatesTags: ['EnrichmentSummary', 'EnrichmentLowConfidence'],
     }),
 
     reenrichEnrichmentJob: builder.mutation<
@@ -1705,7 +1338,7 @@ export const adminApi = createApi({
         url: `/enrichment/jobs/${encodeURIComponent(sourceId)}/${encodeURIComponent(jobListingId)}/reenrich`,
         method: 'POST',
       }),
-      invalidatesTags: ['EnrichmentNeedsHuman', 'EnrichmentHealth', 'EnrichmentRecent'],
+      invalidatesTags: ['EnrichmentSummary', 'EnrichmentLowConfidence'],
     }),
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1826,12 +1459,9 @@ export const {
   useListProblemJobsQuery,
   useOverrideAliasMutation,
   useRenormalizeJobMutation,
-  useGetEnrichmentHealthQuery,
-  useListEnrichmentNeedsHumanQuery,
-  useGetEnrichmentTicksQuery,
-  useGetEnrichmentRecentQuery,
+  useGetEnrichmentSummaryQuery,
+  useListEnrichmentLowConfidenceQuery,
   useCorrectEnrichmentMutation,
-  useConfirmEnrichmentMutation,
   useReenrichEnrichmentJobMutation,
   useGetAdminCustomCompaniesQuery,
   useGetAdminCustomCompanyAttemptsQuery,

@@ -7,8 +7,7 @@ import type { FacetOption } from '../../types';
 /**
  * Pure mapping from the three wire vocabularies on this page — live status,
  * attempt outcome, board health — to the single chip each renders as.
- * React-free (mirrors `AdminEnrichmentPage/outcomeChip.ts`) so the whole matrix
- * is testable without a render.
+ * React-free so the whole matrix is testable without a render.
  *
  * TWO axes, and the second one is the part that is easy to get backwards:
  *

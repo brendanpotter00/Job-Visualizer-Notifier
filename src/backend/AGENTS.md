@@ -101,7 +101,7 @@ All configuration via environment variables:
 | `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each claim batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
 | `ENRICHMENT_CUSTOM_PER_COMPANY_CAP` | Per-custom-company eligibility window: only a company's newest N *unclaimed* OPEN rows compete for the custom slice | `500` |
 | `ENRICHMENT_BACKEND_BATCH` | Jobs the backend Decider task claims per run (one run a minute, ~0.45s and ~$0.00007 per job). The spend cap | `200` |
-| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim a batch (`services/enrichment_claim.py`), label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs (and the admin enrichment health reports `enabled`); unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
+| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim a batch (`services/enrichment_claim.py`), label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs; unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
 | `POSTHOG_PROJECT_TOKEN` | PostHog analytics API key — if unset, all analytics is disabled (`get_posthog()` returns `None`) | *(optional)* |
 | `POSTHOG_HOST` | PostHog ingestion host (US cloud endpoint) | `https://us.i.posthog.com` |
 | `FEEDBACK_RATE_LIMIT_MAX` | Max feedback submissions per client IP per window | `5` |
@@ -380,11 +380,10 @@ filter set in SQL and pages the *result*. Router `routers/jobs_search.py`, SQL
    untouched (`_UNSET`); `null` means "never evaluated" and clears them. Decider
    results always carry the key.
 2. **`job_listings.enrichment_subcategories` has NO FOREIGN KEY.** Postgres cannot
-   FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`
-   and the admin health snapshot's permanently-zero `subcategory_unknown_slugs`
-   counter) is the enforcement.
+   FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`)
+   is the enforcement.
 
-**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /health`, `GET /needs-human` (paginated triage queue), `GET /ticks`, `GET /recent`, `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`), `POST /jobs/{source_id}/{job_id}/confirm` (one-click validate the proposal as-is + lock row; sets `human_decision='confirmed_correct'`; 409 if the row has no proposed labels), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
+**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /summary` (OPEN jobs labelled by the backend Decider — `taxonomy_version LIKE 'pplx-%'`, `enrichment_status='done'`, category set — plus how many are low confidence, `classify_confidence < 0.7` and not human-corrected; overall and per category), `GET /low-confidence` (paginated low-confidence labels, least confident first, optional `category`; `categoryConfidence`/`levelConfidence` are parsed out of `classify_reasoning`), `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`, the last from the retired Confirm button) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
 
 **Admin settings (`/api/admin/settings`, requires admin):** `GET /settings` (every allowlisted runtime setting, with defaults MATERIALIZED for keys that have no row), `PUT /settings/{key}`. The allowlist lives in `services/app_settings.py`, never in the DDL. `app_settings` has **no seed row** — absent means the code default, so a fresh DB, a deleted flag and a rolled-back migration behave identically.
 
@@ -473,7 +472,7 @@ src/backend/api/
 │   ├── companies_seed.py    # Seed/reconcile the companies table from static config
 │   ├── company_categories.py # Seed company_categories + members from data/company_categories.json on boot; facets + search-filter reads
 │   ├── enrichment_claim.py      # The enrichment claim tasks/enrich_pending.py uses
-│   ├── enrichment_monitor.py    # Admin enrichment triage queries (needs-human queue, ticks, recent)
+│   ├── enrichment_monitor.py    # Admin enrichment queries (labelled summary, low-confidence queue, correct/re-enrich)
 │   ├── decider/                 # Perplexity Decider labelling (description clean, rubric, client, labels); rubric in api/data/decider_rubric.json
 │   ├── enrichment_writer.py     # Write-back path for enrichment results and corrections
 │   ├── app_settings.py      # Allowlisted runtime settings (key/value, JSONB) + the public flag read
