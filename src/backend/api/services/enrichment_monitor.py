@@ -734,7 +734,7 @@ def reset_subcategories(
     ``job_enrichment.subcategory_confidence`` is cleared for the same rows.
     It scores the very label being withdrawn, so leaving it would strand a
     confidence beside a NULL array — the disagreement §1.2 forbids, and one the
-    admin low-confidence table renders.
+    admin labelled-jobs table renders.
 
     Owns commit/rollback, like the other mutations in this module.
     """
