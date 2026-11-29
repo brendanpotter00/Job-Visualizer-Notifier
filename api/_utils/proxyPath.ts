@@ -13,10 +13,10 @@
  *
  *     `${backend}/api/feedback/` + `../internal/enrichment/pending`
  *
- * resolves to `${backend}/api/internal/enrichment/pending` — a route whose
- * only protection is the very key the proxy just attached. That route
- * MUTATES (it flips rows to `enrichment_status='claimed'`), and the
- * sibling `POST /results` writes arbitrary enrichment data onto up to 500
+ * resolved to `${backend}/api/internal/enrichment/pending` — a route (since
+ * removed) whose only protection was the very key the proxy just attached.
+ * That route MUTATED (it flipped rows to `enrichment_status='claimed'`), and
+ * the sibling `POST /results` wrote arbitrary enrichment data onto up to 500
  * job rows per call. This was live in production.
  *
  * A denylist cannot fix it: every path nobody thought of is forwarded, and
