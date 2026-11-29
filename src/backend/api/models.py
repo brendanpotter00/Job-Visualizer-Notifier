@@ -83,10 +83,8 @@ class JobListingResponse(BaseModel):
     last_seen_at: datetime
     consecutive_misses: int = Field(ge=0)
     details_scraped: bool
-    # External enrichment facets (job-enricher). All optional — NULL/absent for
-    # jobs not yet enriched. The enrichment flag gates claiming in /pending, NOT
-    # this response, so a row enriched while the flag was on keeps serializing
-    # its facets even after the flag is turned back off.
+    # Enrichment facets (written by tasks/enrich_pending.py). All optional —
+    # NULL/absent for jobs not yet enriched.
     category: str | None = None            # job_categories.slug
     level: str | None = None               # job_levels.slug (see the new_grad⊂entry hierarchy)
     tags: list[str] = Field(default_factory=list)
@@ -1001,24 +999,21 @@ class LocationSearchResult(BaseModel):
     remote_scope: str | None = None
 
 
-# --- External enrichment (POST /results) request models ----------------------
+# --- Enrichment result + tick models (tasks/enrich_pending.py) ----------------
 #
-# The job-enricher laptop POSTs enrichment results to
-# /api/internal/enrichment/results. These models validate that external,
-# untrusted body at the trust boundary. All accept snake_case field names (the
-# enricher's wire format) via ``populate_by_name`` alongside the camelCase alias.
-#
-# CRITICAL isolation rule: only the ENVELOPE is validated at the FastAPI
-# boundary (``EnrichmentResultsBody`` — a ``BaseModel`` whose ``results`` field is
-# a ``list[Any]``), and each ITEM is validated INSIDE the per-row SAVEPOINT in the
-# router. That keeps a single bad item confined to ``failed[]`` instead of 422-ing
-# the whole batch, while a mis-keyed or non-object envelope still 422s up front.
+# The backend Decider task validates each result through ``EnrichmentResultItem``
+# before ``apply_result()``, and each run's tick through ``EnrichmentMetricsBody``
+# before ``record_tick()``. They began as the laptop enricher's wire format, so
+# they accept snake_case field names via ``populate_by_name`` alongside the
+# camelCase alias. Each item is validated INSIDE the task's per-row SAVEPOINT, so
+# one bad item fails only that row.
 
 
 class JudgeVerdict(BaseModel):
-    """The laptop judge's verdict for one result item. All fields optional so an
-    absent/partial ``judge`` object never fails item validation — the writer
-    reads ``needs_human`` to decide the publish gate."""
+    """The judge's verdict for one result item (the Decider task never judges:
+    it sends ``judged=False``). All fields optional so an absent/partial
+    ``judge`` object never fails item validation — the writer reads
+    ``needs_human`` to decide the publish gate."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -1027,33 +1022,6 @@ class JudgeVerdict(BaseModel):
     passed: bool | None = None
     confidence: float | None = None
     notes: str | None = None
-
-
-class EnrichmentLocationItem(BaseModel):
-    """DOCUMENTATION ONLY — the Contract-of-Record shape of one ``locations[]``
-    element. It is deliberately NOT used to validate ``EnrichmentResultItem``:
-    that field is typed ``list[Any]`` so BOTH a value-type-malformed location
-    (e.g. ``confidence: "high"``) AND a NON-DICT element (``["Berlin"]``,
-    ``[None]``, ``[123]``) are carried through unchanged and degraded by
-    ``CanonicalLocation(**loc)`` inside the writer's ``enr_loc`` savepoint
-    ("labels persisted, location skipped + warned"), rather than routing the
-    whole item to ``failed[]``. ``CanonicalLocation`` is the sole strict arbiter;
-    enforcing primitive types — or even ``dict``-ness (``list[dict[str, Any]]``,
-    which raises Pydantic ``dict_type`` on a non-dict) — here would instead fail
-    the whole item on a bad location (reversing F2's "location degrades
-    independently" intent). Kept as a typed reference of the fields the enricher
-    sends.
-    """
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    canonical_name: str | None = None
-    kind: str | None = None
-    city: str | None = None
-    region: str | None = None
-    country: str | None = None
-    remote_scope: str | None = None
-    confidence: float | None = None
 
 
 class EnrichmentResultItem(BaseModel):
@@ -1068,19 +1036,19 @@ class EnrichmentResultItem(BaseModel):
     fail validation → per-row ``failed[]`` inside the SAVEPOINT.
 
     ``category`` / ``level`` stay ``str | None`` (NOT a strict ``Literal``): the
-    writer's ``_valid()`` soft-nulls an out-of-taxonomy slug so a laptop-side
-    taxonomy drift degrades to "unlabelled", never a 422/dropped batch (CR-3).
+    writer's ``_valid()`` soft-nulls an out-of-taxonomy slug so taxonomy drift
+    degrades to "unlabelled", never a failed row (CR-3).
 
-    ``locations`` is typed ``list[Any]`` (NOT ``list[dict[str, Any]]`` and NOT
-    ``EnrichmentLocationItem``) so BOTH a value-malformed location AND a NON-DICT
-    location element (``["Berlin"]``, ``[None]``, ``[123]``) are carried through
-    item validation and degraded by ``CanonicalLocation(**loc)`` in the writer's
-    ``enr_loc`` savepoint — a non-dict splat raises ``TypeError`` there, so the
-    location is skipped + warned while the row stays ``written``/``done``
-    (F2/F10/F12). ``CanonicalLocation`` is the sole strict arbiter; a stricter
-    type here (even ``dict``) would instead route the WHOLE item to ``failed[]``
-    at ``model_validate`` (Pydantic ``dict_type``), discarding the good
-    ``category``/``level``/``tags`` and re-opening the F2 reclaim churn.
+    ``locations`` is typed ``list[Any]`` (NOT ``list[dict[str, Any]]``) so BOTH a
+    value-malformed location AND a NON-DICT location element (``["Berlin"]``,
+    ``[None]``, ``[123]``) are carried through item validation and degraded by
+    ``CanonicalLocation(**loc)`` in the writer's ``enr_loc`` savepoint — a
+    non-dict splat raises ``TypeError`` there, so the location is skipped + warned
+    while the row stays ``written``/``done`` (F2/F10/F12). ``CanonicalLocation``
+    is the sole strict arbiter; a stricter type here (even ``dict``) would instead
+    route the WHOLE item to ``failed[]`` at ``model_validate`` (Pydantic
+    ``dict_type``), discarding the good ``category``/``level``/``tags`` and
+    re-opening the F2 reclaim churn.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -1126,75 +1094,10 @@ class EnrichmentResultItem(BaseModel):
     subcategory_source: str | None = None
 
 
-class EnrichmentResultsBody(BaseModel):
-    """Envelope for POST /results: ``{"results": [...]}``.
-
-    ``results`` is REQUIRED (no default): a mis-keyed body (``{}``,
-    ``{"items": [...]}``) must 422 up front rather than silently return
-    ``200 {"written": 0}`` — with the enricher ignoring ``failed[]`` (CR-1) an
-    envelope-key drift would otherwise look like success. An explicit
-    ``{"results": []}`` is still accepted (a no-op poll).
-
-    The element type stays ``list[Any]`` — the top-level shape is validated here,
-    but each element is validated into an ``EnrichmentResultItem`` INSIDE the
-    per-row SAVEPOINT (router) so a null / non-dict / schema-invalid element lands
-    in ``failed[]`` and never 422s or 500s the whole batch.
-    """
-
-    results: list[Any]
-
-
-class SubcategoryResultItem(BaseModel):
-    """One row of the BULK subcategory drain (POST /enrichment/subcategories).
-
-    ``extra='forbid'``, UNLIKE ``EnrichmentResultItem``, and the difference is
-    deliberate. That model has a legacy fleet — an older enricher posting a key
-    this backend has not learned about must degrade, not fail. This endpoint has
-    exactly ONE client and no legacy fleet, so an unknown key (``category``,
-    ``tags``, a typo) is a client bug that must fail LOUDLY. The alternative is
-    the specific failure mode this whole endpoint exists to avoid: a 200 reporting
-    ``written: N`` while nothing of consequence was written.
-
-    ``subcategories`` is typed ``Any`` on purpose (same reasoning as
-    ``EnrichmentResultItem``): the WRITER is the sole arbiter, and a malformed
-    value must degrade with a warning rather than route the row to ``failed[]``.
-
-    The ``= None`` default does NOT mean "absent reads as null": the key may not
-    be absent on this endpoint (§1.2 B). ``model_dump()`` cannot tell the two
-    apart, so the ROUTER pops the key when ``model_fields_set`` reports it
-    unset, and the writer's ``_UNSET`` guard then fails the row into
-    ``failed[]``. Drop that pop and an item with no ``subcategories`` key NULLs
-    an existing array and its source while reporting ``written: 1``.
-    """
-
-    model_config = ConfigDict(
-        alias_generator=to_camel, populate_by_name=True, extra="forbid"
-    )
-
-    job_listing_id: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
-    source_id: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
-    subcategories: Any = None
-    subcategory_confidence: float | None = None
-    subcategory_source: str | None = None
-    taxonomy_version: str | None = None
-
-
-class SubcategoryResultsBody(BaseModel):
-    """Envelope for POST /enrichment/subcategories: ``{"items": [...]}``.
-
-    Mirrors ``EnrichmentResultsBody``: ``items`` is REQUIRED (no default) so a
-    mis-keyed body 422s up front instead of returning ``200 {"written": 0}``,
-    while the ELEMENT type stays ``list[Any]`` and each element is validated
-    inside the per-row SAVEPOINT so one bad element lands in ``failed[]``.
-    """
-
-    items: list[Any]
-
-
 class EnrichmentTickCounters(BaseModel):
-    """Per-tick pipeline counters pushed by the enricher. All default 0 so a
-    partial counters object degrades to zeros instead of failing the push —
-    metrics are best-effort observability, never a write path worth 422-ing."""
+    """Per-tick pipeline counters. All default 0 so a partial counters object
+    degrades to zeros — ticks are best-effort observability, never a write path
+    worth failing."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -1210,13 +1113,12 @@ class EnrichmentTickCounters(BaseModel):
 
 
 class EnrichmentMetricsBody(BaseModel):
-    """Body for POST /api/internal/enrichment/metrics — one enricher tick
-    snapshot (see docs/enrichment/HANDOFF.md §3 and the enricher's
-    ``cli metrics-push``). Idempotent on ``tick_uuid`` (re-push upserts).
+    """One enrichment tick snapshot — the row ``record_tick()`` writes to
+    ``enrichment_ticks`` for the admin page (idempotent on ``tick_uuid``).
 
     Size caps (``knobs`` ≤ 2 KB, ``stage_timings`` ≤ 20 rows, ``scorecard``
-    ≤ 16 KB when JSON-encoded) bound what an internal-key holder can persist
-    per row; the payloads land in JSONB and are echoed to the admin UI.
+    ≤ 16 KB when JSON-encoded) bound what one row can hold; the payloads land
+    in JSONB and are echoed to the admin UI.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -1347,7 +1249,7 @@ class JobSearchResponse(BaseModel):
     meta: JobSearchMeta | None = None
 
 
-# --- Enrichment MONITOR models (admin oversight of the pull pipeline) ---------
+# --- Enrichment MONITOR models (admin oversight of the labelling pipeline) ----
 
 
 class AdminEnrichmentHealthResponse(BaseModel):
@@ -1357,20 +1259,21 @@ class AdminEnrichmentHealthResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     schema_present: bool
+    # PERPLEXITY_API_KEY is set, so the Decider task labels; false = IDLE.
     enabled: bool
     # OPEN jobs by COALESCE(enrichment_status,'unenriched'). Keys:
     # unenriched | claimed | done | needs_human (absent => 0).
     open_by_status: dict[str, int]
-    # Of the unenriched OPEN rows, how many the /pending claim query could
-    # actually hand out (description present, allowlist respected). The gap
-    # (unenriched - eligible) is permanently invisible to the enricher — the
+    # Of the unenriched OPEN rows, how many the claim query could actually
+    # hand out (description present, allowlist respected). The gap
+    # (unenriched - eligible) is permanently invisible to enrichment — the
     # dark-vs-idle distinction the bare 'unenriched' count can't make.
     eligible_unenriched: int = Field(ge=0)
     stale_claims: int = Field(ge=0)
     claim_ttl_minutes: int = Field(ge=0)
     # Open, un-corrected needs-human queue depth (the actionable number, unlike
-    # the internal /health's raw job_enrichment.needs_human count which includes
-    # CLOSED jobs and already-corrected rows).
+    # a raw job_enrichment.needs_human count, which includes CLOSED jobs and
+    # already-corrected rows).
     needs_human_open: int = Field(ge=0)
     human_corrected_total: int = Field(ge=0)
     # --- Subcategory coverage: the number the 90% reveal is read off ---------

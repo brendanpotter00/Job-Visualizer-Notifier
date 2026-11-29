@@ -1,9 +1,9 @@
 """Admin + internal SQL for observing/steering the external-enrichment pipeline.
 
 Backs the admin enrichment endpoints (health / needs-human queue / ticks /
-recent / correct / re-enrich) and the internal corrections feed. Read functions
-are SELECT-only and never commit (``conn.rollback()`` in a ``finally`` so the
-pooled connection is never left mid-transaction); the two mutation functions
+recent / correct / re-enrich) and the Decider task's tick (``record_tick``).
+Read functions are SELECT-only and never commit (``conn.rollback()`` in a
+``finally`` so the pooled connection is never left mid-transaction); the two mutation functions
 (``apply_correction`` / ``request_reenrich``) own their commit/rollback like
 ``location_admin``.
 
@@ -16,7 +16,6 @@ non-raising on a non-autocommit connection).
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Any
 
 from psycopg2.extensions import connection as Connection
@@ -37,11 +36,12 @@ from .enrichment_writer import (
 
 logger = logging.getLogger(__name__)
 
-# The claimable-description predicate, shared by /pending, /sample and the
-# eligible-backlog health count. COALESCE across the real per-ATS storage shapes
-# (verified against prod 2026-07-12): Ashby/Lever store description_html,
-# Greenhouse under 'content', Gem under 'content_html', the Apple/Microsoft
-# scrapers under 'description', and the Google scraper's "About the job" narrative
+# The claimable-description predicate, shared by the claim
+# (services/enrichment_claim.py) and the eligible-backlog health count. COALESCE
+# across the real per-ATS storage shapes (verified against prod 2026-07-12):
+# Ashby/Lever store description_html, Greenhouse under 'content', Gem under
+# 'content_html', the Apple/Microsoft scrapers under 'description', and the
+# Google scraper's "About the job" narrative
 # under 'about_the_job' (NULLIF drops the empties so they fall through to
 # title-only rather than a blank description). Workday carries a description_html
 # key whose VALUE is JSON null (->> maps it to SQL NULL, falling through).
@@ -85,13 +85,14 @@ def _schema_present(cur: Any) -> bool:
 
 def get_admin_health(conn: Connection, window_hours: int = 24) -> dict[str, Any]:
     """Health snapshot for the admin enrichment page (snake_case keys; the
-    router's Pydantic model camelCases them)."""
+    router's Pydantic model camelCases them). ``enabled`` is whether the
+    Decider task can run at all: ``PERPLEXITY_API_KEY`` is set."""
     cur = conn.cursor()
     try:
         if not _schema_present(cur):
             return {
                 "schema_present": False,
-                "enabled": settings.enrichment_use_external,
+                "enabled": bool(settings.perplexity_api_key),
                 "open_by_status": {},
                 "eligible_unenriched": 0,
                 "stale_claims": 0,
@@ -120,12 +121,12 @@ def get_admin_health(conn: Connection, window_hours: int = 24) -> dict[str, Any]
         )
         open_by_status = {r["status"]: r["n"] for r in cur.fetchall()}
 
-        # Of the unenriched OPEN rows, how many /pending could actually hand out.
-        # Mirrors /pending's claim guard: description-present when title-only
+        # Of the unenriched OPEN rows, how many the claim could actually hand out.
+        # Mirrors the claim's guard: description-present when title-only
         # claiming is OFF, else ALL OPEN unenriched (description-less rows are
         # claimable title-only). The gap vs 'unenriched' is the
         # permanently-invisible backlog when the flag is OFF — without this an
-        # idle laptop and a starved one look identical.
+        # idle labeller and a starved one look identical.
         desc_guard = (
             "" if settings.enrichment_claim_without_description
             else f"AND {DESCRIPTION_SQL} IS NOT NULL"
@@ -146,8 +147,8 @@ def get_admin_health(conn: Connection, window_hours: int = 24) -> dict[str, Any]
         stale_claims = int(scalar(cur.fetchone(), "n") or 0)
 
         # The ACTIONABLE queue depth: flagged rows on OPEN jobs not yet
-        # corrected by a human (the internal /health's raw count includes
-        # CLOSED jobs and corrected rows, so it only ever grows).
+        # corrected by a human (a raw needs_human count would include CLOSED
+        # jobs and corrected rows, so it would only ever grow).
         cur.execute(
             "SELECT COUNT(*) AS n FROM job_enrichment je "
             "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
@@ -281,7 +282,7 @@ def get_admin_health(conn: Connection, window_hours: int = 24) -> dict[str, Any]
 
         return {
             "schema_present": True,
-            "enabled": settings.enrichment_use_external,
+            "enabled": bool(settings.perplexity_api_key),
             "open_by_status": open_by_status,
             "eligible_unenriched": eligible_unenriched,
             "stale_claims": stale_claims,
@@ -878,11 +879,11 @@ def apply_confirmation(
     the one-click "this is right" action. Keeps the enricher's published facets,
     clears needs_human, and stamps human_corrected_at/by + human_decision=
     'confirmed_correct'. That stamp locks the row exactly like a correction (the
-    writer's guard keys on human_corrected_at) and records, for the golden-merge
-    feed, that a flagged row was VALIDATED rather than fixed. Refuses (409) a row
-    with no published facets — a demoted needs_human row has NULL facets, so
-    there is nothing to validate; the human must use Correct to set them. Owns
-    commit/rollback (apply_correction convention)."""
+    writer's guard keys on human_corrected_at) and records that a flagged row
+    was VALIDATED rather than fixed. Refuses (409) a row with no published
+    facets — a demoted needs_human row has NULL facets, so there is nothing to
+    validate; the human must use Correct to set them. Owns commit/rollback
+    (apply_correction convention)."""
     cur = conn.cursor()
     try:
         cur.execute(
@@ -957,21 +958,21 @@ def apply_confirmation(
 def request_reenrich(
     conn: Connection, *, source_id: str, job_listing_id: str
 ) -> dict[str, Any]:
-    """Reset a job to unenriched so the next /pending hands it out again. Fully
+    """Reset a job to unenriched so the next claim hands it out again. Fully
     reopens the row: facets/tags cleared, needs_human cleared, and the
     human-correction lock LIFTED (an explicit re-enrich is the one sanctioned
-    way to let the agent overwrite a human label). The enricher treats a
-    re-handed already-sent row as a fresh classify (paired store change).
+    way to let the labeller overwrite a human label); the next run labels it
+    from scratch.
 
     ⚠ THE SUBCATEGORY TRIPLE IS PART OF "FULLY REOPENS", NOT AN AFTERTHOUGHT.
     Leaving `enrichment_subcategories` / `enrichment_subcategory_source` /
     `subcategory_confidence` behind would break the promise in three ways at
     once: (a) a row with a NULL category would still publish subcategory labels
     to `/api/jobs` (`database.py::_LIST_COLUMNS` serializes the column
-    regardless of category); (b) a surviving `source='human'` means
-    `apply_subcategory_result` refuses the row forever with
-    `reason: "human-locked"` — on a row whose lock was just explicitly LIFTED,
-    which is the only escape hatch a mis-written terminal `'{}'` has; and
+    regardless of category); (b) a surviving `source='human'` keeps marking
+    the row human-labelled (the scoped subcategory reset never matches it
+    implicitly) — on a row whose lock was just explicitly LIFTED, which is the
+    only escape hatch a mis-written terminal `'{}'` has; and
     (c) a stale confidence would sit beside a NULL array, the invariant §1.2
     forbids. NULLing the array is also what puts the row back in the backfill
     queue, since a NULL array IS the queue."""
@@ -1026,59 +1027,9 @@ def request_reenrich(
         cur.close()
 
 
-def list_corrections_since(
-    conn: Connection, *, since: datetime | None, limit: int = 500
-) -> list[dict[str, Any]]:
-    """Human-review feed for the enricher's ``cli golden-merge`` — admin-resolved
-    rows become ``label_source='human'`` gold rows, closing the loop between the
-    needs-human queue and the eval harness. Each row carries ``decision``
-    ('corrected' | 'confirmed_correct') so the consumer can weight a fixed label
-    differently from a flagged-but-validated one (the raised-yet-correct signal
-    a future memory layer wants). Both decisions set human_corrected_at, so both
-    flow through this feed.
-
-    ``taxonomy_version`` RIDES THIS FEED, AND IT IS NOT OPTIONAL. Without it the
-    consumer cannot tell a PRE-v7 ``confirmed_correct`` row — a human validating
-    a label set that had no subcategory field in it at all — from a genuine
-    subcategory confirmation. Every such row would otherwise become a false
-    ``subcategories: []`` gold label, and the eval gate would be scored against
-    facts nobody ever asserted.
-
-    ``ORDER BY je.human_corrected_at ASC`` MUST STAY: ``cli golden-merge --since``
-    walks this feed forward and relies on monotonic ordering to know where it
-    got to.
-    """
-    conditions = ["je.human_corrected_at IS NOT NULL"]
-    params: list[Any] = []
-    if since is not None:
-        conditions.append("je.human_corrected_at > %s")
-        params.append(since)
-    cur = conn.cursor()
-    try:
-        cur.execute(
-            "SELECT je.source_id, je.job_listing_id, jl.title, jl.company, "
-            "jl.enrichment_category AS category, jl.enrichment_level AS level, "
-            "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
-            "  WHERE job_tags.source_id = je.source_id "
-            "  AND job_tags.job_listing_id = je.job_listing_id), '[]'::json) AS tags, "
-            "jl.enrichment_subcategories AS subcategories, "
-            "je.taxonomy_version, "
-            "je.human_corrected_at AS corrected_at, je.human_decision AS decision "
-            "FROM job_enrichment je "
-            "JOIN job_listings jl ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            f"WHERE {' AND '.join(conditions)} "
-            "ORDER BY je.human_corrected_at ASC LIMIT %s",
-            tuple(params) + (limit,),
-        )
-        return [dict(r) for r in cur.fetchall()]
-    finally:
-        cur.close()
-        conn.rollback()
-
-
 def record_tick(conn: Connection, payload: dict[str, Any]) -> None:
-    """Upsert one pushed tick (idempotent on tick_uuid; a re-push wins so the
-    'running' → 'ok' final push updates the row in place). Owns commit."""
+    """Upsert one tick (idempotent on tick_uuid; a re-record wins, so a
+    'running' -> 'ok' update lands on the same row). Owns commit."""
     counters = payload.get("counters") or {}
     cur = conn.cursor()
     try:

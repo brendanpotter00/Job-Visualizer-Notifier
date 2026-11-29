@@ -15,16 +15,13 @@ ranked second is added when its probability is at least
 ``second_subcategory_min_p``; ``full_stack`` is never paired with ``frontend`` or
 ``backend``.
 
-The question text lives in ``api/data/decider_rubric.json`` — a byte-for-byte
-copy of the enricher's ``decider/rubric.json``, so the provenance stamp
-(``<model>+<rubric version>.<rubric hash>``) matches what the laptop recorded.
-The rubric is validated against THIS backend's taxonomy
-(``enrichment_writer``), never the enricher's.
+The question text lives in ``api/data/decider_rubric.json``; the provenance
+stamp is ``<model>+<rubric version>.<rubric hash>``. The rubric is validated
+against THIS backend's taxonomy (``enrichment_writer``). Its quality is measured
+by the golden-set eval in ``api/eval/decider_eval.py``.
 
-Ported from ``src/enricher/src/job_enricher/decider.py`` (labelling only, the
-one-call design only) and ``engines/decider.py`` (how a label becomes a
-result). The HTTP client is async here because it runs inside a Procrastinate
-task.
+Ported from the retired laptop enricher (labelling only, the one-call design
+only). The HTTP client is async because it runs inside a Procrastinate task.
 
 THE API KEY never appears in a log line, an exception message or a return value:
 it only ever goes into the ``Authorization`` header.
@@ -74,9 +71,8 @@ _AUTH_FAILED = frozenset({401, 403})
 _MAX_BACKOFF_S = 30.0
 _FULL_STACK_CONFLICTS = frozenset({"frontend", "backend"})
 
-# A row whose source captured no description is labelled from its title alone.
-# The laptop clamps those rows' confidence to this ceiling at record time; kept
-# so a backend row carries the same classify_confidence the laptop would write.
+# A row whose source captured no description is labelled from its title alone,
+# so its confidence is clamped to this ceiling.
 TITLE_ONLY_MAX_CONFIDENCE = 0.5
 _NO_DESCRIPTION = "(no description captured; decide from the title and company)"
 
@@ -143,8 +139,7 @@ class Rubric:
 
     @property
     def provenance(self) -> str:
-        """What produced a label: model plus the rubric version and hash. The
-        same string the laptop stamps as ``classify_model``."""
+        """What produced a label: model plus the rubric version and hash."""
         return f"{self.model}+{self.version}.{self.content_hash()}"
 
     def validate(self) -> None:
@@ -407,8 +402,8 @@ def deployable_subcategories(category: str | None, subcategories: list[str]) -> 
 
 def reasoning(label: DeciderLabel, shipped: list[str] | None, version: str) -> str:
     """One line that keeps Decider's full answer, including a subcategory we
-    can't ship yet, so a later run can use it without another call. Same format
-    the laptop writes into ``job_enrichment.classify_reasoning``."""
+    can't ship yet, so a later run can use it without another call. Stored in
+    ``job_enrichment.classify_reasoning``."""
     def p(probs: dict[str, float], k: str | None) -> str:
         v = probs.get(k or "")
         return f"{v:.2f}" if v is not None else "?"
@@ -429,8 +424,7 @@ def enrichment_result(
     label: DeciderLabel,
     rubric: Rubric,
 ) -> dict[str, Any]:
-    """The ``apply_result`` payload for one Decider label — the same item the
-    laptop POSTs to ``/results`` for a Decider row:
+    """The ``apply_result`` payload for one Decider label:
 
     * no tags — Decider only classifies;
     * ``locations: []`` and no ``raw_location`` — the writer then never touches
@@ -442,7 +436,7 @@ def enrichment_result(
     subs = deployable_subcategories(label.category, label.subcategories)
     confidence = label.confidence
     if not clean_description.strip():
-        # Title-only label: clamp, as the laptop's recorder does.
+        # Title-only label: clamp.
         confidence = min(
             confidence if confidence is not None else TITLE_ONLY_MAX_CONFIDENCE,
             TITLE_ONLY_MAX_CONFIDENCE,

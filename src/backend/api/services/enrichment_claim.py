@@ -1,14 +1,8 @@
 """The enrichment CLAIM: hand out a batch of unenriched OPEN jobs, exactly once.
 
-Two callers share this, and that is why it lives here and not in a router:
-
-* ``GET /api/internal/enrichment/pending`` (``routers/internal_enrichment.py``),
-  which the laptop enricher polls;
-* the backend Decider task (``tasks/enrich_pending.py``).
-
-Both must claim the SAME rows in the SAME order with the SAME concurrency
-guarantees (``FOR UPDATE SKIP LOCKED``), so neither can drift into its own idea of
-priority, and the two can never be handed the same row.
+The caller is the backend Decider task (``tasks/enrich_pending.py``). The claim
+is ``FOR UPDATE SKIP LOCKED``, so two overlapping claims can never be handed the
+same row.
 
 No function here commits — the caller owns the transaction, so a claim is
 durable only once the caller commits it.
@@ -23,21 +17,14 @@ from scripts.shared.constants import CUSTOM_SOURCE_PREFIX
 from ..config import settings
 from .enrichment_monitor import DESCRIPTION_SQL
 
-# RETURNING/SELECT projection shared by /pending, /sample and the backend task.
+# RETURNING projection of a claimed row: what the task needs to label it.
 # The description COALESCEs across the real per-ATS storage shapes (Ashby/Lever:
 # description_html, Greenhouse: content, custom scrapers: description) — see
 # enrichment_monitor.DESCRIPTION_SQL; without it only ~17% of OPEN prod rows
-# were claimable and the rest were invisible to the enricher forever.
+# were claimable and the rest were invisible to enrichment forever.
 JOB_PROJECTION = (
     "id, source_id, title, company, location, "
-    f"{DESCRIPTION_SQL} AS description_html, "
-    # first_seen_at (the claim's ORDER BY key) is echoed so the enricher can order
-    # its own local classify queue newest-first too — otherwise it re-FIFOs by
-    # local arrival and buries freshly-posted jobs behind its backlog.
-    "first_seen_at, "
-    "jsonb_build_object("
-    "  'experience_level', details->'experience_level'"
-    ") AS details"
+    f"{DESCRIPTION_SQL} AS description_html"
 )
 
 # Title-keyword priority tiers for the claim (interpolated into the ORDER BY
@@ -93,21 +80,6 @@ _TITLE_TIER_SQL = (
 _CUSTOM_SOURCE_LIKE = CUSTOM_SOURCE_PREFIX + "%"
 
 
-def to_job(row: dict[str, Any]) -> dict[str, Any]:
-    """The wire shape of one claimed (or sampled) job row."""
-    first_seen = row["first_seen_at"]
-    return {
-        "job_id": row["id"],
-        "source_id": row["source_id"],
-        "title": row["title"],
-        "company": row["company"],
-        "location": row["location"],
-        "description_html": row["description_html"],
-        "first_seen_at": first_seen.isoformat() if first_seen is not None else None,
-        "details": row["details"],
-    }
-
-
 def reclaim_expired_claims(cur: Any, limit: int) -> None:
     """Hand back claims older than the TTL (a worker that died mid-batch).
 
@@ -135,8 +107,8 @@ def _custom_budget(limit: int) -> int:
     share is enabled: at ``limit=1`` a floor would silently hand custom 0 slots
     on every tick forever, which is exactly the starvation this brake exists to
     prevent. The published side is only squeezed by that guard at ``limit=1``
-    (below 10 slots it still keeps ``limit - 1``); the real enricher polls 60,
-    where the split is an exact 6/54.
+    (below 10 slots it still keeps ``limit - 1``); the task claims
+    ``ENRICHMENT_BACKEND_BATCH`` (200), where the split is an exact 20/180.
     """
     pct = settings.enrichment_custom_share_pct
     if pct <= 0:  # 0 = kill switch: custom rows are never claimed
@@ -250,11 +222,11 @@ def _claim_custom(cur: Any, budget: int, desc_guard: str) -> list[Any]:
 def claim_batch(cur: Any, limit: int) -> list[Any]:
     """Mark up to ``limit`` unenriched OPEN rows 'claimed' and return them.
 
-    Rows come back in ``JOB_PROJECTION`` shape (feed them to ``to_job``). The
-    caller commits; until it does, nobody else can see the claim.
+    Rows come back in ``JOB_PROJECTION`` shape. The caller commits; until it
+    does, nobody else can see the claim.
     """
     # Never claim a description-less row (nothing to classify) — it could never
-    # leave 'claimed' and would poison a claim slot. Mirrors /sample's guard.
+    # leave 'claimed' and would poison a claim slot.
     # EXCEPTION: when enrichment_claim_without_description is ON, drop the guard
     # and claim description-less rows too (workday_api/eightfold_api capture no
     # description) — the enricher labels them title-only at low confidence. The
@@ -300,8 +272,8 @@ def claim_batch(cur: Any, limit: int) -> list[Any]:
     # What that costs, measured on prod: of the rows inserted in the last 30 days,
     # 2.08% (308 of 14,841) carry a posting date more than 180 days old, and those
     # now enter the queue dated months back — i.e. BEHIND a 16,201-row unenriched
-    # OPEN backlog which, at one local ollama worker, does not drain. Those rows
-    # are not delayed; in practice they are never claimed.
+    # OPEN backlog which, at the retired laptop worker's rate, did not drain. Those
+    # rows were not delayed; in practice they were never claimed.
     #
     # This is a deliberate, owner-made trade and it STANDS: first_seen_at is the
     # column every user-visible surface and the keyset walk already sort by, and
@@ -358,8 +330,7 @@ def claim_batch(cur: Any, limit: int) -> list[Any]:
     # mirror image: when the published backlog runs dry, custom takes the
     # leftovers instead of trickling at 10%/tick. And because step 1 always
     # runs first with a non-zero budget, custom work can never be indefinitely
-    # buried behind a published backlog that (at one local ollama worker)
-    # never drains.
+    # buried behind a published backlog that does not drain.
     custom_rows = _claim_custom(cur, _custom_budget(limit), desc_guard)
     published_rows = _claim_published(cur, limit - len(custom_rows), desc_guard)
     rows = custom_rows + published_rows

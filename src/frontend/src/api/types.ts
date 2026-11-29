@@ -57,7 +57,7 @@ export interface BackendJobListing {
   consecutiveMisses: number;
   detailsScraped: boolean;
   /**
-   * Enrichment facets (job-enricher pipeline); null/[] until a job is
+   * Enrichment facets (the backend Decider labeller); null/[] until a job is
    * enriched. Optional (not just nullable) so pre-enrichment fixtures and any
    * cached responses without the fields stay assignable — the transformer
    * defaults every one of them.

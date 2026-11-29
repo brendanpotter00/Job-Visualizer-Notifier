@@ -106,8 +106,8 @@ whatever runs after it.
   allow-lists query params and **appends** repeatable ones; comma-joining `subcategory` there
   would send one bogus slug that matches nothing, with a 200. Covered by
   `api/tests/test_proxy_path_allowlists.py`, not here.
-- **The write path.** Nothing drives the enricher — whether the right slugs are *assigned* is
-  `test_internal_enrichment.py`'s question.
+- **The write path.** Nothing drives the Decider task — whether the right slugs are *assigned*
+  is `test_internal_enrichment.py`'s and `test_enrich_pending.py`'s question.
 - **Saved filters.** `user_saved_filters.subcategory` round-tripping is not covered. The obvious
   next case if this section grows.
 - **Cursor paging under a subcategory filter.** Eleven rows never produce a second page.

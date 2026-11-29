@@ -155,3 +155,41 @@ in today's mistakes). Update `_meta.pulled_on` and `_meta.corpus_at_pull`.
   - The model is nondeterministic — gate on `--repeat 3` (majority) for a stable
     number; a single `--repeat 1` run can flip an ambiguous case. Re-capture the
     baseline after any intentional prompt/model change.
+
+---
+
+# Decider eval (backend job-labelling quality guard)
+
+`decider_eval.py` scores **Perplexity Decider** — what the `enrich_pending` task
+labels jobs with — against an Opus-labelled golden set. It calls the task's own
+code (`services/decider/labels.py`, rubric `api/data/decider_rubric.json`), so a
+rubric or model change is measured exactly as prod would run it. Like the
+location eval it is **human-run, never CI**: `run` makes one paid Decider call per
+job (about $0.00006 each; the r3 tune split cost $0.019). It needs only
+`PERPLEXITY_API_KEY` (no DB) — export it for the run rather than adding it to the
+root `.env.local`, which would also switch on a local backend's `enrich_pending`
+task. The workflow — tune, score, compare, build and serve
+a human review queue — is the `decider-review` skill
+(`.claude/skills/decider-review/SKILL.md`).
+
+```bash
+# from the repo root
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval run --split tune --out src/backend/api/eval/decider/runs/<round>/pred-tune.jsonl
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval score --split tune --pred <that file> --summary <summary.json>
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval compare --base src/backend/api/eval/decider/baseline/summary-tune.json --new <summary.json>
+```
+
+`api/tests/test_decider_eval.py` runs in the normal backend suite with recorded
+Decider responses (no key, no network).
+
+`decider/` holds the data:
+
+- `golden.jsonl` — 535 open prod jobs (2026-11-27), Opus gold, 60/40 tune/holdout.
+- `seed-human.jsonl` — the 57 human-labelled regression rows (`run|score --seed-human`).
+- `human-picks.jsonl` — human picks from the review queue (`review-apply` writes it).
+- `LABELLING-GUIDE.md`, `adjudication-round1.json` — the gold's rules and its change log.
+- `baseline/summary-{tune,holdout,seed}.json` — rubric `r3.051c3afe4f` (the one in
+  prod): tune passes every threshold; holdout misses only per-slug F1 (0.55 < 0.60);
+  seed 51/57 category, 48/57 level.
+- `review/` — review pages and picks; `tools/` — the golden-set sampling scripts.
+- `runs/` — your outputs (gitignored).

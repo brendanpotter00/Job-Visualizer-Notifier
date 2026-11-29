@@ -11,8 +11,7 @@
 #
 # --fast skips the UI tier (the API tier is the SQL truth and takes seconds).
 #
-# PORTS: :8208/:3208. Not :8206/:3206: :8206 is already the
-# enricher section's kill-switch backend (EN-08).
+# PORTS: :8208/:3208.
 
 set -uo pipefail
 

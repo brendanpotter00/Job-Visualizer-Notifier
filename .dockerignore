@@ -16,5 +16,5 @@ data
 .env
 .env.local
 .env.*.local
-# Local enrichment worker (runs on a Mac, never in the backend image)
-src/enricher
+# The Decider eval's golden set: human-run from a laptop, never in the backend image
+src/backend/api/eval/decider/

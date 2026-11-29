@@ -18,8 +18,8 @@ is exactly how the live drift survived: ``job_categories`` had 7 seeded rows,
 months, with every test green on both sides.
 
 This epic widens that surface from 6 slugs to 23. ``taxonomy.json`` is committed
-so the enricher can VENDOR it with a recorded sha256 and assert set equality
-against its own constants.
+so a consumer can assert set equality against it: the laptop enricher did until it
+was removed (2026-11); the frontend's ``enrichmentFallbackParity.test.ts`` still does.
 
 IT IS GENERATED, NOT HAND-TYPED. The inputs are the migration seeds and
 ``services/enrichment_writer.py``. Hand-editing it would make it a fourth

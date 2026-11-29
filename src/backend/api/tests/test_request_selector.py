@@ -396,7 +396,7 @@ async def test_a_list_of_location_strings_is_kept_not_pruned() -> None:
 # --- unit 7: the field map learns ``description`` ---
 #
 # ``description`` is the single reason custom-company jobs got ZERO enrichment rows.
-# The claim in ``routers/internal_enrichment`` has no source filter — the only thing
+# The claim in ``services/enrichment_claim`` has no source filter — the only thing
 # excluding them is ``enrichment_monitor.DESCRIPTION_SQL IS NOT NULL``, which reads
 # ``details->>'description'`` — and the selection schema was a CLOSED six-key object
 # with no description key, so the model could not answer with one even while looking

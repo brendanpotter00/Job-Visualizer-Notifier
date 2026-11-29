@@ -15,7 +15,7 @@ gating; here the three copies are made to agree:
       == job_subcategories                     (the seeded dimension)
       == GET /api/jobs/facets                  (what the UI tree is built from)
 
-Four places, one list. A slug added to the enricher without a migration, or
+Four places, one list. A slug added to the writer without a migration, or
 seeded without being added to the code, shows up here rather than as a
 mystery empty dropdown.
 """

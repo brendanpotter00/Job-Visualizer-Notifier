@@ -25,7 +25,7 @@
 #                       wrapper that adds boot guards)
 #   E2E_SKIP_FRONTEND   default 0 (1 => backend only: no vite, and the frontend
 #                       port is neither checked nor claimed — for a section with
-#                       no UI tier, e.g. `enricher`)
+#                       no UI tier)
 #   E2E_INTERNAL_API_KEY default empty (empty => INTERNAL_API_KEY stays UNSET,
 #                       the shipped behaviour; non-empty => the backend runs
 #                       with the internal-key middleware ARMED on that value)
@@ -141,8 +141,7 @@ set +a
 # settings.internal_api_key as None, not a stale non-empty string.
 unset INTERNAL_API_KEY
 # ...unless the section ASKS for the middleware armed. A section whose client
-# must present a key (the enricher's JVNClient refuses to call without one)
-# passes a TEST value here; it is exported AFTER the unset above, so the
+# must present a key passes a TEST value here; it is exported AFTER the unset above, so the
 # default (empty) is byte-for-byte the shipped behaviour.
 if [ -n "${E2E_INTERNAL_API_KEY:-}" ]; then
   INTERNAL_API_KEY="$E2E_INTERNAL_API_KEY"

@@ -12,10 +12,10 @@ Reached three ways, and all three go through :func:`reseed`:
 WHY RAW SQL AND NOT THE PRODUCT'S OWN WRITE PATH. `add-companies`' §8 rule is
 that a test must mutate through the product's endpoints, never a hand-written
 DELETE — and it is right, because the thing IT tests is those endpoints. The
-write path here is the ENRICHER, which reaches this column over
-``POST /api/internal/enrichment/results`` behind an internal key, and driving it
-would make every case in this section depend on the enricher's contract in order
-to assert something about the READER's SQL. The column, not the writer, is this
+write path here is the backend Decider task (``tasks/enrich_pending.py``, through
+``enrichment_writer.apply_result``), which has no endpoint, and driving it would
+make every case in this section depend on the labeller's contract in order to
+assert something about the READER's SQL. The column, not the writer, is this
 section's subject. So: raw SQL, fenced by :func:`assertions.connect`'s database
 guard, and confined to rows carrying this section's own ``source_id``.
 

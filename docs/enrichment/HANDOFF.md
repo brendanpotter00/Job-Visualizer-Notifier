@@ -8,9 +8,13 @@
 > human corrections + re-enrich). This document remains the design record; the
 > per-section notes below flag what shipped and what changed.
 
-> Companion: the enrichment workflow itself lives in **`src/enricher/`** (the
-> laptop-side worker that pulls, cleans, classifies, judges, and writes back).
-> See `src/enricher/AGENTS.md` + `src/enricher/README.md`.
+> **2026-11 update:** the laptop-side enricher (`src/enricher/`) and the
+> `/api/internal/enrichment/*` endpoints it called ("Monitoring (internal)" in §1,
+> the metrics push and corrections feed in §3, the flag in §4) are gone.
+> Labelling now runs in the backend task `src/backend/api/tasks/enrich_pending.py`
+> (Perplexity Decider), which records its ticks in the same `enrichment_ticks`
+> table; `ENRICHMENT_USE_EXTERNAL` no longer exists, and the admin health's
+> `enabled` means `PERPLEXITY_API_KEY` is set. The admin page below is unchanged.
 
 ---
 

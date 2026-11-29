@@ -3,7 +3,8 @@
 ``api/services/decider/clean.py`` and ``labels.py`` are ports of the laptop
 enricher's ``clean.py`` / ``decider.py`` / ``engines/decider.py``. The Decider
 responses replayed here are the real ones recorded on 2026-11-27 (copied from
-``src/enricher/tests/fixtures/decider/``), served through ``httpx.MockTransport``.
+the retired laptop enricher's test fixtures), served through
+``httpx.MockTransport``.
 """
 
 from __future__ import annotations
