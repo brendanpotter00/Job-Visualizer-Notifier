@@ -73,7 +73,8 @@ class TestAdminEnrichmentGate:
             client = TestClient(test_app)
             for path in (
                 "/api/admin/enrichment/summary",
-                "/api/admin/enrichment/low-confidence",
+                "/api/admin/enrichment/jobs",
+                "/api/admin/enrichment/jobs?category=business_ops&subcategory=sales",
             ):
                 assert client.get(path).status_code in (401, 403), path
             assert client.post(
@@ -633,7 +634,7 @@ class TestAdminEnrichmentCorrect:
         assert cur.fetchone()["c"] is None
 
 
-# --- Summary + low-confidence queue (the current labeller's output) ----------
+# --- Summary + labelled-jobs listing (the current labeller's output) ---------
 
 DECIDER_STAMP = "pplx-decider-v1.3+r3.051c3afe4f"
 
@@ -652,13 +653,14 @@ def _seed_label(db_conn, job_id, *, source_id="src-a",
                 taxonomy_version=DECIDER_STAMP, status="OPEN",
                 enrichment_status="done", corrected=False, reasoning=None,
                 enriched_at="2026-11-01T00:00:00+00:00", subcategories=None,
-                subcategory_confidence=None, tags=(), company="acme"):
+                subcategory_confidence=None, tags=(), company="acme",
+                first_seen_at="2026-10-01T00:00:00+00:00"):
     """One labelled job: the published facets on job_listings plus the
     job_enrichment audit row. Defaults describe a Decider label on an OPEN job."""
     _insert_job(db_conn, _make_job({
         "id": job_id, "source_id": source_id, "status": status,
         "title": f"Title {job_id}", "company": company,
-        "url": f"https://example.com/{job_id}",
+        "url": f"https://example.com/{job_id}", "first_seen_at": first_seen_at,
     }))
     cur = db_conn.cursor()
     cur.execute(
@@ -737,6 +739,11 @@ class TestDeciderReasoningParse:
             assert parse_decider_confidences(text) == (None, None), text
 
 
+def _no_subs(**counts):
+    """The summary keys of a category with no subcategories."""
+    return {"subcategories": [], "noSubcategory": None, **counts}
+
+
 class TestAdminEnrichmentSummary:
     URL = "/api/admin/enrichment/summary"
 
@@ -744,16 +751,17 @@ class TestAdminEnrichmentSummary:
         _seed_mixed(db_conn)
         resp = client.get(self.URL)
         assert resp.status_code == 200, resp.text
-        assert resp.json() == {
+        body = resp.json()
+        assert {k: v for k, v in body.items() if k != "categories"} == {
             "openTotal": 10,       # every OPEN row; x-closed is the one left out
             "labelled": 5,         # d-hi, d-lo, d-at, d-below, d-fixed
             "lowConfidence": 2,    # d-lo, d-below
             "threshold": 0.7,
-            "categories": [
-                {"slug": "software_engineering", "labelled": 3, "lowConfidence": 1},
-                {"slug": "business_ops", "labelled": 2, "lowConfidence": 1},
-            ],
         }
+        assert [(c["slug"], c["labelled"], c["lowConfidence"]) for c in body["categories"]] == [
+            ("software_engineering", 3, 1),
+            ("business_ops", 2, 1),
+        ]
 
     def test_categories_tie_break_on_slug(self, client, db_conn):
         _seed_label(db_conn, "c-1", category="growth", confidence=0.9)
@@ -769,25 +777,89 @@ class TestAdminEnrichmentSummary:
             "threshold": 0.7, "categories": [],
         }
 
+    def test_subcategory_counts_with_the_none_bucket(self, client, db_conn):
+        """Each subcategory counts its jobs wherever the slug sits in the
+        array, so a two-slug job counts twice; NULL and `{}` both land in the
+        none bucket; only the current model's OPEN labels count."""
+        ops = "business_ops"
+        _seed_label(db_conn, "s-1", category=ops, subcategories=["sales"], confidence=0.9)
+        _seed_label(db_conn, "s-2", category=ops, subcategories=["sales"], confidence=0.4)
+        _seed_label(db_conn, "s-3", category=ops, confidence=0.3,
+                    subcategories=["finance_accounting", "sales"])
+        _seed_label(db_conn, "s-4", category=ops, subcategories=["finance_accounting"],
+                    confidence=0.95)
+        _seed_label(db_conn, "s-null", category=ops, subcategories=None, confidence=0.5)
+        _seed_label(db_conn, "s-empty", category=ops, subcategories=[], confidence=0.9)
+        # Corrected: labelled, never low.
+        _seed_label(db_conn, "s-fixed", category=ops, subcategories=["sales"],
+                    confidence=0.1, corrected=True)
+        # Not counted at all.
+        _seed_label(db_conn, "x-old", category=ops, subcategories=["sales"],
+                    confidence=0.1, taxonomy_version="v7+qwen3.abc")
+        _seed_label(db_conn, "x-closed", category=ops, subcategories=["sales"],
+                    confidence=0.1, status="CLOSED")
+        # A category without subcategories, and one whose jobs all have one.
+        _seed_label(db_conn, "pm-1", category="product_manager", confidence=0.4)
+        _seed_label(db_conn, "g-1", category="growth", subcategories=["product_marketing"],
+                    confidence=0.6)
 
-class TestAdminEnrichmentLowConfidence:
-    URL = "/api/admin/enrichment/low-confidence"
+        cats = {c["slug"]: c for c in client.get(self.URL).json()["categories"]}
+        assert cats["business_ops"] == {
+            "slug": "business_ops", "labelled": 7, "lowConfidence": 3,
+            "subcategories": [
+                {"slug": "sales", "labelled": 4, "lowConfidence": 2},
+                {"slug": "finance_accounting", "labelled": 2, "lowConfidence": 1},
+            ],
+            "noSubcategory": {"labelled": 2, "lowConfidence": 1},
+        }
+        assert cats["product_manager"] == _no_subs(
+            slug="product_manager", labelled=1, lowConfidence=1,
+        )
+        assert cats["growth"] == {
+            "slug": "growth", "labelled": 1, "lowConfidence": 1,
+            "subcategories": [{"slug": "product_marketing", "labelled": 1, "lowConfidence": 1}],
+            # Has subcategories, so the bucket is there even at zero.
+            "noSubcategory": {"labelled": 0, "lowConfidence": 0},
+        }
 
-    def test_lists_only_low_confidence_decider_labels(self, client, db_conn):
+    def test_subcategories_tie_break_on_slug(self, client, db_conn):
+        for i, slug in enumerate(("sales", "recruiting", "legal_compliance", "sales")):
+            _seed_label(db_conn, f"t-{i}", category="business_ops", subcategories=[slug])
+        subs = client.get(self.URL).json()["categories"][0]["subcategories"]
+        assert [s["slug"] for s in subs] == ["sales", "legal_compliance", "recruiting"]
+
+
+def _ids(body):
+    return [r["jobListingId"] for r in body["rows"]]
+
+
+class TestAdminEnrichmentJobs:
+    URL = "/api/admin/enrichment/jobs"
+
+    def test_lists_every_decider_label_by_default(self, client, db_conn):
         _seed_mixed(db_conn)
         resp = client.get(self.URL)
         assert resp.status_code == 200, resp.text
         body = resp.json()
-        assert [r["jobListingId"] for r in body["rows"]] == ["d-lo", "d-below"]
-        assert body["total"] == 2
+        # Least sure first; the corrected row is listed (it is labelled).
+        assert _ids(body) == ["d-fixed", "d-lo", "d-below", "d-at", "d-hi"]
+        assert body["total"] == 5
         assert (body["limit"], body["offset"], body["threshold"]) == (25, 0, 0.7)
+
+    def test_low_only(self, client, db_conn):
+        _seed_mixed(db_conn)
+        body = client.get(self.URL, params={"lowOnly": "true"}).json()
+        assert _ids(body) == ["d-lo", "d-below"]
+        assert body["total"] == 2
+        body = client.get(self.URL, params={"lowOnly": "false"}).json()
+        assert body["total"] == 5
 
     def test_row_shape(self, client, db_conn):
         _seed_label(
             db_conn, "r-1", category="software_engineering", level="senior",
             confidence=0.29, reasoning=_reasoning(category_p="0.99", level_p="0.29"),
             subcategories=["backend", "full_stack"], subcategory_confidence=0.81,
-            tags=["python", "go"],
+            tags=["python", "go"], first_seen_at="2026-11-12T16:10:31+00:00",
         )
         row = client.get(self.URL).json()["rows"][0]
         assert row == {
@@ -800,23 +872,41 @@ class TestAdminEnrichmentLowConfidence:
             "level": "senior",
             "subcategories": ["backend", "full_stack"],   # order kept, primary first
             "subcategoryConfidence": 0.81,
+            "shownSubcategory": "backend",                # the primary
+            "shownSubcategoryConfidence": 0.81,
             "tags": ["go", "python"],
             "classifyConfidence": 0.29,
             "categoryConfidence": 0.99,
             "levelConfidence": 0.29,
             "classifyReasoning": _reasoning(category_p="0.99", level_p="0.29"),
             "enrichedAt": row["enrichedAt"],
+            "humanCorrectedAt": None,
+            "firstSeenAt": row["firstSeenAt"],
         }
         assert datetime.fromisoformat(row["enrichedAt"]) == datetime(
             2026, 11, 1, tzinfo=timezone.utc
         )
+        assert datetime.fromisoformat(row["firstSeenAt"]) == datetime(
+            2026, 11, 12, 16, 10, 31, tzinfo=timezone.utc
+        )
+
+    def test_corrected_rows_say_so(self, client, db_conn):
+        _seed_label(db_conn, "c-1", confidence=0.3, corrected=True)
+        row = client.get(self.URL).json()["rows"][0]
+        assert datetime.fromisoformat(row["humanCorrectedAt"]) == datetime(
+            2026, 11, 2, tzinfo=timezone.utc
+        )
 
     def test_null_subcategories_stay_null_and_empty_stays_empty(self, client, db_conn):
         _seed_label(db_conn, "s-null", confidence=0.1)
-        _seed_label(db_conn, "s-empty", confidence=0.2, subcategories=[])
+        _seed_label(db_conn, "s-empty", confidence=0.2, subcategories=[],
+                    subcategory_confidence=0.4)
         rows = {r["jobListingId"]: r for r in client.get(self.URL).json()["rows"]}
         assert rows["s-null"]["subcategories"] is None
         assert rows["s-empty"]["subcategories"] == []
+        # Nothing to show for either, even with a stale stored number.
+        for r in rows.values():
+            assert (r["shownSubcategory"], r["shownSubcategoryConfidence"]) == (None, None)
 
     def test_company_is_the_display_name_with_the_id_as_fallback(self, client, db_conn):
         """A custom board's id is `u-…`, which tells the admin nothing. The
@@ -848,41 +938,187 @@ class TestAdminEnrichmentLowConfidence:
         _seed_mixed(db_conn)
         _seed_label(db_conn, "b-2", category="business_ops", confidence=0.1)
         body = client.get(self.URL, params={"category": "business_ops"}).json()
-        assert [r["jobListingId"] for r in body["rows"]] == ["b-2", "d-below"]
-        assert body["total"] == 2
+        assert _ids(body) == ["b-2", "d-below", "d-at"]
+        assert body["total"] == 3
+        body = client.get(
+            self.URL, params={"category": "business_ops", "lowOnly": "true"}
+        ).json()
+        assert (_ids(body), body["total"]) == (["b-2", "d-below"], 2)
         # Well-formed but unknown: an empty page, not an error.
         body = client.get(self.URL, params={"category": "astronaut"}).json()
         assert (body["rows"], body["total"]) == ([], 0)
 
-    def test_order_is_confidence_then_newest(self, client, db_conn):
+    def _seed_ops(self, db_conn):
+        """Business Ops jobs where Finance & Accounting is the primary, the
+        second slug, absent, or listed without a parseable number."""
+        ops = "business_ops"
+
+        def line(subs):
+            return f"decider r3: category business_ops 0.95; level mid 0.90; subcategories {subs}"
+
+        _seed_label(db_conn, "fa-primary", category=ops, confidence=0.9,
+                    subcategories=["finance_accounting"], subcategory_confidence=0.85,
+                    reasoning=line("finance_accounting 0.85"))
+        # Second slug: shows ITS 0.40, not the primary's 0.90.
+        _seed_label(db_conn, "fa-second", category=ops, confidence=0.6,
+                    subcategories=["sales", "finance_accounting"], subcategory_confidence=0.9,
+                    reasoning=line("sales 0.90, finance_accounting 0.40"))
+        # Listed after a `?` item and before a shipped note.
+        _seed_label(db_conn, "fa-third", category=ops, confidence=0.5,
+                    subcategories=["recruiting", "finance_accounting"],
+                    subcategory_confidence=None,
+                    reasoning=line("recruiting ?, finance_accounting 0.62 (shipped ['recruiting'])"))
+        # The slug only appears in the shipped note / with `?` / not at all.
+        _seed_label(db_conn, "fa-note", category=ops, confidence=0.4,
+                    subcategories=["finance_accounting"], subcategory_confidence=0.7,
+                    reasoning=line("sales 0.70 (shipped ['finance_accounting'])"))
+        _seed_label(db_conn, "fa-qmark", category=ops, confidence=0.3,
+                    subcategories=["finance_accounting"],
+                    reasoning=line("finance_accounting ?"))
+        _seed_label(db_conn, "fa-garbage", category=ops, confidence=0.2,
+                    subcategories=["finance_accounting"], reasoning="because")
+        # Other Business Ops rows: a sales-only job and two with none.
+        _seed_label(db_conn, "sales-only", category=ops, confidence=0.1,
+                    subcategories=["sales"], subcategory_confidence=0.5,
+                    reasoning=line("sales 0.50"))
+        _seed_label(db_conn, "none-null", category=ops, confidence=0.35)
+        _seed_label(db_conn, "none-empty", category=ops, confidence=0.75, subcategories=[])
+
+    def _get(self, client, **params):
+        resp = client.get(self.URL, params=params)
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    def test_subcategory_filter_matches_either_slot(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", subcategory="finance_accounting")
+        assert set(_ids(body)) == {"fa-primary", "fa-second", "fa-third", "fa-note",
+                                   "fa-qmark", "fa-garbage"}
+        assert body["total"] == 6
+        assert {r["shownSubcategory"] for r in body["rows"]} == {"finance_accounting"}
+
+    def test_selected_subcategory_shows_its_own_probability(self, client, db_conn):
+        self._seed_ops(db_conn)
+        rows = {
+            r["jobListingId"]: r["shownSubcategoryConfidence"]
+            for r in self._get(
+                client, category="business_ops", subcategory="finance_accounting"
+            )["rows"]
+        }
+        assert rows == {
+            "fa-primary": 0.85, "fa-second": 0.4, "fa-third": 0.62,
+            # Not in the list, `?`, garbage: NULL, never the primary's number.
+            "fa-note": None, "fa-qmark": None, "fa-garbage": None,
+        }
+
+    def test_subcategory_sort_both_ways_nulls_last(self, client, db_conn):
+        self._seed_ops(db_conn)
+        sel = {"category": "business_ops", "subcategory": "finance_accounting",
+               "sort": "subcategory"}
+        up = _ids(self._get(client, **sel, dir="asc"))
+        down = _ids(self._get(client, **sel, dir="desc"))
+        assert up[:3] == ["fa-second", "fa-third", "fa-primary"]
+        assert down[:3] == ["fa-primary", "fa-third", "fa-second"]
+        # NULLs last both ways, tied, so newest posted first then the key.
+        assert up[3:] == down[3:] == ["fa-garbage", "fa-note", "fa-qmark"]
+
+    def test_subcategory_sort_without_a_selection_uses_the_primary(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", sort="subcategory", dir="desc")
+        ids = _ids(body)
+        # Stored primary confidences: fa-second 0.9, fa-primary 0.85,
+        # fa-note 0.7, sales-only 0.5; the rest have none.
+        assert ids[:4] == ["fa-second", "fa-primary", "fa-note", "sales-only"]
+        assert set(ids[4:]) == {"fa-third", "fa-qmark", "fa-garbage", "none-null",
+                                "none-empty"}
+        shown = {r["jobListingId"]: r["shownSubcategory"] for r in body["rows"]}
+        assert (shown["fa-second"], shown["none-null"]) == ("sales", None)
+
+    def test_no_subcategory(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", noSubcategory="true")
+        assert _ids(body) == ["none-null", "none-empty"]
+        body = self._get(client, category="business_ops", noSubcategory="true",
+                         lowOnly="true")
+        assert _ids(body) == ["none-null"]
+
+    def test_score_sort_both_ways(self, client, db_conn):
         _seed_label(db_conn, "o-60", confidence=0.6)
         _seed_label(db_conn, "o-10", confidence=0.1)
         _seed_label(db_conn, "o-50-old", confidence=0.5,
-                    enriched_at="2026-10-01T00:00:00+00:00")
+                    first_seen_at="2026-09-01T00:00:00+00:00")
         _seed_label(db_conn, "o-50-new", confidence=0.5,
-                    enriched_at="2026-11-20T00:00:00+00:00")
-        ids = [r["jobListingId"] for r in client.get(self.URL).json()["rows"]]
-        assert ids == ["o-10", "o-50-new", "o-50-old", "o-60"]
+                    first_seen_at="2026-11-20T00:00:00+00:00")
+        _seed_label(db_conn, "o-none", confidence=None)
+        assert _ids(self._get(client)) == _ids(self._get(client, sort="score", dir="asc"))
+        assert _ids(self._get(client, sort="score", dir="asc")) == [
+            "o-10", "o-50-new", "o-50-old", "o-60", "o-none",
+        ]
+        assert _ids(self._get(client, sort="score", dir="desc")) == [
+            "o-60", "o-50-new", "o-50-old", "o-10", "o-none",
+        ]
 
-    def test_paging_over_ties_uses_the_primary_key(self, client, db_conn):
-        """Every title-only label is exactly 0.5 (1,200 rows tie in prod).
-        Without the PK tail, OFFSET paging over ties repeats and hides rows."""
-        for source_id, job_id in (("src-b", "t-1"), ("src-a", "t-3"), ("src-a", "t-1"),
-                                  ("src-b", "t-0"), ("src-a", "t-2")):
+    def test_posted_sort_both_ways(self, client, db_conn):
+        _seed_label(db_conn, "p-mid", first_seen_at="2026-10-15T00:00:00+00:00")
+        _seed_label(db_conn, "p-new", first_seen_at="2026-11-20T00:00:00+00:00")
+        _seed_label(db_conn, "p-old", first_seen_at="2026-09-01T00:00:00+00:00")
+        _seed_label(db_conn, "p-tie-b", source_id="src-b",
+                    first_seen_at="2026-10-15T00:00:00+00:00")
+        assert _ids(self._get(client, sort="posted", dir="desc")) == [
+            "p-new", "p-tie-b", "p-mid", "p-old",
+        ]
+        assert _ids(self._get(client, sort="posted", dir="asc")) == [
+            "p-old", "p-mid", "p-tie-b", "p-new",
+        ]
+
+    @pytest.mark.parametrize("sort", ["score", "subcategory", "posted"])
+    @pytest.mark.parametrize("direction", ["asc", "desc"])
+    def test_paging_over_ties_is_stable(self, client, db_conn, sort, direction):
+        """Every title-only label is exactly 0.5 and many jobs share a posted
+        date. Without the primary-key tail, OFFSET paging over ties repeats
+        some rows and hides others."""
+        keys = [("src-b", "t-1"), ("src-a", "t-3"), ("src-a", "t-1"),
+                ("src-b", "t-0"), ("src-a", "t-2")]
+        for source_id, job_id in keys:
             _seed_label(db_conn, job_id, source_id=source_id, confidence=0.5)
         seen = []
         for offset in (0, 2, 4):
-            body = client.get(self.URL, params={"limit": 2, "offset": offset}).json()
+            body = self._get(client, sort=sort, dir=direction, limit=2, offset=offset)
             assert body["total"] == 5
             seen.extend((r["sourceId"], r["jobListingId"]) for r in body["rows"])
-        assert seen == [("src-a", "t-1"), ("src-a", "t-2"), ("src-a", "t-3"),
-                        ("src-b", "t-0"), ("src-b", "t-1")]
+        assert sorted(seen) == sorted(keys)
+        one_page = self._get(client, sort=sort, dir=direction, limit=5)
+        assert seen == [(r["sourceId"], r["jobListingId"]) for r in one_page["rows"]]
 
     def test_bad_params_422(self, client, db_conn):
-        for params in ({"category": "Business-Ops"}, {"category": "a" * 41},
-                       {"category": "drop table"}, {"limit": 0}, {"limit": 101},
-                       {"offset": -1}):
+        for params in (
+            {"category": "Business-Ops"}, {"category": "a" * 41},
+            {"category": "drop table"}, {"limit": 0}, {"limit": 101},
+            {"offset": -1}, {"sort": "title"}, {"sort": "first_seen_at desc"},
+            {"dir": "up"}, {"dir": "desc; drop table job_listings"},
+            {"lowOnly": "maybe"}, {"subcategory": "Sales"},
+        ):
             assert client.get(self.URL, params=params).status_code == 422, params
+
+    def test_impossible_selections_422(self, client, db_conn):
+        for params in (
+            # A subcategory needs its own category.
+            {"subcategory": "sales"},
+            {"category": "software_engineering", "subcategory": "sales"},
+            {"category": "business_ops", "subcategory": "astronaut"},
+            {"category": "astronaut", "subcategory": "sales"},
+            # "No subcategory" needs a category that has them.
+            {"noSubcategory": "true"},
+            {"category": "product_manager", "noSubcategory": "true"},
+            # Not both.
+            {"category": "business_ops", "subcategory": "sales", "noSubcategory": "true"},
+        ):
+            resp = client.get(self.URL, params=params)
+            assert resp.status_code == 422, params
+            assert isinstance(resp.json()["detail"], str), params
+
+    def test_the_old_low_confidence_route_is_gone(self, client, db_conn):
+        assert client.get("/api/admin/enrichment/low-confidence").status_code == 404
 
 
 class TestPublicSettings:
