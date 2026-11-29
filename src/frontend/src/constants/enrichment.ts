@@ -35,10 +35,10 @@ declare const EXPANSION_EDGE: unique symbol;
  * | levels        | EXPANSION          | must ALSO match every child (new_grad ⊂ entry) |
  * | subcategories | GROUPING           | must match NOTHING extra — the parent is a category, the children are specialties within it |
  *
- * `facets.subcategories` is a `FacetOption[]` whose every entry carries
- * `parentSlug: 'software_engineering'`. Handed to the expansion builder it
- * type-checks perfectly and turns one Software Engineering selection into a
- * seventeen-slug OR — silently widening every user's filter. The brand is what
+ * `facets.subcategories` is a `FacetOption[]` whose every entry carries its
+ * category as `parentSlug`. Handed to the expansion builder it type-checks
+ * perfectly and turns one Software Engineering selection into a nineteen-slug
+ * OR — silently widening every user's filter. The brand is what
  * stops that from being a plain assignment; reaching for
  * {@link asExpansionFacets} makes it a NAMED, greppable claim instead.
  */
@@ -117,46 +117,73 @@ export const FALLBACK_LEVELS: FacetOption[] = [
 ];
 
 /**
- * Fallback SWE subcategory options (mirrors SCHEMA-7's migration seed).
+ * Fallback subcategory options (mirrors the migration seeds' final state:
+ * `61cdca34a549`'s `SUBCATEGORY_ROWS`).
  *
- * LABEL-ALPHABETICAL, which for this set is also slug-alphabetical, with
- * `sortOrder` 0..16 and `parentSlug: 'software_engineering'` on every row.
+ * THIRTY-NINE across four categories: Software Engineering (19), Hardware
+ * Engineer (8), Growth (4) and Business Ops (8). Product Manager and Data
+ * Scientist have none. ONE dense `sortOrder`: category order, then
+ * label-alphabetical (also slug-alphabetical) within the category.
+ * `parentSlug` names the category each one belongs to.
  *
- * BYTE-BOUND. This list must match, exactly, in four places:
- *   1. the backend seed migration's `ADDED_SUBCATEGORIES`
- *   2. `enrichment_writer.SUBCATEGORY_SLUGS`
+ * BYTE-BOUND. This list must match, exactly:
+ *   1. the backend seed migrations (`job_subcategories`)
+ *   2. `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`
  *   3. THIS constant
  *   4. `src/backend/taxonomy.json` (generated from 1 and 2)
- * The Decider rubric (`src/backend/api/data/decider_rubric.json`) must offer
- * every one of them. Parity tests on both sides are what hold that line.
+ * The Decider rubric (`src/backend/api/data/decider_rubric.json`) asks exactly
+ * these. Parity tests on both sides are what hold that line.
  *
- * NOTE ON ONE LABEL: an early design mock rendered `quantitative` as
- * "Quantitative & Trading". The MOCK is the odd one out and gets corrected; the
- * decision table's "Quantitative & Trading Systems" is authoritative.
- *
- * Used only where the live facets are unavailable. The filter bars deliberately
- * do NOT fall back to this list for the subcategory dimension — they use
- * `facets?.subcategories ?? []`, so an empty catalog renders no child rows rather
- * than a tree that expands into options the server has never heard of.
+ * Used where the live facets are unavailable (chip labels, the client-side
+ * filter's parent map). The filter bars deliberately do NOT fall back to this
+ * list for the subcategory dimension — they use `facets?.subcategories ?? []`,
+ * so an empty catalog renders no child rows rather than a tree that expands
+ * into options the server has never heard of.
  */
 export const FALLBACK_SUBCATEGORIES: FacetOption[] = [
+  // Software Engineering
   { slug: 'ai_engineering', label: 'AI Engineering', sortOrder: 0, parentSlug: 'software_engineering' },
-  { slug: 'backend', label: 'Backend', sortOrder: 1, parentSlug: 'software_engineering' },
-  { slug: 'data_engineering', label: 'Data Engineering', sortOrder: 2, parentSlug: 'software_engineering' },
-  { slug: 'devops_sre', label: 'DevOps & Site Reliability', sortOrder: 3, parentSlug: 'software_engineering' },
-  { slug: 'embedded_systems', label: 'Embedded & Low-Level Systems', sortOrder: 4, parentSlug: 'software_engineering' },
-  { slug: 'forward_deployed', label: 'Forward Deployed', sortOrder: 5, parentSlug: 'software_engineering' },
-  { slug: 'frontend', label: 'Frontend', sortOrder: 6, parentSlug: 'software_engineering' },
-  { slug: 'full_stack', label: 'Full Stack', sortOrder: 7, parentSlug: 'software_engineering' },
-  { slug: 'growth_engineering', label: 'Growth Engineering', sortOrder: 8, parentSlug: 'software_engineering' },
-  { slug: 'infrastructure_platform', label: 'Infrastructure & Platform', sortOrder: 9, parentSlug: 'software_engineering' },
-  { slug: 'ml_engineering', label: 'Machine Learning', sortOrder: 10, parentSlug: 'software_engineering' },
-  { slug: 'mobile', label: 'Mobile', sortOrder: 11, parentSlug: 'software_engineering' },
-  { slug: 'product_engineering', label: 'Product Engineering', sortOrder: 12, parentSlug: 'software_engineering' },
-  { slug: 'qa_testing', label: 'QA & Testing', sortOrder: 13, parentSlug: 'software_engineering' },
-  { slug: 'quantitative', label: 'Quantitative & Trading Systems', sortOrder: 14, parentSlug: 'software_engineering' },
-  { slug: 'robotics_autonomy', label: 'Robotics & Autonomy', sortOrder: 15, parentSlug: 'software_engineering' },
-  { slug: 'security', label: 'Security', sortOrder: 16, parentSlug: 'software_engineering' },
+  { slug: 'ai_research', label: 'AI Research', sortOrder: 1, parentSlug: 'software_engineering' },
+  { slug: 'backend', label: 'Backend', sortOrder: 2, parentSlug: 'software_engineering' },
+  { slug: 'data_engineering', label: 'Data Engineering', sortOrder: 3, parentSlug: 'software_engineering' },
+  { slug: 'devops_sre', label: 'DevOps & Site Reliability', sortOrder: 4, parentSlug: 'software_engineering' },
+  { slug: 'embedded_systems', label: 'Embedded Systems', sortOrder: 5, parentSlug: 'software_engineering' },
+  { slug: 'forward_deployed', label: 'Forward Deployed', sortOrder: 6, parentSlug: 'software_engineering' },
+  { slug: 'frontend', label: 'Frontend', sortOrder: 7, parentSlug: 'software_engineering' },
+  { slug: 'full_stack', label: 'Full Stack', sortOrder: 8, parentSlug: 'software_engineering' },
+  { slug: 'growth_engineering', label: 'Growth Engineering', sortOrder: 9, parentSlug: 'software_engineering' },
+  { slug: 'infrastructure_platform', label: 'Infrastructure & Platform', sortOrder: 10, parentSlug: 'software_engineering' },
+  { slug: 'low_level_systems', label: 'Low-Level Systems', sortOrder: 11, parentSlug: 'software_engineering' },
+  { slug: 'ml_engineering', label: 'Machine Learning', sortOrder: 12, parentSlug: 'software_engineering' },
+  { slug: 'mobile', label: 'Mobile', sortOrder: 13, parentSlug: 'software_engineering' },
+  { slug: 'product_engineering', label: 'Product Engineering', sortOrder: 14, parentSlug: 'software_engineering' },
+  { slug: 'qa_testing', label: 'QA & Testing', sortOrder: 15, parentSlug: 'software_engineering' },
+  { slug: 'quantitative', label: 'Quantitative & Trading Systems', sortOrder: 16, parentSlug: 'software_engineering' },
+  { slug: 'robotics_autonomy', label: 'Robotics & Autonomy', sortOrder: 17, parentSlug: 'software_engineering' },
+  { slug: 'security', label: 'Security', sortOrder: 18, parentSlug: 'software_engineering' },
+  // Hardware Engineer
+  { slug: 'electrical_hardware', label: 'Electrical Hardware', sortOrder: 19, parentSlug: 'hardware_engineer' },
+  { slug: 'hardware_test', label: 'Hardware Test & Reliability', sortOrder: 20, parentSlug: 'hardware_engineer' },
+  { slug: 'manufacturing_process', label: 'Manufacturing & Process', sortOrder: 21, parentSlug: 'hardware_engineer' },
+  { slug: 'mechanical', label: 'Mechanical Engineering', sortOrder: 22, parentSlug: 'hardware_engineer' },
+  { slug: 'rf_wireless', label: 'RF & Wireless', sortOrder: 23, parentSlug: 'hardware_engineer' },
+  { slug: 'silicon_design', label: 'Silicon Design', sortOrder: 24, parentSlug: 'hardware_engineer' },
+  { slug: 'silicon_verification', label: 'Silicon Verification', sortOrder: 25, parentSlug: 'hardware_engineer' },
+  { slug: 'systems_engineering', label: 'Systems Engineering', sortOrder: 26, parentSlug: 'hardware_engineer' },
+  // Growth
+  { slug: 'brand_content_comms', label: 'Brand, Content & Comms', sortOrder: 27, parentSlug: 'growth' },
+  { slug: 'demand_gen_field', label: 'Demand Gen & Field Marketing', sortOrder: 28, parentSlug: 'growth' },
+  { slug: 'performance_lifecycle', label: 'Performance & Lifecycle Marketing', sortOrder: 29, parentSlug: 'growth' },
+  { slug: 'product_marketing', label: 'Product Marketing', sortOrder: 30, parentSlug: 'growth' },
+  // Business Ops
+  { slug: 'customer_success_support', label: 'Customer Success & Support', sortOrder: 31, parentSlug: 'business_ops' },
+  { slug: 'finance_accounting', label: 'Finance & Accounting', sortOrder: 32, parentSlug: 'business_ops' },
+  { slug: 'legal_compliance', label: 'Legal & Compliance', sortOrder: 33, parentSlug: 'business_ops' },
+  { slug: 'program_project_mgmt', label: 'Program & Project Management', sortOrder: 34, parentSlug: 'business_ops' },
+  { slug: 'recruiting', label: 'Recruiting', sortOrder: 35, parentSlug: 'business_ops' },
+  { slug: 'sales', label: 'Sales', sortOrder: 36, parentSlug: 'business_ops' },
+  { slug: 'solutions_engineering', label: 'Solutions Engineering', sortOrder: 37, parentSlug: 'business_ops' },
+  { slug: 'supply_chain_procurement', label: 'Supply Chain & Procurement', sortOrder: 38, parentSlug: 'business_ops' },
 ];
 
 /**
@@ -165,10 +192,10 @@ export const FALLBACK_SUBCATEGORIES: FacetOption[] = [
  * also surfaces Full Stack roles. ONE-WAY — selecting Full Stack stays exact.
  *
  * STATIC, unlike `buildLevelExpansion`'s derived map, and deliberately so:
- * `parentSlug` on a SUBCATEGORY is a GROUPING edge (every row's parent is
- * `software_engineering`), not a filter-expansion edge, and `full_stack` has TWO
- * expansion parents which one self-FK column cannot express. Deriving this from
- * `parentSlug` would expand a category selection into seventeen subcategories.
+ * `parentSlug` on a SUBCATEGORY is a GROUPING edge (the row's category), not a
+ * filter-expansion edge, and `full_stack` has TWO expansion parents which one
+ * self-FK column cannot express. Deriving this from `parentSlug` would expand a
+ * category selection into all of its subcategories.
  *
  * SOLE EXPANDER FOR THE CLIENT PATH ONLY. The Recent page filters server-side
  * and sends its selection UNEXPANDED; `services/job_search.py` expands it there.
@@ -181,12 +208,21 @@ export const SUBCATEGORY_FILTER_EXPANSION: Record<string, string[]> = {
 };
 
 /**
- * The one category the subcategories refine (the backend's
- * `enrichment_writer.SUBCATEGORY_PARENT`). A subcategory filter narrows only
- * jobs of this category; another selected category keeps all its jobs (see
- * `matchesSubcategory`).
+ * Which category each subcategory belongs to (the backend's
+ * `enrichment_writer.SUBCATEGORY_PARENT_BY_SLUG`). A subcategory filter narrows
+ * only jobs of ITS category; another selected category keeps all its jobs (see
+ * `matchesSubcategory`). An unknown slug has no entry and narrows nothing.
  */
-export const SUBCATEGORY_PARENT_SLUG = 'software_engineering';
+export const SUBCATEGORY_PARENT_BY_SLUG: Readonly<Record<string, string>> = Object.fromEntries(
+  FALLBACK_SUBCATEGORIES.map((option) => [option.slug, option.parentSlug ?? ''])
+);
+
+/**
+ * The category whose specialties onboarding offers. Onboarding's Job Category
+ * question only opens Software Engineering (it is built around one accordion),
+ * so it keeps its own constant rather than reading the four-parent map.
+ */
+export const SOFTWARE_ENGINEERING_SLUG = 'software_engineering';
 
 /** Quick slug -> label lookup across every fallback set (chip rendering). */
 export const FACET_LABELS: Record<string, string> = Object.fromEntries(

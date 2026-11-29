@@ -20,9 +20,6 @@ import { FacetSelect } from '../../../components/shared/filters/FacetSelect';
 import { SubcategoryOrderedSelect } from './SubcategoryOrderedSelect';
 import { extractErrorMessage } from '../../../lib/errors';
 
-/** The one category that carries subcategories. Mirrors the backend constant. */
-const SUBCATEGORY_PARENT = 'software_engineering';
-
 interface CorrectionDialogProps {
   open: boolean;
   row: EnrichmentCorrectionTarget | null;
@@ -85,20 +82,29 @@ function CorrectionForm({
   const [tags, setTags] = useState<string[]>(row.tags);
   const [note, setNote] = useState('');
 
-  const isSwe = category === SUBCATEGORY_PARENT;
   // LIVE facets only — never FALLBACK_*. An admin writing a human label must not
-  // be offered a slug the database will reject, nor denied one it has.
-  const subcategoryOptions = facets?.subcategories ?? [];
+  // be offered a slug the database will reject, nor denied one it has. Only the
+  // chosen category's own subcategories: the backend 409s any other's.
+  const subcategoryOptions = (facets?.subcategories ?? []).filter(
+    (option) => category !== undefined && option.parentSlug === category
+  );
+  const hasSubcategories = subcategoryOptions.length > 0;
 
   /**
    * Clearing on a category change happens HERE, in the handler — not in an
    * effect. A `useEffect` that reset the control's value would be the
    * setState-in-effect pattern the component's docstring forbids, and it would
    * also run a render late, briefly submitting a stale selection.
+   *
+   * A slug belongs to one category, so a new category starts empty and
+   * UNTOUCHED (a touch was a decision about the old category's specialties);
+   * going back to the row's own category shows the row's array again, so
+   * re-asserting it loses nothing.
    */
   const handleCategoryChange = (next: string | undefined) => {
     setCategory(next);
-    if (next !== SUBCATEGORY_PARENT) setSubcategories([]);
+    setSubcategories(next === row.category ? (row.subcategories ?? []) : []);
+    setSubcategoriesTouched(false);
   };
 
   /**
@@ -112,10 +118,14 @@ function CorrectionForm({
    *     clearing an existing selection to `[]`; or
    *   - the row already carried an evaluated array, so re-asserting what is
    *     on screen loses nothing.
-   * A non-SWE category never sends the key at all — the backend forces `'{}'`
-   * from the category itself.
+   * The second holds only while the category is still the row's own. A
+   * category without subcategories never sends the key — the backend forces
+   * `'{}'` from the category itself; a re-categorisation the admin did not pick
+   * specialties for omits it too, and the backend re-queues the row (NULL).
    */
-  const sendSubcategories = isSwe && (row.subcategories !== null || subcategoriesTouched);
+  const sendSubcategories =
+    hasSubcategories &&
+    (subcategoriesTouched || (row.subcategories !== null && category === row.category));
 
   const handleSave = async () => {
     const result = await correct({
@@ -163,7 +173,7 @@ function CorrectionForm({
             onChange={setLevel}
           />
         </Box>
-        {isSwe && (
+        {hasSubcategories && (
           <SubcategoryOrderedSelect
             options={subcategoryOptions}
             value={subcategories}

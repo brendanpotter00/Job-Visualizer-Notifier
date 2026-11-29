@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import { keyframes } from '@mui/material/styles';
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { SUBCATEGORY_PARENT_SLUG } from '../../constants/enrichment';
+import { SOFTWARE_ENGINEERING_SLUG } from '../../constants/enrichment';
 import { VISUALLY_HIDDEN_SX } from '../../lib/visuallyHidden';
 import type { FacetOption } from '../../types';
 import { ChoiceChip } from './ChoiceChip';
@@ -59,7 +59,7 @@ export function RoleQuestion({
   const hasSpecialties = subcategories.length > 0;
 
   const toggleCategory = (slug: string, on: boolean) => {
-    const isSwe = slug === SUBCATEGORY_PARENT_SLUG;
+    const isSwe = slug === SOFTWARE_ENGINEERING_SLUG;
     onChange({
       category: inOptionOrder(categories, toggleValue(category, slug, on)),
       subcategory: isSwe && !on ? [] : subcategory,
@@ -85,7 +85,7 @@ export function RoleQuestion({
     <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
       {categories.map((option) => {
         const checked = category.includes(option.slug);
-        const accordion = option.slug === SUBCATEGORY_PARENT_SLUG && hasSpecialties;
+        const accordion = option.slug === SOFTWARE_ENGINEERING_SLUG && hasSpecialties;
         const open = accordion && checked;
         return (
           <Fragment key={option.slug}>

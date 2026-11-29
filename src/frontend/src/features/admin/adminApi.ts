@@ -564,7 +564,7 @@ export interface EnrichmentCorrectionTarget {
   category: string | null;
   level: string | null;
   /**
-   * ORDERED SWE subcategory slugs (index 0 = primary), tri-state:
+   * ORDERED subcategory slugs (index 0 = primary), tri-state:
    * `null` = never evaluated, `[]` = evaluated and nothing applies.
    * NEVER coerce to `[]` — the two states drive different UI.
    */

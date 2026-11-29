@@ -100,23 +100,26 @@ describe('frontend fallback constants ↔ backend taxonomy.json', () => {
 
   it('FALLBACK_SUBCATEGORIES matches the artifact exactly, parentSlug included', () => {
     // `parentSlug` is asserted because FacetTreeMultiSelect renders the tree off
-    // it: a subcategory whose parent drifted away from `software_engineering`
-    // would vanish from under the only parent that expands.
+    // it, and the client-side filter reads it (SUBCATEGORY_PARENT_BY_SLUG): a
+    // drifted parent moves a specialty under the wrong category.
     expect(fromFrontend(FALLBACK_SUBCATEGORIES, true)).toEqual(
       fromArtifact(artifact.subcategories, true)
     );
   });
 
-  it('⚠ the fallback is not stuck at the PRE-WIDENING fifteen slugs', () => {
+  it('⚠ the fallback is not stuck at a PRE-WIDENING taxonomy', () => {
     // Named explicitly rather than left to the deep-equal above, because this is
-    // the drift the epic actually shipped into: the backend widened the
-    // taxonomy to seventeen in a separate PR from the frontend fallback. A
-    // count typed out on BOTH sides is what makes a half-applied widening fail
-    // loudly instead of quietly dropping two options.
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(17);
-    expect(artifact.subcategories).toHaveLength(17);
+    // the drift the subcategory epic shipped into once already (fifteen ->
+    // seventeen). A count typed out on BOTH sides is what makes a half-applied
+    // widening fail loudly instead of quietly dropping options: thirty-nine
+    // now, across four categories.
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(39);
+    expect(artifact.subcategories).toHaveLength(39);
     expect(FALLBACK_SUBCATEGORIES.map((s) => s.slug)).toEqual(
-      expect.arrayContaining(['growth_engineering', 'product_engineering'])
+      expect.arrayContaining(['ai_research', 'low_level_systems', 'sales', 'silicon_design'])
+    );
+    expect(new Set(FALLBACK_SUBCATEGORIES.map((s) => s.parentSlug))).toEqual(
+      new Set(['software_engineering', 'hardware_engineer', 'growth', 'business_ops'])
     );
   });
 

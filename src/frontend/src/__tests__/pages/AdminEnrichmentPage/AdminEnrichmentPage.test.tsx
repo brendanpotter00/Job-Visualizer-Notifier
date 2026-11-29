@@ -139,6 +139,7 @@ function routedFetch(
     summaryStatus?: number;
     low?: unknown;
     reenrichStatus?: number;
+    facets?: unknown;
   } = {}
 ) {
   return (input: unknown) => {
@@ -166,7 +167,7 @@ function routedFetch(
       return Promise.resolve(jsonResponse(overrides.low ?? LOW_BODY));
     }
     if (url.includes('/jobs/facets')) {
-      return Promise.resolve(jsonResponse(FACETS_BODY));
+      return Promise.resolve(jsonResponse(overrides.facets ?? FACETS_BODY));
     }
     return Promise.resolve(jsonResponse({}));
   };
@@ -432,7 +433,7 @@ describe('AdminEnrichmentPage', () => {
     expect(body.note).toBeNull();
   });
 
-  it('shows the subcategory control only for a SWE row', async () => {
+  it('shows the subcategory control only for a category whose facets have children', async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -542,5 +543,72 @@ describe('AdminEnrichmentPage', () => {
 
     const body = await postedCorrectionBody('j-2');
     expect(body.subcategories).toEqual([]);
+  });
+
+  // Every category with subcategories gets the picker, offering ITS slugs only.
+  const FACETS_WITH_GROWTH = {
+    ...FACETS_BODY,
+    subcategories: [
+      ...FACETS_BODY.subcategories,
+      {
+        slug: 'brand_content_comms',
+        label: 'Brand, Content & Comms',
+        sortOrder: 27,
+        parentSlug: 'growth',
+      },
+      {
+        slug: 'product_marketing',
+        label: 'Product Marketing',
+        sortOrder: 30,
+        parentSlug: 'growth',
+      },
+    ],
+  };
+
+  it('offers a non-SWE row its own category’s subcategories and posts them', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(routedFetch({ facets: FACETS_WITH_GROWTH }));
+    renderPage();
+    await openCorrect(user, 'Growth Marketing Lead');
+
+    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Brand, Content & Comms',
+      'Product Marketing',
+    ]);
+    await user.click(options.find((o) => o.textContent === 'Product Marketing')!);
+    await user.keyboard('{Escape}');
+    await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
+
+    const body = await postedCorrectionBody('j-1');
+    expect(body.subcategories).toEqual(['product_marketing']);
+  });
+
+  it('⚠ a re-categorised row shows the NEW category’s options and omits the key untouched', async () => {
+    // The old SWE selection cannot follow the row into Growth (the backend
+    // 409s another category's slug), and `[]` would assert "no Growth
+    // specialty" nobody decided. Omitted, the backend re-queues the array.
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(routedFetch({ facets: FACETS_WITH_GROWTH }));
+    renderPage();
+    await openCorrect(user, 'Senior Platform Engineer');
+
+    await user.click(inDialog().getByRole('combobox', { name: 'Category' }));
+    await user.click(
+      within(await screen.findByRole('listbox')).getByRole('option', { name: 'Growth' })
+    );
+    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Brand, Content & Comms',
+      'Product Marketing',
+    ]);
+    await user.keyboard('{Escape}');
+    await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
+
+    const body = await postedCorrectionBody('j-2');
+    expect(body.category).toBe('growth');
+    expect('subcategories' in body).toBe(false);
   });
 });
