@@ -329,6 +329,51 @@ describe('AdminEnrichmentPage', () => {
     expect(alert).toHaveTextContent(/Re-enrich failed on the backend/);
   });
 
+  it('steps back a page when fixing the last row on the last page empties it', async () => {
+    const user = userEvent.setup();
+    let relabelled = false;
+    fetchMock.mockImplementation((input: unknown) => {
+      const url = urlOf(input);
+      if (url.includes('/reenrich')) {
+        relabelled = true;
+        return Promise.resolve(jsonResponse({}));
+      }
+      if (url.includes('/enrichment/low-confidence')) {
+        const offset = new URL(url, 'http://localhost').searchParams.get('offset');
+        if (offset === '25') {
+          return Promise.resolve(
+            jsonResponse(
+              relabelled
+                ? { rows: [], total: 25, limit: 25, offset: 25, threshold: 0.7 }
+                : { rows: [SWE_ROW], total: 26, limit: 25, offset: 25, threshold: 0.7 }
+            )
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({
+            rows: [GROWTH_ROW],
+            total: relabelled ? 25 : 26,
+            limit: 25,
+            offset: 0,
+            threshold: 0.7,
+          })
+        );
+      }
+      return routedFetch()(input);
+    });
+    renderPage();
+
+    await screen.findByText('Growth Marketing Lead');
+    await user.click(screen.getByRole('button', { name: /next page/i }));
+    const row = (await screen.findByText('Senior Platform Engineer')).closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Re-label' }));
+
+    expect(await screen.findByText('Growth Marketing Lead')).toBeInTheDocument();
+    expect(screen.queryByText(/No labels below/)).not.toBeInTheDocument();
+    const calls = lowConfidenceCalls(fetchMock);
+    expect(calls[calls.length - 1].searchParams.get('offset')).toBe('0');
+  });
+
   // ── The Correct dialog ───────────────────────────────────────────────────
 
   async function openCorrect(user: ReturnType<typeof userEvent.setup>, title: string) {

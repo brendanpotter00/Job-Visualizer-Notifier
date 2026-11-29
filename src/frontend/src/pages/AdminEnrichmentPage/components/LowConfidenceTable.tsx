@@ -87,11 +87,16 @@ export function LowConfidenceTable({ category, categoryName }: LowConfidenceTabl
     );
   }
 
+  const lastPage = Math.max(0, Math.ceil(data.total / rowsPerPage) - 1);
+  if (page > lastPage) {
+    setPage(lastPage);
+  }
+
   const threshold = formatScore(data.threshold, 1);
 
   return (
     <Box>
-      {data.rows.length === 0 ? (
+      {data.total === 0 ? (
         <Typography color="text.secondary" sx={{ py: 4 }}>
           No labels below {threshold}
           {categoryName ? ` in ${categoryName}` : ''}.
