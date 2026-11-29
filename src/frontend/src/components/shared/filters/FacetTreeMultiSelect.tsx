@@ -21,8 +21,8 @@ import { FacetValueChips } from './FacetValueChips.tsx';
  * as the flat `FacetMultiSelect`, which has no cap because six rows fit
  * anywhere (measured at 316px, 50px a row, on a phone and a laptop alike, so
  * neither cap is reached). The cap only matters once a parent is OPEN: ticking
- * Software Engineering adds its seventeen specialties, twenty-three rows and
- * about 1,170px in all, which overflows a phone viewport and most laptop ones.
+ * Software Engineering adds its nineteen specialties, twenty-five rows and
+ * about 1,270px in all, which overflows a phone viewport and most laptop ones.
  * The menu then scrolls inside this height instead.
  */
 const MENU_MAX_HEIGHT = { xs: '60vh', sm: 400 };
@@ -55,7 +55,8 @@ export interface FacetTreeMultiSelectProps {
 
 /**
  * Two-level multi-select checkbox dropdown for the enrichment category facet
- * and its SWE subcategory children, fed by GET /api/jobs/facets.
+ * and its subcategory children (four of the six categories have them), fed by
+ * GET /api/jobs/facets.
  *
  * A SIBLING of `FacetMultiSelect`, deliberately not a mode on it.
  * `FacetMultiSelect` has six live instances across three consumers and three of
@@ -70,8 +71,9 @@ export interface FacetTreeMultiSelectProps {
  * - A parent's children are rendered ONLY while that parent is ticked. With it
  *   unticked the menu shows just the parent rows. Ticking it shows its children
  *   as indented rows right under it, and opening the menu with it already
- *   ticked (from saved filters, say) shows them straight away. Today only
- *   Software Engineering has children, but nothing here is specific to it.
+ *   ticked (from saved filters, say) shows them straight away. Software
+ *   Engineering, Hardware, Growth and Business Ops have children; nothing here
+ *   is specific to any of them.
  * - Unticking a parent unticks it, CLEARS its ticked children and hides them,
  *   all in ONE emit. This replaced a rule where the first click only cleared
  *   the children and kept the parent ticked.

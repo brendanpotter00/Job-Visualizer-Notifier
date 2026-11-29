@@ -1,5 +1,5 @@
 import { Chip, Stack, Tooltip } from '@mui/material';
-import { FACET_LABELS } from '../../../constants/enrichment';
+import { FACET_LABELS, SUBCATEGORY_PARENT_BY_SLUG } from '../../../constants/enrichment';
 import { useSubcategoryRevealEnabled } from '../../../features/settings/subcategoryReveal';
 
 interface JobChipsSectionProps {
@@ -8,7 +8,7 @@ interface JobChipsSectionProps {
   /** Enrichment level slug (rendered with its display label). */
   level?: string | null;
   /**
-   * SWE subcategory slugs, ORDERED — index 0 is the primary specialty.
+   * Subcategory slugs (any category's), ORDERED — index 0 is the primary specialty.
    *
    * TRI-STATE and read with `?.length`: `null` means never evaluated, `[]` means
    * evaluated with no specialty applying, and both render the CATEGORY chip.
@@ -32,7 +32,7 @@ function facetLabel(slug: string): string {
  * costs a row of vertical space per card in a virtualized list.
  *
  * The EMPTY case is spelled out rather than left to the substitution, and it
- * matters more than it looks: roughly 9% of SWE rows end at `[]` permanently,
+ * matters more than it looks: a share of rows end at `[]` permanently,
  * and 100% of them do for the whole backfill window. A literal "the subcategory
  * chips replace the category chip" reading would render NO chip at all for those
  * cards. So:
@@ -57,7 +57,7 @@ export function JobChipsSection({ category, level, subcategories }: JobChipsSect
         ? subcategories.map((slug) => (
             <Tooltip
               key={slug}
-              title={`${facetLabel(category ?? 'software_engineering')} › ${facetLabel(slug)}`}
+              title={`${facetLabel(category ?? SUBCATEGORY_PARENT_BY_SLUG[slug] ?? '')} › ${facetLabel(slug)}`}
             >
               <Chip label={facetLabel(slug)} size="small" variant="filled" />
             </Tooltip>

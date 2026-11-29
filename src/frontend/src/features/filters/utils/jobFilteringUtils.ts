@@ -11,7 +11,7 @@ import { getTimeWindowDuration } from '../../../lib/date.ts';
 import {
   LEVEL_FILTER_EXPANSION,
   SUBCATEGORY_FILTER_EXPANSION,
-  SUBCATEGORY_PARENT_SLUG,
+  SUBCATEGORY_PARENT_BY_SLUG,
 } from '../../../constants/enrichment.ts';
 import { US_STATE_NAME_TO_CODE, stripUsSuffix } from '../../../lib/location.ts';
 import { companyIdsInCategories } from '../../../config/companyCategories.ts';
@@ -418,7 +418,7 @@ export function matchesLevel(job: Job, levels: string[] | undefined): boolean {
 }
 
 /**
- * Check if a job matches the SWE subcategory filter (multi-select, OR logic),
+ * Check if a job matches the subcategory filter (multi-select, OR logic),
  * honouring the one-way `full_stack` widening: selecting Frontend or Backend
  * also surfaces Full Stack roles, while selecting Full Stack stays EXACT.
  *
@@ -433,12 +433,13 @@ export function matchesLevel(job: Job, levels: string[] | undefined): boolean {
  * SECONDARY LABELS COUNT: the array is ordered so index 0 is the primary
  * specialty, but for filtering it is a set.
  *
- * A SPECIALTY NARROWS SOFTWARE JOBS ONLY. Pass the selected `categories`: when
- * any of them is not Software Engineering (Product Manager + Backend), every
- * job of another category passes this check untested, so that role keeps all
- * its jobs while the SWE jobs are narrowed. With no category, or SWE alone, it
- * is the plain overlap. Same rule as the server's clause in
- * `services/job_search.py`, pinned for both by the committed oracle.
+ * A SPECIALTY NARROWS ONLY ITS OWN CATEGORY. Pass the selected `categories`: a
+ * job whose category is selected but owns none of the selected slugs passes
+ * untested (Product Manager + Backend keeps every PM job while the SWE jobs
+ * are narrowed; Software Engineering + Business Ops + Sales keeps every SWE
+ * job). An unknown slug belongs to no category, so it narrows nothing. With no
+ * category selected it is the plain overlap. Same rule as the server's clause
+ * in `services/job_search.py`, pinned for both by the committed oracle.
  *
  * SOLE EXPANDER FOR THE CLIENT PATH. `filterJobsByFilters` is reachable from
  * exactly two places now — `graphFiltersSelectors.ts` (the Companies trend page,
@@ -456,12 +457,9 @@ export function matchesSubcategory(
   if (!subcategories?.length) {
     return true;
   }
-  if (
-    categories?.some((category) => category !== SUBCATEGORY_PARENT_SLUG) &&
-    job.category != null &&
-    job.category !== SUBCATEGORY_PARENT_SLUG
-  ) {
-    return true;
+  if (job.category != null && categories?.includes(job.category)) {
+    const narrowed = new Set(subcategories.map((slug) => SUBCATEGORY_PARENT_BY_SLUG[slug]));
+    if (!narrowed.has(job.category)) return true;
   }
   const jobSubs = job.subcategories;
   if (!jobSubs?.length) {

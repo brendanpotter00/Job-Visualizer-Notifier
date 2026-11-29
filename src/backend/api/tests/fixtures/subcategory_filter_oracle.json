@@ -85,6 +85,23 @@
       "job_id": "o-nonswe-null",
       "enrichment_category": "growth",
       "enrichment_subcategories": null
+    },
+    {
+      "job_id": "o-bizops-sales",
+      "enrichment_category": "business_ops",
+      "enrichment_subcategories": ["sales"],
+      "_why": "A real non-SWE specialty: Business Ops has its own subcategories."
+    },
+    {
+      "job_id": "o-bizops-pm",
+      "enrichment_category": "business_ops",
+      "enrichment_subcategories": ["program_project_mgmt", "sales"],
+      "_why": "Two Business Ops slugs; the SECONDARY one counts too."
+    },
+    {
+      "job_id": "o-bizops-null",
+      "enrichment_category": "business_ops",
+      "enrichment_subcategories": null
     }
   ],
 
@@ -102,7 +119,10 @@
         "o-ai-primary",
         "o-security",
         "o-nonswe-backend",
-        "o-nonswe-null"
+        "o-nonswe-null",
+        "o-bizops-sales",
+        "o-bizops-pm",
+        "o-bizops-null"
       ]
     },
     {
@@ -145,6 +165,16 @@
       "name": "a well-formed UNKNOWN slug matches nothing without erroring",
       "subcategory": ["ai_ml"],
       "expected": []
+    },
+    {
+      "name": "a non-SWE slug matches its rows, secondary label included",
+      "subcategory": ["sales"],
+      "expected": ["o-bizops-sales", "o-bizops-pm"]
+    },
+    {
+      "name": "slugs of two categories OR together",
+      "subcategory": ["program_project_mgmt", "frontend"],
+      "expected": ["o-frontend", "o-full-stack", "o-bizops-pm"]
     }
   ],
 
@@ -181,9 +211,9 @@
     },
     {
       "_comment": [
-        "A SPECIALTY NARROWS SOFTWARE JOBS ONLY. A non-SWE category keeps every",
-        "one of its jobs, whatever specialty is also picked: a Growth row is never",
-        "tested against the subcategory array."
+        "A SPECIALTY NARROWS ONLY ITS OWN CATEGORY. Frontend is a Software",
+        "Engineering slug, so Growth keeps every one of its jobs: a Growth row is",
+        "never tested against a SWE specialty."
       ],
       "name": "a non-SWE category with a SWE subcategory keeps all its jobs",
       "category": ["growth"],
@@ -205,6 +235,80 @@
         "o-backend-ai",
         "o-nonswe-backend",
         "o-nonswe-null"
+      ]
+    },
+    {
+      "name": "a category with its own subcategory narrows to it",
+      "category": ["business_ops"],
+      "subcategory": ["sales"],
+      "expected": ["o-bizops-sales", "o-bizops-pm"]
+    },
+    {
+      "_comment": [
+        "A SPECIALTY NARROWS ONLY ITS OWN CATEGORY. Sales belongs to Business Ops,",
+        "so Software Engineering, picked alongside with none of its own, keeps",
+        "every one of its jobs."
+      ],
+      "name": "SWE and Business Ops with only a Business Ops subcategory: SWE whole",
+      "category": ["software_engineering", "business_ops"],
+      "subcategory": ["sales"],
+      "expected": [
+        "o-null",
+        "o-empty",
+        "o-backend",
+        "o-frontend",
+        "o-full-stack",
+        "o-backend-ai",
+        "o-ai-primary",
+        "o-security",
+        "o-bizops-sales",
+        "o-bizops-pm"
+      ]
+    },
+    {
+      "name": "each picked category narrowed by its own subcategory",
+      "category": ["software_engineering", "business_ops"],
+      "subcategory": ["backend", "program_project_mgmt"],
+      "expected": ["o-backend", "o-full-stack", "o-backend-ai", "o-bizops-pm"]
+    },
+    {
+      "name": "two categories kept whole beside one narrowed",
+      "category": ["growth", "business_ops", "software_engineering"],
+      "subcategory": ["sales"],
+      "expected": [
+        "o-null",
+        "o-empty",
+        "o-backend",
+        "o-frontend",
+        "o-full-stack",
+        "o-backend-ai",
+        "o-ai-primary",
+        "o-security",
+        "o-nonswe-backend",
+        "o-nonswe-null",
+        "o-bizops-sales",
+        "o-bizops-pm"
+      ]
+    },
+    {
+      "_comment": [
+        "An UNKNOWN slug belongs to no category, so it narrows none: with a",
+        "category picked, that category keeps all its jobs (a stale bookmark",
+        "shows the category instead of nothing). With no category it still",
+        "matches nothing (see selections)."
+      ],
+      "name": "an unknown slug beside a category narrows nothing",
+      "category": ["software_engineering"],
+      "subcategory": ["ai_ml"],
+      "expected": [
+        "o-null",
+        "o-empty",
+        "o-backend",
+        "o-frontend",
+        "o-full-stack",
+        "o-backend-ai",
+        "o-ai-primary",
+        "o-security"
       ]
     }
   ]

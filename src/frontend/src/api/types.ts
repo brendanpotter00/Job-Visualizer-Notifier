@@ -65,7 +65,7 @@ export interface BackendJobListing {
   category?: string | null;
   level?: string | null;
   /**
-   * SWE subcategory slugs, ORDERED (index 0 = primary). TRI-STATE on the wire:
+   * Subcategory slugs, ORDERED (index 0 = primary). TRI-STATE on the wire:
    * absent/`null` = never evaluated (the backfill queue), `[]` = evaluated and
    * no specialty applies, a non-empty array = labelled. The transformer
    * preserves all three; it must not coerce `null` to `[]`.

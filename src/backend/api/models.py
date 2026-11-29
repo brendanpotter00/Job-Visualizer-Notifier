@@ -852,9 +852,8 @@ class OnboardingRequest(BaseModel):
     whatever was answered before it, so a skipped body can still carry
     answers. The four lists are bounded and deduped exactly like
     ``SavedFiltersUpdateRequest``, because they land in the same
-    ``user_saved_filters`` columns. ``subcategory`` is saved only when
-    ``software_engineering`` is among ``category`` (the service drops it
-    otherwise).
+    ``user_saved_filters`` columns. A ``subcategory`` slug is saved only when
+    its own category is among ``category`` (the service drops it otherwise).
 
     ``company_category`` follows the saved-filters PUT's exception: omitted (or
     ``null``) keeps the stored value, so an SPA built before step 4 still
@@ -1065,7 +1064,7 @@ class EnrichmentResultItem(BaseModel):
     raw_location: str | None = None
     locations: list[Any] = Field(default_factory=list)
     judge: JudgeVerdict | None = None
-    # SWE subcategories, three fields, one contract.
+    # Subcategories, three fields, one contract.
     #
     # WHY THESE HAVE TO EXIST AT ALL: this model has NO `extra='forbid'`, so
     # Pydantic's default `ignore` accepts an unknown `subcategories` key and
@@ -1167,11 +1166,11 @@ class FacetOption(BaseModel):
     #                        frontend builds its client-side level expansion
     #                        from exactly this, so entry ⊇ new_grad stays
     #                        data-driven end to end.
-    #   * job_subcategories -> a GROUPING edge. Every row's parent is
-    #                        'software_engineering', and it exists so the
+    #   * job_subcategories -> a GROUPING edge: the category the row belongs
+    #                        to (one of the four with subcategories), so the
     #                        dropdown can render a tree. It must NEVER be fed
     #                        into the level-expansion builder, which would turn
-    #                        one category selection into seventeen subcategories.
+    #                        one category selection into all its subcategories.
     #   * job_categories  -> always NULL (the query selects `NULL AS parent_slug`).
     parent_slug: str | None = None
 

@@ -15,6 +15,8 @@ No function here commits — the caller owns the transaction.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 from psycopg2.extensions import connection as Connection
@@ -76,47 +78,98 @@ LEVEL_SLUGS = frozenset({"intern", "new_grad", "entry", "mid", "senior", "senior
 # The mechanism is kept (empty) because the next cross-repo drift will need it.
 LEGACY_CATEGORY_SLUGS: frozenset[str] = frozenset()
 
-# --- SWE subcategories (the second dimension) -------------------------------
+# --- Subcategories (the second dimension) -----------------------------------
 #
-# This module is the CODE ARBITER for the subcategory taxonomy: the migration
-# seed, the frontend fallback constant and the Decider rubric
-# (`api/data/decider_rubric.json`, a superset) all have to agree with THIS list,
-# and the parity tests assert exactly that. `enrichment_monitor.py` is a
-# CONSUMER — it already imports the facet slug sets from here.
+# THE ONE SOURCE OF TRUTH for which subcategories exist and which category each
+# belongs to. Everything else is derived from it (`SUBCATEGORY_SLUGS`,
+# `SUBCATEGORY_PARENT_BY_SLUG`) or checked against it: the seed migrations
+# (`job_subcategories`, whose `parent_slug` must match), `taxonomy.json`, the
+# frontend fallback constant and the Decider rubric
+# (`api/data/decider_rubric.json`). `TestTaxonomyParity` and
+# `test_taxonomy_artifact.py` assert that.
 #
-# Label-alphabetical (which for this set is also slug-alphabetical), so
-# `sorted(SUBCATEGORY_SLUGS)` reproduces the seed's sort_order 0..16.
+# Four categories have subcategories; `product_manager` and `data_scientist`
+# have none, so a job in either may not carry any (the parent constraint an
+# array column has no FK to express — enforced here or nowhere).
 #
-# SEVENTEEN, not fifteen: `growth_engineering` and `product_engineering` were
-# added by the subcategory-taxonomy widening. Inserting them shifts the
-# sort_order of every slug after them, which is why the seed is DERIVED from
-# `sorted(...)` on both sides rather than hand-numbered.
-SUBCATEGORY_SLUGS = frozenset(
+# A slug belongs to exactly ONE category (`job_subcategories.slug` is the PK),
+# so a slug alone names its parent.
+SUBCATEGORIES_BY_CATEGORY: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "ai_engineering",
-        "backend",
-        "data_engineering",
-        "devops_sre",
-        "embedded_systems",
-        "forward_deployed",
-        "frontend",
-        "full_stack",
-        "growth_engineering",
-        "infrastructure_platform",
-        "ml_engineering",
-        "mobile",
-        "product_engineering",
-        "qa_testing",
-        "quantitative",
-        "robotics_autonomy",
-        "security",
+        "software_engineering": frozenset(
+            {
+                "ai_engineering",
+                "ai_research",
+                "backend",
+                "data_engineering",
+                "devops_sre",
+                "embedded_systems",
+                "forward_deployed",
+                "frontend",
+                "full_stack",
+                "growth_engineering",
+                "infrastructure_platform",
+                "low_level_systems",
+                "ml_engineering",
+                "mobile",
+                "product_engineering",
+                "qa_testing",
+                "quantitative",
+                "robotics_autonomy",
+                "security",
+            }
+        ),
+        "hardware_engineer": frozenset(
+            {
+                "electrical_hardware",
+                "hardware_test",
+                "manufacturing_process",
+                "mechanical",
+                "rf_wireless",
+                "silicon_design",
+                "silicon_verification",
+                "systems_engineering",
+            }
+        ),
+        "growth": frozenset(
+            {
+                "brand_content_comms",
+                "demand_gen_field",
+                "performance_lifecycle",
+                "product_marketing",
+            }
+        ),
+        "business_ops": frozenset(
+            {
+                "customer_success_support",
+                "finance_accounting",
+                "legal_compliance",
+                "program_project_mgmt",
+                "recruiting",
+                "sales",
+                "solutions_engineering",
+                "supply_chain_procurement",
+            }
+        ),
     }
 )
 
-# The subcategory dimension hangs off exactly one category. A job resolved to
-# any other category may not carry subcategories at all — the parent constraint
-# an array column has no FK to express.
-SUBCATEGORY_PARENT = "software_engineering"
+# Derived — never edit these by hand.
+SUBCATEGORY_SLUGS: frozenset[str] = frozenset().union(*SUBCATEGORIES_BY_CATEGORY.values())
+SUBCATEGORY_PARENT_BY_SLUG: Mapping[str, str] = MappingProxyType(
+    {
+        slug: category
+        for category, slugs in SUBCATEGORIES_BY_CATEGORY.items()
+        for slug in slugs
+    }
+)
+
+
+def subcategories_for(category: str | None) -> frozenset[str]:
+    """The subcategory slugs a job of ``category`` may carry (empty: none)."""
+    if category is None:
+        return frozenset()
+    return SUBCATEGORIES_BY_CATEGORY.get(category, frozenset())
 
 # A job gets at most two subcategories, ORDERED: index 0 is the primary.
 # Past this, the array is truncated with a warning (never a 422).
@@ -214,46 +267,36 @@ def _valid_subcategories(
 
     The order of the branches is the contract:
 
-    1. **The parent check runs FIRST and UNCONDITIONALLY** — ahead of the
-       key-absent check, exactly as §1's SCHEMA-3 step words it ("resolved
-       category ≠ software_engineering → None + warn, UNCONDITIONAL AND FIRST").
-       A job whose resolved category is not `software_engineering` cannot carry
-       subcategories at all. This is the constraint an array column has no FK to
-       express, so it is enforced here or nowhere.
-
-       ⚠ THE ORDER IS THE WHOLE POINT, and the case that needs it is not
-       exotic: the epic's own deploy order has the bulk drain writing arrays
-       while the classify tick is still v6 and sends NO key. Check `_UNSET`
-       first and a v6 tick that RECLASSIFIES a job away from
-       `software_engineering` sets the new category and leaves the old array
-       behind — a non-SWE row carrying subcategories, with no DB constraint to
-       catch it, no warning, and `written: 1`. Checking the parent first NULLs
-       the stale array as part of the same write.
-    2. `_UNSET` when the key is absent **on a row that is still SWE**. This is
-       what lets a v6 enricher keep posting ordinary ticks without NULLing the
-       column on every row — which in turn makes the enricher's subcategory knob
-       a REVERSIBLE DEPLOY ORDER rather than a code push. It is scoped to the
-       parent category by (1): "leave the column alone" is only ever a safe
-       answer while the column is allowed to hold something.
+    1. **The parent check runs FIRST and UNCONDITIONALLY**, ahead of the
+       key-absent check. A job whose resolved category has no subcategories
+       (`product_manager`, `data_scientist`, or a NULL/invalid category) cannot
+       carry any. This is the constraint an array column has no FK to express,
+       so it is enforced here or nowhere. Checking `_UNSET` first would let a
+       keyless payload that RECLASSIFIES a job leave the old array behind.
+    2. `_UNSET` when the key is absent on a row whose category has
+       subcategories. "Leave the column alone" is only safe while the stored
+       array belongs to this category, so `apply_result` re-checks the stored
+       slugs against the new category and NULLs a stale array.
     3. A scalar is promoted to a one-element list with a warning rather than
        rejected — the item must never route to `failed[]` over this field.
-    4. A list is stripped/lowered, non-strings and unknown slugs are dropped with
-       the `_valid()` warning shape, DEDUPED PRESERVING ORDER (index 0 is the
-       primary specialty, so `set()` would be a coin flip), and truncated past
-       MAX_SUBCATEGORIES. It may legitimately come back `[]` — "we looked, and
-       nothing applies" — and `[]` is NOT the same answer as `None`.
+    4. A list is stripped/lowered; non-strings, unknown slugs AND slugs of
+       another category are dropped with the `_valid()` warning shape, DEDUPED
+       PRESERVING ORDER (index 0 is the primary specialty, so `set()` would be a
+       coin flip), and truncated past MAX_SUBCATEGORIES. It may legitimately come
+       back `[]` — "we looked, and nothing applies" — and `[]` is NOT the same
+       answer as `None`.
     5. `full_stack` suppresses `frontend`/`backend`: a full-stack role is not
        usefully also tagged one of its halves, and the read-side expansion
        already makes the Frontend filter match it.
     """
-    if category != SUBCATEGORY_PARENT:
+    allowed = subcategories_for(category)
+    if not allowed:
         # Warn only when the payload actually SENT something to drop. `_UNSET`
-        # is truthy, so a bare `if value:` would fire this on every non-SWE row
-        # of every v6 tick — pure noise in the warnings.
+        # is truthy, so a bare `if value:` would fire this on every row of a
+        # keyless payload — pure noise in the warnings.
         if value is not _UNSET and value:
             warnings.append(
-                f"subcategories dropped: category {category!r} is not "
-                f"{SUBCATEGORY_PARENT!r}"
+                f"subcategories dropped: category {category!r} has no subcategories"
             )
         return None
     if value is _UNSET:
@@ -275,11 +318,17 @@ def _valid_subcategories(
         slug = raw.strip().lower()
         if not slug:
             continue
-        if slug not in SUBCATEGORY_SLUGS:
+        if slug not in allowed:
             logger.warning(
                 "enrichment: dropping invalid subcategory=%r for job %s", raw, job_id
             )
-            warnings.append(f"invalid subcategory {slug!r} dropped (not in taxonomy)")
+            if slug in SUBCATEGORY_SLUGS:
+                warnings.append(
+                    f"invalid subcategory {slug!r} dropped (belongs to "
+                    f"{SUBCATEGORY_PARENT_BY_SLUG[slug]!r}, not {category!r})"
+                )
+            else:
+                warnings.append(f"invalid subcategory {slug!r} dropped (not in taxonomy)")
             continue
         if slug in cleaned:              # order-preserving dedupe; NEVER set()
             continue
@@ -337,23 +386,11 @@ def apply_result(
     subcategories = _valid_subcategories(
         result.get("subcategories", _UNSET), category, job_id, warnings
     )
-    subcategory_source = (
-        None
-        if subcategories is _UNSET or subcategories is None
-        else _valid_source(result.get("subcategory_source"), job_id, warnings)
-    )
-    # ⚠ `is _UNSET` FIRST — `_UNSET` is a plain object() sentinel and therefore
-    # TRUTHY, so a bare `not subcategories` lets it through. Without this guard
-    # the plain-INSERT arm below (which has no `CASE WHEN` protecting it, unlike
-    # the ON CONFLICT arm) writes a confidence beside a NULL array on a
-    # first-time-enriched row whose payload carried `subcategoryConfidence` and
-    # no `subcategories` key. The value here is only ever USED when the array is
-    # actually being written, so making it None on `_UNSET` costs nothing.
-    subcategory_confidence = (
-        None
-        if subcategories is _UNSET or not subcategories
-        else result.get("subcategory_confidence")
-    )
+    # Tags follow the same absent-vs-sent rule: a result that OMITS the key
+    # leaves job_tags alone. The Decider only classifies, so it omits it — a
+    # relabel of an old-model row must not delete the tags that row's keyword
+    # search (search_text) still matches on.
+    tags_provided = "tags" in result
 
     cur = conn.cursor()
     try:
@@ -364,15 +401,48 @@ def apply_result(
         #    retry it); the warning says why nothing changed.
         #    Only the admin re-enrich action (which clears human_corrected_at)
         #    reopens the row.
+        #    The same read gives the stored category + array, which a keyless
+        #    (`_UNSET`) payload needs below.
         cur.execute(
-            "SELECT je.human_corrected_at, jl.enrichment_subcategories "
-            "FROM job_enrichment je "
-            "JOIN job_listings jl "
-            "  ON jl.source_id = je.source_id AND jl.id = je.job_listing_id "
-            "WHERE je.source_id = %s AND je.job_listing_id = %s",
+            "SELECT je.human_corrected_at, jl.enrichment_category, "
+            "jl.enrichment_subcategories "
+            "FROM job_listings jl "
+            "LEFT JOIN job_enrichment je "
+            "  ON je.source_id = jl.source_id AND je.job_listing_id = jl.id "
+            "WHERE jl.source_id = %s AND jl.id = %s",
             (source_id, job_id),
         )
         guard_row = cur.fetchone()
+        stored = guard_row["enrichment_subcategories"] if guard_row else None
+        if (
+            subcategories is _UNSET
+            and stored
+            and not set(stored) <= subcategories_for(category)
+        ):
+            # A keyless payload may only "leave the column alone" while the
+            # stored slugs belong to the row's NEW category. A reclassified row
+            # would otherwise keep another category's specialties.
+            warnings.append(
+                f"stored subcategories {list(stored)} cleared: not valid for "
+                f"category {category!r}"
+            )
+            subcategories = None
+        subcategory_source = (
+            None
+            if subcategories is _UNSET or subcategories is None
+            else _valid_source(result.get("subcategory_source"), job_id, warnings)
+        )
+        # ⚠ `is _UNSET` FIRST — `_UNSET` is a plain object() sentinel and
+        # therefore TRUTHY, so a bare `not subcategories` lets it through.
+        # Without this guard the plain-INSERT arm below (which has no `CASE
+        # WHEN` protecting it, unlike the ON CONFLICT arm) writes a confidence
+        # beside a NULL array on a first-time-enriched row whose payload carried
+        # `subcategoryConfidence` and no `subcategories` key.
+        subcategory_confidence = (
+            None
+            if subcategories is _UNSET or not subcategories
+            else result.get("subcategory_confidence")
+        )
         if guard_row and guard_row["human_corrected_at"] is not None:
             # PER-FIELD UNLOCK. The lock is still absolute for category, level,
             # tags and the audit payload. It is NOT absolute for subcategories on
@@ -381,11 +451,14 @@ def apply_result(
             # array is provably not a human decision — there was nothing to
             # decide. Refusing here would permanently exclude the human-labelled
             # pool from the backfill, which is exactly the pool the eval gate is
-            # built on.
+            # built on. Only when the result agrees with the human's category:
+            # the slugs were validated against the RESULT's category, and the
+            # locked row keeps the human's.
             if (
                 subcategories is not _UNSET
                 and subcategories is not None
                 and guard_row["enrichment_subcategories"] is None
+                and guard_row["enrichment_category"] == category
             ):
                 cur.execute(
                     "UPDATE job_listings SET enrichment_subcategories = %s::text[], "
@@ -495,11 +568,12 @@ def apply_result(
                     f"no job_listings row for (source_id={source_id!r}, "
                     f"id={job_id!r}) — nothing updated"
                 )
-            cur.execute(
-                "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-                (source_id, job_id),
-            )
-            tags = result.get("tags") or []
+            tags = (result.get("tags") or []) if tags_provided else []
+            if tags_provided:
+                cur.execute(
+                    "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
+                    (source_id, job_id),
+                )
             seen: set[str] = set()
             for tag in tags:
                 t = str(tag).strip().lower()

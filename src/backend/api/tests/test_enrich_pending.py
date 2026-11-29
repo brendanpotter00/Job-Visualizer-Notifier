@@ -80,6 +80,7 @@ def decider(monkeypatch):
     monkeypatch.setattr(ep, "_backoff_sleep", no_sleep)
     monkeypatch.setattr(ep, "_missing_key_logged", False)
     monkeypatch.setattr(ep, "_running", False)
+    monkeypatch.setattr(ep, "_relabel_idle_until", 0.0)
     return fake
 
 
@@ -198,7 +199,8 @@ async def test_writes_category_level_subcategories_and_leaves_locations_alone(
 
     sales = _listing(db_conn, "hp-sales")
     assert sales["enrichment_category"] == "business_ops"
-    assert sales["enrichment_subcategories"] is None
+    assert sales["enrichment_subcategories"] == ["sales"]  # non-SWE ships too
+    assert sales["enrichment_subcategory_source"] == "classify"
 
     audit = _audit(db_conn, "hp-backend")
     assert audit["taxonomy_version"] == PROVENANCE
@@ -218,9 +220,9 @@ async def test_writes_category_level_subcategories_and_leaves_locations_alone(
 
 
 @pytest.mark.asyncio
-async def test_unshipped_slug_leaves_subcategories_null(db_conn, decider):
-    """ai_research is in the rubric but not the shipped taxonomy: the column is
-    written NULL (not evaluated under the shipped list), replacing a stale label."""
+async def test_a_newly_shipped_swe_slug_is_written(db_conn, decider):
+    """ai_research used to be decided and thrown away; it ships now, replacing a
+    stale label."""
     _job(
         db_conn, "rs-1", RESEARCH,
         enrichment_subcategories=["backend"], enrichment_subcategory_source="classify",
@@ -229,9 +231,9 @@ async def test_unshipped_slug_leaves_subcategories_null(db_conn, decider):
     row = _listing(db_conn, "rs-1")
     assert row["enrichment_category"] == "software_engineering"
     assert row["enrichment_status"] == "done"
-    assert row["enrichment_subcategories"] is None
-    assert row["enrichment_subcategory_source"] is None
-    assert "ai_research" in _audit(db_conn, "rs-1")["classify_reasoning"]
+    assert row["enrichment_subcategories"] == ["ai_research"]
+    assert row["enrichment_subcategory_source"] == "classify"
+    assert "(shipped" not in _audit(db_conn, "rs-1")["classify_reasoning"]
 
 
 # --- failures -----------------------------------------------------------------------
@@ -393,6 +395,208 @@ async def test_rows_claimed_by_another_run_are_never_labelled(db_conn, decider):
     assert await enrich_pending(timestamp=0) == 0
     assert decider.requests == []
     assert _listing(db_conn, "share-1")["enrichment_status"] == "claimed"
+
+
+# --- the relabel tier ---------------------------------------------------------------
+OLD_STAMP = "v7+deadbeef"
+
+
+def _old_label(db_conn, job_id: str, title: str, *, stamp: str | None = OLD_STAMP,
+               human: bool = False, tags: tuple[str, ...] = ("python",), **overrides):
+    """An OPEN job a retired model labelled: 'done', old facets, old stamp."""
+    fields = {
+        "enrichment_status": "done",
+        "enrichment_category": "data_scientist",
+        "enrichment_level": "entry",
+    }
+    fields.update(overrides)
+    _job(db_conn, job_id, title, **fields)
+    cur = db_conn.cursor()
+    cur.execute(
+        "INSERT INTO job_enrichment (source_id, job_listing_id, taxonomy_version, "
+        "classify_reasoning, human_corrected_at) VALUES ('greenhouse:acme', %s, %s, "
+        "'old model', CASE WHEN %s THEN now() END)",
+        (job_id, stamp, human),
+    )
+    for tag in tags:
+        cur.execute(
+            "INSERT INTO job_tags (source_id, job_listing_id, tag) "
+            "VALUES ('greenhouse:acme', %s, %s)",
+            (job_id, tag),
+        )
+    db_conn.commit()
+
+
+def _tags(db_conn, job_id: str) -> set[str]:
+    cur = db_conn.cursor()
+    cur.execute("SELECT tag FROM job_tags WHERE job_listing_id = %s", (job_id,))
+    return {r["tag"] for r in cur.fetchall()}
+
+
+@pytest.mark.asyncio
+async def test_relabels_an_old_model_row_and_keeps_its_tags(db_conn, decider):
+    _old_label(db_conn, "old-1", SALES, tags=("salesforce", "crm"))
+
+    assert await enrich_pending(timestamp=0) == 1
+
+    row = _listing(db_conn, "old-1")
+    assert row["enrichment_category"] == "business_ops"   # fresh category + level
+    assert row["enrichment_level"] == "senior"
+    assert row["enrichment_subcategories"] == ["sales"]
+    assert row["enrichment_status"] == "done"
+    assert row["enrichment_claimed_at"] is None            # the lease is cleared
+    assert _audit(db_conn, "old-1")["taxonomy_version"] == PROVENANCE
+    # The Decider sends no tags, so the old model's keyword tags survive.
+    assert _tags(db_conn, "old-1") == {"salesforce", "crm"}
+    (tick,) = _ticks(db_conn)
+    assert (tick["claimed"], tick["sent"]) == (1, 1)
+    assert tick["knobs"]["relabel_claimed"] == 1
+    assert tick["knobs"]["relabel_written"] == 1
+    assert "1 relabels of old-model labels claimed, 1 written" in tick["notes"]
+
+
+@pytest.mark.asyncio
+async def test_new_jobs_go_first_and_relabels_only_use_spare_room(
+    db_conn, decider, monkeypatch
+):
+    monkeypatch.setattr(settings, "enrichment_backend_batch", 3)
+    _job(db_conn, "new-1", BACKEND)
+    _job(db_conn, "new-2", GENERIC)
+    # Same tier (title) for both old rows, so recency decides: newest first.
+    _old_label(db_conn, "old-new", SALES, first_seen_at="2025-03-01T00:00:00Z")
+    _old_label(db_conn, "old-old", SALES, first_seen_at="2025-01-01T00:00:00Z")
+
+    assert await enrich_pending(timestamp=0) == 3
+
+    assert _listing(db_conn, "new-1")["enrichment_status"] == "done"
+    assert _listing(db_conn, "new-2")["enrichment_status"] == "done"
+    assert _audit(db_conn, "old-new")["taxonomy_version"] == PROVENANCE
+    assert _audit(db_conn, "old-old")["taxonomy_version"] == OLD_STAMP  # no room left
+    (tick,) = _ticks(db_conn)
+    assert tick["claimed"] == 3 and tick["knobs"]["relabel_claimed"] == 1
+    assert tick["knobs"]["batch_limit"] == 3
+
+    # A full batch of new jobs leaves no room at all.
+    for i in range(3):
+        _job(db_conn, f"new-more-{i}", GENERIC)
+    assert await enrich_pending(timestamp=60) == 3
+    assert _audit(db_conn, "old-old")["taxonomy_version"] == OLD_STAMP
+    assert _ticks(db_conn)[-1]["knobs"]["relabel_claimed"] == 0
+
+
+def test_a_leased_row_keeps_its_labels_visible(db_conn, client):
+    """THE LEASE IS INVISIBLE TO READERS: status stays 'done', the old labels
+    stay on the row and every read path keeps serving them until the new label
+    lands."""
+    _old_label(db_conn, "lease-1", SALES, enrichment_category="business_ops",
+               enrichment_level="mid", enrichment_subcategories=["recruiting"],
+               enrichment_subcategory_source="classify")
+
+    rows = ep._claim_sync(10)
+    assert [(r["id"], r["relabel"]) for r in rows] == [("lease-1", True)]
+
+    row = _listing(db_conn, "lease-1")
+    assert row["enrichment_status"] == "done"
+    assert row["enrichment_claimed_at"] is not None
+    assert (row["enrichment_category"], row["enrichment_level"]) == ("business_ops", "mid")
+    assert row["enrichment_subcategories"] == ["recruiting"]
+    body = client.get(
+        "/api/jobs/search", params={"category": "business_ops", "subcategory": "recruiting"}
+    ).json()
+    (job,) = body["jobs"]
+    assert (job["id"], job["category"], job["subcategories"]) == (
+        "lease-1", "business_ops", ["recruiting"],
+    )
+    assert client.get("/api/jobs/greenhouse:acme/lease-1").json()["enrichmentStatus"] == "done"
+
+    # Leased: the next claim inside the TTL does not hand it out again.
+    assert ep._claim_sync(10) == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_relabel_keeps_the_old_labels_and_its_lease_expires(
+    db_conn, decider, monkeypatch
+):
+    decider.overrides = {SALES: 400}
+    _old_label(db_conn, "fail-1", SALES)
+
+    assert await enrich_pending(timestamp=0) == 0
+    row = _listing(db_conn, "fail-1")
+    assert row["enrichment_status"] == "done"
+    assert row["enrichment_category"] == "data_scientist"  # old label kept
+    assert row["enrichment_claimed_at"] is not None
+    assert _audit(db_conn, "fail-1")["taxonomy_version"] == OLD_STAMP
+
+    # Inside the TTL: not retried.
+    assert await enrich_pending(timestamp=60) == 0
+    assert len(decider.requests) == 1
+
+    # Past the TTL: eligible again, same as the ordinary claim. (The empty run
+    # above also started the hourly re-check; skip past it.)
+    monkeypatch.setattr(ep, "_relabel_idle_until", 0.0)
+    cur = db_conn.cursor()
+    cur.execute(
+        "UPDATE job_listings SET enrichment_claimed_at = now() - make_interval(mins => %s) "
+        "WHERE id = 'fail-1'",
+        (settings.enrichment_claim_ttl_minutes + 1,),
+    )
+    db_conn.commit()
+    decider.overrides = {}
+    assert await enrich_pending(timestamp=120) == 1
+    assert _listing(db_conn, "fail-1")["enrichment_category"] == "business_ops"
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_key_hands_relabel_rows_back_still_done(db_conn, decider):
+    decider.always = 401
+    _old_label(db_conn, "auth-old", SALES)
+
+    assert await enrich_pending(timestamp=0) == 0
+
+    row = _listing(db_conn, "auth-old")
+    assert row["enrichment_status"] == "done"
+    assert row["enrichment_claimed_at"] is None  # lease dropped, not parked
+    assert row["enrichment_category"] == "data_scientist"
+
+
+@pytest.mark.asyncio
+async def test_human_decider_closed_and_unfinished_rows_are_never_relabelled(
+    db_conn, decider
+):
+    _old_label(db_conn, "skip-human", SALES, human=True)
+    _old_label(db_conn, "skip-human-subs", SALES, enrichment_subcategories=["sales"],
+               enrichment_subcategory_source="human")
+    _old_label(db_conn, "skip-decider", SALES, stamp=PROVENANCE)
+    _old_label(db_conn, "skip-closed", SALES, status="CLOSED")
+    _old_label(db_conn, "skip-needs-human", SALES, enrichment_status="needs_human")
+    _old_label(db_conn, "take-null-stamp", SALES, stamp=None)
+
+    assert await enrich_pending(timestamp=0) == 1
+
+    assert _audit(db_conn, "take-null-stamp")["taxonomy_version"] == PROVENANCE
+    for job_id in ("skip-human", "skip-human-subs", "skip-closed", "skip-needs-human"):
+        assert _audit(db_conn, job_id)["taxonomy_version"] == OLD_STAMP, job_id
+        assert _listing(db_conn, job_id)["enrichment_claimed_at"] is None, job_id
+    assert len(decider.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_tier_stops_when_none_are_left_and_rechecks_later(
+    db_conn, decider, monkeypatch
+):
+    """No flag: an empty tier claims nothing, and is not asked again for an
+    hour. A deploy (a fresh process) asks again at once."""
+    assert await enrich_pending(timestamp=0) == 0
+    assert ep._relabel_idle_until > 0
+
+    _old_label(db_conn, "late-old", SALES)  # e.g. a job reopened with old labels
+    assert await enrich_pending(timestamp=60) == 0
+    assert _audit(db_conn, "late-old")["taxonomy_version"] == OLD_STAMP
+    assert decider.requests == []
+
+    monkeypatch.setattr(ep, "_relabel_idle_until", 0.0)  # the hour is up
+    assert await enrich_pending(timestamp=120) == 1
+    assert _audit(db_conn, "late-old")["taxonomy_version"] == PROVENANCE
 
 
 # --- registration -------------------------------------------------------------------

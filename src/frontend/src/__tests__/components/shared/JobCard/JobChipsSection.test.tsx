@@ -44,6 +44,20 @@ describe('JobChipsSection', () => {
         revealState.enabled = true;
       });
 
+      it('renders a non-SWE specialty chip the same way, with its own label', () => {
+        render(
+          <JobChipsSection
+            category="business_ops"
+            level="mid"
+            subcategories={['program_project_mgmt', 'sales']}
+          />
+        );
+
+        expect(screen.getByText('Program & Project Management')).toBeInTheDocument();
+        expect(screen.getByText('Sales')).toBeInTheDocument();
+        expect(screen.queryByText('Business Ops')).not.toBeInTheDocument();
+      });
+
       it('renders the specialty chip and NOT the category chip', () => {
         render(
           <JobChipsSection

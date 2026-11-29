@@ -4,6 +4,8 @@ This is the only job labeller (the laptop enricher it replaced is gone). It
 runs whenever ``PERPLEXITY_API_KEY`` is set. Every minute, one run at a time:
 
     claim (services/enrichment_claim.py) + COMMIT, close the connection
+      -> new jobs first; any SPARE room in the batch leases OPEN jobs that still
+         carry a retired model's labels (the relabel tier, ``claim_relabel_batch``)
       -> per job: clean the description, ONE Decider call (no DB connection open)
       -> write each result with apply_result(), one SAVEPOINT per row, in chunks
       -> record ONE tick with record_tick() (the table /admin/enrichment charts)
@@ -22,6 +24,12 @@ Failures:
   * ``_MAX_CONSECUTIVE_FAILURES`` failed jobs in a row (Perplexity is down) or
     the run's time budget -> stop early; rows never attempted are handed back.
   * ``PERPLEXITY_API_KEY`` unset -> log once per process, claim nothing.
+
+A relabel row keeps ``enrichment_status='done'`` and its labels the whole time;
+only ``enrichment_claimed_at`` leases it. A failed one keeps its old labels and
+its lease expires after the same TTL. When the tier comes back empty it is not
+asked again for ``_RELABEL_IDLE_RECHECK_S``, so a finished backlog costs one
+cheap query an hour instead of one a minute.
 
 The rubric's quality is measured by the golden-set eval in
 ``api/eval/decider_eval.py`` (human-run; the ``decider-review`` skill).
@@ -55,7 +63,11 @@ from ..services.decider.labels import (
     enrichment_result,
     label_job,
 )
-from ..services.enrichment_claim import claim_batch, reclaim_expired_claims
+from ..services.enrichment_claim import (
+    claim_batch,
+    claim_relabel_batch,
+    reclaim_expired_claims,
+)
 from ..services.enrichment_monitor import record_tick
 from ..services.enrichment_writer import apply_result
 from .procrastinate_app import ENRICHMENT_QUEUE, procrastinate_app
@@ -87,6 +99,13 @@ _NOTES_MAX = 2000
 # Per-stage timing keys recorded on each enrichment_ticks row.
 _STAGES = ("pull", "clean", "classify", "write_back")
 
+# Once the relabel tier finds nothing to lease (the old-label backlog is done),
+# skip its query for this long. Its scan sorts every OPEN 'done' row, so asking
+# every minute forever would cost ~0.3s a minute for nothing. A job reopened with
+# old labels waits at most this long. Per process: a deploy asks again at once.
+_RELABEL_IDLE_RECHECK_S = 3600.0
+_relabel_idle_until = 0.0
+
 _missing_key_logged = False
 # True while a run is executing in this process. Checked and set with no await in
 # between, so two runs on the same event loop can never both pass the check.
@@ -117,6 +136,9 @@ class _Run:
     status: str = "ok"
     stop_reason: str | None = None
     claimed: int = 0
+    # Of `claimed`/`sent`: how many were relabels of old-model rows.
+    relabel_claimed: int = 0
+    relabel_written: int = 0
     cleaned: int = 0
     classified: int = 0
     sent: int = 0
@@ -188,10 +210,16 @@ async def _run_batch(decider: DeciderClient, rubric: Rubric, limit: int) -> int:
 
 
 async def _label_and_write(run: _Run, decider: DeciderClient, rubric: Rubric) -> None:
+    global _relabel_idle_until
     t0 = time.monotonic()
-    rows = await asyncio.to_thread(_claim_sync, run.limit)
+    relabel = t0 >= _relabel_idle_until
+    rows = await asyncio.to_thread(_claim_sync, run.limit, relabel)
     run.stage_ms["pull"] = _ms_since(t0)
     run.claimed = run.stage_items["pull"] = len(rows)
+    run.relabel_claimed = sum(1 for r in rows if r["relabel"])
+    if relabel and len(rows) < run.limit and run.relabel_claimed == 0:
+        # There was room and nothing old to relabel: the backlog is done.
+        _relabel_idle_until = t0 + _RELABEL_IDLE_RECHECK_S
     deadline = t0 + _RUN_BUDGET_S
 
     pending: list[dict[str, Any]] = []
@@ -250,10 +278,12 @@ async def _label_and_write(run: _Run, decider: DeciderClient, rubric: Rubric) ->
         consecutive_failures = 0
         run.classified += 1
         run.input_tokens += label.input_tokens
-        pending.append(enrichment_result(
+        result = enrichment_result(
             job_listing_id=row["id"], source_id=row["source_id"],
             clean_description=clean, label=label, rubric=rubric,
-        ))
+        )
+        result["_relabel"] = row["relabel"]
+        pending.append(result)
         if len(pending) >= _WRITE_CHUNK:
             await _write(run, pending)
             pending = []
@@ -268,10 +298,11 @@ async def _label_and_write(run: _Run, decider: DeciderClient, rubric: Rubric) ->
 
 async def _write(run: _Run, results: list[dict[str, Any]]) -> None:
     t = time.monotonic()
-    written, failed, nulled = await asyncio.to_thread(_write_sync, results)
+    written, failed, nulled, relabelled = await asyncio.to_thread(_write_sync, results)
     run.stage_ms["write_back"] += _ms_since(t)
     run.stage_items["write_back"] += written
     run.sent += written
+    run.relabel_written += relabelled
     run.errors += failed
     run.nulled_facets += nulled
 
@@ -296,18 +327,25 @@ def _connect(application_name: str) -> Any:
     )
 
 
-def _claim_sync(limit: int) -> list[dict[str, Any]]:
-    """Reclaim expired claims, claim a batch, COMMIT, close."""
+def _claim_sync(limit: int, relabel: bool = True) -> list[dict[str, Any]]:
+    """Reclaim expired claims, claim a batch of new jobs, lease old-label rows
+    into whatever room is left (when ``relabel``), COMMIT, close. Each row comes
+    back with ``relabel`` saying which tier it came from."""
     conn = _connect("task_enrich_pending_claim")
     try:
         cur = conn.cursor()
         try:
             reclaim_expired_claims(cur, limit)
-            rows = claim_batch(cur, limit)
+            rows = [dict(r, relabel=False) for r in claim_batch(cur, limit)]
+            if relabel and len(rows) < limit:
+                rows += [
+                    dict(r, relabel=True)
+                    for r in claim_relabel_batch(cur, limit - len(rows))
+                ]
             conn.commit()
         finally:
             cur.close()
-        return [dict(r) for r in rows]
+        return rows
     except Exception:
         conn.rollback()
         raise
@@ -315,30 +353,35 @@ def _claim_sync(limit: int) -> list[dict[str, Any]]:
         conn.close()
 
 
-def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int]:
+def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int, int]:
     """Write each result through apply_result(), one SAVEPOINT per row.
-    Returns (written, failed, nulled)."""
-    written = failed = nulled = 0
+    Returns (written, failed, nulled, relabelled) — the last is how many of
+    `written` were relabels."""
+    written = failed = nulled = relabelled = 0
     conn = _connect("task_enrich_pending_write")
     try:
         cur = conn.cursor()
         try:
             for raw in results:
+                is_relabel = bool(raw.get("_relabel"))
+                raw = {k: v for k, v in raw.items() if k != "_relabel"}
                 try:
                     cur.execute("SAVEPOINT enr_row")
                     item = EnrichmentResultItem.model_validate(raw)
                     payload = item.model_dump()
                     # model_dump() flattens "key absent" and "key null"; an
-                    # unset key means "leave subcategories alone", so pop it.
-                    # Decider always sets it.
-                    if "subcategories" not in item.model_fields_set:
-                        payload.pop("subcategories", None)
+                    # unset key means "leave it alone", so pop it. Decider
+                    # always sets `subcategories` and never sends `tags`.
+                    for key in ("subcategories", "tags"):
+                        if key not in item.model_fields_set:
+                            payload.pop(key, None)
                     warnings = apply_result(
                         conn, payload,
                         require_judge_pass=settings.enrichment_require_judge_pass,
                     )
                     cur.execute("RELEASE SAVEPOINT enr_row")
                     written += 1
+                    relabelled += is_relabel
                     if any(w.startswith(("invalid category", "invalid level")) for w in warnings):
                         nulled += 1
                     if warnings:
@@ -363,22 +406,34 @@ def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int]:
         raise
     finally:
         conn.close()
-    return written, failed, nulled
+    return written, failed, nulled, relabelled
 
 
 def _release_sync(rows: list[dict[str, Any]]) -> int:
-    """Hand claimed-but-unlabelled rows straight back to the queue."""
-    pks = tuple((r["source_id"], r["id"]) for r in rows)
+    """Hand claimed-but-unlabelled rows straight back: a new job to the queue
+    (status NULL), a relabel row by dropping its lease (it stays 'done')."""
+    new = tuple((r["source_id"], r["id"]) for r in rows if not r.get("relabel"))
+    old = tuple((r["source_id"], r["id"]) for r in rows if r.get("relabel"))
     conn = _connect("task_enrich_pending_release")
     try:
         cur = conn.cursor()
         try:
-            cur.execute(
-                "UPDATE job_listings SET enrichment_status = NULL, enrichment_claimed_at = NULL "
-                "WHERE (source_id, id) IN %s AND enrichment_status = 'claimed'",
-                (pks,),
-            )
-            released = int(cur.rowcount)
+            released = 0
+            if new:
+                cur.execute(
+                    "UPDATE job_listings SET enrichment_status = NULL, "
+                    "enrichment_claimed_at = NULL "
+                    "WHERE (source_id, id) IN %s AND enrichment_status = 'claimed'",
+                    (new,),
+                )
+                released += int(cur.rowcount)
+            if old:
+                cur.execute(
+                    "UPDATE job_listings SET enrichment_claimed_at = NULL "
+                    "WHERE (source_id, id) IN %s AND enrichment_status = 'done'",
+                    (old,),
+                )
+                released += int(cur.rowcount)
             conn.commit()
         finally:
             cur.close()
@@ -395,7 +450,15 @@ def _notes(run: _Run, rubric: Rubric) -> str:
     cost = run.input_tokens * PRICE_PER_M_INPUT.get(rubric.model, 0.02) / 1_000_000
     text = (
         f"backend decider {rubric.version}: {run.claimed} claimed, {run.sent} written, "
-        f"{run.errors} failed, {run.released} handed back; "
+        f"{run.errors} failed, {run.released} handed back"
+    )
+    if run.relabel_claimed:
+        text += (
+            f" ({run.relabel_claimed} relabels of old-model labels claimed, "
+            f"{run.relabel_written} written)"
+        )
+    text += (
+        "; "
         f"{run.input_tokens} input tokens (~${cost:.4f})"
     )
     if run.stop_reason:
@@ -432,6 +495,9 @@ def _tick_payload(run: _Run, rubric: Rubric) -> dict[str, Any]:
             "rubric": f"{rubric.version}.{rubric.content_hash()}",
             "batch_limit": run.limit,
             "judge_enabled": False,
+            # The relabel tier's share of `claimed` / `sent`.
+            "relabel_claimed": run.relabel_claimed,
+            "relabel_written": run.relabel_written,
         },
         "stage_timings": [
             {

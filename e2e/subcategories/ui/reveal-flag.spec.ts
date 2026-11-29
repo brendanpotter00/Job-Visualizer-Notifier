@@ -6,7 +6,7 @@
 // renders *byte-identically to the flat `FacetMultiSelect`*: same combobox,
 // same six category rows, no chevron, and no child rows even under a ticked
 // Software Engineering. With it on, the Software Engineering row's accessible
-// name carries a hidden ", 17 specialties" and ticking it reveals the children.
+// name carries a hidden ", 19 specialties" and ticking it reveals the children.
 // Those two are the control's UI signature (the chevron itself is aria-hidden),
 // which is why these specs assert on them.
 //

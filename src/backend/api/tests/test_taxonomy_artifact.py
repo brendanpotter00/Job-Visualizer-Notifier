@@ -23,11 +23,9 @@ vendored this file went with the laptop enricher (2026-11); the frontend's
 Runs in the existing `backend` CI job (`cd src/backend && pytest`) with no
 workflow change.
 
-PHASE-1 WINDOW: the subcategory arm against the DATABASE is EMPTY-OR-EQUAL, not
-equality. `job_subcategories` ships unseeded on purpose (seeding it is what
-publishes the public dropdown), so an equality assertion here would be a false
-green against a fixture that seeds what production does not have. SCHEMA-9
-tightens it to `==` in the phase-2 PR.
+The subcategory arm against the DATABASE is full equality (slug, label, order,
+parent): the dimension is seeded in prod, and the module fixture seeds the
+post-migration table.
 """
 
 from __future__ import annotations
@@ -41,7 +39,7 @@ from api.services.enrichment_monitor import get_facets
 from api.services.enrichment_writer import (
     CATEGORY_SLUGS,
     LEVEL_SLUGS,
-    SUBCATEGORY_PARENT,
+    SUBCATEGORY_PARENT_BY_SLUG,
     SUBCATEGORY_SLUGS,
     SUBCATEGORY_SOURCES,
 )
@@ -77,6 +75,11 @@ class TestArtifactMatchesCode:
 
     def test_subcategories(self, artifact):
         assert _slugs(artifact["subcategories"]) == set(SUBCATEGORY_SLUGS)
+
+    def test_subcategory_parents(self, artifact):
+        assert {r["slug"]: r["parent_slug"] for r in artifact["subcategories"]} == dict(
+            SUBCATEGORY_PARENT_BY_SLUG
+        )
 
     def test_subcategory_sources(self, artifact):
         """⚠ THE ONE ENUM WITH NO OTHER PARITY TEST ANYWHERE.
@@ -127,16 +130,18 @@ class TestArtifactMatchesTheApi:
         assert _slugs(facets["categories"]) == _slugs(artifact["categories"])
         assert _slugs(facets["levels"]) == _slugs(artifact["levels"])
 
-    def test_subcategories_are_empty_or_equal(self, artifact, db_conn):
-        """PHASE-1 WINDOW. `job_subcategories` ships EMPTY, so this is a
-        subset-or-equal check; SCHEMA-9 tightens it to `==` once prod is seeded.
-        An equality assertion today would only pass against a fixture that seeds
-        the table — i.e. against a state production is not in."""
+    def test_subcategories_are_equal_with_parents_and_order(self, artifact, db_conn):
+        """What get_facets serves (the fixture seeds the post-migration table)
+        equals the artifact row for row, parents and order included."""
         facets = get_facets(db_conn)
-        served = _slugs(facets.get("subcategories", []))
-        assert served <= _slugs(artifact["subcategories"])
-        if served:
-            assert served == _slugs(artifact["subcategories"])
+        served = [
+            (r["slug"], r["label"], r["sort_order"], r["parent_slug"])
+            for r in facets["subcategories"]
+        ]
+        assert served == [
+            (r["slug"], r["label"], r["sort_order"], r["parent_slug"])
+            for r in sorted(artifact["subcategories"], key=lambda r: r["sort_order"])
+        ]
 
 
 class TestArtifactShape:
@@ -146,18 +151,24 @@ class TestArtifactShape:
                 assert set(row) == {"slug", "label", "sort_order", "parent_slug"}
                 assert isinstance(row["label"], str) and row["label"]
 
-    def test_every_subcategory_hangs_off_the_one_parent(self, artifact):
+    def test_every_subcategory_parent_is_a_category(self, artifact):
         parents = {row["parent_slug"] for row in artifact["subcategories"]}
-        assert parents == {SUBCATEGORY_PARENT}
-        assert SUBCATEGORY_PARENT in _slugs(artifact["categories"])
+        assert parents == {
+            "software_engineering", "hardware_engineer", "growth", "business_ops"
+        }
+        assert parents <= _slugs(artifact["categories"])
 
     def test_categories_carry_no_parent(self, artifact):
         assert {row["parent_slug"] for row in artifact["categories"]} == {None}
 
-    def test_subcategory_sort_order_is_dense_and_alphabetical(self, artifact):
+    def test_subcategory_sort_order_is_dense_and_grouped_by_category(self, artifact):
+        """One dense order: category order, then alphabetical within it."""
+        category_order = {r["slug"]: r["sort_order"] for r in artifact["categories"]}
         rows = sorted(artifact["subcategories"], key=lambda r: r["sort_order"])
-        assert [r["sort_order"] for r in rows] == list(range(17))
-        assert [r["slug"] for r in rows] == sorted(SUBCATEGORY_SLUGS)
+        assert [r["sort_order"] for r in rows] == list(range(39))
+        assert rows == sorted(
+            rows, key=lambda r: (category_order[r["parent_slug"]], r["slug"])
+        )
 
     def test_the_three_dimensions_are_pairwise_disjoint(self, artifact):
         cats = _slugs(artifact["categories"])

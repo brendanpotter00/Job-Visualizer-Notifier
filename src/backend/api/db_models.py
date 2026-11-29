@@ -1384,16 +1384,17 @@ class JobCategory(Base):
 
 
 class JobSubcategory(Base):
-    # Tiny seeded dimension for the SWE subcategory facet — display labels,
+    # Tiny seeded dimension for the subcategory facet — display labels,
     # ordering, and the grouping edge the dropdown renders as a tree.
     #
-    # `parent_slug` is a real FK onto job_categories.slug and is
-    # 'software_engineering' on every row. NOTE the collision of meaning with
-    # JobLevel.parent_slug: there it is a FILTER-EXPANSION edge (new_grad
-    # expands to entry); here it is purely a GROUPING edge and must never be
-    # fed into the level-expansion builder.
+    # `parent_slug` is a real FK onto job_categories.slug: the category the
+    # row belongs to (SWE, Hardware, Growth or Business Ops; must match
+    # `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`). NOTE the collision of
+    # meaning with JobLevel.parent_slug: there it is a FILTER-EXPANSION edge
+    # (new_grad expands to entry); here it is purely a GROUPING edge and must
+    # never be fed into the level-expansion builder.
     #
-    # Deliberately NOT indexed on parent_slug: 15 rows, one parent.
+    # Deliberately NOT indexed on parent_slug: 39 rows.
     #
     # PHASE 1 SHIPS THIS TABLE EMPTY. Its only consumer is get_facets -> the
     # public dropdown, which the SPA caches for an hour, so seeding it IS the
@@ -1406,7 +1407,7 @@ class JobSubcategory(Base):
     label = Column(Text, nullable=False)                  # 'Backend'
     parent_slug = Column(
         Text, ForeignKey("job_categories.slug"), nullable=False
-    )                                                     # always 'software_engineering'
+    )                                                     # e.g. 'software_engineering'
     sort_order = Column(Integer, nullable=False, server_default=text("0"))
 
 

@@ -83,7 +83,7 @@ export interface SearchJobsArgs {
    */
   level?: string[];
   /**
-   * SWE subcategory slugs, sent UNEXPANDED — the same rule as `level` above and
+   * Subcategory slugs, sent UNEXPANDED — the same rule as `level` above and
    * for the same reason. The server owns the Frontend/Backend ⊃ Full Stack
    * widening (`services/job_search.py::expand_subcategories`); expanding here
    * too would mean two copies of the taxonomy that can disagree, and it would

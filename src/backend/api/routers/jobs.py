@@ -291,11 +291,12 @@ def list_facets(conn: Connection = Depends(get_db)) -> JobFacetsResponse:
     * on `levels` it is a FILTER-EXPANSION edge (`new_grad` sits under `entry`,
       so selecting Entry also matches New Grad) — this is what the client's
       level-expansion builder consumes;
-    * on `subcategories` it is a GROUPING edge only (`software_engineering` on
-      every row), naming which parent row the option renders under.
+    * on `subcategories` it is a GROUPING edge only (the category the row
+      belongs to), naming which parent row the option renders under.
 
     Feeding the subcategory edges into the level-expansion builder would turn
-    one category selection into seventeen, silently and with a 200.
+    one category selection into all of its subcategories, silently and with a
+    200.
     """
     data = get_facets(conn)
     return JobFacetsResponse(

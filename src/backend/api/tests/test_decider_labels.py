@@ -18,7 +18,7 @@ import pytest
 
 from api.services.decider import labels as L
 from api.services.decider.clean import clean_description, truncate_for_agent
-from api.services.enrichment_writer import SUBCATEGORY_SLUGS
+from api.services.enrichment_writer import SUBCATEGORIES_BY_CATEGORY, CATEGORY_SLUGS
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
 URL = "https://api.perplexity.ai/v1/decisions"
@@ -183,10 +183,9 @@ async def test_a_200_without_answers_is_a_decider_error():
 @pytest.mark.parametrize("fixture, category, level, decided, shipped", [
     ("one_call_backend", "software_engineering", "senior", ["backend"], ["backend"]),
     ("one_call_generic", "software_engineering", "mid", [], []),
-    # ai_research is in the rubric but not in the shipped taxonomy -> NULL.
-    ("one_call_research", "software_engineering", "mid", ["ai_research"], None),
-    # Non-SWE subcategories are never shipped.
-    ("one_call_sales", "business_ops", "senior", ["sales"], None),
+    ("one_call_research", "software_engineering", "mid", ["ai_research"], ["ai_research"]),
+    # Every category's subcategories ship, not just Software Engineering's.
+    ("one_call_sales", "business_ops", "senior", ["sales"], ["sales"]),
 ])
 async def test_label_job_and_result_from_recorded_responses(
     fixture, category, level, decided, shipped
@@ -208,7 +207,8 @@ async def test_label_job_and_result_from_recorded_responses(
         assert result["subcategory_confidence"] == label.subcategory_confidence
     else:
         assert result["subcategory_confidence"] is None
-    assert result["tags"] == [] and result["locations"] == []
+    # No `tags` key: Decider only classifies, so the writer keeps the row's tags.
+    assert "tags" not in result and result["locations"] == []
     assert "raw_location" not in result  # never touch the job's locations
     assert result["judge"] == {"judged": False, "needs_human": False}
     assert result["taxonomy_version"] == rubric.provenance
@@ -252,10 +252,27 @@ def test_pick_subcategories_rules(probs, expected):
 @pytest.mark.parametrize("category, subs, expected", [
     ("software_engineering", [], []),
     ("software_engineering", ["backend", "ai_engineering"], ["backend", "ai_engineering"]),
-    ("software_engineering", ["backend", "ai_research"], ["backend"]),
-    ("software_engineering", ["ai_research", "backend"], None),
-    ("business_ops", ["sales"], None),
+    ("software_engineering", ["backend", "ai_research"], ["backend", "ai_research"]),
+    ("software_engineering", ["low_level_systems"], ["low_level_systems"]),
+    # A slug the category does not ship as primary -> NULL (not evaluated).
+    ("software_engineering", ["future_slug", "backend"], None),
+    # ...and as the second it is just dropped.
+    ("software_engineering", ["backend", "future_slug"], ["backend"]),
+    # Another category's slug is never shipped for this one.
+    ("software_engineering", ["sales"], None),
+    ("hardware_engineer", ["silicon_design", "silicon_verification"],
+     ["silicon_design", "silicon_verification"]),
+    ("hardware_engineer", [], []),
+    ("growth", ["product_marketing"], ["product_marketing"]),
+    ("growth", ["product_marketing", "backend"], ["product_marketing"]),
+    ("business_ops", ["sales"], ["sales"]),
+    ("business_ops", ["program_project_mgmt", "sales"], ["program_project_mgmt", "sales"]),
     ("business_ops", [], []),
+    # Categories without subcategories: [] for "none", NULL for anything else.
+    ("product_manager", [], []),
+    ("product_manager", ["sales"], None),
+    ("data_scientist", ["ml_engineering"], None),
+    (None, ["backend"], None),
 ])
 def test_deployable_subcategories_follow_the_backend_taxonomy(category, subs, expected):
     assert L.deployable_subcategories(category, subs) == expected
@@ -265,8 +282,11 @@ def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_ever
     rubric = L.Rubric.load()
     assert rubric.version == "r3"
     assert rubric.model == "pplx-decider-v1.3"
-    # Every slug the backend ships must be askable, or it can never be labelled.
-    assert SUBCATEGORY_SLUGS <= set(rubric.slugs("software_engineering"))
+    # The rubric asks EXACTLY what the backend ships, per category: a shipped
+    # slug the rubric does not offer could never be labelled, and an offered
+    # slug the backend does not ship is thrown away (kept only in reasoning).
+    asked = {c: set(rubric.slugs(c)) for c in CATEGORY_SLUGS if rubric.slugs(c)}
+    assert asked == {c: set(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()}
     # Same stamp the laptop records for this rubric (classify_model).
     assert rubric.provenance == "pplx-decider-v1.3+r3.051c3afe4f"
 

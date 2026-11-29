@@ -102,7 +102,7 @@ export interface Job {
   level?: string | null;
 
   /**
-   * SWE subcategory slugs, ORDERED — index 0 is the primary specialty.
+   * Subcategory slugs, ORDERED — index 0 is the primary specialty.
    *
    * TRI-STATE, and all three states are distinct:
    *   - `null` / absent  never evaluated (this is the backfill queue)
@@ -252,7 +252,7 @@ export interface SavedFilters {
   /** Enrichment level facet slugs, shared by the Recent and Trend pages. */
   level: string[];
   /**
-   * SWE subcategory facet slugs, shared by the Recent and Trend pages.
+   * Subcategory facet slugs, shared by the Recent and Trend pages.
    *
    * REQUIRED, even though every stored row predates the feature and omits it:
    * `validateSavedFilters` normalizes a missing key to `[]` on the way out, so
@@ -296,7 +296,7 @@ export interface GraphFilters {
   /** Enrichment level slugs (multi-select OR; 'entry' also matches new_grad). Jobs not yet enriched (level null) are HIDDEN once this filter is active. */
   level?: string[];
   /**
-   * SWE subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
+   * Subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
    * matching `category`/`level` — the plural `subcategories` is the JOB-side
    * field. Jobs with a null or empty subcategory array are HIDDEN once this
    * filter is active, which on day 0 of the backfill is every SWE job — that is
@@ -328,7 +328,7 @@ export interface ListFilters {
   /** Enrichment level slugs (multi-select OR; 'entry' also matches new_grad). Jobs not yet enriched (level null) are HIDDEN once this filter is active. */
   level?: string[];
   /**
-   * SWE subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
+   * Subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
    * matching `category`/`level` — the plural `subcategories` is the JOB-side
    * field. Jobs with a null or empty subcategory array are HIDDEN once this
    * filter is active, which on day 0 of the backfill is every SWE job — that is
@@ -358,7 +358,7 @@ export interface RecentJobsFilters {
   /** Enrichment level slugs (multi-select OR; 'entry' also matches new_grad). Jobs not yet enriched (level null) are HIDDEN once this filter is active. */
   level?: string[];
   /**
-   * SWE subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
+   * Subcategory slugs (multi-select OR; empty/undefined = All). SINGULAR,
    * matching `category`/`level` — the plural `subcategories` is the JOB-side
    * field. Jobs with a null or empty subcategory array are HIDDEN once this
    * filter is active, which on day 0 of the backfill is every SWE job — that is
@@ -386,10 +386,10 @@ export interface RecentJobsFilters {
  * came from, and they must not be confused:
  *   - on `job_levels` it is a FILTER-EXPANSION edge (new_grad ⊂ entry), which
  *     is what the client-side level expansion is built from;
- *   - on `job_subcategories` it is a GROUPING edge (every subcategory's parent
- *     is `software_engineering`) and it must NEVER be fed into the
+ *   - on `job_subcategories` it is a GROUPING edge (the category the
+ *     subcategory belongs to) and it must NEVER be fed into the
  *     level-expansion builder — doing so would silently expand a category
- *     selection into seventeen subcategories.
+ *     selection into all of its subcategories.
  * `job_categories` rows carry `parentSlug: null`.
  */
 export interface FacetOption {
@@ -404,7 +404,7 @@ export interface JobFacets {
   categories: FacetOption[];
   levels: FacetOption[];
   /**
-   * SWE subcategories. OPTIONAL on the wire — a backend that has not shipped
+   * Subcategories. OPTIONAL on the wire — a backend that has not shipped
    * the dimension yet simply omits the key, and that is a supported response,
    * not an error. `getFacets` NORMALIZES it to `[]`, so the query RESULT always
    * carries the key even when the response did not.

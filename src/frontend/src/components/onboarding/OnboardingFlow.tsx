@@ -10,7 +10,11 @@ import { WORDMARK_COLOR, WORDMARK_FONT_FAMILY, SIGNAL_GREEN } from '../../config
 import { APP_TITLE } from '../../config/constants';
 import { RESPONSIVE } from '../../config/responsive';
 import { ROUTES } from '../../config/routes';
-import { FALLBACK_CATEGORIES, FALLBACK_LEVELS } from '../../constants/enrichment';
+import {
+  FALLBACK_CATEGORIES,
+  FALLBACK_LEVELS,
+  SOFTWARE_ENGINEERING_SLUG,
+} from '../../constants/enrichment';
 import { companyCategoryOptions } from '../../config/companyCategories';
 import {
   getPostHogSessionId,
@@ -199,7 +203,11 @@ export function OnboardingFlow({ open, onDone, onDismiss, onExited }: Onboarding
   const levels = facets?.levels ?? FALLBACK_LEVELS;
   // Same gate as the filter bars: the flag AND a non-empty catalog, with no
   // fallback list, so Software Engineering never opens into nothing.
-  const subcategories = revealSubcategories ? (facets?.subcategories ?? []) : [];
+  // Onboarding opens only Software Engineering's specialties (RoleQuestion is
+  // one accordion), so the other categories' rows are left out here.
+  const subcategories = revealSubcategories
+    ? (facets?.subcategories ?? []).filter((s) => s.parentSlug === SOFTWARE_ENGINEERING_SLUG)
+    : [];
   const companyTypes = companyCategoryOptions(facets);
 
   useEffect(() => {

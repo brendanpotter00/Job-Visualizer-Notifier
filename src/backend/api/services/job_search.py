@@ -49,7 +49,7 @@ from psycopg2 import sql
 from scripts.shared.database import Connection
 
 from ..pagination import JobCursor
-from .enrichment_writer import SUBCATEGORY_FILTER_EXPANSION, SUBCATEGORY_PARENT
+from .enrichment_writer import SUBCATEGORY_FILTER_EXPANSION, SUBCATEGORY_PARENT_BY_SLUG
 from .database import (
     _CURSOR_PREDICATE,
     _FRESHNESS_JOIN,
@@ -783,9 +783,9 @@ def build_search_where(
 
     Every dimension ANDs with the others, and multi-value dimensions OR within
     themselves — the same shape as the frontend's ``filterJobsByFilters``. ONE
-    exception: a subcategory is a software-engineering specialty, so it narrows
-    only the software rows. With another category selected too (Product Manager
-    + Backend), the other category keeps all its rows.
+    exception: a subcategory is a specialty of ONE category, so it narrows only
+    that category's rows. A selected category none of the selected subcategories
+    belong to (Product Manager + Backend) keeps all its rows.
 
     NULL-HIDING: ``enrichment_category = ANY(...)`` evaluates to NULL for an
     unenriched row, so an active category or level filter excludes the 65% of OPEN
@@ -842,20 +842,29 @@ def build_search_where(
         # is active. It ANDs with every other condition, including the cursor
         # comparison, and never touches `_KEYSET_ORDER_BY`.
         overlap = sql.SQL("job_listings.enrichment_subcategories && %s::text[]")
-        if categories and any(c != SUBCATEGORY_PARENT for c in categories):
-            # A specialty narrows SOFTWARE jobs only. With another role picked
-            # too (Product Manager + Backend), that role keeps all its jobs:
-            # every row that passed the category clause above and is not
-            # software engineering skips the overlap. The category clause has
-            # already dropped NULL-category rows, so `<>` never sees a NULL.
-            # Mirrored by `matchesSubcategory` in the frontend's
-            # jobFilteringUtils.ts, and pinned for both by the committed
-            # subcategory oracle.
+        # A specialty narrows only ITS category. A selected category that none
+        # of the selected slugs belong to keeps all its jobs (Product Manager +
+        # Backend returns every PM job plus the Backend SWE jobs; Software
+        # Engineering + Business Ops + Sales returns every SWE job plus the
+        # Sales jobs). An unknown slug belongs to no category, so it narrows
+        # nothing. With no category selected, or every selected category
+        # narrowed, it is the plain overlap. The category clause above has
+        # already dropped NULL-category rows. Mirrored by `matchesSubcategory`
+        # in the frontend's jobFilteringUtils.ts, and pinned for both by the
+        # committed subcategory oracle.
+        narrowed = {
+            SUBCATEGORY_PARENT_BY_SLUG[slug]
+            for slug in subcategories
+            if slug in SUBCATEGORY_PARENT_BY_SLUG
+        }
+        whole = [c for c in categories or [] if c not in narrowed]
+        if whole:
             conditions.append(
-                sql.SQL("(job_listings.enrichment_category <> {} OR {})").format(
-                    sql.Literal(SUBCATEGORY_PARENT), overlap
+                sql.SQL("(job_listings.enrichment_category = ANY(%s::text[]) OR {})").format(
+                    overlap
                 )
             )
+            params.append(whole)
         else:
             conditions.append(overlap)
         params.append(expand_subcategories(subcategories))
