@@ -52,7 +52,7 @@ const PROXIED_ROUTES = [
   'locations/reverse', // GET
   // enrichment
   'enrichment/summary', // GET
-  'enrichment/low-confidence', // GET
+  'enrichment/jobs', // GET — the labelled-jobs listing (filters, sort, paging in the query)
   'enrichment/jobs/:sourceId/:jobId/correct', // POST
   'enrichment/jobs/:sourceId/:jobId/reenrich', // POST
   // app settings (the SWE-subcategory reveal flag lives here)

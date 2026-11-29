@@ -6,6 +6,10 @@ import { configureStore } from '@reduxjs/toolkit';
 import { adminApi } from '../../../features/admin/adminApi';
 import { jobsApi } from '../../../features/jobs/jobsApi';
 import { AdminEnrichmentPage } from '../../../pages/AdminEnrichmentPage/AdminEnrichmentPage';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+
+// Phones get a stacked list instead of the table; flipped per test below.
+vi.mock('../../../hooks/useIsMobile');
 
 // Node's built-in `Request` requires absolute URLs; RTK Query passes relative
 // URLs. Shim the global to resolve them against a test origin — same approach
@@ -65,9 +69,31 @@ const SUMMARY_BODY = {
   lowConfidence: 2988,
   threshold: 0.7,
   categories: [
-    { slug: 'business_ops', labelled: 4383, lowConfidence: 1266 },
-    { slug: 'software_engineering', labelled: 3049, lowConfidence: 642 },
-    { slug: 'growth', labelled: 234, lowConfidence: 62 },
+    {
+      slug: 'business_ops',
+      labelled: 4383,
+      lowConfidence: 1266,
+      subcategories: [
+        { slug: 'sales', labelled: 1856, lowConfidence: 601 },
+        { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+      ],
+      noSubcategory: { labelled: 1033, lowConfidence: 556 },
+    },
+    {
+      slug: 'software_engineering',
+      labelled: 3049,
+      lowConfidence: 642,
+      subcategories: [{ slug: 'backend', labelled: 900, lowConfidence: 80 }],
+      noSubcategory: { labelled: 300, lowConfidence: 200 },
+    },
+    { slug: 'growth', labelled: 234, lowConfidence: 62, subcategories: [], noSubcategory: null },
+    {
+      slug: 'product_manager',
+      labelled: 301,
+      lowConfidence: 130,
+      subcategories: [],
+      noSubcategory: null,
+    },
   ],
 };
 
@@ -87,6 +113,10 @@ const GROWTH_ROW = {
   levelConfidence: 0.31,
   classifyReasoning: 'decider r3: category growth 0.98; level mid 0.31; subcategories none',
   enrichedAt: '2026-11-29T03:00:00Z',
+  shownSubcategory: null,
+  shownSubcategoryConfidence: null,
+  humanCorrectedAt: null,
+  firstSeenAt: '2026-11-12T16:10:31Z',
 };
 
 // Both probabilities are high but the score is 0.5: the job had no description,
@@ -108,9 +138,13 @@ const SWE_ROW = {
   classifyReasoning:
     'decider r3: category software_engineering 0.97; level senior 0.93; subcategories backend 0.80, full_stack 0.40',
   enrichedAt: '2026-11-29T03:00:00Z',
+  shownSubcategory: 'backend',
+  shownSubcategoryConfidence: 0.8,
+  humanCorrectedAt: null,
+  firstSeenAt: '2026-11-20T00:00:00Z',
 };
 
-const LOW_BODY = { rows: [GROWTH_ROW, SWE_ROW], total: 2, limit: 25, offset: 0, threshold: 0.7 };
+const JOBS_BODY = { rows: [GROWTH_ROW, SWE_ROW], total: 2, limit: 25, offset: 0, threshold: 0.7 };
 
 const FACETS_BODY = {
   categories: [
@@ -137,7 +171,7 @@ function routedFetch(
   overrides: {
     summary?: unknown;
     summaryStatus?: number;
-    low?: unknown;
+    jobs?: unknown;
     reenrichStatus?: number;
     facets?: unknown;
   } = {}
@@ -163,8 +197,8 @@ function routedFetch(
           : jsonResponse(overrides.summary ?? SUMMARY_BODY)
       );
     }
-    if (url.includes('/enrichment/low-confidence')) {
-      return Promise.resolve(jsonResponse(overrides.low ?? LOW_BODY));
+    if (isJobsList(url)) {
+      return Promise.resolve(jsonResponse(overrides.jobs ?? JOBS_BODY));
     }
     if (url.includes('/jobs/facets')) {
       return Promise.resolve(jsonResponse(overrides.facets ?? FACETS_BODY));
@@ -173,17 +207,28 @@ function routedFetch(
   };
 }
 
-function lowConfidenceCalls(fetchMock: ReturnType<typeof vi.fn>): URL[] {
+/** The jobs LIST (`/enrichment/jobs?…`), not a job's correct/reenrich POST. */
+function isJobsList(url: string): boolean {
+  return new URL(url, 'http://localhost').pathname === '/api/admin/enrichment/jobs';
+}
+
+function jobsCalls(fetchMock: ReturnType<typeof vi.fn>): URL[] {
   return fetchMock.mock.calls
     .map((c) => urlOf(c[0]))
-    .filter((u) => u.includes('/enrichment/low-confidence'))
+    .filter(isJobsList)
     .map((u) => new URL(u, 'http://localhost'));
+}
+
+function lastJobsCall(fetchMock: ReturnType<typeof vi.fn>): URL {
+  const calls = jobsCalls(fetchMock);
+  return calls[calls.length - 1];
 }
 
 describe('AdminEnrichmentPage', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.mocked(useIsMobile).mockReturnValue(false);
     fetchMock = vi.fn(routedFetch());
     global.fetch = fetchMock as unknown as typeof fetch;
   });
@@ -244,8 +289,7 @@ describe('AdminEnrichmentPage', () => {
     await user.click(within(group).getByRole('button', { name: /Growth/ }));
 
     await waitFor(() => {
-      const calls = lowConfidenceCalls(fetchMock);
-      const last = calls[calls.length - 1];
+      const last = lastJobsCall(fetchMock);
       expect(last.searchParams.get('category')).toBe('growth');
       expect(last.searchParams.get('offset')).toBe('0');
     });
@@ -253,16 +297,242 @@ describe('AdminEnrichmentPage', () => {
       'aria-pressed',
       'true'
     );
-    expect(screen.getByText('62 in Growth, least sure first.')).toBeInTheDocument();
+    expect(screen.getByText('234 in Growth, least sure first.')).toBeInTheDocument();
   });
 
-  it('asks for no category when "All categories" is selected', async () => {
+  it('lists every labelled job by default: all categories, switch off, least sure first', async () => {
     renderPage();
     await screen.findByText('Growth Marketing Lead');
 
-    const first = lowConfidenceCalls(fetchMock)[0];
-    expect(first.searchParams.has('category')).toBe(false);
-    expect(first.searchParams.get('limit')).toBe('25');
+    const first = jobsCalls(fetchMock)[0];
+    expect(Object.fromEntries(first.searchParams)).toEqual({
+      limit: '25',
+      offset: '0',
+      lowOnly: 'false',
+      sort: 'score',
+      dir: 'asc',
+    });
+    expect(screen.getByRole('switch', { name: 'Below 0.7 only' })).not.toBeChecked();
+    expect(screen.getByText('10,605 in all categories, least sure first.')).toBeInTheDocument();
+  });
+
+  // ── Drill-down ───────────────────────────────────────────────────────────
+
+  it('opens a category’s subcategories, with a "No subcategory" row, under it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    const ops = within(group).getByRole('button', { name: /^Business Ops/ });
+    expect(ops).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'Business Ops subcategories' })).toBeNull();
+
+    await user.click(ops);
+
+    expect(ops).toHaveAttribute('aria-expanded', 'true');
+    const subs = screen.getByRole('group', { name: 'Business Ops subcategories' });
+    const rows = within(subs).getAllByRole('button');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Sales1,856601',
+      'Finance & Accounting402155',
+      'No subcategory1,033556',
+    ]);
+    for (const row of rows) expect(row).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('does not expand a category that has no subcategories', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    const pm = within(group).getByRole('button', { name: /Product Manager/ });
+    expect(pm).not.toHaveAttribute('aria-expanded');
+
+    await user.click(pm);
+
+    expect(pm).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('group', { name: /subcategories$/ })).toBeNull();
+  });
+
+  it('picking a subcategory lists its jobs from page 1 and keeps the group open', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /^Business Ops/ }));
+    const subs = screen.getByRole('group', { name: 'Business Ops subcategories' });
+    const finance = within(subs).getByRole('button', { name: /Finance & Accounting/ });
+
+    await user.click(finance);
+
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('category')).toBe('business_ops');
+      expect(last.searchParams.get('subcategory')).toBe('finance_accounting');
+      expect(last.searchParams.has('noSubcategory')).toBe(false);
+      expect(last.searchParams.get('offset')).toBe('0');
+    });
+    expect(finance).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: /^Business Ops/ })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(
+      screen.getByText('402 in Business Ops · Finance & Accounting, least sure first.')
+    ).toBeInTheDocument();
+  });
+
+  it('the "No subcategory" row asks for the category’s jobs without one', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /^Business Ops/ }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Business Ops subcategories' })).getByRole(
+        'button',
+        { name: /No subcategory/ }
+      )
+    );
+
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('category')).toBe('business_ops');
+      expect(last.searchParams.get('noSubcategory')).toBe('true');
+      expect(last.searchParams.has('subcategory')).toBe(false);
+    });
+    expect(
+      screen.getByText('1,033 in Business Ops with no subcategory, least sure first.')
+    ).toBeInTheDocument();
+  });
+
+  it('closes the group when another category is picked', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /^Business Ops/ }));
+    expect(screen.getByRole('group', { name: 'Business Ops subcategories' })).toBeInTheDocument();
+
+    await user.click(within(group).getByRole('button', { name: /^Software Engineering/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Business Ops subcategories' })).toBeNull()
+    );
+    expect(
+      screen.getByRole('group', { name: 'Software Engineering subcategories' })
+    ).toBeInTheDocument();
+  });
+
+  // ── Switch and sort ──────────────────────────────────────────────────────
+
+  it('the "Below 0.7 only" switch narrows to low-confidence rows from page 1', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /^Business Ops/ }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Business Ops subcategories' })).getByRole(
+        'button',
+        { name: /Finance & Accounting/ }
+      )
+    );
+
+    await user.click(screen.getByRole('switch', { name: 'Below 0.7 only' }));
+
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('lowOnly')).toBe('true');
+      expect(last.searchParams.get('subcategory')).toBe('finance_accounting');
+      expect(last.searchParams.get('offset')).toBe('0');
+    });
+    expect(
+      screen.getByText('155 below 0.7 in Business Ops · Finance & Accounting, least sure first.')
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Score', { sort: 'score', dir: 'desc' }, 'most sure first'],
+    ['Subcategory', { sort: 'subcategory', dir: 'asc' }, 'subcategory least sure first'],
+    ['Posted', { sort: 'posted', dir: 'desc' }, 'newest posted first'],
+  ])('clicking the %s header sorts by it', async (header, expected, phrase) => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Growth Marketing Lead');
+
+    await user.click(screen.getByRole('button', { name: header }));
+
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('sort')).toBe(expected.sort);
+      expect(last.searchParams.get('dir')).toBe(expected.dir);
+    });
+    expect(screen.getByRole('columnheader', { name: header })).toHaveAttribute(
+      'aria-sort',
+      expected.dir === 'asc' ? 'ascending' : 'descending'
+    );
+    expect(screen.getByText(`10,605 in all categories, ${phrase}.`)).toBeInTheDocument();
+  });
+
+  it('a second click on the sorted header flips its direction', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Growth Marketing Lead');
+
+    await user.click(screen.getByRole('button', { name: 'Posted' }));
+    await screen.findByText(/newest posted first/);
+    await user.click(screen.getByRole('button', { name: 'Posted' }));
+
+    await waitFor(() => expect(lastJobsCall(fetchMock).searchParams.get('dir')).toBe('asc'));
+    expect(screen.getByText(/oldest posted first/)).toBeInTheDocument();
+  });
+
+  it('changing the sort goes back to page 1, and the sort survives a new selection', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(routedFetch({ jobs: { ...JOBS_BODY, total: 60 } }));
+    renderPage();
+    await screen.findByText('Growth Marketing Lead');
+
+    await user.click(screen.getByRole('button', { name: /next page/i }));
+    await waitFor(() => expect(lastJobsCall(fetchMock).searchParams.get('offset')).toBe('25'));
+
+    await user.click(screen.getByRole('button', { name: 'Posted' }));
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('sort')).toBe('posted');
+      expect(last.searchParams.get('offset')).toBe('0');
+    });
+
+    const group = screen.getByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /Growth/ }));
+    await waitFor(() => {
+      const last = lastJobsCall(fetchMock);
+      expect(last.searchParams.get('category')).toBe('growth');
+      expect(last.searchParams.get('sort')).toBe('posted');
+      expect(last.searchParams.get('dir')).toBe('desc');
+    });
+  });
+
+  it('shows the subcategory with its own confidence, and the posted date', async () => {
+    renderPage();
+
+    const sweRow = (await screen.findByText('Senior Platform Engineer')).closest('tr')!;
+    const cells = within(sweRow).getAllByRole('cell');
+    expect(cells[3]).toHaveTextContent('Backend0.80');
+    expect(cells[4]).toHaveTextContent('Nov 20, 2026');
+
+    const growthRow = screen.getByText('Growth Marketing Lead').closest('tr')!;
+    expect(within(growthRow).getAllByRole('cell')[3]).toHaveTextContent('—');
+  });
+
+  it('says when a row was corrected by hand', async () => {
+    fetchMock.mockImplementation(
+      routedFetch({
+        jobs: {
+          ...JOBS_BODY,
+          rows: [{ ...GROWTH_ROW, humanCorrectedAt: '2026-11-28T10:00:00Z' }],
+          total: 1,
+        },
+      })
+    );
+    renderPage();
+
+    expect(await screen.findByText(/acme, corrected by hand/)).toBeInTheDocument();
   });
 
   it('shows each label with its probability, and flags a title-only label', async () => {
@@ -280,13 +550,19 @@ describe('AdminEnrichmentPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('says so when a category has nothing below the threshold', async () => {
+  it('says so when a selection has no jobs, with or without the switch', async () => {
+    const user = userEvent.setup();
     fetchMock.mockImplementation(
-      routedFetch({ low: { rows: [], total: 0, limit: 25, offset: 0, threshold: 0.7 } })
+      routedFetch({ jobs: { rows: [], total: 0, limit: 25, offset: 0, threshold: 0.7 } })
     );
     renderPage();
 
+    expect(await screen.findByText('No labelled jobs.')).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Below 0.7 only' }));
     expect(await screen.findByText('No labels below 0.7.')).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Filter the list by category' });
+    await user.click(within(group).getByRole('button', { name: /Growth/ }));
+    expect(await screen.findByText('No labels below 0.7 in Growth.')).toBeInTheDocument();
   });
 
   it('shows a retryable error when the counts fail to load', async () => {
@@ -339,7 +615,7 @@ describe('AdminEnrichmentPage', () => {
         relabelled = true;
         return Promise.resolve(jsonResponse({}));
       }
-      if (url.includes('/enrichment/low-confidence')) {
+      if (isJobsList(url)) {
         const offset = new URL(url, 'http://localhost').searchParams.get('offset');
         if (offset === '25') {
           return Promise.resolve(
@@ -370,9 +646,8 @@ describe('AdminEnrichmentPage', () => {
     await user.click(within(row).getByRole('button', { name: 'Re-label' }));
 
     expect(await screen.findByText('Growth Marketing Lead')).toBeInTheDocument();
-    expect(screen.queryByText(/No labels below/)).not.toBeInTheDocument();
-    const calls = lowConfidenceCalls(fetchMock);
-    expect(calls[calls.length - 1].searchParams.get('offset')).toBe('0');
+    expect(screen.queryByText(/No labelled jobs/)).not.toBeInTheDocument();
+    expect(lastJobsCall(fetchMock).searchParams.get('offset')).toBe('0');
   });
 
   // ── The Correct dialog ───────────────────────────────────────────────────
@@ -489,14 +764,22 @@ describe('AdminEnrichmentPage', () => {
   // applies): `[]` + source='human' permanently ejects the row from the
   // subcategory backfill queue.
   const SWE_NULL_LOW = {
-    ...LOW_BODY,
-    rows: [{ ...SWE_ROW, subcategories: null, subcategoryConfidence: null }],
+    ...JOBS_BODY,
+    rows: [
+      {
+        ...SWE_ROW,
+        subcategories: null,
+        subcategoryConfidence: null,
+        shownSubcategory: null,
+        shownSubcategoryConfidence: null,
+      },
+    ],
     total: 1,
   };
 
   it('⚠ OMITS the key on a SWE row whose array is null and the picker untouched', async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(routedFetch({ low: SWE_NULL_LOW }));
+    fetchMock.mockImplementation(routedFetch({ jobs: SWE_NULL_LOW }));
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
     expect(inDialog().getByRole('combobox', { name: /subcategories/i })).toBeInTheDocument();
@@ -514,7 +797,7 @@ describe('AdminEnrichmentPage', () => {
 
   it('SENDS the key on a null-array SWE row once the picker is touched', async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(routedFetch({ low: SWE_NULL_LOW }));
+    fetchMock.mockImplementation(routedFetch({ jobs: SWE_NULL_LOW }));
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
 
@@ -610,5 +893,100 @@ describe('AdminEnrichmentPage', () => {
     const body = await postedCorrectionBody('j-2');
     expect(body.category).toBe('growth');
     expect('subcategories' in body).toBe(false);
+  });
+  // ── Phones ───────────────────────────────────────────────────────────────
+
+  describe('on a phone', () => {
+    beforeEach(() => vi.mocked(useIsMobile).mockReturnValue(true));
+
+    function jobItem(title: string): HTMLElement {
+      return screen.getByText(title).closest('li')!;
+    }
+
+    it('stacks each job as a list entry instead of a table', async () => {
+      renderPage();
+      const list = await screen.findByRole('list', { name: 'Labelled jobs' });
+
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+      const swe = jobItem('Senior Platform Engineer');
+      expect(within(swe).getByRole('link', { name: 'Senior Platform Engineer' })).toHaveAttribute(
+        'href',
+        'https://example.com/j-2'
+      );
+      expect(swe).toHaveTextContent(
+        'acme, no description (labelled from the title) · Posted Nov 20, 2026'
+      );
+      expect(swe).toHaveTextContent('Score0.50');
+      expect(swe).toHaveTextContent('Software Engineering0.97');
+      expect(swe).toHaveTextContent('Senior0.93');
+      expect(swe).toHaveTextContent('Backend0.80');
+      expect(within(swe).getByRole('button', { name: 'Correct' })).toBeInTheDocument();
+      expect(within(swe).getByRole('button', { name: 'Re-label' })).toBeInTheDocument();
+    });
+
+    it('sorts from the sort menu, since there are no headers', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('list', { name: 'Labelled jobs' });
+      expect(screen.queryByRole('button', { name: 'Posted' })).toBeNull();
+
+      const options = [
+        ['Most sure first', 'score', 'desc'],
+        ['Subcategory: least sure', 'subcategory', 'asc'],
+        ['Subcategory: most sure', 'subcategory', 'desc'],
+        ['Newest posted', 'posted', 'desc'],
+        ['Oldest posted', 'posted', 'asc'],
+      ] as const;
+      for (const [label, sort, dir] of options) {
+        await user.click(screen.getByRole('combobox', { name: 'Sort' }));
+        await user.click(
+          within(await screen.findByRole('listbox')).getByRole('option', { name: label })
+        );
+        await waitFor(() => {
+          const last = lastJobsCall(fetchMock);
+          expect(last.searchParams.get('sort')).toBe(sort);
+          expect(last.searchParams.get('dir')).toBe(dir);
+          expect(last.searchParams.get('offset')).toBe('0');
+        });
+      }
+
+      // Back to the default: answered from the cache, so check the screen.
+      await user.click(screen.getByRole('combobox', { name: 'Sort' }));
+      await user.click(
+        within(await screen.findByRole('listbox')).getByRole('option', { name: 'Least sure first' })
+      );
+      expect(
+        await screen.findByText('10,605 in all categories, least sure first.')
+      ).toBeInTheDocument();
+    });
+
+    it('keeps Correct and Re-label working from a list entry', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('list', { name: 'Labelled jobs' });
+
+      await user.click(
+        within(jobItem('Growth Marketing Lead')).getByRole('button', { name: 'Re-label' })
+      );
+      expect(await screen.findByText(/back to the labeller/)).toBeInTheDocument();
+
+      await user.click(
+        within(jobItem('Senior Platform Engineer')).getByRole('button', { name: 'Correct' })
+      );
+      expect(await screen.findByText('Correct labels')).toBeInTheDocument();
+      await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
+      const body = await postedCorrectionBody('j-2');
+      expect(body.subcategories).toEqual(['backend', 'full_stack']);
+    });
+
+    it('drops the page-size picker so the pager fits', async () => {
+      fetchMock.mockImplementation(routedFetch({ jobs: { ...JOBS_BODY, total: 60 } }));
+      renderPage();
+      await screen.findByRole('list', { name: 'Labelled jobs' });
+
+      expect(screen.queryByRole('combobox', { name: /rows per page/i })).toBeNull();
+      expect(screen.getByRole('button', { name: /next page/i })).toBeInTheDocument();
+    });
   });
 });

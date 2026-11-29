@@ -69,28 +69,30 @@ describe('/api/admin serverless function', () => {
     );
   });
 
-  it('forwards every list query param (limit, offset, category)', async () => {
+  it('forwards every list query param (paging, selection, switch, sort)', async () => {
     // The admin tables keep their whole view in the query string: the page,
-    // the size and the filter. A proxy that dropped one would answer 200 with
-    // the wrong rows (page 1, every category) and no error anywhere.
-    mockReq.query = {
-      path: ['enrichment', 'low-confidence'],
+    // the size, the selection and the sort. A proxy that dropped one would
+    // answer 200 with the wrong rows (page 1, every category, least sure
+    // first) and no error anywhere.
+    const view = {
       limit: '25',
       offset: '50',
       category: 'business_ops',
+      subcategory: 'finance_accounting',
+      noSubcategory: 'false',
+      lowOnly: 'true',
+      sort: 'subcategory',
+      dir: 'desc',
     };
+    mockReq.query = { path: ['enrichment', 'jobs'], ...view };
     fetchMock.mockResolvedValue(mockJsonResponse(200, { rows: [], total: 0 }));
 
     await handler(mockReq as VercelRequest, mockRes as VercelResponse);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const target = new URL(fetchMock.mock.calls[0][0] as string);
-    expect(target.pathname).toBe('/api/admin/enrichment/low-confidence');
-    expect(Object.fromEntries(target.searchParams)).toEqual({
-      limit: '25',
-      offset: '50',
-      category: 'business_ops',
-    });
+    expect(target.pathname).toBe('/api/admin/enrichment/jobs');
+    expect(Object.fromEntries(target.searchParams)).toEqual(view);
   });
 
   it.each([
@@ -99,6 +101,8 @@ describe('/api/admin serverless function', () => {
     'enrichment/ticks',
     'enrichment/recent',
     'enrichment/jobs/greenhouse_api/q-1/confirm',
+    // Replaced by `enrichment/jobs` (every labelled job, `lowOnly` narrows).
+    'enrichment/low-confidence',
   ])('refuses the retired enrichment route %s without calling the backend', async (path) => {
     mockReq.query = { path };
 
@@ -271,7 +275,7 @@ runProxyAllowlistGuard({
     ['locations/re-normalize-all', '/api/admin/locations/re-normalize-all'],
     ['locations/reverse', '/api/admin/locations/reverse'],
     ['enrichment/summary', '/api/admin/enrichment/summary'],
-    ['enrichment/low-confidence', '/api/admin/enrichment/low-confidence'],
+    ['enrichment/jobs', '/api/admin/enrichment/jobs'],
     [
       'enrichment/jobs/greenhouse:openai/q-1/correct',
       '/api/admin/enrichment/jobs/greenhouse:openai/q-1/correct',

@@ -533,11 +533,31 @@ function validateCanonicalLocation(loc: unknown, ctx: string, withPosition: bool
 
 // --- Enrichment types ------------------------------------------------------
 
-/** One category on GET /api/admin/enrichment/summary. */
-export interface EnrichmentCategoryCount {
-  slug: string;
+/** A labelled count and how many of those scored below the threshold. */
+export interface EnrichmentCount {
   labelled: number;
   lowConfidence: number;
+}
+
+/**
+ * One subcategory of a category on GET /api/admin/enrichment/summary. A job
+ * with two subcategories counts in both, so a category's subcategories can
+ * add up to more than it.
+ */
+export interface EnrichmentSubcategoryCount extends EnrichmentCount {
+  slug: string;
+}
+
+/** One category on GET /api/admin/enrichment/summary. */
+export interface EnrichmentCategoryCount extends EnrichmentCount {
+  slug: string;
+  /** Only the subcategories with labelled jobs, most first; `[]` when none. */
+  subcategories: EnrichmentSubcategoryCount[];
+  /**
+   * Its jobs with no subcategory (array null or empty). `null` means the
+   * category has no subcategories at all, so there is nothing to drill into.
+   */
+  noSubcategory: EnrichmentCount | null;
 }
 
 /**
@@ -553,8 +573,8 @@ export interface EnrichmentSummary {
 }
 
 /**
- * The fields the correction editor needs from a row. A low-confidence row is
- * one, so any row an admin can see is also a row they can correct.
+ * The fields the correction editor needs from a row. A listed job is one, so
+ * any row an admin can see is also a row they can correct.
  */
 export interface EnrichmentCorrectionTarget {
   sourceId: string;
@@ -575,8 +595,8 @@ export interface EnrichmentCorrectionTarget {
   classifyReasoning: string | null;
 }
 
-/** One row of GET /api/admin/enrichment/low-confidence, least sure first. */
-export interface EnrichmentLowConfidenceRow extends EnrichmentCorrectionTarget {
+/** One row of GET /api/admin/enrichment/jobs. */
+export interface EnrichmentJobRow extends EnrichmentCorrectionTarget {
   url: string | null;
   /**
    * The model's probability for the category and for the level, parsed from
@@ -586,21 +606,44 @@ export interface EnrichmentLowConfidenceRow extends EnrichmentCorrectionTarget {
    */
   categoryConfidence: number | null;
   levelConfidence: number | null;
+  /**
+   * The subcategory the row shows and the `subcategory` sort orders by: the
+   * selected subcategory and ITS own probability when the request names one,
+   * else the primary and `subcategoryConfidence`. Null when there is none.
+   */
+  shownSubcategory: string | null;
+  shownSubcategoryConfidence: number | null;
   enrichedAt: string | null;
+  /** Set when an admin corrected the labels; such a row is never low confidence. */
+  humanCorrectedAt: string | null;
+  /** When the job was posted (`first_seen_at`). */
+  firstSeenAt: string;
 }
 
-export interface EnrichmentLowConfidenceResponse {
-  rows: EnrichmentLowConfidenceRow[];
+export interface EnrichmentJobsResponse {
+  rows: EnrichmentJobRow[];
   total: number;
   limit: number;
   offset: number;
   threshold: number;
 }
 
-export interface EnrichmentLowConfidenceArgs {
+/** What the jobs listing sorts by: the row score, the shown subcategory's probability, or the posted date. */
+export type EnrichmentJobSortKey = 'score' | 'subcategory' | 'posted';
+export type EnrichmentSortDirection = 'asc' | 'desc';
+
+export interface EnrichmentJobsArgs {
   limit: number;
   offset: number;
   category?: string;
+  /** Needs `category`, and must be one of its subcategories (the backend 422s). */
+  subcategory?: string;
+  /** The category's jobs with no subcategory. Needs a category that has them. */
+  noSubcategory?: boolean;
+  /** Only the labels scored below the threshold. */
+  lowOnly: boolean;
+  sort: EnrichmentJobSortKey;
+  dir: EnrichmentSortDirection;
 }
 
 /** POST .../correct request body. */
@@ -666,7 +709,7 @@ export const adminApi = createApi({
     'LocationAliases',
     'LocationProblemJobs',
     'EnrichmentSummary',
-    'EnrichmentLowConfidence',
+    'EnrichmentJobs',
     'AdminCustomCompanies',
     'AdminCustomCompanyAttempts',
 
@@ -1195,33 +1238,56 @@ export const adminApi = createApi({
         if (!Array.isArray(res.categories)) {
           throw new Error(`${ctx}: categories must be an array`);
         }
-        for (const cat of res.categories) {
-          if (
-            !isRecord(cat) ||
-            typeof cat.slug !== 'string' ||
-            typeof cat.labelled !== 'number' ||
-            typeof cat.lowConfidence !== 'number'
-          ) {
+        const isCount = (v: unknown): v is EnrichmentCount =>
+          isRecord(v) && typeof v.labelled === 'number' && typeof v.lowConfidence === 'number';
+        const categories = res.categories.map((cat: unknown): EnrichmentCategoryCount => {
+          if (!isCount(cat) || !isRecord(cat) || typeof cat.slug !== 'string') {
             throw new Error(`${ctx}: malformed category`);
           }
-        }
-        return res as unknown as EnrichmentSummary;
+          // An older backend (Vercel deploys before Railway) sends neither
+          // key: read that as "nothing to drill into", not as an error.
+          const subs = cat.subcategories ?? [];
+          if (
+            !Array.isArray(subs) ||
+            !subs.every((sub) => isCount(sub) && isRecord(sub) && typeof sub.slug === 'string')
+          ) {
+            throw new Error(`${ctx}: malformed subcategories`);
+          }
+          const none = cat.noSubcategory ?? null;
+          if (none !== null && !isCount(none)) {
+            throw new Error(`${ctx}: malformed noSubcategory`);
+          }
+          return {
+            slug: cat.slug,
+            labelled: cat.labelled,
+            lowConfidence: cat.lowConfidence,
+            subcategories: subs as EnrichmentSubcategoryCount[],
+            noSubcategory: none,
+          };
+        });
+        return { ...(res as unknown as EnrichmentSummary), categories };
       },
       providesTags: ['EnrichmentSummary'],
     }),
 
-    listEnrichmentLowConfidence: builder.query<
-      EnrichmentLowConfidenceResponse,
-      EnrichmentLowConfidenceArgs
-    >({
-      query: ({ limit, offset, category }) => ({
-        url: '/enrichment/low-confidence',
-        params: { limit, offset, ...(category ? { category } : {}) },
+    listEnrichmentJobs: builder.query<EnrichmentJobsResponse, EnrichmentJobsArgs>({
+      query: ({ limit, offset, category, subcategory, noSubcategory, lowOnly, sort, dir }) => ({
+        url: '/enrichment/jobs',
+        params: {
+          limit,
+          offset,
+          ...(category ? { category } : {}),
+          ...(subcategory ? { subcategory } : {}),
+          ...(noSubcategory ? { noSubcategory: true } : {}),
+          lowOnly,
+          sort,
+          dir,
+        },
       }),
-      transformResponse: (res: unknown): EnrichmentLowConfidenceResponse => {
+      transformResponse: (res: unknown): EnrichmentJobsResponse => {
         // The only ErrorBoundary is app-root, so a field that renders as a
-        // React child (or through toFixed) must be checked here, not trusted.
-        const ctx = 'Invalid /api/admin/enrichment/low-confidence response';
+        // React child (or through toFixed / new Date) must be checked here.
+        const ctx = 'Invalid /api/admin/enrichment/jobs response';
         if (!isRecord(res) || !Array.isArray(res.rows)) {
           throw new Error(ctx);
         }
@@ -1234,7 +1300,8 @@ export const adminApi = createApi({
           if (
             !isRecord(row) ||
             typeof row.sourceId !== 'string' ||
-            typeof row.jobListingId !== 'string'
+            typeof row.jobListingId !== 'string' ||
+            typeof row.firstSeenAt !== 'string'
           ) {
             throw new Error(`${ctx}: malformed row`);
           }
@@ -1253,6 +1320,7 @@ export const adminApi = createApi({
             'categoryConfidence',
             'levelConfidence',
             'subcategoryConfidence',
+            'shownSubcategoryConfidence',
           ] as const) {
             const val = row[field];
             if (val !== null && val !== undefined && typeof val !== 'number') {
@@ -1265,8 +1333,10 @@ export const adminApi = createApi({
             'url',
             'category',
             'level',
+            'shownSubcategory',
             'classifyReasoning',
             'enrichedAt',
+            'humanCorrectedAt',
           ] as const) {
             const val = row[field];
             if (val !== null && val !== undefined && typeof val !== 'string') {
@@ -1274,9 +1344,9 @@ export const adminApi = createApi({
             }
           }
         }
-        return res as unknown as EnrichmentLowConfidenceResponse;
+        return res as unknown as EnrichmentJobsResponse;
       },
-      providesTags: ['EnrichmentLowConfidence'],
+      providesTags: ['EnrichmentJobs'],
     }),
 
     // Runtime settings. The backend materializes a default row for every
@@ -1327,7 +1397,7 @@ export const adminApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['EnrichmentSummary', 'EnrichmentLowConfidence'],
+      invalidatesTags: ['EnrichmentSummary', 'EnrichmentJobs'],
     }),
 
     reenrichEnrichmentJob: builder.mutation<
@@ -1338,7 +1408,7 @@ export const adminApi = createApi({
         url: `/enrichment/jobs/${encodeURIComponent(sourceId)}/${encodeURIComponent(jobListingId)}/reenrich`,
         method: 'POST',
       }),
-      invalidatesTags: ['EnrichmentSummary', 'EnrichmentLowConfidence'],
+      invalidatesTags: ['EnrichmentSummary', 'EnrichmentJobs'],
     }),
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1460,7 +1530,7 @@ export const {
   useOverrideAliasMutation,
   useRenormalizeJobMutation,
   useGetEnrichmentSummaryQuery,
-  useListEnrichmentLowConfidenceQuery,
+  useListEnrichmentJobsQuery,
   useCorrectEnrichmentMutation,
   useReenrichEnrichmentJobMutation,
   useGetAdminCustomCompaniesQuery,

@@ -1251,15 +1251,33 @@ class JobSearchResponse(BaseModel):
 # --- Enrichment MONITOR models (admin oversight of the labelling pipeline) ----
 
 
-class AdminEnrichmentCategoryCount(BaseModel):
-    """One category's slice of the summary. Both counts are OPEN jobs labelled
-    by the current labeller (the backend Decider task)."""
+class AdminEnrichmentCount(BaseModel):
+    """A labelled count and how many of those are low confidence."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    slug: str
     labelled: int = Field(ge=0)
     low_confidence: int = Field(ge=0)
+
+
+class AdminEnrichmentSubcategoryCount(AdminEnrichmentCount):
+    """One subcategory of a category. A job with two subcategories counts in
+    both, so a category's subcategories can add up to more than it."""
+
+    slug: str
+
+
+class AdminEnrichmentCategoryCount(AdminEnrichmentCount):
+    """One category's slice of the summary. Every count is OPEN jobs labelled
+    by the current labeller (the backend Decider task)."""
+
+    slug: str
+    # Only subcategories with labelled jobs, most first. `[]` for a category
+    # that has none (Product Manager, Data Scientist).
+    subcategories: list[AdminEnrichmentSubcategoryCount] = Field(default_factory=list)
+    # Its jobs whose array is NULL or empty. `None` (not zero) means the
+    # category has no subcategories at all, so there is nothing to drill into.
+    no_subcategory: AdminEnrichmentCount | None = None
 
 
 class AdminEnrichmentSummaryResponse(BaseModel):
@@ -1275,8 +1293,8 @@ class AdminEnrichmentSummaryResponse(BaseModel):
     categories: list[AdminEnrichmentCategoryCount]
 
 
-class AdminEnrichmentLowConfidenceRow(BaseModel):
-    """One low-confidence Decider label (job_enrichment ⋈ job_listings)."""
+class AdminEnrichmentJobRow(BaseModel):
+    """One Decider-labelled job (job_enrichment ⋈ job_listings)."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -1293,7 +1311,14 @@ class AdminEnrichmentLowConfidenceRow(BaseModel):
     # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
     # nothing applies) are different facts.
     subcategories: list[str] | None = None
+    # The PRIMARY subcategory's probability, as stored.
     subcategory_confidence: float | None = None
+    # The subcategory the row shows, and the number the `subcategory` sort
+    # orders by: the selected subcategory and ITS probability (parsed from
+    # `classify_reasoning`) when the request names one, else the primary and
+    # `subcategory_confidence`. Null when the row has no subcategory.
+    shown_subcategory: str | None = None
+    shown_subcategory_confidence: float | None = None
     tags: list[str] = Field(default_factory=list)
     # The lower of the two below (clamped to 0.5 for a title-only label).
     classify_confidence: float | None = None
@@ -1302,14 +1327,19 @@ class AdminEnrichmentLowConfidenceRow(BaseModel):
     level_confidence: float | None = None
     classify_reasoning: str | None = None
     enriched_at: datetime | None = None
+    # Set when an admin corrected the labels. A corrected row is never low
+    # confidence, whatever its model score says.
+    human_corrected_at: datetime | None = None
+    # When the job was posted (the effective posted date; the recency sort).
+    first_seen_at: datetime
 
 
-class AdminEnrichmentLowConfidenceResponse(BaseModel):
-    """GET /api/admin/enrichment/low-confidence — paginated queue."""
+class AdminEnrichmentJobsResponse(BaseModel):
+    """GET /api/admin/enrichment/jobs — one page of labelled jobs."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    rows: list[AdminEnrichmentLowConfidenceRow]
+    rows: list[AdminEnrichmentJobRow]
     total: int = Field(ge=0)
     limit: int = Field(ge=1)
     offset: int = Field(ge=0)

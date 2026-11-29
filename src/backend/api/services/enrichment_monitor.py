@@ -1,6 +1,6 @@
 """Admin + internal SQL for observing/steering the enrichment pipeline.
 
-Backs the admin enrichment endpoints (summary / low-confidence queue / correct
+Backs the admin enrichment endpoints (summary / labelled-jobs listing / correct
 / re-enrich / subcategory reset), the jobs facets catalog (``get_facets``) and
 the Decider task's tick (``record_tick``). Read functions are SELECT-only and
 never commit (``conn.rollback()`` in a ``finally`` so the pooled connection is
@@ -30,6 +30,8 @@ from .enrichment_writer import (
     LEVEL_SLUGS,
     MAX_SUBCATEGORIES,
     MAX_TAGS_PER_JOB,
+    SUBCATEGORIES_BY_CATEGORY,
+    SUBCATEGORY_SLUGS,
     SUBCATEGORY_SOURCES,
     subcategories_for,
 )
@@ -75,7 +77,7 @@ def _regclass(cur: Any, name: str) -> bool:
     return scalar(cur.fetchone(), "oid") is not None
 
 
-# --- The current labeller's output: summary + low-confidence queue ------------
+# --- The current labeller's output: summary + labelled-jobs listing ----------
 #
 # "Labelled" means labelled by the CURRENT labeller, the backend Decider task.
 # It stamps `job_enrichment.taxonomy_version` with `Rubric.provenance`
@@ -133,11 +135,53 @@ def parse_decider_confidences(reasoning: str | None) -> tuple[float | None, floa
     return value(match["category"]), value(match["level"])
 
 
+def _subcategory_breakdown(cur: Any) -> dict[str, dict[str, Any]]:
+    """Per category that HAS subcategories: labelled and low-confidence counts
+    for each of its subcategories, plus the "none" bucket (array NULL or empty).
+
+    `unnest` under a LEFT JOIN LATERAL gives one row per (job, slug) and one
+    NULL-slug row for a job with no slugs, so a job with two subcategories is
+    counted under BOTH. The rows of one category can therefore add up to more
+    than the category. A slug that does not belong to the row's category (the
+    writer never stores one) is left out rather than invented as a row the
+    jobs listing would 422."""
+    cur.execute(
+        "SELECT jl.enrichment_category AS category, s.slug AS slug, "
+        "COUNT(*) AS labelled, "
+        f"COUNT(*) FILTER (WHERE {_LOW_CONFIDENCE_WHERE}) AS low_confidence "
+        f"{_LABELLED_FROM}"
+        "LEFT JOIN LATERAL unnest(jl.enrichment_subcategories) AS s(slug) ON true "
+        f"WHERE {_LABELLED_WHERE} AND jl.enrichment_category = ANY(%s) "
+        "GROUP BY jl.enrichment_category, s.slug",
+        (LOW_CONFIDENCE_THRESHOLD, _prefix_pattern(), sorted(SUBCATEGORIES_BY_CATEGORY)),
+    )
+    out: dict[str, dict[str, Any]] = {
+        category: {"subcategories": [], "no_subcategory": {"labelled": 0, "low_confidence": 0}}
+        for category in SUBCATEGORIES_BY_CATEGORY
+    }
+    for r in cur.fetchall():
+        bucket = out[r["category"]]
+        counts = {"labelled": int(r["labelled"]), "low_confidence": int(r["low_confidence"])}
+        if r["slug"] is None:
+            bucket["no_subcategory"] = counts
+        elif r["slug"] in SUBCATEGORIES_BY_CATEGORY[r["category"]]:
+            bucket["subcategories"].append({"slug": r["slug"], **counts})
+    for bucket in out.values():
+        bucket["subcategories"].sort(key=lambda c: (-c["labelled"], c["slug"]))
+    return out
+
+
 def get_labelling_summary(conn: Connection) -> dict[str, Any]:
     """How many OPEN jobs the Decider has labelled, and how many of those are
-    low confidence, overall and per category (snake_case keys; the router's
-    Pydantic model camelCases them). Categories with no labelled rows are
-    left out; the rest are ordered by labelled DESC, then slug."""
+    low confidence, overall, per category and per subcategory (snake_case
+    keys; the router's Pydantic model camelCases them). Categories with no
+    labelled rows are left out; the rest are ordered by labelled DESC, then
+    slug, and so are each category's subcategories.
+
+    A category WITH subcategories carries `subcategories` (only the ones with
+    labelled rows) and a `no_subcategory` bucket (always present, possibly
+    zero). A category without them carries `[]` and `None`, and `None` is how
+    a caller tells the two apart."""
     cur = conn.cursor()
     try:
         cur.execute("SELECT COUNT(*) AS n FROM job_listings WHERE status = 'OPEN'")
@@ -151,13 +195,16 @@ def get_labelling_summary(conn: Connection) -> dict[str, Any]:
             "ORDER BY labelled DESC, slug ASC",
             (LOW_CONFIDENCE_THRESHOLD, _prefix_pattern()),
         )
+        category_rows = cur.fetchall()
+        breakdown = _subcategory_breakdown(cur)
         categories = [
             {
                 "slug": r["slug"],
                 "labelled": int(r["labelled"]),
                 "low_confidence": int(r["low_confidence"]),
+                **breakdown.get(r["slug"], {"subcategories": [], "no_subcategory": None}),
             }
-            for r in cur.fetchall()
+            for r in category_rows
         ]
         return {
             "open_total": open_total,
@@ -171,20 +218,153 @@ def get_labelling_summary(conn: Connection) -> dict[str, Any]:
         conn.rollback()
 
 
-def list_low_confidence(
-    conn: Connection, *, limit: int, offset: int, category: str | None = None
-) -> tuple[list[dict[str, Any]], int]:
-    """One page of low-confidence Decider labels on OPEN jobs (rows, total),
-    least confident first.
+# --- The labelled-jobs listing ------------------------------------------------
+#
+# Every sort key the listing accepts, mapped to the column of the paging
+# subquery it orders by. Client input only ever picks a KEY from this map; the
+# SQL text is always one of these literals.
+JOB_SORT_COLUMNS: dict[str, str] = {
+    "score": "classify_confidence",
+    "subcategory": "shown_subcategory_confidence",
+    "posted": "first_seen_at",
+}
+JOB_SORT_DIRECTIONS: dict[str, str] = {"asc": "ASC", "desc": "DESC"}
 
-    The composite-PK tail of the ORDER BY is required, not tidy: confidences
-    tie constantly (every title-only label is exactly 0.5), and OFFSET paging
-    over an unspecified order duplicates some rows and hides others."""
-    where = f"{_LABELLED_WHERE} AND {_LOW_CONFIDENCE_WHERE}"
-    params: list[Any] = [_prefix_pattern(), LOW_CONFIDENCE_THRESHOLD]
-    if category:
+_SLUG_RE = re.compile(r"^[a-z_]+$")
+
+
+class EnrichmentQueryError(ValueError):
+    """A jobs-listing request that names an impossible selection (a
+    subcategory of another category, "no subcategory" for a category that has
+    none) or an unknown sort. The router maps it to a 422."""
+
+
+def subcategory_probability_pattern(slug: str) -> str:
+    """A Postgres regex whose one capture group is ``slug``'s own probability
+    in a Decider reasoning line.
+
+    `decider.labels.reasoning()` lists every decided slug with its probability,
+    e.g. ``...; subcategories sales 0.85, finance_accounting 0.40`` and maybe a
+    ``(shipped [...])`` note. The pattern walks the list item by item from
+    ``; subcategories `` so it never matches inside a longer slug or inside the
+    note (whose slugs carry quotes and no number). A slug missing from the
+    list, or listed with ``?``, does not match, which reads as NULL in SQL.
+    Verified against every labelled prod row on 2026-11-29: the primary slug's
+    parsed value matches the stored ``subcategory_confidence`` (to the two
+    places the line is written with) on all 23,092.
+
+    ``slug`` must be a known subcategory: it is part of the pattern text."""
+    if slug not in SUBCATEGORY_SLUGS or not _SLUG_RE.match(slug):
+        raise EnrichmentQueryError(f"unknown subcategory {slug!r}")
+    return (
+        r"; subcategories (?:[a-z_]+ (?:\d+(?:\.\d+)?|\?), )*"
+        + slug
+        + r" (\d+(?:\.\d+)?)"
+    )
+
+
+def _job_order_by(sort: str, direction: str, prefix: str = "") -> str:
+    """ORDER BY text for the listing, from the two allowlists only.
+
+    NULLS LAST in both directions, so a row with nothing to sort on (no
+    subcategory, no parsed probability) always sits at the end. The tail is
+    the composite primary key: scores tie constantly (every title-only label
+    is exactly 0.5), and OFFSET paging over an unspecified order repeats some
+    rows and hides others. Score and subcategory sorts break ties newest
+    posted first."""
+    try:
+        column = JOB_SORT_COLUMNS[sort]
+        sql_dir = JOB_SORT_DIRECTIONS[direction]
+    except KeyError:
+        raise EnrichmentQueryError(f"unknown sort {sort!r} {direction!r}") from None
+    p = prefix
+    if sort == "posted":
+        return (
+            f"{p}{column} {sql_dir} NULLS LAST, "
+            f"{p}source_id {sql_dir}, {p}job_listing_id {sql_dir}"
+        )
+    return (
+        f"{p}{column} {sql_dir} NULLS LAST, {p}first_seen_at DESC, "
+        f"{p}source_id ASC, {p}job_listing_id ASC"
+    )
+
+
+def _validate_selection(
+    category: str | None, subcategory: str | None, no_subcategory: bool
+) -> None:
+    if subcategory is not None and no_subcategory:
+        raise EnrichmentQueryError("pick a subcategory or no subcategory, not both")
+    if subcategory is not None:
+        if category is None:
+            raise EnrichmentQueryError("a subcategory needs its category")
+        if subcategory not in subcategories_for(category):
+            raise EnrichmentQueryError(
+                f"{subcategory!r} is not a subcategory of {category!r}"
+            )
+    if no_subcategory:
+        if category is None:
+            raise EnrichmentQueryError("no subcategory needs a category")
+        if not subcategories_for(category):
+            raise EnrichmentQueryError(f"{category!r} has no subcategories")
+
+
+def list_labelled_jobs(
+    conn: Connection,
+    *,
+    limit: int,
+    offset: int,
+    category: str | None = None,
+    subcategory: str | None = None,
+    no_subcategory: bool = False,
+    low_only: bool = False,
+    sort: str = "score",
+    direction: str = "asc",
+) -> tuple[list[dict[str, Any]], int]:
+    """One page of OPEN jobs the Decider labelled (rows, total), in one
+    selection: all, a category, a subcategory of it, or its jobs with no
+    subcategory. ``low_only`` keeps the low-confidence ones.
+
+    Each row carries a SHOWN subcategory and its probability, which is also
+    what the ``subcategory`` sort orders by: the selected subcategory's own
+    probability, parsed from the reasoning line (so a job where it is the
+    second slug shows ITS number, not the primary's), else the primary slug
+    and the stored ``subcategory_confidence``.
+
+    The page is picked in a narrow subquery and only its rows are joined to
+    companies and tags. Selecting those for every row made OFFSET pay for all
+    the rows it skipped: 399 ms at offset 23,000 on prod, 80 ms this way."""
+    _validate_selection(category, subcategory, no_subcategory)
+    order_inner = _job_order_by(sort, direction)
+    order_outer = _job_order_by(sort, direction, prefix="p.")
+
+    where = _LABELLED_WHERE
+    params: list[Any] = [_prefix_pattern()]
+    if low_only:
+        where += f" AND {_LOW_CONFIDENCE_WHERE}"
+        params.append(LOW_CONFIDENCE_THRESHOLD)
+    if category is not None:
         where += " AND jl.enrichment_category = %s"
         params.append(category)
+    if subcategory is not None:
+        where += " AND jl.enrichment_subcategories @> ARRAY[%s]::text[]"
+        params.append(subcategory)
+    if no_subcategory:
+        where += " AND COALESCE(cardinality(jl.enrichment_subcategories), 0) = 0"
+
+    if subcategory is not None:
+        shown_sql = (
+            "%s::text AS shown_subcategory, "
+            "substring(je.classify_reasoning from %s)::float8 "
+            "AS shown_subcategory_confidence"
+        )
+        shown_params: list[Any] = [subcategory, subcategory_probability_pattern(subcategory)]
+    else:
+        shown_sql = (
+            "jl.enrichment_subcategories[1] AS shown_subcategory, "
+            "CASE WHEN cardinality(jl.enrichment_subcategories) > 0 "
+            "THEN je.subcategory_confidence END AS shown_subcategory_confidence"
+        )
+        shown_params = []
 
     cur = conn.cursor()
     try:
@@ -201,13 +381,23 @@ def list_low_confidence(
             "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
             "  WHERE job_tags.source_id = je.source_id "
             "  AND job_tags.job_listing_id = je.job_listing_id), '[]'::json) AS tags, "
-            "je.classify_confidence, je.classify_reasoning, je.enriched_at "
-            f"{_LABELLED_FROM}LEFT JOIN companies c ON c.id = jl.company "
-            f"WHERE {where} "
-            "ORDER BY je.classify_confidence ASC NULLS LAST, je.enriched_at DESC, "
-            "je.source_id ASC, je.job_listing_id ASC "
-            "LIMIT %s OFFSET %s",
-            tuple(params) + (limit, offset),
+            "je.classify_confidence, je.classify_reasoning, je.enriched_at, "
+            "je.human_corrected_at, jl.first_seen_at, "
+            "p.shown_subcategory, p.shown_subcategory_confidence "
+            "FROM ("
+            "  SELECT je.source_id, je.job_listing_id, je.classify_confidence, "
+            f"  jl.first_seen_at, {shown_sql} "
+            f"  {_LABELLED_FROM}WHERE {where} "
+            # Bare output-column names: they resolve to this subquery's own
+            # select list, not to je/jl.
+            f"  ORDER BY {order_inner} LIMIT %s OFFSET %s"
+            ") p "
+            "JOIN job_enrichment je ON je.source_id = p.source_id "
+            "  AND je.job_listing_id = p.job_listing_id "
+            "JOIN job_listings jl ON jl.source_id = p.source_id AND jl.id = p.job_listing_id "
+            "LEFT JOIN companies c ON c.id = jl.company "
+            f"ORDER BY {order_outer}",
+            tuple(shown_params) + tuple(params) + (limit, offset),
         )
         rows = []
         for r in cur.fetchall():
@@ -544,7 +734,7 @@ def reset_subcategories(
     ``job_enrichment.subcategory_confidence`` is cleared for the same rows.
     It scores the very label being withdrawn, so leaving it would strand a
     confidence beside a NULL array — the disagreement §1.2 forbids, and one the
-    admin low-confidence table renders.
+    admin labelled-jobs table renders.
 
     Owns commit/rollback, like the other mutations in this module.
     """

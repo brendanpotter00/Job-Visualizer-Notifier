@@ -328,9 +328,7 @@ describe('adminApi', () => {
   // ───────────────────────────────────────────────────────────────────────────
 
   it('GETs /api/admin/users/{id}/visits with the admin Bearer token', async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({ visits: [], totalVisitCount: 0, truncated: false })
-    );
+    fetchMock.mockResolvedValue(jsonResponse({ visits: [], totalVisitCount: 0, truncated: false }));
     const store = makeStore(() => Promise.resolve('test-admin-token'));
 
     await store.dispatch(adminApi.endpoints.getUserVisits.initiate({ userId: 'u1' }));
@@ -958,14 +956,29 @@ describe('adminApi', () => {
         lowConfidence: 2988,
         threshold: 0.7,
         categories: [
-          { slug: 'business_ops', labelled: 4383, lowConfidence: 1266 },
-          { slug: 'software_engineering', labelled: 3049, lowConfidence: 642 },
+          {
+            slug: 'business_ops',
+            labelled: 4383,
+            lowConfidence: 1266,
+            subcategories: [
+              { slug: 'sales', labelled: 1856, lowConfidence: 601 },
+              { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+            ],
+            noSubcategory: { labelled: 1033, lowConfidence: 556 },
+          },
+          {
+            slug: 'product_manager',
+            labelled: 530,
+            lowConfidence: 299,
+            subcategories: [],
+            noSubcategory: null,
+          },
         ],
         ...overrides,
       };
     }
 
-    function makeLowConfidenceRow(overrides: Record<string, unknown> = {}) {
+    function makeJobRow(overrides: Record<string, unknown> = {}) {
       return {
         sourceId: 'greenhouse_api',
         jobListingId: 'j-1',
@@ -980,15 +993,20 @@ describe('adminApi', () => {
         classifyConfidence: 0.31,
         categoryConfidence: 0.98,
         levelConfidence: 0.31,
-        classifyReasoning: 'decider r3: category business_ops 0.98; level mid 0.31; subcategories none',
+        classifyReasoning:
+          'decider r3: category business_ops 0.98; level mid 0.31; subcategories none',
         enrichedAt: '2026-11-29T03:00:00Z',
+        shownSubcategory: null,
+        shownSubcategoryConfidence: null,
+        humanCorrectedAt: null,
+        firstSeenAt: '2026-11-12T16:10:31Z',
         ...overrides,
       };
     }
 
-    function makeLowConfidenceBody(overrides: Record<string, unknown> = {}) {
+    function makeJobsBody(overrides: Record<string, unknown> = {}) {
       return {
-        rows: [makeLowConfidenceRow()],
+        rows: [makeJobRow()],
         total: 1,
         limit: 25,
         offset: 0,
@@ -1013,7 +1031,62 @@ describe('adminApi', () => {
         slug: 'business_ops',
         labelled: 4383,
         lowConfidence: 1266,
+        subcategories: [
+          { slug: 'sales', labelled: 1856, lowConfidence: 601 },
+          { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+        ],
+        noSubcategory: { labelled: 1033, lowConfidence: 556 },
       });
+      expect(result.data?.categories[1].noSubcategory).toBeNull();
+    });
+
+    it('getEnrichmentSummary reads an older backend (no subcategory keys) as nothing to drill into', async () => {
+      // Vercel deploys before Railway: for a few minutes the new page reads
+      // the old summary. It must render, not error.
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          makeSummaryBody({
+            categories: [{ slug: 'business_ops', labelled: 4383, lowConfidence: 1266 }],
+          })
+        )
+      );
+      const store = makeStore(() => Promise.resolve('test-admin-token'));
+
+      const result = await store.dispatch(adminApi.endpoints.getEnrichmentSummary.initiate());
+
+      expect(result.error).toBeUndefined();
+      expect(result.data?.categories[0]).toEqual({
+        slug: 'business_ops',
+        labelled: 4383,
+        lowConfidence: 1266,
+        subcategories: [],
+        noSubcategory: null,
+      });
+    });
+
+    it.each([
+      [
+        'a subcategory count is a string',
+        { subcategories: [{ slug: 'sales', labelled: '3', lowConfidence: 1 }] },
+      ],
+      ['a subcategory has no slug', { subcategories: [{ labelled: 3, lowConfidence: 1 }] }],
+      ['subcategories is not an array', { subcategories: 'sales' }],
+      ['noSubcategory is malformed', { noSubcategory: { labelled: 3 } }],
+    ])('getEnrichmentSummary THROWS when %s', async (_name, overrides) => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          makeSummaryBody({
+            categories: [
+              { slug: 'business_ops', labelled: 4383, lowConfidence: 1266, ...overrides },
+            ],
+          })
+        )
+      );
+      const store = makeStore(() => Promise.resolve('test-admin-token'));
+
+      const result = await store.dispatch(adminApi.endpoints.getEnrichmentSummary.initiate());
+
+      expect(result.error).toBeDefined();
     });
 
     it('getEnrichmentSummary THROWS when a count arrives as a string', async () => {
@@ -1037,52 +1110,31 @@ describe('adminApi', () => {
       expect(result.error).toBeDefined();
     });
 
-    // ── listEnrichmentLowConfidence ────────────────────────────────────────
+    // ── listEnrichmentJobs ─────────────────────────────────────────────────
 
-    it('listEnrichmentLowConfidence sends limit/offset/category and unwraps the rows', async () => {
-      fetchMock.mockResolvedValue(jsonResponse(makeLowConfidenceBody()));
-      const store = makeStore(() => Promise.resolve('test-admin-token'));
+    const JOBS_ARGS = {
+      limit: 25,
+      offset: 0,
+      lowOnly: false,
+      sort: 'score',
+      dir: 'asc',
+    } as const;
 
-      const result = await store.dispatch(
-        adminApi.endpoints.listEnrichmentLowConfidence.initiate({
-          limit: 25,
-          offset: 50,
-          category: 'business_ops',
-        })
+    function jobsUrl(): URL {
+      return new URL(
+        urlFromInput((fetchMock.mock.calls[0] as [unknown, unknown])[0]),
+        'http://localhost'
       );
+    }
 
-      const url = new URL(urlFromInput((fetchMock.mock.calls[0] as [unknown, unknown])[0]), 'http://localhost');
-      expect(url.pathname).toBe('/api/admin/enrichment/low-confidence');
-      expect(url.searchParams.get('limit')).toBe('25');
-      expect(url.searchParams.get('offset')).toBe('50');
-      expect(url.searchParams.get('category')).toBe('business_ops');
-      expect(result.data?.rows[0].levelConfidence).toBe(0.31);
-    });
-
-    it('listEnrichmentLowConfidence OMITS category when none is selected', async () => {
-      fetchMock.mockResolvedValue(jsonResponse(makeLowConfidenceBody()));
-      const store = makeStore(() => Promise.resolve('test-admin-token'));
-
-      await store.dispatch(
-        adminApi.endpoints.listEnrichmentLowConfidence.initiate({ limit: 25, offset: 0 })
-      );
-
-      const url = new URL(urlFromInput((fetchMock.mock.calls[0] as [unknown, unknown])[0]), 'http://localhost');
-      expect(url.searchParams.has('category')).toBe(false);
-    });
-
-    it('listEnrichmentLowConfidence accepts null probabilities, title, url and subcategories', async () => {
+    it('listEnrichmentJobs sends the selection, switch, sort and paging and unwraps the rows', async () => {
       fetchMock.mockResolvedValue(
         jsonResponse(
-          makeLowConfidenceBody({
+          makeJobsBody({
             rows: [
-              makeLowConfidenceRow({
-                title: null,
-                url: null,
-                categoryConfidence: null,
-                levelConfidence: null,
-                subcategories: ['backend'],
-                subcategoryConfidence: 0.8,
+              makeJobRow({
+                shownSubcategory: 'finance_accounting',
+                shownSubcategoryConfidence: 0.28,
               }),
             ],
           })
@@ -1091,40 +1143,120 @@ describe('adminApi', () => {
       const store = makeStore(() => Promise.resolve('test-admin-token'));
 
       const result = await store.dispatch(
-        adminApi.endpoints.listEnrichmentLowConfidence.initiate({ limit: 25, offset: 0 })
+        adminApi.endpoints.listEnrichmentJobs.initiate({
+          limit: 25,
+          offset: 50,
+          category: 'business_ops',
+          subcategory: 'finance_accounting',
+          lowOnly: true,
+          sort: 'subcategory',
+          dir: 'desc',
+        })
+      );
+
+      const url = jobsUrl();
+      expect(url.pathname).toBe('/api/admin/enrichment/jobs');
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        limit: '25',
+        offset: '50',
+        category: 'business_ops',
+        subcategory: 'finance_accounting',
+        lowOnly: 'true',
+        sort: 'subcategory',
+        dir: 'desc',
+      });
+      expect(getAuthHeader(fetchMock.mock.calls[0] as [unknown, unknown])).toBe(
+        'Bearer test-admin-token'
+      );
+      expect(result.data?.rows[0].shownSubcategoryConfidence).toBe(0.28);
+      expect(result.data?.rows[0].firstSeenAt).toBe('2026-11-12T16:10:31Z');
+    });
+
+    it('listEnrichmentJobs omits an empty selection and sends noSubcategory only when set', async () => {
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(makeJobsBody())));
+      const store = makeStore(() => Promise.resolve('test-admin-token'));
+
+      await store.dispatch(adminApi.endpoints.listEnrichmentJobs.initiate(JOBS_ARGS));
+      expect(Object.fromEntries(jobsUrl().searchParams)).toEqual({
+        limit: '25',
+        offset: '0',
+        lowOnly: 'false',
+        sort: 'score',
+        dir: 'asc',
+      });
+
+      fetchMock.mockClear();
+      await store.dispatch(
+        adminApi.endpoints.listEnrichmentJobs.initiate({
+          ...JOBS_ARGS,
+          category: 'business_ops',
+          noSubcategory: true,
+        })
+      );
+      expect(jobsUrl().searchParams.get('noSubcategory')).toBe('true');
+      expect(jobsUrl().searchParams.has('subcategory')).toBe(false);
+    });
+
+    it('listEnrichmentJobs accepts null probabilities, title, url, subcategories and a correction', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          makeJobsBody({
+            rows: [
+              makeJobRow({
+                title: null,
+                url: null,
+                categoryConfidence: null,
+                levelConfidence: null,
+                subcategories: ['backend'],
+                subcategoryConfidence: 0.8,
+                shownSubcategory: 'backend',
+                shownSubcategoryConfidence: null,
+                humanCorrectedAt: '2026-11-28T10:00:00Z',
+              }),
+            ],
+          })
+        )
+      );
+      const store = makeStore(() => Promise.resolve('test-admin-token'));
+
+      const result = await store.dispatch(
+        adminApi.endpoints.listEnrichmentJobs.initiate(JOBS_ARGS)
       );
 
       expect(result.error).toBeUndefined();
       expect(result.data?.rows[0].subcategories).toEqual(['backend']);
+      expect(result.data?.rows[0].humanCorrectedAt).toBe('2026-11-28T10:00:00Z');
     });
 
     it.each([
       ['classifyConfidence is a stringified number', { classifyConfidence: '0.31' }],
       ['levelConfidence is a stringified number', { levelConfidence: '0.31' }],
+      ['shownSubcategoryConfidence is a stringified number', { shownSubcategoryConfidence: '0.4' }],
+      ['shownSubcategory is an object', { shownSubcategory: { slug: 'sales' } }],
+      ['firstSeenAt is missing (new Date crash path)', { firstSeenAt: undefined }],
+      ['humanCorrectedAt is a number', { humanCorrectedAt: 1 }],
       ['tags is not an array', { tags: 'sql' }],
       ['subcategories is a bare string', { subcategories: 'backend' }],
       ['title is an object (React-child crash path)', { title: { text: 'x' } }],
       ['sourceId is missing', { sourceId: undefined }],
-    ])('listEnrichmentLowConfidence THROWS when %s', async (_name, overrides) => {
-      fetchMock.mockResolvedValue(
-        jsonResponse(makeLowConfidenceBody({ rows: [makeLowConfidenceRow(overrides)] }))
-      );
+    ])('listEnrichmentJobs THROWS when %s', async (_name, overrides) => {
+      fetchMock.mockResolvedValue(jsonResponse(makeJobsBody({ rows: [makeJobRow(overrides)] })));
       const store = makeStore(() => Promise.resolve('test-admin-token'));
 
       const result = await store.dispatch(
-        adminApi.endpoints.listEnrichmentLowConfidence.initiate({ limit: 25, offset: 0 })
+        adminApi.endpoints.listEnrichmentJobs.initiate(JOBS_ARGS)
       );
 
       expect(result.error).toBeDefined();
       expect(result.data).toBeUndefined();
     });
 
-    it('listEnrichmentLowConfidence THROWS when total is missing', async () => {
-      fetchMock.mockResolvedValue(jsonResponse(makeLowConfidenceBody({ total: undefined })));
+    it('listEnrichmentJobs THROWS when total is missing', async () => {
+      fetchMock.mockResolvedValue(jsonResponse(makeJobsBody({ total: undefined })));
       const store = makeStore(() => Promise.resolve('test-admin-token'));
 
       const result = await store.dispatch(
-        adminApi.endpoints.listEnrichmentLowConfidence.initiate({ limit: 25, offset: 0 })
+        adminApi.endpoints.listEnrichmentJobs.initiate(JOBS_ARGS)
       );
 
       expect(result.error).toBeDefined();

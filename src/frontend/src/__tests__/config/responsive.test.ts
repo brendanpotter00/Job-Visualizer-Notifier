@@ -317,5 +317,11 @@ describe('RESPONSIVE token invariants', () => {
       expect(TABLE_SCROLL_SX.overflowX).toBe('auto');
       expect(TABLE_SCROLL_SX.WebkitOverflowScrolling).toBe('touch');
     });
+
+    it('is the containing block of its absolutely positioned descendants', () => {
+      // Without it a visually hidden header label escapes the scroller and
+      // widens the whole page on a phone (the 2026-11-29 enrichment bug).
+      expect(TABLE_SCROLL_SX.position).toBe('relative');
+    });
   });
 });

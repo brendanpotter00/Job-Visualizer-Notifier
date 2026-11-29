@@ -21,7 +21,9 @@
 > 0.7 with Correct and Re-label (`GET /api/admin/enrichment/low-confidence`). The
 > verdict banner, funnel, tick charts, scorecard, needs-human queue, recent table,
 > Confirm action and their endpoints (`health`, `needs-human`, `ticks`, `recent`,
-> `confirm`) are gone. The admin sections below describe the old page.
+> `confirm`) are gone. The admin sections below describe the old page. Later still,
+> `low-confidence` gave way to `GET /api/admin/enrichment/jobs`: every labelled job,
+> drillable to a subcategory, with a below-0.7 switch and three sorts.
 
 ---
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from typing import Literal
 from urllib.parse import unquote
 
 import psycopg2
@@ -40,8 +41,8 @@ from ..models import (
     AdminUsersListResponse,
     AdminEnrichmentCorrectionRequest,
     AdminEnrichmentCorrectionResponse,
-    AdminEnrichmentLowConfidenceResponse,
-    AdminEnrichmentLowConfidenceRow,
+    AdminEnrichmentJobRow,
+    AdminEnrichmentJobsResponse,
     AdminEnrichmentSummaryResponse,
     AdminUserVisitsResponse,
     AdminUsersStatsResponse,
@@ -77,9 +78,10 @@ from ..services.location_admin import (
 from ..services.enrichment_monitor import (
     LOW_CONFIDENCE_THRESHOLD,
     CorrectionError,
+    EnrichmentQueryError,
     apply_correction,
     get_labelling_summary,
-    list_low_confidence,
+    list_labelled_jobs,
     request_reenrich,
     reset_subcategories,
 )
@@ -663,10 +665,10 @@ async def admin_re_normalize_all(
 # --- Enrichment pipeline oversight -------------------------------------------
 #
 # The two GETs back the AdminEnrichmentPage: how many OPEN jobs the current
-# labeller (the backend Decider task) has labelled, per category, and the
-# low-confidence labels to review. The POSTs are the human side: a correction
-# locks a row against automated overwrite, re-enrich is the sanctioned unlock
-# that hands a row back to the labeller.
+# labeller (the backend Decider task) has labelled, per category and
+# subcategory, and the labelled jobs themselves to review. The POSTs are the
+# human side: a correction locks a row against automated overwrite, re-enrich
+# is the sanctioned unlock that hands a row back to the labeller.
 
 
 @router.get("/enrichment/summary", response_model=AdminEnrichmentSummaryResponse)
@@ -685,30 +687,50 @@ def admin_enrichment_summary(
     return AdminEnrichmentSummaryResponse(**data)
 
 
-@router.get(
-    "/enrichment/low-confidence", response_model=AdminEnrichmentLowConfidenceResponse
-)
-def admin_enrichment_low_confidence(
+_ENRICHMENT_SLUG = r"^[a-z_]{1,40}$"
+
+
+@router.get("/enrichment/jobs", response_model=AdminEnrichmentJobsResponse)
+def admin_enrichment_jobs(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    category: str | None = Query(default=None, pattern=r"^[a-z_]{1,40}$"),
-) -> AdminEnrichmentLowConfidenceResponse:
-    """One page of low-confidence labels, least confident first, optionally
-    for one category."""
+    category: str | None = Query(default=None, pattern=_ENRICHMENT_SLUG),
+    subcategory: str | None = Query(default=None, pattern=_ENRICHMENT_SLUG),
+    no_subcategory: bool = Query(default=False, alias="noSubcategory"),
+    low_only: bool = Query(default=False, alias="lowOnly"),
+    sort: Literal["score", "subcategory", "posted"] = Query(default="score"),
+    direction: Literal["asc", "desc"] = Query(default="asc", alias="dir"),
+) -> AdminEnrichmentJobsResponse:
+    """One page of OPEN jobs the current model labelled, in one selection:
+    every category, one category, one of its subcategories, or its jobs with
+    no subcategory. `lowOnly` keeps the ones scored below the threshold.
+    Sorted by score, by the shown subcategory's probability, or by posted
+    date, either way, NULLs last. A subcategory must belong to `category`,
+    and `noSubcategory` needs a category that has subcategories (422 else).
+    An unknown but well-formed category alone is an empty page, not an
+    error."""
     try:
-        rows, total = list_low_confidence(
-            conn, limit=limit, offset=offset, category=category
+        rows, total = list_labelled_jobs(
+            conn,
+            limit=limit,
+            offset=offset,
+            category=category,
+            subcategory=subcategory,
+            no_subcategory=no_subcategory,
+            low_only=low_only,
+            sort=sort,
+            direction=direction,
         )
+    except EnrichmentQueryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except psycopg2.Error:
         conn.rollback()
-        logger.exception("Failed to list low-confidence labels")
-        raise HTTPException(
-            status_code=500, detail="Failed to load low-confidence labels"
-        )
-    return AdminEnrichmentLowConfidenceResponse(
-        rows=[AdminEnrichmentLowConfidenceRow(**r) for r in rows],
+        logger.exception("Failed to list labelled jobs")
+        raise HTTPException(status_code=500, detail="Failed to load labelled jobs")
+    return AdminEnrichmentJobsResponse(
+        rows=[AdminEnrichmentJobRow(**r) for r in rows],
         total=total,
         limit=limit,
         offset=offset,

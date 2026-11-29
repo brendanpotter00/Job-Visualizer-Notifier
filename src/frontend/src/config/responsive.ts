@@ -389,6 +389,15 @@ export const RESPONSIVE = {
  * to `visible`, letting wide tables overflow their container — a regression.)
  * Reused by every wide admin table (admin/users, qa, feedback,
  * location-normalization) — the single source of the mobile-table-scroll rule.
+ *
+ * `position: 'relative'` is the one addition, and it is load-bearing: an
+ * `overflow` box only clips descendants whose containing block is inside it.
+ * A `position: absolute` descendant (a visually hidden header label, the
+ * classic sr-only recipe) otherwise takes `<body>` as its containing block,
+ * escapes the scroller at its static position far to the right, and widens
+ * the whole DOCUMENT. Phones then lay the page out wider than the screen and
+ * zoom it out: on 2026-11-29 the enrichment table's hidden "Actions" label
+ * made a 390px page 667px wide, so its content filled ~60% of an iPhone.
  */
 export const TABLE_SCROLL_SX = {
   // MUI TableContainer's default overflowX. Flat (same on every breakpoint) so
@@ -397,4 +406,7 @@ export const TABLE_SCROLL_SX = {
   overflowX: 'auto',
   // Momentum scrolling on iOS so the swipe feels native.
   WebkitOverflowScrolling: 'touch',
+  // Makes the scroller the containing block of absolutely positioned
+  // descendants, so they scroll with the table instead of widening the page.
+  position: 'relative',
 } as const;
