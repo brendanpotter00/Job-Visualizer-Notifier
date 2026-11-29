@@ -370,12 +370,13 @@ not a frontend redeploy.
   here is a **FILTER-EXPANSION** edge: `new_grad -> entry`, which is what makes
   "entry ⊇ new_grad" derivable from data on both sides.
 - **`job_subcategories`** — `slug` PK, `label`, `parent_slug` (FK → `job_categories.slug`,
-  NOT NULL, `'software_engineering'` on every row), `sort_order`. Seventeen SWE specialties.
+  NOT NULL: the category the row belongs to), `sort_order` (one dense order, grouped by
+  category). 39 rows: Software Engineering 19, Hardware 8, Growth 4, Business Ops 8
+  (`61cdca34a549`; must equal `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`).
   ⚠ **`parent_slug` here is a GROUPING edge, not an expansion edge**, and must never be fed
-  into the level-expansion builder — doing so would turn one category selection into
-  seventeen subcategories. Deliberately unindexed (17 rows, one parent). **Ships EMPTY in
-  phase 1**: seeding it is what makes the public dropdown appear, so the seed is a
-  user-visible publish and lands with the UI.
+  into the level-expansion builder — doing so would turn one category selection into all
+  of its subcategories. Deliberately unindexed (39 rows). Seeding it is what makes the
+  public dropdown options appear, so a seed is a user-visible publish.
 
 ### `company_categories` / `company_category_members`
 The company types behind the Recent page's "Company type" filter (Big Tech, YC Alumni, ...).
