@@ -108,7 +108,7 @@ _BULK_QUEUES: tuple[str, ...] = (
     "heartbeat",
     "normalize",
     # Backend Decider labelling (`tasks/enrich_pending.py`): one run a minute,
-    # one at a time, a no-op unless ENRICHMENT_BACKEND_DECIDER.
+    # one at a time, a no-op until PERPLEXITY_API_KEY is set.
     ENRICHMENT_QUEUE,
 )
 

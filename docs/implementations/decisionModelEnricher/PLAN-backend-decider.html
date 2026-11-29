@@ -91,32 +91,32 @@
   <h2>Steps</h2>
 
   <div class="step"><div class="num">1</div><div>
-    <h3>Build the backend task (one PR, off by default)</h3>
-    <p class="what">Code only. Nothing changes in prod until step 2.</p>
+    <h3>Build the backend task (one PR, no flag)</h3>
+    <p class="what">It runs as soon as Railway has the key. Nothing changes in prod until the key is set.</p>
     <ul>
       <li>New <code>api/tasks/enrich_pending.py</code>: periodic, one run at a time (queueing lock), claims up to 200 jobs, labels each, writes each with <code>apply_result()</code>, records one tick with <code>record_tick()</code>.</li>
       <li>Port only what Decider needs: <code>clean.py</code>, the label part of <code>decider.py</code> (rubric, client, <code>label_job</code>, shipped-slug filter) and <code>decider/rubric.json</code>.</li>
-      <li>New setting <code>ENRICHMENT_BACKEND_DECIDER</code> (default <b>off</b>). Key: <code>PERPLEXITY_API_KEY</code> in Railway.</li>
+      <li>No feature flag. The task runs whenever <code>PERPLEXITY_API_KEY</code> is set in Railway.</li>
       <li>Tests replay the recorded Decider fixtures already in the repo.</li>
     </ul>
-    <p class="done-when">Done when: merged, deployed, and the task is idle in prod because the flag is off.</p>
+    <p class="done-when">Done when: merged and deployed.</p>
   </div></div>
 
   <div class="step"><div class="num">2</div><div>
-    <h3>Switch over (Railway env vars only)</h3>
+    <h3>Switch over</h3>
     <ul>
-      <li>Set <code>PERPLEXITY_API_KEY</code> on the backend service.</li>
-      <li>Flip <code>ENRICHMENT_BACKEND_DECIDER=true</code> and <code>ENRICHMENT_USE_EXTERNAL=false</code>. With the second one off, the laptop's <code>/pending</code> returns nothing, so the two never fight over jobs.</li>
+      <li>Set <code>PERPLEXITY_API_KEY</code> on the backend service before merging step 1.</li>
+      <li>Once the deploy is live, unload the laptop's launchd job. Until then both claim with <code>FOR UPDATE SKIP LOCKED</code>, so they split the jobs and never label the same one.</li>
       <li>Watch the admin page for an hour: ticks keep arriving, Recent enrichments show <b>done</b>, 0 errors.</li>
-      <li><b>Rollback:</b> flip the two env vars back. The laptop picks up again on its next tick.</li>
+      <li><b>Rollback:</b> remove the key from Railway and load the laptop's launchd job again.</li>
     </ul>
-    <p class="done-when">Done when: an hour of clean backend ticks and the laptop's ticks show 0 claimed.</p>
+    <p class="done-when">Done when: an hour of clean backend ticks with the laptop off.</p>
   </div></div>
 
   <div class="step"><div class="num">3</div><div>
     <h3>Turn the laptop off</h3>
     <ul>
-      <li>Unload and remove the <code>com.bp.job-enricher</code> launchd job.</li>
+      <li>Remove the <code>com.bp.job-enricher</code> launchd job.</li>
       <li><code>brew services stop ollama</code> and <code>ollama rm qwen3:32b</code> (frees 20 GB).</li>
       <li>Back up <code>data/enricher.db</code> once, then archive <code>~/developer/personal/enricher-prod</code>.</li>
       <li>Drop the enricher and ollama checks from the everything-running and health-watch skills.</li>
@@ -128,7 +128,7 @@
     <h3>Delete the old code (one PR)</h3>
     <ul>
       <li>Delete <code>src/enricher/</code>. Keep only the Decider eval (golden set + run/score), moved to <code>src/backend/api/eval/</code> next to <code>eval_locations.py</code>.</li>
-      <li>Delete the laptop-only endpoints: <code>/internal/enrichment/pending</code>, <code>/results</code>, <code>/subcategories</code>, <code>/metrics</code>, <code>/sample</code>, <code>/corrections</code>.</li>
+      <li>Delete the laptop-only endpoints (<code>/internal/enrichment/pending</code>, <code>/results</code>, <code>/subcategories</code>, <code>/metrics</code>, <code>/sample</code>, <code>/corrections</code>) and <code>ENRICHMENT_USE_EXTERNAL</code>.</li>
       <li>Delete the CI "Enricher" job and the <code>enricher</code> / <code>enricher-cutover</code> e2e sections.</li>
     </ul>
     <p class="done-when">Done when: one enrichment path exists, and it's in the backend.</p>
@@ -146,16 +146,17 @@
   <h2>Risks</h2>
   <ul>
     <li><b>Speed:</b> about 0.45 s per job, so about 200 jobs per run and roughly 8,000 jobs/hour. The 22k backlog clears in about 3 hours instead of about 8.</li>
-    <li><b>Perplexity outage or 429s:</b> a failed job stays claimed, and JVN's existing 4-hour claim timeout hands it back. A 401 stops the run and logs it.</li>
+    <li><b>Perplexity outage or 429s:</b> a failed job stays claimed, and JVN's existing 4-hour claim timeout hands it back. A 401 stops the run, logs it and hands the rows back at once.</li>
     <li><b>Cost:</b> about $0.07 per 1,000 jobs: around $2 for the backlog, around $1 a month after.</li>
-    <li><b>Bad labels at scale:</b> the env var is the kill switch, and the admin Re-enrich button still works (it sets the row back to pending).</li>
+    <li><b>Bad labels at scale:</b> removing the key stops it, and the admin Re-enrich button still works (it sets the row back to pending).</li>
   </ul>
 
   <div class="ask">
-    <h2>Two calls for you</h2>
+    <h2>Decided</h2>
     <ol>
-      <li>Keep the Decider eval (golden set + scoring) by moving it into the backend? <b>Recommended: yes</b>, it's how we'd test the next rubric.</li>
-      <li>Delete the qwen weights (20 GB) in step 3, rather than just stopping ollama? <b>Recommended: yes</b>.</li>
+      <li>No feature flag: the key is the only switch.</li>
+      <li>Keep the Decider eval by moving it into the backend.</li>
+      <li>Delete the qwen weights (20 GB) in step 3.</li>
     </ol>
   </div>
 </main>

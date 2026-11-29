@@ -68,13 +68,12 @@ class FakeDecider:
 
 @pytest.fixture
 def decider(monkeypatch):
-    """Flag ON, key set, Decider mocked, retry backoff instant. Returns the fake."""
+    """Key set, Decider mocked, retry backoff instant. Returns the fake."""
     fake = FakeDecider()
 
     async def no_sleep(_s: float) -> None:
         return None
 
-    monkeypatch.setattr(settings, "enrichment_backend_decider", True)
     monkeypatch.setattr(settings, "perplexity_api_key", KEY)
     monkeypatch.setattr(ep, "_http_client", lambda: httpx.AsyncClient(
         transport=httpx.MockTransport(lambda req: fake(req))
@@ -130,11 +129,10 @@ def _boom_client():
 
 
 # --- gates ----------------------------------------------------------------------
-def test_flag_and_key_defaults_are_off(monkeypatch):
-    for name in ("ENRICHMENT_BACKEND_DECIDER", "ENRICHMENT_BACKEND_BATCH", "PERPLEXITY_API_KEY"):
+def test_key_and_batch_defaults(monkeypatch):
+    for name in ("ENRICHMENT_BACKEND_BATCH", "PERPLEXITY_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     fresh = Settings(_env_file=None)
-    assert fresh.enrichment_backend_decider is False
     assert fresh.enrichment_backend_batch == 200
     assert fresh.perplexity_api_key is None
     monkeypatch.setenv("PERPLEXITY_API_KEY", KEY)
@@ -142,22 +140,9 @@ def test_flag_and_key_defaults_are_off(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_flag_off_claims_nothing_and_writes_nothing(db_conn, monkeypatch):
-    monkeypatch.setattr(settings, "perplexity_api_key", KEY)
-    monkeypatch.setattr(ep, "_http_client", _boom_client)
-    _job(db_conn, "off-1", BACKEND)
-
-    assert await enrich_pending(timestamp=0) == 0
-
-    assert _listing(db_conn, "off-1")["enrichment_status"] is None
-    assert _audit(db_conn, "off-1") is None
-    assert _ticks(db_conn) == []
-
-
-@pytest.mark.asyncio
-async def test_flag_ignores_the_laptop_switch(db_conn, decider, monkeypatch):
-    """ENRICHMENT_USE_EXTERNAL is the laptop's /pending switch; the cutover turns it
-    OFF while turning this ON, so the task must run with it off."""
+async def test_ignores_the_laptop_switch(db_conn, decider, monkeypatch):
+    """ENRICHMENT_USE_EXTERNAL is the laptop's /pending switch. The task must run
+    whatever it says."""
     monkeypatch.setattr(settings, "enrichment_use_external", False)
     _job(db_conn, "sw-1", BACKEND)
     assert await enrich_pending(timestamp=0) == 1
@@ -167,6 +152,7 @@ async def test_flag_ignores_the_laptop_switch(db_conn, decider, monkeypatch):
 @pytest.mark.asyncio
 async def test_missing_key_claims_nothing_and_logs_once(db_conn, decider, monkeypatch, caplog):
     monkeypatch.setattr(settings, "perplexity_api_key", None)
+    monkeypatch.setattr(ep, "_http_client", _boom_client)
     _job(db_conn, "nokey-1", BACKEND)
 
     with caplog.at_level(logging.ERROR, logger=ep.__name__):

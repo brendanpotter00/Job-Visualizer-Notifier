@@ -1,7 +1,7 @@
 """Procrastinate periodic task: label pending jobs with Perplexity Decider.
 
-OFF by default (``ENRICHMENT_BACKEND_DECIDER``). It does what the laptop enricher
-does today, from the backend. Every minute, one run at a time:
+It does what the laptop enricher did, from the backend. It runs whenever
+``PERPLEXITY_API_KEY`` is set. Every minute, one run at a time:
 
     claim (same claim as GET /pending) + COMMIT, close the connection
       -> per job: clean the description, ONE Decider call (no DB connection open)
@@ -24,8 +24,9 @@ Failures:
     the run's time budget -> stop early; rows never attempted are handed back.
   * ``PERPLEXITY_API_KEY`` unset -> log once per process, claim nothing.
 
-The task deliberately ignores ``enrichment_use_external``: that flag is the
-laptop's /pending switch, and the cutover flips it off while flipping this on.
+The task ignores ``enrichment_use_external`` (the laptop's /pending switch).
+Both claim with ``FOR UPDATE SKIP LOCKED``, so while both run they split the
+jobs; neither ever labels a row the other holds.
 """
 
 from __future__ import annotations
@@ -143,8 +144,6 @@ def _ms_since(start: float) -> float:
 async def enrich_pending(timestamp: int) -> int:
     """Label up to ``ENRICHMENT_BACKEND_BATCH`` pending jobs. Returns rows written."""
     global _running
-    if not settings.enrichment_backend_decider:
-        return 0
     api_key = settings.perplexity_api_key
     if not api_key:
         _log_missing_key_once()
@@ -168,8 +167,8 @@ def _log_missing_key_once() -> None:
         return
     _missing_key_logged = True
     logger.error(
-        "enrich_pending: ENRICHMENT_BACKEND_DECIDER is on but PERPLEXITY_API_KEY is "
-        "unset; claiming nothing until it is set (logged once per process)"
+        "enrich_pending: PERPLEXITY_API_KEY is unset; claiming nothing until it is "
+        "set (logged once per process)"
     )
 
 

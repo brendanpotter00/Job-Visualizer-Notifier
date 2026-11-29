@@ -101,9 +101,8 @@ All configuration via environment variables:
 | `ENRICHMENT_CLAIM_WITHOUT_DESCRIPTION` | If true, allow claiming description-less rows (e.g. Workday/Eightfold) | `false` |
 | `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each `/pending` batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
 | `ENRICHMENT_CUSTOM_PER_COMPANY_CAP` | Per-custom-company eligibility window: only a company's newest N *unclaimed* OPEN rows compete for the custom slice | `500` |
-| `ENRICHMENT_BACKEND_DECIDER` | Turns on the backend Decider task (`tasks/enrich_pending.py`): every minute, claim with the same claim as `/pending`, label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Independent of `ENRICHMENT_USE_EXTERNAL` (the laptop's switch); off = the task returns before touching the DB | `false` |
 | `ENRICHMENT_BACKEND_BATCH` | Jobs the backend Decider task claims per run (one run a minute, ~0.45s and ~$0.00007 per job). The spend cap | `200` |
-| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task. Unset with the flag on = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
+| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim with the same claim as `/pending`, label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs; unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
 | `POSTHOG_PROJECT_TOKEN` | PostHog analytics API key — if unset, all analytics is disabled (`get_posthog()` returns `None`) | *(optional)* |
 | `POSTHOG_HOST` | PostHog ingestion host (US cloud endpoint) | `https://us.i.posthog.com` |
 | `FEEDBACK_RATE_LIMIT_MAX` | Max feedback submissions per client IP per window | `5` |
@@ -516,7 +515,7 @@ src/backend/api/
     ├── discover_custom_company.py   # One-time capture task: run discovery for a non-ATS careers URL (browser + Claude Haiku → accept or refuse)
     ├── normalize_location.py        # Leaf task: normalize one job's free-text location via Claude Haiku
     ├── scan_unnormalized.py         # Periodic safety-net task: find NULL-status jobs and defer normalize_location
-    └── enrich_pending.py            # Periodic (every minute, one run at a time): label claimed jobs with Perplexity Decider; off unless ENRICHMENT_BACKEND_DECIDER
+    └── enrich_pending.py            # Periodic (every minute, one run at a time): label claimed jobs with Perplexity Decider; runs when PERPLEXITY_API_KEY is set
 ```
 
 ## Evals
