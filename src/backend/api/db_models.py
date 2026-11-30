@@ -1394,7 +1394,7 @@ class JobSubcategory(Base):
     # (new_grad expands to entry); here it is purely a GROUPING edge and must
     # never be fed into the level-expansion builder.
     #
-    # Deliberately NOT indexed on parent_slug: 39 rows.
+    # Deliberately NOT indexed on parent_slug: 40 rows.
     #
     # PHASE 1 SHIPS THIS TABLE EMPTY. Its only consumer is get_facets -> the
     # public dropdown, which the SPA caches for an hour, so seeding it IS the

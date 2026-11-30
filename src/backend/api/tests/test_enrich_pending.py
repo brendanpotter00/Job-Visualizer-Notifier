@@ -18,6 +18,7 @@ import pytest
 
 import api.tasks.enrich_pending as ep
 from api.config import Settings, settings
+from api.services.decider.labels import Rubric
 from api.tasks.enrich_pending import enrich_pending
 
 from .conftest import _insert_job, _make_job
@@ -25,7 +26,8 @@ from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — au
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
 KEY = "pplx-test-key-never-logged"
-PROVENANCE = "pplx-decider-v1.3+r3.051c3afe4f"
+# What the task stamps today: the committed rubric's model, version and hash.
+PROVENANCE = Rubric.load().provenance
 
 BACKEND = "Senior Backend Engineer"
 GENERIC = "Software Engineer"
@@ -204,7 +206,9 @@ async def test_writes_category_level_subcategories_and_leaves_locations_alone(
 
     audit = _audit(db_conn, "hp-backend")
     assert audit["taxonomy_version"] == PROVENANCE
-    assert audit["classify_reasoning"].startswith("decider r3: category software_engineering")
+    assert audit["classify_reasoning"].startswith(
+        f"decider {Rubric.load().version}: category software_engineering"
+    )
     assert audit["clean_description"].startswith("## Senior Backend Engineer")
     assert audit["needs_human"] is False and audit["judged"] is False
     assert audit["subcategory_confidence"] is not None

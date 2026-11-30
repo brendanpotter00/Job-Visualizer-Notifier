@@ -14,7 +14,6 @@ Two halves:
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import sys
 import uuid
@@ -71,15 +70,9 @@ def test_the_dimension_is_39_rows_and_22_are_new():
     }
 
 
-def test_the_new_rows_are_exactly_what_the_rubric_decides():
-    rubric = json.loads((_SRC_BACKEND / "api" / "data" / "decider_rubric.json").read_text())
-    decided = {
-        (slug, category)
-        for category, q in rubric["subcategories"].items()
-        for slug in q["criteria"]
-        if slug != "none"
-    }
-    assert {(s, p) for s, _l, _o, p in MIG.SUBCATEGORY_ROWS} == decided
+# These rows were rubric r3's list. The live rubric is checked against the
+# newest seed (`test_migration_split_finance_accounting.py`), and that seed
+# against these rows.
 
 
 def test_labels_are_human_and_unique():

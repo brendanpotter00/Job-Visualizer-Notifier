@@ -385,7 +385,7 @@ def deployable_subcategories(category: str | None, subcategories: list[str]) -> 
       * the primary does not (a rubric slug added before the backend ships it)
         -> ``None``: not evaluated under the shipped list, so the column stays
         NULL and ``classify_reasoning`` keeps the answer for later.
-    Every slug the r3 rubric asks ships today, so the last case needs a rubric
+    Every slug the rubric asks ships today, so the last case needs a rubric
     that runs ahead of the taxonomy."""
     if not subcategories:
         return []

@@ -26,7 +26,7 @@ IT IS GENERATED, NOT HAND-TYPED. The inputs are the migration seeds and
 independent copy of the taxonomy — the precise failure it exists to prevent.
 
 Subcategories (slug, label, sort order, parent) come from the newest seed's
-``SUBCATEGORY_ROWS`` (``61cdca34a549``, the whole dimension), and must match
+``SUBCATEGORY_ROWS`` (``0b546c556b05``, the whole dimension), and must match
 ``enrichment_writer.SUBCATEGORIES_BY_CATEGORY`` slug-for-slug and
 parent-for-parent; ``build_artifact`` raises otherwise.
 """
@@ -89,7 +89,7 @@ def build_artifact() -> dict[str, Any]:
     ]
     levels.sort(key=lambda row: row["sort_order"])
 
-    subcategory_seed = _load_migration("*decider_subcategories_for_every_category*.py")
+    subcategory_seed = _load_migration("*split_finance_accounting*.py")
     subcategories = [
         {"slug": slug, "label": label, "sort_order": order, "parent_slug": parent}
         for slug, label, order, parent in sorted(

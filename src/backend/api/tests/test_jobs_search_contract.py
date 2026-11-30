@@ -1026,7 +1026,7 @@ def test_a_trailing_newline_in_a_subcategory_slug_is_a_422_not_a_silent_200(
 
 def test_more_than_fifty_subcategory_values_is_a_structural_400(client, db_conn):
     """Every value here is well-formed, so only the CAP can be what rejected it.
-    50, not the 20 of category/level: the tree offers 39 specialties."""
+    50, not the 20 of category/level: the tree offers 40 specialties."""
     slugs = [f"sub{chr(ord('a') + n // 26)}{chr(ord('a') + n % 26)}" for n in range(51)]
 
     resp = client.get(SEARCH, params=[("subcategory", slug) for slug in slugs])

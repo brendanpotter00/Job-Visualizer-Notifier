@@ -244,7 +244,7 @@ def subcategory_probability_pattern(slug: str) -> str:
     in a Decider reasoning line.
 
     `decider.labels.reasoning()` lists every decided slug with its probability,
-    e.g. ``...; subcategories sales 0.85, finance_accounting 0.40`` and maybe a
+    e.g. ``...; subcategories sales 0.85, accounting 0.40`` and maybe a
     ``(shipped [...])`` note. The pattern walks the list item by item from
     ``; subcategories `` so it never matches inside a longer slug or inside the
     note (whose slugs carry quotes and no number). A slug missing from the
@@ -964,7 +964,7 @@ def get_facets(conn: Connection) -> dict[str, list[dict[str, Any]]]:
         # process running ahead of the migration must render today's flat
         # dropdown rather than 500 the catalog for every visitor.
         #
-        # The seed migrations publish 39 rows across four categories. Seeding IS
+        # The seed migrations publish 40 rows across four categories. Seeding IS
         # the user-visible publish — the reveal flag is a second, independent
         # gate on the TREE, not on these options.
         #
