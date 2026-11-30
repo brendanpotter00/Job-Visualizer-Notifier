@@ -118,10 +118,10 @@ export const FALLBACK_LEVELS: FacetOption[] = [
 
 /**
  * Fallback subcategory options (mirrors the migration seeds' final state:
- * `61cdca34a549`'s `SUBCATEGORY_ROWS`).
+ * `0b546c556b05`'s `SUBCATEGORY_ROWS`).
  *
- * THIRTY-NINE across four categories: Software Engineering (19), Hardware
- * Engineer (8), Growth (4) and Business Ops (8). Product Manager and Data
+ * FORTY across four categories: Software Engineering (19), Hardware
+ * Engineer (8), Growth (4) and Business Ops (9). Product Manager and Data
  * Scientist have none. ONE dense `sortOrder`: category order, then
  * label-alphabetical (also slug-alphabetical) within the category.
  * `parentSlug` names the category each one belongs to.
@@ -176,14 +176,15 @@ export const FALLBACK_SUBCATEGORIES: FacetOption[] = [
   { slug: 'performance_lifecycle', label: 'Performance & Lifecycle Marketing', sortOrder: 29, parentSlug: 'growth' },
   { slug: 'product_marketing', label: 'Product Marketing', sortOrder: 30, parentSlug: 'growth' },
   // Business Ops
-  { slug: 'customer_success_support', label: 'Customer Success & Support', sortOrder: 31, parentSlug: 'business_ops' },
-  { slug: 'finance_accounting', label: 'Finance & Accounting', sortOrder: 32, parentSlug: 'business_ops' },
-  { slug: 'legal_compliance', label: 'Legal & Compliance', sortOrder: 33, parentSlug: 'business_ops' },
-  { slug: 'program_project_mgmt', label: 'Program & Project Management', sortOrder: 34, parentSlug: 'business_ops' },
-  { slug: 'recruiting', label: 'Recruiting', sortOrder: 35, parentSlug: 'business_ops' },
-  { slug: 'sales', label: 'Sales', sortOrder: 36, parentSlug: 'business_ops' },
-  { slug: 'solutions_engineering', label: 'Solutions Engineering', sortOrder: 37, parentSlug: 'business_ops' },
-  { slug: 'supply_chain_procurement', label: 'Supply Chain & Procurement', sortOrder: 38, parentSlug: 'business_ops' },
+  { slug: 'accounting', label: 'Accounting', sortOrder: 31, parentSlug: 'business_ops' },
+  { slug: 'customer_success_support', label: 'Customer Success & Support', sortOrder: 32, parentSlug: 'business_ops' },
+  { slug: 'finance', label: 'Finance', sortOrder: 33, parentSlug: 'business_ops' },
+  { slug: 'legal_compliance', label: 'Legal & Compliance', sortOrder: 34, parentSlug: 'business_ops' },
+  { slug: 'program_project_mgmt', label: 'Program & Project Management', sortOrder: 35, parentSlug: 'business_ops' },
+  { slug: 'recruiting', label: 'Recruiting', sortOrder: 36, parentSlug: 'business_ops' },
+  { slug: 'sales', label: 'Sales', sortOrder: 37, parentSlug: 'business_ops' },
+  { slug: 'solutions_engineering', label: 'Solutions Engineering', sortOrder: 38, parentSlug: 'business_ops' },
+  { slug: 'supply_chain_procurement', label: 'Supply Chain & Procurement', sortOrder: 39, parentSlug: 'business_ops' },
 ];
 
 /**
