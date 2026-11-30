@@ -22,8 +22,8 @@ The review queue (``review-build`` / ``review-serve`` / ``review-apply``) lives 
 
 Golden rows (``decider/golden.jsonl``): ids, job text, ``gold`` {category, level,
 subcategories, fits_no_category, why}, ``prod`` (prod's labels when the set was
-built) and ``split`` (tune | holdout). Rows flagged ``fits_no_category`` are never
-scored.
+built) and ``split`` (tune | holdout | holdout2; ``--split tune2`` takes tune +
+holdout, see ``SPLITS``). Rows flagged ``fits_no_category`` are never scored.
 
 Prediction rows: ids + Decider's labels (the FULL rubric answer, before the task
 maps it to the shipped slugs), every option's probability, the API's own
@@ -130,10 +130,24 @@ def read_jsonl(path: Path | str) -> list[dict[str, Any]]:
     return out
 
 
+# The `--split` choices and the golden `split` values each one takes. tune2 is
+# the old tune + the old holdout, which joined tuning once it had been seen;
+# holdout2 is the fresh set scored once at the end (EXPERIMENT-r4c.md). `all`
+# is every row.
+SPLITS: dict[str, frozenset[str]] = {
+    "tune": frozenset({"tune"}),
+    "holdout": frozenset({"holdout"}),
+    "tune2": frozenset({"tune", "holdout"}),
+    "holdout2": frozenset({"holdout2"}),
+}
+SPLIT_CHOICES = [*SPLITS, "all"]
+
+
 def select_split(golden: list[dict[str, Any]], split: str) -> list[dict[str, Any]]:
     if split == "all":
         return golden
-    return [g for g in golden if g.get("split") == split]
+    members = SPLITS[split]
+    return [g for g in golden if g.get("split") in members]
 
 
 def _filter_consistent(pred_level: str | None, gold_level: str | None) -> bool:
@@ -702,7 +716,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_review_build(args: argparse.Namespace) -> int:
     from . import decider_review as dr
 
-    golden = read_jsonl(args.golden)
+    golden = select_split(read_jsonl(args.golden), args.split)
     preds: list[dict[str, Any]] = []
     for p in args.pred:
         preds.extend(read_jsonl(p))
@@ -777,7 +791,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="the human regression rows (JSONL)")
     r.add_argument("--seed-human", action="store_true",
                    help="label the 57 human-labelled seed rows instead of --golden")
-    r.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    r.add_argument("--split", default="tune", choices=SPLIT_CHOICES)
     r.add_argument("--rubric", default=None, help="rubric JSON (default api/data/decider_rubric.json)")
     r.add_argument("--model", default=None, help="override the rubric's model")
     r.add_argument("--out", required=True, help="predictions JSONL (appended; resumes)")
@@ -796,7 +810,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     s.add_argument("--golden", default=str(GOLDEN_PATH))
     s.add_argument("--seed", default=str(SEED_HUMAN_PATH))
     s.add_argument("--seed-human", action="store_true")
-    s.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    s.add_argument("--split", default="tune", choices=SPLIT_CHOICES)
     s.add_argument("--pred", required=True)
     s.add_argument("--summary", required=True)
     s.add_argument("--errors", default=None)
@@ -814,6 +828,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                                               "disagree (or Decider is unsure), spread across "
                                               "categories, and render one review page")
     rb.add_argument("--golden", default=str(GOLDEN_PATH))
+    rb.add_argument("--split", default="all", choices=SPLIT_CHOICES,
+                    help="queue only jobs of this split (default: every row)")
     rb.add_argument("--pred", action="append", required=True,
                     help="`run` predictions JSONL (repeatable)")
     rb.add_argument("--decisions", default=None,
