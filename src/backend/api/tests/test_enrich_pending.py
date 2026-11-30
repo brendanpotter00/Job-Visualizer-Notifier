@@ -616,6 +616,18 @@ def _r3_finance_accounting(db_conn, job_id: str, title: str = SALES, **overrides
     )
 
 
+def _r3_still_finance_accounting(db_conn, job_id: str, title: str = SALES, **overrides):
+    """An r3 job the OLD container labelled after the new container's migration
+    ran: it still holds finance_accounting, which the shipped list no longer has."""
+    _r3_label(
+        db_conn, job_id, title,
+        enrichment_subcategories=["finance_accounting"],
+        reasoning="decider r3: category business_ops 0.95; level senior 0.40; "
+                  "subcategories finance_accounting 0.80",
+        **overrides,
+    )
+
+
 @pytest.mark.asyncio
 async def test_relabels_an_r3_row_with_the_current_rubric(db_conn, decider):
     _r3_label(db_conn, "r3-1")
@@ -672,19 +684,41 @@ def test_cleared_finance_accounting_rows_go_first_then_retired_models_then_r3(db
     _old_label(db_conn, "old-old", SALES, first_seen_at="2025-02-01T00:00:00Z")
     _r3_finance_accounting(db_conn, "fa-old", first_seen_at="2024-01-01T00:00:00Z")
     _r3_finance_accounting(db_conn, "fa-new", first_seen_at="2024-06-01T00:00:00Z")
+    # Written by the old container after the migration: oldest of all, still first.
+    _r3_still_finance_accounting(db_conn, "fa-late", first_seen_at="2023-01-01T00:00:00Z")
     # Names finance_accounting as an unshipped second, but kept its array: an
     # ordinary r3 row.
     _r3_label(db_conn, "r3-mention", first_seen_at="2025-03-01T00:00:00Z",
               reasoning="decider r3: category business_ops 0.95; level mid 0.40; "
                         "subcategories sales 0.90, finance_accounting 0.10")
 
-    order = [row["id"] for _ in range(7) for row in ep._claim_sync(1)]
+    order = [row["id"] for _ in range(8) for row in ep._claim_sync(1)]
     assert order == [
-        "fa-new", "fa-old",
+        "fa-new", "fa-old", "fa-late",
         "old-new", "old-old",
         "r3-intern", "r3-new", "r3-mention",
     ]
     assert ep._claim_sync(1) == []  # all leased
+
+
+@pytest.mark.asyncio
+async def test_a_finance_accounting_label_written_after_the_migration_is_replaced_first(
+    db_conn, decider, monkeypatch
+):
+    """Deploy race: the old container keeps labelling with r3 until cutover.
+    Its finance_accounting rows go ahead of every retired-model and r3 row."""
+    monkeypatch.setattr(settings, "enrichment_backend_batch", 1)
+    _old_label(db_conn, "old-newer", SALES, first_seen_at="2025-06-01T00:00:00Z")
+    _r3_label(db_conn, "r3-newer", first_seen_at="2025-06-01T00:00:00Z")
+    _r3_still_finance_accounting(db_conn, "fa-late", first_seen_at="2023-01-01T00:00:00Z")
+
+    assert await enrich_pending(timestamp=0) == 1
+
+    row = _listing(db_conn, "fa-late")
+    assert row["enrichment_subcategories"] == ["sales"]
+    assert _audit(db_conn, "fa-late")["taxonomy_version"] == PROVENANCE
+    for job_id in ("old-newer", "r3-newer"):
+        assert _listing(db_conn, job_id)["enrichment_claimed_at"] is None, job_id
 
 
 @pytest.mark.asyncio

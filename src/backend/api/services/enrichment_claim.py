@@ -89,8 +89,11 @@ _CUSTOM_SOURCE_LIKE = CUSTOM_SOURCE_PREFIX + "%"
 RELABEL_STALE_DECIDER_PREFIXES: tuple[str, ...] = ("pplx-decider-v1.3+r3.",)
 
 # Subcategory slugs a migration retired (0b546c556b05 cleared them to NULL).
-# Rows that carried one go first: their subcategories are NULL until relabelled.
-# Found by their Decider line, which still names the old slug.
+# Rows that carried one go first. Two kinds:
+#   * cleared by the migration: subcategories NULL, and the Decider line still
+#     names the old slug;
+#   * still holding it: written by the OLD container after the new one's
+#     migration ran (Railway migrates at boot, before the cutover).
 RELABEL_FIRST_RETIRED_SUBCATEGORIES: tuple[str, ...] = ("finance_accounting",)
 
 
@@ -254,9 +257,10 @@ def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
     with the batch's SPARE capacity only, after ``claim_batch``, so new jobs
     always go first and the per-run cap is shared.
 
-    Order: rows that carried a retired subcategory first (their subcategories
-    are NULL until relabelled), then retired-model rows, then old-rubric rows;
-    within each, the claim's title tiers, then newest first.
+    Order: rows that carried a retired subcategory first (cleared to NULL, or
+    still holding it because the old container wrote it after the migration),
+    then retired-model rows, then old-rubric rows; within each, the claim's
+    title tiers, then newest first.
 
     Never leased: CLOSED rows, rows not ``'done'``, human-corrected rows and
     rows whose subcategories are a human's. Once none are left it claims
@@ -304,6 +308,7 @@ def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
         f"  AND ({retired_model} OR je.taxonomy_version LIKE ANY(%(stale)s)) "
         f"{desc_guard}"
         "  ORDER BY CASE "
+        "    WHEN jl.enrichment_subcategories && %(retired_arr)s::text[] THEN 0 "
         "    WHEN jl.enrichment_subcategories IS NULL "
         "         AND je.classify_reasoning LIKE ANY(%(retired_subs)s) THEN 0 "
         f"    WHEN {retired_model} THEN 1 "
@@ -318,6 +323,7 @@ def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
             "retired_subs": [
                 "%" + _like_literal(slug) + "%" for slug in RELABEL_FIRST_RETIRED_SUBCATEGORIES
             ],
+            "retired_arr": list(RELABEL_FIRST_RETIRED_SUBCATEGORIES),
             "limit": limit,
         },
     )
