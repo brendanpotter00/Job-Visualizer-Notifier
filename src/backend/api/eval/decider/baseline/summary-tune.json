@@ -1,32 +1,32 @@
 {
-  "n_scored": 317,
+  "n_scored": 372,
   "n_missing": 0,
   "n_failed_calls": 0,
   "n_excluded_fits_no_category": 5,
-  "n_subcategory_denominator": 259,
-  "n_conf_0_9": 260,
+  "n_subcategory_denominator": 304,
+  "n_conf_0_9": 304,
   "metrics": {
-    "category_accuracy": 0.959,
-    "level_accuracy_filter_consistent": 0.9653,
-    "level_accuracy_exact": 0.9653,
-    "subcategory_primary_accuracy": 0.9382,
+    "category_accuracy": 0.9624,
+    "level_accuracy_filter_consistent": 0.9677,
+    "level_accuracy_exact": 0.9677,
+    "subcategory_primary_accuracy": 0.9507,
     "category_accuracy_at_conf_0_9": 1.0,
-    "conf_0_9_coverage": 0.8202,
+    "conf_0_9_coverage": 0.8172,
     "per_slug_f1_min": 0.6667
   },
   "thresholds": {
     "category_accuracy": {
-      "value": 0.959,
+      "value": 0.9624,
       "threshold": 0.93,
       "pass": true
     },
     "level_accuracy_filter_consistent": {
-      "value": 0.9653,
+      "value": 0.9677,
       "threshold": 0.88,
       "pass": true
     },
     "subcategory_primary_accuracy": {
-      "value": 0.9382,
+      "value": 0.9507,
       "threshold": 0.8,
       "pass": true
     },
@@ -35,24 +35,31 @@
       "threshold": 0.6,
       "pass": true,
       "slugs": {
+        "accounting": 1.0,
         "ai_engineering": 0.8182,
         "ai_research": 0.9412,
         "backend": 0.7143,
-        "customer_success_support": 0.6667,
+        "customer_success_support": 0.7059,
         "embedded_systems": 0.7778,
+        "finance": 0.9756,
         "frontend": 0.9333,
         "full_stack": 0.75,
         "hardware_test": 0.9,
         "infrastructure_platform": 0.6667,
+        "legal_compliance": 0.7368,
         "manufacturing_process": 0.875,
         "mechanical": 0.875,
         "mobile": 1.0,
         "performance_lifecycle": 1.0,
-        "program_project_mgmt": 0.9565,
+        "product_marketing": 1.0,
+        "program_project_mgmt": 0.8966,
+        "recruiting": 1.0,
+        "sales": 0.9091,
         "security": 0.9412,
         "silicon_design": 0.8235,
         "silicon_verification": 0.8,
-        "solutions_engineering": 1.0
+        "solutions_engineering": 1.0,
+        "supply_chain_procurement": 1.0
       }
     },
     "category_accuracy_at_conf_0_9": {
@@ -64,16 +71,16 @@
   "all_thresholds_pass": true,
   "per_category_accuracy": {
     "business_ops": {
-      "n": 67,
-      "accuracy": 0.9254
+      "n": 119,
+      "accuracy": 0.958
     },
     "data_scientist": {
       "n": 18,
-      "accuracy": 0.9444
+      "accuracy": 0.8889
     },
     "growth": {
-      "n": 26,
-      "accuracy": 0.9615
+      "n": 29,
+      "accuracy": 0.9655
     },
     "hardware_engineer": {
       "n": 54,
@@ -89,6 +96,12 @@
     }
   },
   "per_slug": {
+    "accounting": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 20
+    },
     "ai_engineering": {
       "precision": 0.8182,
       "recall": 0.8182,
@@ -114,10 +127,10 @@
       "support": 6
     },
     "customer_success_support": {
-      "precision": 0.8333,
-      "recall": 0.5556,
-      "f1": 0.6667,
-      "support": 9
+      "precision": 0.8571,
+      "recall": 0.6,
+      "f1": 0.7059,
+      "support": 10
     },
     "data_engineering": {
       "precision": 0.8333,
@@ -129,12 +142,12 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 6
+      "support": 7
     },
     "devops_sre": {
-      "precision": 0.8333,
-      "recall": 0.8333,
-      "f1": 0.8333,
+      "precision": 0.8571,
+      "recall": 1.0,
+      "f1": 0.9231,
       "support": 6
     },
     "electrical_hardware": {
@@ -149,11 +162,11 @@
       "f1": 0.7778,
       "support": 9
     },
-    "finance_accounting": {
-      "precision": 1.0,
+    "finance": {
+      "precision": 0.9524,
       "recall": 1.0,
-      "f1": 1.0,
-      "support": 7
+      "f1": 0.9756,
+      "support": 20
     },
     "forward_deployed": {
       "precision": 1.0,
@@ -192,10 +205,10 @@
       "support": 17
     },
     "legal_compliance": {
-      "precision": 0.75,
-      "recall": 0.8571,
-      "f1": 0.8,
-      "support": 7
+      "precision": 0.6364,
+      "recall": 0.875,
+      "f1": 0.7368,
+      "support": 8
     },
     "low_level_systems": {
       "precision": 0.6667,
@@ -216,9 +229,9 @@
       "support": 8
     },
     "ml_engineering": {
-      "precision": 0.7778,
+      "precision": 0.7,
       "recall": 1.0,
-      "f1": 0.875,
+      "f1": 0.8235,
       "support": 7
     },
     "mobile": {
@@ -231,7 +244,7 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 8
+      "support": 9
     },
     "product_engineering": {
       "precision": 0.75,
@@ -243,13 +256,13 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 7
+      "support": 8
     },
     "program_project_mgmt": {
-      "precision": 0.9167,
+      "precision": 0.8125,
       "recall": 1.0,
-      "f1": 0.9565,
-      "support": 11
+      "f1": 0.8966,
+      "support": 13
     },
     "qa_testing": {
       "precision": 0.8571,
@@ -267,7 +280,7 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 7
+      "support": 8
     },
     "rf_wireless": {
       "precision": 1.0,
@@ -282,10 +295,10 @@
       "support": 6
     },
     "sales": {
-      "precision": 0.875,
+      "precision": 0.8333,
       "recall": 1.0,
-      "f1": 0.9333,
-      "support": 7
+      "f1": 0.9091,
+      "support": 10
     },
     "security": {
       "precision": 1.0,
@@ -315,7 +328,7 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 7
+      "support": 8
     },
     "systems_engineering": {
       "precision": 1.0,
@@ -329,17 +342,17 @@
       "hardware_engineer -> software_engineering": 5,
       "business_ops -> product_manager": 2,
       "business_ops -> software_engineering": 2,
+      "data_scientist -> software_engineering": 2,
       "business_ops -> data_scientist": 1,
-      "data_scientist -> software_engineering": 1,
       "growth -> business_ops": 1,
       "product_manager -> business_ops": 1
     },
     "level": {
-      "mid -> senior_plus": 4,
-      "senior -> manager": 3,
-      "manager -> senior": 1,
-      "mid -> senior": 1,
+      "senior -> manager": 4,
+      "mid -> senior": 3,
+      "mid -> senior_plus": 2,
       "mid -> manager": 1,
+      "senior_plus -> manager": 1,
       "senior -> senior_plus": 1
     },
     "subcategory_primary": {
@@ -356,7 +369,6 @@
       "growth_engineering -> mobile": 1,
       "backend -> full_stack": 1,
       "full_stack -> ai_engineering": 1,
-      "devops_sre -> none": 1,
       "infrastructure_platform -> full_stack": 1,
       "infrastructure_platform -> security": 1
     }
@@ -365,113 +377,113 @@
     "category_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 5,
-        "accuracy": 0.4
+        "n": 3,
+        "accuracy": 0.6667
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 19,
-        "accuracy": 0.6316
+        "n": 22,
+        "accuracy": 0.5455
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 13,
-        "accuracy": 0.7692
+        "n": 11,
+        "accuracy": 0.7273
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 18,
+        "n": 24,
         "accuracy": 1.0
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 55,
+        "n": 69,
         "accuracy": 1.0
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 207,
+        "n": 243,
         "accuracy": 1.0
       }
     ],
     "level_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 5,
-        "accuracy": 0.2
+        "n": 8,
+        "accuracy": 0.5
       },
       {
         "bin": "[0.50,0.70)",
         "n": 20,
-        "accuracy": 0.85
+        "accuracy": 0.8
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 15,
-        "accuracy": 0.9333
+        "n": 23,
+        "accuracy": 0.9565
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 40,
-        "accuracy": 0.95
+        "n": 49,
+        "accuracy": 0.9796
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 83,
-        "accuracy": 0.988
+        "n": 89,
+        "accuracy": 0.9775
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 154,
+        "n": 183,
         "accuracy": 1.0
       }
     ],
     "subcategory_primary_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 13,
-        "accuracy": 0.6154
+        "n": 14,
+        "accuracy": 0.5714
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 28,
-        "accuracy": 0.7143
+        "n": 30,
+        "accuracy": 0.8
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 28,
-        "accuracy": 0.9643
+        "n": 32,
+        "accuracy": 0.9688
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 37,
+        "n": 59,
         "accuracy": 1.0
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 82,
-        "accuracy": 0.9756
+        "n": 93,
+        "accuracy": 0.9785
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 71,
+        "n": 76,
         "accuracy": 1.0
       }
     ]
   },
   "prod_baseline": {
-    "category_accuracy": 0.9352,
-    "category_n": 247,
-    "level_accuracy_filter_consistent": 0.8664,
-    "level_n": 247
+    "category_accuracy": 0.947,
+    "category_n": 302,
+    "level_accuracy_filter_consistent": 0.8411,
+    "level_n": 302
   },
   "no_regression_old_swe_slugs": {
     "n": 92,
     "prod_agreement": 0.7935,
-    "decider_agreement": 0.8804,
+    "decider_agreement": 0.8913,
     "pass": true
   },
-  "input_tokens": 948983,
-  "cost_usd": 0.01898,
+  "input_tokens": 1174333,
+  "cost_usd": 0.023487,
   "split": "tune"
 }

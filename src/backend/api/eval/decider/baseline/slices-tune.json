@@ -1,0 +1,19 @@
+{
+  "split": "tune",
+  "manager_slice_n": 70,
+  "manager_slice_level_accuracy": 0.9857,
+  "ic_manager_n": 33,
+  "ic_manager_false_manager_rate": 0.0,
+  "thresholds": {
+    "manager_slice_level_accuracy": 0.85,
+    "ic_manager_false_manager_rate_max": 0.1
+  },
+  "misses": [
+    {
+      "title": "Senior Manager, User Acquisition – Paid Social",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.9302186303438577
+    }
+  ]
+}
