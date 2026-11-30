@@ -10,7 +10,8 @@ r5 misses two of the three holdout2 bars. So does r4. r5 is closer on both, and 
 
 | metric | r4 | r5 | bar | r5 |
 |---|---|---|---|---|
-| Individual-role "Manager" answered `manager` (any category) | 42.1% (16 of 38) | 28.9% (11 of 38) | ≤ 10% | **miss** |
+| Individual-role "Manager" answered `manager` (any category), list exactly as pre-registered | 40.5% (15 of 37) | 27.0% (10 of 37) | ≤ 10% | **miss** |
+| same, counting plurals and "programme" as `slices.py` does | 42.1% (16 of 38) | 28.9% (11 of 38) | ≤ 10% | **miss** |
 | Level accuracy, filter-consistent | 71.7% | 80.0% | ≥ 85% | **miss** |
 | `mixed_tier` gold-manager rows answered `manager` | 100% (20 of 20) | 100% (20 of 20) | ≥ 85% | pass |
 
