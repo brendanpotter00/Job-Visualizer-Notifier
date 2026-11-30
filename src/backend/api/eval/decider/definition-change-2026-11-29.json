@@ -1,0 +1,199 @@
+{
+  "date": "2026-11-29",
+  "reason": "Definition change by user decision (docs/implementations/financeSplitManagerLevel/EXPERIMENT.md): finance_accounting split into finance + accounting; management-tier '<function> Manager' titles are level manager. Not corrections, so not counted against the 5% adjudication cap.",
+  "rechecked": {
+    "finance_accounting_rows": 12,
+    "manager_title_rows": 63
+  },
+  "changes": [
+    {
+      "job_listing_id": "319dd173-38d2-4b02-bfce-78c7d9289aa4",
+      "title": "Strategic Finance Associate",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "Strategic finance is finance. Associate in the title makes it entry.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "6ad0457a-802b-48b4-88e5-f8c3eaee2475",
+      "title": "Infrastructure Accounting Lead",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Accounting for infrastructure costs. Lead in the title sets senior.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "350528",
+      "title": "Accountant 3-Fin",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Book close and balance sheet reconciliations are accounting. Grade 3 (III) maps to senior.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "2025450",
+      "title": "Supply Chain Product FP&A Analyst",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "FP&A analyst is finance, not the books. Title-only with no seniority word, so mid.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "R1005051",
+      "title": "Sr. Associate, Financial Analyst",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "Title-only financial analyst posting is finance. 'Sr. Associate' lists two level words, so the lower one, entry, applies.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "4f064364-a433-4eb2-bb42-4c902d2199d3",
+      "title": "Financial Operations",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Financial operations covering AP and T&E is the books, so accounting. No seniority word; 6+ years gives senior.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "9ddf62ba-c9ba-4964-a736-6599a19913df",
+      "title": "Senior Payroll Analyst",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Public company payroll is accounting. 'Senior' in the title sets senior.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "346645",
+      "title": "Senior Financial Analyst – OCI Finance – Supply Chain",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "Financial analyst supporting supply chain finance. Senior in the title.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "790319605378",
+      "title": "APAC Payroll Specialist",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Payroll falls under accounting. Title-only, no seniority word, so mid.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "8348327",
+      "title": "OpenRouter Product Accounting ",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "accounting"
+      ],
+      "why": "Product accounting is the books. No seniority word; 7+ years gives senior.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "8364868",
+      "title": "Finance and Strategy Data Analyst",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "Sits in Corporate Finance & Strategy providing financial insight and opex analysis, so finance. No seniority word or years, so mid.",
+      "source": "opus-low-2026-11-29"
+    },
+    {
+      "job_listing_id": "8403659",
+      "title": "Senior Treasury Specialist, Bridge Capital & Liquidity Risk – Digital Assets",
+      "field": "subcategories",
+      "old": [
+        "finance_accounting"
+      ],
+      "new": [
+        "finance"
+      ],
+      "why": "Treasury capital and liquidity risk is finance. Senior in the title sets the level.",
+      "source": "opus-low-2026-11-29"
+    }
+  ],
+  "not_applied": [
+    {
+      "job_listing_id": "5471026008",
+      "title": "Partner Account Manager - France",
+      "field": "level",
+      "old": "senior_plus",
+      "new": "mid",
+      "why": "Partner account manager is a sales role. Individual role with no seniority word, so mid.",
+      "source": "opus-low-2026-11-29",
+      "reason": "not caused by the definition change (IC title, or a rank-first title that was already manager under the old rule); a correction needs blind adjudication, so the old gold stays"
+    },
+    {
+      "job_listing_id": "R1003041",
+      "title": "Senior Associate, Project Manager Campaign Delivery | Retail Bank",
+      "field": "level",
+      "old": "senior",
+      "new": "entry",
+      "why": "Project manager for campaign delivery is project management. Title lists Senior Associate; taking the lower level gives entry.",
+      "source": "opus-low-2026-11-29",
+      "reason": "not caused by the definition change (IC title, or a rank-first title that was already manager under the old rule); a correction needs blind adjudication, so the old gold stays"
+    },
+    {
+      "job_listing_id": "8248350",
+      "title": "Senior Manager, User Acquisition – Paid Social",
+      "field": "level",
+      "old": "senior",
+      "new": "manager",
+      "why": "Paid social user acquisition marketing. Senior Manager, <function> title is management tier.",
+      "source": "opus-low-2026-11-29",
+      "reason": "not caused by the definition change (IC title, or a rank-first title that was already manager under the old rule); a correction needs blind adjudication, so the old gold stays"
+    }
+  ],
+  "note": "The 63 re-checked Manager-titled rows had no management-tier \"<function> Manager\" title, so the level rule changed none of them; the new rule is measured on the 90 top-up rows."
+}

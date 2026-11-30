@@ -82,7 +82,8 @@
     "solutions_engineering": 0.017708859033951307,
     "program_project_mgmt": 0.01785214328011241,
     "legal_compliance": 0.01565798415371904,
-    "finance_accounting": 0.07694384381531819,
+    "finance": 0.03847192190765909,
+    "accounting": 0.03847192190765909,
     "supply_chain_procurement": 0.004075345341741494,
     "recruiting": 0.003432968170509615
    }

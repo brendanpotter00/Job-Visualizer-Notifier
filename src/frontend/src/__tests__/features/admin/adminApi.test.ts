@@ -962,7 +962,7 @@ describe('adminApi', () => {
             lowConfidence: 1266,
             subcategories: [
               { slug: 'sales', labelled: 1856, lowConfidence: 601 },
-              { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+              { slug: 'accounting', labelled: 402, lowConfidence: 155 },
             ],
             noSubcategory: { labelled: 1033, lowConfidence: 556 },
           },
@@ -1033,7 +1033,7 @@ describe('adminApi', () => {
         lowConfidence: 1266,
         subcategories: [
           { slug: 'sales', labelled: 1856, lowConfidence: 601 },
-          { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+          { slug: 'accounting', labelled: 402, lowConfidence: 155 },
         ],
         noSubcategory: { labelled: 1033, lowConfidence: 556 },
       });
@@ -1133,7 +1133,7 @@ describe('adminApi', () => {
           makeJobsBody({
             rows: [
               makeJobRow({
-                shownSubcategory: 'finance_accounting',
+                shownSubcategory: 'accounting',
                 shownSubcategoryConfidence: 0.28,
               }),
             ],
@@ -1147,7 +1147,7 @@ describe('adminApi', () => {
           limit: 25,
           offset: 50,
           category: 'business_ops',
-          subcategory: 'finance_accounting',
+          subcategory: 'accounting',
           lowOnly: true,
           sort: 'subcategory',
           dir: 'desc',
@@ -1160,7 +1160,7 @@ describe('adminApi', () => {
         limit: '25',
         offset: '50',
         category: 'business_ops',
-        subcategory: 'finance_accounting',
+        subcategory: 'accounting',
         lowOnly: 'true',
         sort: 'subcategory',
         dir: 'desc',

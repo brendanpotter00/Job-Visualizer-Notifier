@@ -60,7 +60,7 @@ _LEVEL_SEED = [
     ("new_grad", "New Grad", 1, "entry"),  # child last (self-FK)
 ]
 # Mirrors the post-migration `job_subcategories` (the full dimension in
-# `*decider_subcategories_for_every_category*.py`: 39 rows across four
+# `*split_finance_accounting*.py`: 40 rows across four
 # categories, one dense sort order). `parent_slug` is a real FK onto
 # job_categories, so the categories above must exist first. Hand-typed on
 # purpose — `test_seeded_subcategory_rows_equal_code` compares it to the code.
@@ -96,14 +96,15 @@ _SUBCATEGORY_SEED = [
     ("demand_gen_field", "Demand Gen & Field Marketing", "growth", 28),
     ("performance_lifecycle", "Performance & Lifecycle Marketing", "growth", 29),
     ("product_marketing", "Product Marketing", "growth", 30),
-    ("customer_success_support", "Customer Success & Support", "business_ops", 31),
-    ("finance_accounting", "Finance & Accounting", "business_ops", 32),
-    ("legal_compliance", "Legal & Compliance", "business_ops", 33),
-    ("program_project_mgmt", "Program & Project Management", "business_ops", 34),
-    ("recruiting", "Recruiting", "business_ops", 35),
-    ("sales", "Sales", "business_ops", 36),
-    ("solutions_engineering", "Solutions Engineering", "business_ops", 37),
-    ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 38),
+    ("accounting", "Accounting", "business_ops", 31),
+    ("customer_success_support", "Customer Success & Support", "business_ops", 32),
+    ("finance", "Finance", "business_ops", 33),
+    ("legal_compliance", "Legal & Compliance", "business_ops", 34),
+    ("program_project_mgmt", "Program & Project Management", "business_ops", 35),
+    ("recruiting", "Recruiting", "business_ops", 36),
+    ("sales", "Sales", "business_ops", 37),
+    ("solutions_engineering", "Solutions Engineering", "business_ops", 38),
+    ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 39),
 ]
 
 # Enrichment-side tables this module truncates itself so writer state never leaks
@@ -2415,10 +2416,10 @@ class TestTaxonomyParity:
         assert actual == expected  # {'entry': {'entry', 'new_grad'}}
 
     def test_subcategory_slug_set_shape(self):
-        """Thirty-nine slugs, lowercase, no whitespace, no duplicates."""
+        """Forty slugs, lowercase, no whitespace, no duplicates."""
         from api.services.enrichment_writer import SUBCATEGORY_SLUGS
 
-        assert len(SUBCATEGORY_SLUGS) == 39
+        assert len(SUBCATEGORY_SLUGS) == 40
         for slug in SUBCATEGORY_SLUGS:
             assert slug == slug.strip().lower()
             assert " " not in slug
@@ -2467,28 +2468,32 @@ class TestTaxonomyParity:
 
     def test_subcategory_code_matches_migration_seed(self):
         """The code map equals the newest seed's whole dimension, IMPORTED not
-        re-typed, and every row the older seed inserted is still in it."""
+        re-typed, and it is exactly what the seeds add and remove in turn."""
         from api.services.enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
 
-        sub_mig = _load_enrichment_migration(
-            "*decider_subcategories_for_every_category*.py"
-        )
+        newest = _load_enrichment_migration("*split_finance_accounting*.py")
         assert {
-            slug: parent for slug, _label, _order, parent in sub_mig.SUBCATEGORY_ROWS
+            slug: parent for slug, _label, _order, parent in newest.SUBCATEGORY_ROWS
         } == dict(SUBCATEGORY_PARENT_BY_SLUG)
         old = _load_enrichment_migration("*seed_job_subcategories*.py")
+        every_category = _load_enrichment_migration(
+            "*decider_subcategories_for_every_category*.py"
+        )
         old_slugs = {slug for slug, _l, _o, _p in old.ADDED_SUBCATEGORIES}
-        assert old_slugs | sub_mig.ADDED_SLUGS == set(SUBCATEGORY_PARENT_BY_SLUG)
-        assert old_slugs.isdisjoint(sub_mig.ADDED_SLUGS)
+        assert old_slugs.isdisjoint(every_category.ADDED_SLUGS)
+        r3_slugs = old_slugs | every_category.ADDED_SLUGS
+        assert newest.REMOVED_SLUGS <= r3_slugs
+        assert r3_slugs.isdisjoint(newest.ADDED_SLUGS)
+        assert (r3_slugs - newest.REMOVED_SLUGS) | newest.ADDED_SLUGS == set(
+            SUBCATEGORY_PARENT_BY_SLUG
+        )
 
     def test_subcategory_seed_order_is_dense_and_grouped_by_category(self):
         """One sort order: category order (the job_categories seed), then
         label-alphabetical within the category, which is also slug-alphabetical.
         `ORDER BY sort_order` therefore groups by category."""
         mig = _load_enrichment_migration()
-        sub_mig = _load_enrichment_migration(
-            "*decider_subcategories_for_every_category*.py"
-        )
+        sub_mig = _load_enrichment_migration("*split_finance_accounting*.py")
         category_order = {slug: order for slug, _label, order in mig.CATEGORY_SEED}
         rows = sorted(sub_mig.SUBCATEGORY_ROWS, key=lambda row: row[2])
         assert [row[2] for row in rows] == list(range(len(rows)))
@@ -2508,9 +2513,7 @@ class TestTaxonomyParity:
 
         mig = _load_enrichment_migration()
         retire_mig = _load_enrichment_migration("*retire_project_manager_category*.py")
-        sub_mig = _load_enrichment_migration(
-            "*decider_subcategories_for_every_category*.py"
-        )
+        sub_mig = _load_enrichment_migration("*split_finance_accounting*.py")
 
         live_categories = {slug for slug, _label, _order in mig.CATEGORY_SEED}
         live_categories -= set(retire_mig.REMOVED_CATEGORIES)

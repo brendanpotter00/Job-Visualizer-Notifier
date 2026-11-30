@@ -201,7 +201,7 @@ def reseed(dsn: str = DEFAULT_DSN, *, reveal: bool = True) -> int:
 
 
 def assert_taxonomy_seeded(dsn: str = DEFAULT_DSN) -> list[str]:
-    """The 39 dimension rows the `job_subcategories` seed migrations leave.
+    """The 40 dimension rows the `job_subcategories` seed migrations leave.
 
     Checked at boot as well as in a case, because a database missing them makes
     the UI tree expand into nothing and every UI case fail for a provisioning

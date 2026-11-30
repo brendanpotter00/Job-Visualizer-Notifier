@@ -78,7 +78,7 @@ describe('/api/admin serverless function', () => {
       limit: '25',
       offset: '50',
       category: 'business_ops',
-      subcategory: 'finance_accounting',
+      subcategory: 'accounting',
       noSubcategory: 'false',
       lowOnly: 'true',
       sort: 'subcategory',

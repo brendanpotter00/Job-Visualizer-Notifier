@@ -22,8 +22,8 @@ The review queue (``review-build`` / ``review-serve`` / ``review-apply``) lives 
 
 Golden rows (``decider/golden.jsonl``): ids, job text, ``gold`` {category, level,
 subcategories, fits_no_category, why}, ``prod`` (prod's labels when the set was
-built) and ``split`` (tune | holdout). Rows flagged ``fits_no_category`` are never
-scored.
+built) and ``split`` (tune | holdout | holdout2; ``--split tune2`` takes tune +
+holdout, see ``SPLITS``). Rows flagged ``fits_no_category`` are never scored.
 
 Prediction rows: ids + Decider's labels (the FULL rubric answer, before the task
 maps it to the shipped slugs), every option's probability, the API's own
@@ -93,6 +93,14 @@ CONF_BAR = 0.9
 # EXPERIMENT.md word caps; `run` refuses a rubric over either.
 SHARED_WORD_CAP = 600
 SUB_RUBRIC_WORD_CAP = 400
+# Golden companies whose name is a common English word the rubric may use in its
+# ordinary sense: "factory automation" is hardware wording, not the company
+# Factory. For these, only the name used as a name counts: capitalised in the
+# middle of a sentence ("roles at Factory"), not the word ("factory automation",
+# or "Factory and process engineering" opening a sentence). Add a name only when
+# it is an everyday word; a distinctive name (Stripe, Apple, Notion) stays out,
+# and is still caught in any case.
+COMMON_WORD_COMPANIES = frozenset({"factory"})
 # The 17 slugs prod could already write (the "no regressions" check).
 OLD_SWE_SLUGS = frozenset({
     "ai_engineering", "backend", "data_engineering", "devops_sre", "embedded_systems",
@@ -122,10 +130,24 @@ def read_jsonl(path: Path | str) -> list[dict[str, Any]]:
     return out
 
 
+# The `--split` choices and the golden `split` values each one takes. tune2 is
+# the old tune + the old holdout, which joined tuning once it had been seen;
+# holdout2 is the fresh set scored once at the end (EXPERIMENT-r4c.md). `all`
+# is every row.
+SPLITS: dict[str, frozenset[str]] = {
+    "tune": frozenset({"tune"}),
+    "holdout": frozenset({"holdout"}),
+    "tune2": frozenset({"tune", "holdout"}),
+    "holdout2": frozenset({"holdout2"}),
+}
+SPLIT_CHOICES = [*SPLITS, "all"]
+
+
 def select_split(golden: list[dict[str, Any]], split: str) -> list[dict[str, Any]]:
     if split == "all":
         return golden
-    return [g for g in golden if g.get("split") == split]
+    members = SPLITS[split]
+    return [g for g in golden if g.get("split") in members]
 
 
 def _filter_consistent(pred_level: str | None, gold_level: str | None) -> bool:
@@ -160,15 +182,22 @@ def over_word_caps(rubric: Rubric) -> dict[str, int]:
 def overfit_guard(rubric_text: str, golden: list[dict[str, Any]], min_title_words: int = 3) -> list[str]:
     """EXPERIMENT.md: no golden job, title or company may be quoted in a rubric.
     Returns the golden titles (>= `min_title_words` words) and company names that
-    appear verbatim (case-insensitive, whole words) in the rubric text."""
-    text = re.sub(r"\s+", " ", rubric_text.lower())
+    appear verbatim (case-insensitive, whole words) in the rubric text. A company
+    in `COMMON_WORD_COMPANIES` counts only when used as a name (see there)."""
+    cased = re.sub(r"\s+", " ", rubric_text)
+    text = cased.lower()
     hits = []
     for g in golden:
         title = re.sub(r"\s+", " ", str(g.get("title") or "").lower()).strip()
         if len(title.split()) >= min_title_words and re.search(rf"(?<!\w){re.escape(title)}(?!\w)", text):
             hits.append(f"title: {g.get('title')}")
         company = str(g.get("company") or "").lower().strip()
-        if len(company) >= 3 and re.search(rf"(?<!\w){re.escape(company)}(?!\w)", text):
+        if company in COMMON_WORD_COMPANIES:
+            # After a lowercase word, digit or comma: mid-sentence, so a name.
+            quoted = re.search(rf"(?<=[a-z0-9,] ){re.escape(company.capitalize())}(?!\w)", cased)
+        else:
+            quoted = re.search(rf"(?<!\w){re.escape(company)}(?!\w)", text)
+        if len(company) >= 3 and quoted:
             hits.append(f"company: {g.get('company')}")
     return sorted(set(hits))
 
@@ -687,7 +716,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_review_build(args: argparse.Namespace) -> int:
     from . import decider_review as dr
 
-    golden = read_jsonl(args.golden)
+    golden = select_split(read_jsonl(args.golden), args.split)
     preds: list[dict[str, Any]] = []
     for p in args.pred:
         preds.extend(read_jsonl(p))
@@ -762,7 +791,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="the human regression rows (JSONL)")
     r.add_argument("--seed-human", action="store_true",
                    help="label the 57 human-labelled seed rows instead of --golden")
-    r.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    r.add_argument("--split", default="tune", choices=SPLIT_CHOICES)
     r.add_argument("--rubric", default=None, help="rubric JSON (default api/data/decider_rubric.json)")
     r.add_argument("--model", default=None, help="override the rubric's model")
     r.add_argument("--out", required=True, help="predictions JSONL (appended; resumes)")
@@ -781,7 +810,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     s.add_argument("--golden", default=str(GOLDEN_PATH))
     s.add_argument("--seed", default=str(SEED_HUMAN_PATH))
     s.add_argument("--seed-human", action="store_true")
-    s.add_argument("--split", default="tune", choices=["tune", "holdout", "all"])
+    s.add_argument("--split", default="tune", choices=SPLIT_CHOICES)
     s.add_argument("--pred", required=True)
     s.add_argument("--summary", required=True)
     s.add_argument("--errors", default=None)
@@ -799,6 +828,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                                               "disagree (or Decider is unsure), spread across "
                                               "categories, and render one review page")
     rb.add_argument("--golden", default=str(GOLDEN_PATH))
+    rb.add_argument("--split", default="all", choices=SPLIT_CHOICES,
+                    help="queue only jobs of this split (default: every row)")
     rb.add_argument("--pred", action="append", required=True,
                     help="`run` predictions JSONL (repeatable)")
     rb.add_argument("--decisions", default=None,

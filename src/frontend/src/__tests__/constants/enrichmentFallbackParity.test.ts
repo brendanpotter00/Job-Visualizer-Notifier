@@ -111,13 +111,21 @@ describe('frontend fallback constants ↔ backend taxonomy.json', () => {
     // Named explicitly rather than left to the deep-equal above, because this is
     // the drift the subcategory epic shipped into once already (fifteen ->
     // seventeen). A count typed out on BOTH sides is what makes a half-applied
-    // widening fail loudly instead of quietly dropping options: thirty-nine
-    // now, across four categories.
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(39);
-    expect(artifact.subcategories).toHaveLength(39);
+    // widening fail loudly instead of quietly dropping options: forty now,
+    // across four categories, with Business Ops' finance and accounting split.
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(40);
+    expect(artifact.subcategories).toHaveLength(40);
     expect(FALLBACK_SUBCATEGORIES.map((s) => s.slug)).toEqual(
-      expect.arrayContaining(['ai_research', 'low_level_systems', 'sales', 'silicon_design'])
+      expect.arrayContaining([
+        'ai_research',
+        'low_level_systems',
+        'sales',
+        'silicon_design',
+        'finance',
+        'accounting',
+      ])
     );
+    expect(FALLBACK_SUBCATEGORIES.map((s) => s.slug)).not.toContain('finance_accounting');
     expect(new Set(FALLBACK_SUBCATEGORIES.map((s) => s.parentSlug))).toEqual(
       new Set(['software_engineering', 'hardware_engineer', 'growth', 'business_ops'])
     );

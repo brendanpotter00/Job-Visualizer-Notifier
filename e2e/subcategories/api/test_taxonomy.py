@@ -6,7 +6,7 @@ vacuous if the slug set moves — a filter on a slug nobody publishes any more
 matches nothing, and "matches nothing" is what half of them expect.
 
 This is also the one place the import direction is allowed to close.
-`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 39 rather than importing
+`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 40 rather than importing
 them, precisely so a gate cannot read the taxonomy out of the code it is
 gating; here the three copies are made to agree:
 

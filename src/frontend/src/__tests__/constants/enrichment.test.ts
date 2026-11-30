@@ -53,8 +53,9 @@ const CANONICAL_BY_PARENT: Record<string, string[]> = {
   ],
   growth: ['brand_content_comms', 'demand_gen_field', 'performance_lifecycle', 'product_marketing'],
   business_ops: [
+    'accounting',
     'customer_success_support',
-    'finance_accounting',
+    'finance',
     'legal_compliance',
     'program_project_mgmt',
     'recruiting',
@@ -66,8 +67,8 @@ const CANONICAL_BY_PARENT: Record<string, string[]> = {
 const CANONICAL_SLUGS = Object.values(CANONICAL_BY_PARENT).flat();
 
 describe('FALLBACK_SUBCATEGORIES', () => {
-  it('has exactly thirty-nine entries', () => {
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(39);
+  it('has exactly forty entries', () => {
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(40);
   });
 
   it('matches the canonical slug list IN ORDER', () => {
@@ -87,9 +88,9 @@ describe('FALLBACK_SUBCATEGORIES', () => {
     expect(SUBCATEGORY_PARENT_BY_SLUG['not_a_slug']).toBeUndefined();
   });
 
-  it('carries sortOrder 0..38 with no gaps', () => {
+  it('carries sortOrder 0..39 with no gaps', () => {
     expect(FALLBACK_SUBCATEGORIES.map((o) => o.sortOrder)).toEqual(
-      Array.from({ length: 39 }, (_, i) => i)
+      Array.from({ length: 40 }, (_, i) => i)
     );
   });
 
@@ -161,6 +162,12 @@ describe('FACET_LABELS', () => {
     expect(FACET_LABELS['ai_engineering']).toBe('AI Engineering');
     expect(FACET_LABELS['ml_engineering']).toBe('Machine Learning');
     expect(FACET_LABELS['program_project_mgmt']).toBe('Program & Project Management');
+  });
+
+  it('labels the two halves of the old Finance & Accounting', () => {
+    expect(FACET_LABELS['finance']).toBe('Finance');
+    expect(FACET_LABELS['accounting']).toBe('Accounting');
+    expect(FACET_LABELS['finance_accounting']).toBeUndefined();
   });
 
   it('still resolves category and level slugs', () => {

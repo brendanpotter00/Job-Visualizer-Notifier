@@ -75,7 +75,7 @@ const SUMMARY_BODY = {
       lowConfidence: 1266,
       subcategories: [
         { slug: 'sales', labelled: 1856, lowConfidence: 601 },
-        { slug: 'finance_accounting', labelled: 402, lowConfidence: 155 },
+        { slug: 'accounting', labelled: 402, lowConfidence: 155 },
       ],
       noSubcategory: { labelled: 1033, lowConfidence: 556 },
     },
@@ -333,7 +333,7 @@ describe('AdminEnrichmentPage', () => {
     const rows = within(subs).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([
       'Sales1,856601',
-      'Finance & Accounting402155',
+      'Accounting402155',
       'No subcategory1,033556',
     ]);
     for (const row of rows) expect(row).toHaveAttribute('aria-pressed', 'false');
@@ -358,24 +358,24 @@ describe('AdminEnrichmentPage', () => {
     const group = await screen.findByRole('group', { name: 'Filter the list by category' });
     await user.click(within(group).getByRole('button', { name: /^Business Ops/ }));
     const subs = screen.getByRole('group', { name: 'Business Ops subcategories' });
-    const finance = within(subs).getByRole('button', { name: /Finance & Accounting/ });
+    const accounting = within(subs).getByRole('button', { name: /^Accounting/ });
 
-    await user.click(finance);
+    await user.click(accounting);
 
     await waitFor(() => {
       const last = lastJobsCall(fetchMock);
       expect(last.searchParams.get('category')).toBe('business_ops');
-      expect(last.searchParams.get('subcategory')).toBe('finance_accounting');
+      expect(last.searchParams.get('subcategory')).toBe('accounting');
       expect(last.searchParams.has('noSubcategory')).toBe(false);
       expect(last.searchParams.get('offset')).toBe('0');
     });
-    expect(finance).toHaveAttribute('aria-pressed', 'true');
+    expect(accounting).toHaveAttribute('aria-pressed', 'true');
     expect(within(group).getByRole('button', { name: /^Business Ops/ })).toHaveAttribute(
       'aria-pressed',
       'false'
     );
     expect(
-      screen.getByText('402 in Business Ops · Finance & Accounting, least sure first.')
+      screen.getByText('402 in Business Ops · Accounting, least sure first.')
     ).toBeInTheDocument();
   });
 
@@ -429,7 +429,7 @@ describe('AdminEnrichmentPage', () => {
     await user.click(
       within(screen.getByRole('group', { name: 'Business Ops subcategories' })).getByRole(
         'button',
-        { name: /Finance & Accounting/ }
+        { name: /^Accounting/ }
       )
     );
 
@@ -438,11 +438,11 @@ describe('AdminEnrichmentPage', () => {
     await waitFor(() => {
       const last = lastJobsCall(fetchMock);
       expect(last.searchParams.get('lowOnly')).toBe('true');
-      expect(last.searchParams.get('subcategory')).toBe('finance_accounting');
+      expect(last.searchParams.get('subcategory')).toBe('accounting');
       expect(last.searchParams.get('offset')).toBe('0');
     });
     expect(
-      screen.getByText('155 below 0.7 in Business Ops · Finance & Accounting, least sure first.')
+      screen.getByText('155 below 0.7 in Business Ops · Accounting, least sure first.')
     ).toBeInTheDocument();
   });
 

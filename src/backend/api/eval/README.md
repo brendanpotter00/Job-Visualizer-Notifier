@@ -184,12 +184,25 @@ Decider responses (no key, no network).
 
 `decider/` holds the data:
 
-- `golden.jsonl` — 535 open prod jobs (2026-11-27), Opus gold, 60/40 tune/holdout.
+- `golden.jsonl` — 685 open prod jobs, Opus gold: 535 from 2026-11-27 and 90 finance,
+  accounting and "Manager" titles added 2026-11-29 (60/40 tune/holdout), plus 60 mixed
+  "Manager" titles as `holdout2` (2026-11-29, EXPERIMENT-r4c.md). `--split tune2` is
+  tune + holdout; `all` is every row.
 - `seed-human.jsonl` — the 57 human-labelled regression rows (`run|score --seed-human`).
 - `human-picks.jsonl` — human picks from the review queue (`review-apply` writes it).
-- `LABELLING-GUIDE.md`, `adjudication-round1.json` — the gold's rules and its change log.
-- `baseline/summary-{tune,holdout,seed}.json` — rubric `r3.051c3afe4f` (the one in
-  prod): tune passes every threshold; holdout misses only per-slug F1 (0.55 < 0.60);
-  seed 51/57 category, 48/57 level.
-- `review/` — review pages and picks; `tools/` — the golden-set sampling scripts.
+- `LABELLING-GUIDE.md`, `adjudication-round1.json`, `definition-change-2026-11-29.json` —
+  the gold's rules and its change logs.
+- `baseline/summary-{tune,holdout,holdout2,seed}.json` and `baseline/slices-{tune,holdout,holdout2}.json` —
+  rubric `r5.6bb5cf2092`: r4's `finance`/`accounting` split and management-tier
+  "Manager" rule, with the level rule keyed on the word directly before "Manager".
+  Tune passes every threshold. Holdout (seen while tuning r5, so not a fair test):
+  `finance` F1 0.93, `accounting` 0.92, manager-slice level 95.2%, per-slug F1 0.55 for
+  `data_engineering` (bar 0.60). Holdout2 (60 hard mixed titles, scored once): level
+  80.0% (bar 85%), individual-role "Manager" answered `manager` 28.9% (bar ≤ 10%),
+  `mixed_tier` managers answered `manager` 100% (bar 85%). r4 scored 71.7% and 42.1%
+  there. Seed 51/57 category, 48/57 level. Report:
+  `docs/implementations/financeSplitManagerLevel/RESULTS-r4c.md`.
+- `review/` — review pages and picks; `tools/` — the golden-set sampling scripts and
+  `slices.py` (the manager-level metrics, holdout2's two included:
+  `python3 .../tools/slices.py --pred <pred> --split <split>`).
 - `runs/` — your outputs (gitignored).

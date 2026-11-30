@@ -738,6 +738,22 @@ class TestDeciderReasoningParse:
                      "decider r3: category growth high; level mid 0.80;"):
             assert parse_decider_confidences(text) == (None, None), text
 
+    def test_a_slug_never_reads_a_longer_slugs_probability(self):
+        """`accounting` is the tail of the retired `finance_accounting`, which
+        r3 lines still carry. (The pattern is Postgres ARE; Python's `re` reads
+        it the same way.)"""
+        import re
+
+        from api.services.enrichment_monitor import subcategory_probability_pattern
+
+        pattern = subcategory_probability_pattern("accounting")
+        head = "decider r3: category business_ops 0.99; level mid 0.29; subcategories "
+        r3 = head + "sales 0.90, finance_accounting 0.40"
+        r4 = head.replace("r3", "r4") + "finance 0.90, accounting 0.40"
+        assert re.search(pattern, r3) is None
+        match = re.search(pattern, r4)
+        assert match is not None and match.group(1) == "0.40"
+
 
 def _no_subs(**counts):
     """The summary keys of a category with no subcategories."""
@@ -785,8 +801,8 @@ class TestAdminEnrichmentSummary:
         _seed_label(db_conn, "s-1", category=ops, subcategories=["sales"], confidence=0.9)
         _seed_label(db_conn, "s-2", category=ops, subcategories=["sales"], confidence=0.4)
         _seed_label(db_conn, "s-3", category=ops, confidence=0.3,
-                    subcategories=["finance_accounting", "sales"])
-        _seed_label(db_conn, "s-4", category=ops, subcategories=["finance_accounting"],
+                    subcategories=["accounting", "sales"])
+        _seed_label(db_conn, "s-4", category=ops, subcategories=["accounting"],
                     confidence=0.95)
         _seed_label(db_conn, "s-null", category=ops, subcategories=None, confidence=0.5)
         _seed_label(db_conn, "s-empty", category=ops, subcategories=[], confidence=0.9)
@@ -808,7 +824,7 @@ class TestAdminEnrichmentSummary:
             "slug": "business_ops", "labelled": 7, "lowConfidence": 3,
             "subcategories": [
                 {"slug": "sales", "labelled": 4, "lowConfidence": 2},
-                {"slug": "finance_accounting", "labelled": 2, "lowConfidence": 1},
+                {"slug": "accounting", "labelled": 2, "lowConfidence": 1},
             ],
             "noSubcategory": {"labelled": 2, "lowConfidence": 1},
         }
@@ -949,34 +965,34 @@ class TestAdminEnrichmentJobs:
         assert (body["rows"], body["total"]) == ([], 0)
 
     def _seed_ops(self, db_conn):
-        """Business Ops jobs where Finance & Accounting is the primary, the
+        """Business Ops jobs where Accounting is the primary, the
         second slug, absent, or listed without a parseable number."""
         ops = "business_ops"
 
         def line(subs):
             return f"decider r3: category business_ops 0.95; level mid 0.90; subcategories {subs}"
 
-        _seed_label(db_conn, "fa-primary", category=ops, confidence=0.9,
-                    subcategories=["finance_accounting"], subcategory_confidence=0.85,
-                    reasoning=line("finance_accounting 0.85"))
+        _seed_label(db_conn, "ac-primary", category=ops, confidence=0.9,
+                    subcategories=["accounting"], subcategory_confidence=0.85,
+                    reasoning=line("accounting 0.85"))
         # Second slug: shows ITS 0.40, not the primary's 0.90.
-        _seed_label(db_conn, "fa-second", category=ops, confidence=0.6,
-                    subcategories=["sales", "finance_accounting"], subcategory_confidence=0.9,
-                    reasoning=line("sales 0.90, finance_accounting 0.40"))
+        _seed_label(db_conn, "ac-second", category=ops, confidence=0.6,
+                    subcategories=["sales", "accounting"], subcategory_confidence=0.9,
+                    reasoning=line("sales 0.90, accounting 0.40"))
         # Listed after a `?` item and before a shipped note.
-        _seed_label(db_conn, "fa-third", category=ops, confidence=0.5,
-                    subcategories=["recruiting", "finance_accounting"],
+        _seed_label(db_conn, "ac-third", category=ops, confidence=0.5,
+                    subcategories=["recruiting", "accounting"],
                     subcategory_confidence=None,
-                    reasoning=line("recruiting ?, finance_accounting 0.62 (shipped ['recruiting'])"))
+                    reasoning=line("recruiting ?, accounting 0.62 (shipped ['recruiting'])"))
         # The slug only appears in the shipped note / with `?` / not at all.
-        _seed_label(db_conn, "fa-note", category=ops, confidence=0.4,
-                    subcategories=["finance_accounting"], subcategory_confidence=0.7,
-                    reasoning=line("sales 0.70 (shipped ['finance_accounting'])"))
-        _seed_label(db_conn, "fa-qmark", category=ops, confidence=0.3,
-                    subcategories=["finance_accounting"],
-                    reasoning=line("finance_accounting ?"))
-        _seed_label(db_conn, "fa-garbage", category=ops, confidence=0.2,
-                    subcategories=["finance_accounting"], reasoning="because")
+        _seed_label(db_conn, "ac-note", category=ops, confidence=0.4,
+                    subcategories=["accounting"], subcategory_confidence=0.7,
+                    reasoning=line("sales 0.70 (shipped ['accounting'])"))
+        _seed_label(db_conn, "ac-qmark", category=ops, confidence=0.3,
+                    subcategories=["accounting"],
+                    reasoning=line("accounting ?"))
+        _seed_label(db_conn, "ac-garbage", category=ops, confidence=0.2,
+                    subcategories=["accounting"], reasoning="because")
         # Other Business Ops rows: a sales-only job and two with none.
         _seed_label(db_conn, "sales-only", category=ops, confidence=0.1,
                     subcategories=["sales"], subcategory_confidence=0.5,
@@ -991,48 +1007,48 @@ class TestAdminEnrichmentJobs:
 
     def test_subcategory_filter_matches_either_slot(self, client, db_conn):
         self._seed_ops(db_conn)
-        body = self._get(client, category="business_ops", subcategory="finance_accounting")
-        assert set(_ids(body)) == {"fa-primary", "fa-second", "fa-third", "fa-note",
-                                   "fa-qmark", "fa-garbage"}
+        body = self._get(client, category="business_ops", subcategory="accounting")
+        assert set(_ids(body)) == {"ac-primary", "ac-second", "ac-third", "ac-note",
+                                   "ac-qmark", "ac-garbage"}
         assert body["total"] == 6
-        assert {r["shownSubcategory"] for r in body["rows"]} == {"finance_accounting"}
+        assert {r["shownSubcategory"] for r in body["rows"]} == {"accounting"}
 
     def test_selected_subcategory_shows_its_own_probability(self, client, db_conn):
         self._seed_ops(db_conn)
         rows = {
             r["jobListingId"]: r["shownSubcategoryConfidence"]
             for r in self._get(
-                client, category="business_ops", subcategory="finance_accounting"
+                client, category="business_ops", subcategory="accounting"
             )["rows"]
         }
         assert rows == {
-            "fa-primary": 0.85, "fa-second": 0.4, "fa-third": 0.62,
+            "ac-primary": 0.85, "ac-second": 0.4, "ac-third": 0.62,
             # Not in the list, `?`, garbage: NULL, never the primary's number.
-            "fa-note": None, "fa-qmark": None, "fa-garbage": None,
+            "ac-note": None, "ac-qmark": None, "ac-garbage": None,
         }
 
     def test_subcategory_sort_both_ways_nulls_last(self, client, db_conn):
         self._seed_ops(db_conn)
-        sel = {"category": "business_ops", "subcategory": "finance_accounting",
+        sel = {"category": "business_ops", "subcategory": "accounting",
                "sort": "subcategory"}
         up = _ids(self._get(client, **sel, dir="asc"))
         down = _ids(self._get(client, **sel, dir="desc"))
-        assert up[:3] == ["fa-second", "fa-third", "fa-primary"]
-        assert down[:3] == ["fa-primary", "fa-third", "fa-second"]
+        assert up[:3] == ["ac-second", "ac-third", "ac-primary"]
+        assert down[:3] == ["ac-primary", "ac-third", "ac-second"]
         # NULLs last both ways, tied, so newest posted first then the key.
-        assert up[3:] == down[3:] == ["fa-garbage", "fa-note", "fa-qmark"]
+        assert up[3:] == down[3:] == ["ac-garbage", "ac-note", "ac-qmark"]
 
     def test_subcategory_sort_without_a_selection_uses_the_primary(self, client, db_conn):
         self._seed_ops(db_conn)
         body = self._get(client, category="business_ops", sort="subcategory", dir="desc")
         ids = _ids(body)
-        # Stored primary confidences: fa-second 0.9, fa-primary 0.85,
-        # fa-note 0.7, sales-only 0.5; the rest have none.
-        assert ids[:4] == ["fa-second", "fa-primary", "fa-note", "sales-only"]
-        assert set(ids[4:]) == {"fa-third", "fa-qmark", "fa-garbage", "none-null",
+        # Stored primary confidences: ac-second 0.9, ac-primary 0.85,
+        # ac-note 0.7, sales-only 0.5; the rest have none.
+        assert ids[:4] == ["ac-second", "ac-primary", "ac-note", "sales-only"]
+        assert set(ids[4:]) == {"ac-third", "ac-qmark", "ac-garbage", "none-null",
                                 "none-empty"}
         shown = {r["jobListingId"]: r["shownSubcategory"] for r in body["rows"]}
-        assert (shown["fa-second"], shown["none-null"]) == ("sales", None)
+        assert (shown["ac-second"], shown["none-null"]) == ("sales", None)
 
     def test_no_subcategory(self, client, db_conn):
         self._seed_ops(db_conn)
@@ -1201,25 +1217,25 @@ class TestJobFacets:
 
         The prod equivalent is
         `curl .../api/jobs/facets | jq '[.subcategories|length,(.categories|length)]'`
-        returning `[39, 6]`.
+        returning `[40, 6]`.
         """
         body = client.get("/api/jobs/facets").json()
 
         assert set(body) >= {"categories", "levels", "subcategories"}
         subs = body["subcategories"]
-        assert len(subs) == 39
+        assert len(subs) == 40
         assert len(body["categories"]) == 6
         assert "project_manager" not in [c["slug"] for c in body["categories"]]
 
         # `parentSlug` on THIS dimension is a GROUPING edge — the category each
         # row belongs to — and must never be fed to the client's LEVEL
         # expansion builder, where the same field name means something else.
-        # Ordered by sort_order, contiguous 0..38, grouped by category.
-        assert [s["sortOrder"] for s in subs] == list(range(39))
+        # Ordered by sort_order, contiguous 0..39, grouped by category.
+        assert [s["sortOrder"] for s in subs] == list(range(40))
         parents = [s["parentSlug"] for s in subs]
         assert parents == (
             ["software_engineering"] * 19 + ["hardware_engineer"] * 8
-            + ["growth"] * 4 + ["business_ops"] * 8
+            + ["growth"] * 4 + ["business_ops"] * 9
         )
         swe = [s["slug"] for s in subs if s["parentSlug"] == "software_engineering"]
         assert swe == sorted(swe)
@@ -1228,3 +1244,5 @@ class TestJobFacets:
         by_slug = {s["slug"]: s["label"] for s in subs}
         assert by_slug["program_project_mgmt"] == "Program & Project Management"
         assert by_slug["embedded_systems"] == "Embedded Systems"
+        assert (by_slug["finance"], by_slug["accounting"]) == ("Finance", "Accounting")
+        assert "finance_accounting" not in by_slug

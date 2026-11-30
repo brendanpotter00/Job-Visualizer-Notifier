@@ -141,8 +141,9 @@ SUBCATEGORIES_BY_CATEGORY: Mapping[str, frozenset[str]] = MappingProxyType(
         ),
         "business_ops": frozenset(
             {
+                "accounting",
                 "customer_success_support",
-                "finance_accounting",
+                "finance",
                 "legal_compliance",
                 "program_project_mgmt",
                 "recruiting",

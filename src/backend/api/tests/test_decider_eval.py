@@ -48,8 +48,12 @@ def _p(jid, cat, lvl, subs, conf=0.95):
 def test_committed_golden_set_is_well_formed():
     golden = de.read_jsonl(de.GOLDEN_PATH)
     assert len(golden) >= 500
-    assert {g["split"] for g in golden} == {"tune", "holdout"}
+    assert {g["split"] for g in golden} == {"tune", "holdout", "holdout2"}
     assert len({de.key(g) for g in golden}) == len(golden)
+    # EXPERIMENT-r4c.md: 60 fresh mixed-title jobs, never used to tune.
+    holdout2 = de.select_split(golden, "holdout2")
+    assert len(holdout2) == 60
+    assert {g["stratum"] for g in holdout2} == {"mixed_ic", "pm_comma", "mixed_tier"}
     for g in golden:
         assert g["gold"]["category"] in CATEGORY_SLUGS
         assert g["gold"]["level"] in LEVEL_SLUGS
@@ -66,11 +70,103 @@ def test_committed_rubric_is_under_its_word_caps_and_quotes_no_golden_text():
 
 
 def test_the_baseline_is_the_rubric_in_prod():
-    """The committed baseline was scored on r3, the rubric the task ships."""
+    """The committed baseline was scored on r5, the rubric the task ships."""
     preds_rubric = Rubric.load()
-    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r3.051c3afe4f"
+    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r5.6bb5cf2092"
     base = json.loads((de.DECIDER_DIR / "baseline" / "summary-tune.json").read_text())
     assert base["split"] == "tune" and base["all_thresholds_pass"] is True
+
+
+# --- splits -------------------------------------------------------------------------
+def _split_rows():
+    return [_g("t", "growth", "mid", [], split="tune"),
+            _g("h", "growth", "mid", [], split="holdout"),
+            _g("h2", "growth", "mid", [], split="holdout2")]
+
+
+@pytest.mark.parametrize("split, ids", [
+    ("tune", ["t"]), ("holdout", ["h"]), ("tune2", ["t", "h"]), ("holdout2", ["h2"]),
+    ("all", ["t", "h", "h2"]),
+])
+def test_each_split_choice_selects_its_rows(split, ids):
+    """EXPERIMENT-r4c.md: tune2 = the old tune + the old holdout; holdout2 alone;
+    `all` keeps meaning every row."""
+    assert split in de.SPLIT_CHOICES
+    assert [g["job_listing_id"] for g in de.select_split(_split_rows(), split)] == ids
+
+
+def test_score_and_review_build_take_the_new_splits(tmp_path, capsys):
+    golden = tmp_path / "golden.jsonl"
+    golden.write_text("".join(json.dumps(r) + "\n" for r in _split_rows()))
+    pred = tmp_path / "pred.jsonl"
+    pred.write_text("".join(json.dumps(_rp(i, "business_ops", "mid", [])) + "\n"
+                            for i in ("t", "h", "h2")))
+    for split, n in (("tune2", 2), ("holdout2", 1)):
+        summary = tmp_path / f"summary-{split}.json"
+        assert de.main(["score", "--golden", str(golden), "--split", split,
+                        "--pred", str(pred), "--summary", str(summary)]) == 0
+        body = json.loads(summary.read_text())
+        assert (body["split"], body["n_scored"]) == (split, n)
+    page = tmp_path / "q-review.html"
+    capsys.readouterr()
+    assert de.main(["review-build", "--golden", str(golden), "--split", "holdout2",
+                    "--pred", str(pred), "--out", str(page)]) == 0
+    queue = json.loads(page.with_suffix(".queue.json").read_text())
+    assert [e["job_listing_id"] for e in queue] == ["h2"]
+
+
+def _slices_module():
+    import importlib.util
+
+    path = de.DECIDER_DIR / "tools" / "slices.py"
+    spec = importlib.util.spec_from_file_location("decider_slices", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _st(jid, title, cat, lvl, split="holdout2", stratum=None):
+    row = {**_g(jid, cat, lvl, [], split=split), "title": title}
+    if stratum:
+        row["stratum"] = stratum
+    return row
+
+
+def test_slices_follow_the_r4c_definitions_and_keep_the_old_ones():
+    sl = _slices_module()
+    assert sl.SPLITS == de.SPLITS and sl.SPLIT_CHOICES == de.SPLIT_CHOICES
+    golden = [
+        # Individual-role job name directly before "Manager", any category.
+        _st("1", "Senior People Program Manager", "business_ops", "senior", stratum="mixed_ic"),
+        _st("2", "Product Manager, Payments", "product_manager", "mid", stratum="pm_comma"),
+        _st("3", "Partnerships Manager, Accounting", "business_ops", "mid", stratum="mixed_ic"),
+        _st("4", "Product Manager, Platform", "product_manager", "manager", stratum="pm_comma"),
+        # Management-tier word directly before "Manager".
+        _st("5", "Product Operations Manager", "business_ops", "manager", stratum="mixed_tier"),
+        _st("6", "Marketing Operations Manager", "growth", "manager", stratum="mixed_tier"),
+        _st("7", "Program Operations Manager", "business_ops", "senior", stratum="mixed_tier"),
+        _st("8", "Senior Account Manager", "business_ops", "senior", split="tune"),
+    ]
+    preds = [_p(i, "business_ops", lvl, []) for i, lvl in (
+        ("1", "manager"), ("2", "mid"), ("3", "mid"), ("4", "manager"),
+        ("5", "manager"), ("6", "senior"), ("7", "manager"), ("8", "manager"))]
+    res = sl.slices(golden, preds, "holdout2")
+    # Rows 1-3 (row 4's gold is manager); row 2 is product_manager, which the
+    # old business_ops/growth slice leaves out.
+    assert (res["ic_manager_any_n"], res["ic_manager_any_false_manager_rate"]) == (3, 0.3333)
+    assert [m["title"] for m in res["ic_manager_any_misses"]] == ["Senior People Program Manager"]
+    # mixed_tier with gold manager: rows 5 and 6; row 7's gold is not manager.
+    assert (res["mixed_tier_manager_n"], res["mixed_tier_manager_rate"]) == (2, 0.5)
+    assert [m["title"] for m in res["mixed_tier_misses"]] == ["Marketing Operations Manager"]
+    # The old metrics: business_ops and growth "Manager" rows only.
+    assert (res["manager_slice_n"], res["ic_manager_n"]) == (5, 2)
+    assert res["ic_manager_false_manager_rate"] == 0.5
+    assert res["manager_slice_level_accuracy"] == 0.4
+    # tune2 takes tune + holdout, never holdout2.
+    tune2 = sl.slices(golden, preds, "tune2")
+    assert (tune2["ic_manager_any_n"], tune2["manager_slice_n"], tune2["mixed_tier_manager_n"]) == (1, 1, 0)
+    assert tune2["mixed_tier_manager_rate"] is None
 
 
 # --- scoring ------------------------------------------------------------------------
@@ -134,6 +230,27 @@ def test_overfit_guard_catches_quoted_and_punctuated_golden_text():
     assert de.overfit_guard(rubric, golden[1:]) == [
         "company: Société Générale", "title: Ingénieur Logiciel Senior"]
     assert de.overfit_guard("an acmes engineer", golden[:1]) == []
+
+
+def test_overfit_guard_reads_a_common_word_company_as_a_word_not_a_name():
+    """The golden set has a company named Factory, and the hardware sub-rubric says
+    "Factory and process engineering ... factory automation". The word is not a
+    quote; the name mid-sentence is. Real titles and distinctive company names
+    are still caught in any case."""
+    golden = [{"title": "Strategic Finance Lead", "company": "factory"},
+              {"title": "Account Executive", "company": "stripe"}]
+    assert "factory" in de.COMMON_WORD_COMPANIES
+    assert "stripe" not in de.COMMON_WORD_COMPANIES
+    for word in ("manufacturing and factory automation",
+                 '{"manufacturing_process": "Factory and process engineering."}',
+                 "Fabs included. Factory floors too."):
+        assert de.overfit_guard(word, golden) == [], word
+    for name in ("roles at Factory, the AI lab", "Stripe, Factory or Ramp"):
+        assert de.overfit_guard(name, golden[:1]) == ["company: factory"], name
+    assert de.overfit_guard("e.g. a strategic finance lead", golden) == [
+        "title: Strategic Finance Lead"]
+    assert de.overfit_guard("payments at stripe", golden) == ["company: stripe"]
+    assert de.overfit_guard("payments at Stripe", golden) == ["company: stripe"]
 
 
 # --- running ------------------------------------------------------------------------

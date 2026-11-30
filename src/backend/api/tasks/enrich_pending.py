@@ -5,7 +5,9 @@ runs whenever ``PERPLEXITY_API_KEY`` is set. Every minute, one run at a time:
 
     claim (services/enrichment_claim.py) + COMMIT, close the connection
       -> new jobs first; any SPARE room in the batch leases OPEN jobs that still
-         carry a retired model's labels (the relabel tier, ``claim_relabel_batch``)
+         carry stale labels: a retired model's, or an old Decider rubric's listed
+         in ``RELABEL_STALE_DECIDER_PREFIXES`` (the relabel tier,
+         ``claim_relabel_batch``)
       -> per job: clean the description, ONE Decider call (no DB connection open)
       -> write each result with apply_result(), one SAVEPOINT per row, in chunks
       -> record ONE tick with record_tick() (the table /admin/enrichment charts)
@@ -99,10 +101,11 @@ _NOTES_MAX = 2000
 # Per-stage timing keys recorded on each enrichment_ticks row.
 _STAGES = ("pull", "clean", "classify", "write_back")
 
-# Once the relabel tier finds nothing to lease (the old-label backlog is done),
-# skip its query for this long. Its scan sorts every OPEN 'done' row, so asking
-# every minute forever would cost ~0.3s a minute for nothing. A job reopened with
-# old labels waits at most this long. Per process: a deploy asks again at once.
+# Once the relabel tier finds nothing to lease (the stale-label backlog is done),
+# skip its query for this long. Its scan reads every OPEN 'done' row, so asking
+# every minute forever would cost a scan a minute for nothing. A job reopened
+# with stale labels waits at most this long. Per process: a deploy asks again at
+# once.
 _RELABEL_IDLE_RECHECK_S = 3600.0
 _relabel_idle_until = 0.0
 
@@ -136,7 +139,7 @@ class _Run:
     status: str = "ok"
     stop_reason: str | None = None
     claimed: int = 0
-    # Of `claimed`/`sent`: how many were relabels of old-model rows.
+    # Of `claimed`/`sent`: how many were relabels of stale-label rows.
     relabel_claimed: int = 0
     relabel_written: int = 0
     cleaned: int = 0
@@ -218,7 +221,7 @@ async def _label_and_write(run: _Run, decider: DeciderClient, rubric: Rubric) ->
     run.claimed = run.stage_items["pull"] = len(rows)
     run.relabel_claimed = sum(1 for r in rows if r["relabel"])
     if relabel and len(rows) < run.limit and run.relabel_claimed == 0:
-        # There was room and nothing old to relabel: the backlog is done.
+        # There was room and nothing stale to relabel: the backlog is done.
         _relabel_idle_until = t0 + _RELABEL_IDLE_RECHECK_S
     deadline = t0 + _RUN_BUDGET_S
 
@@ -328,7 +331,7 @@ def _connect(application_name: str) -> Any:
 
 
 def _claim_sync(limit: int, relabel: bool = True) -> list[dict[str, Any]]:
-    """Reclaim expired claims, claim a batch of new jobs, lease old-label rows
+    """Reclaim expired claims, claim a batch of new jobs, lease stale-label rows
     into whatever room is left (when ``relabel``), COMMIT, close. Each row comes
     back with ``relabel`` saying which tier it came from."""
     conn = _connect("task_enrich_pending_claim")
@@ -454,7 +457,7 @@ def _notes(run: _Run, rubric: Rubric) -> str:
     )
     if run.relabel_claimed:
         text += (
-            f" ({run.relabel_claimed} relabels of old-model labels claimed, "
+            f" ({run.relabel_claimed} relabels of stale labels claimed, "
             f"{run.relabel_written} written)"
         )
     text += (

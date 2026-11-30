@@ -24,6 +24,16 @@
 > `confirm`) are gone. The admin sections below describe the old page. Later still,
 > `low-confidence` gave way to `GET /api/admin/enrichment/jobs`: every labelled job,
 > drillable to a subcategory, with a below-0.7 switch and three sorts.
+>
+> **2026-11-30 update:** Decider rubric r5 splits Business Ops' `finance_accounting`
+> into `finance` and `accounting` (40 subcategories). Migration `0b546c556b05` clears
+> the subcategories of jobs that held the old slug; category and level stay. The
+> relabel tier in `enrich_pending` now also relabels every OPEN job on rubric r3,
+> those cleared jobs first. Jobs the old container labels `finance_accounting` during
+> the deploy (it keeps running until cutover) also go first. Which old rubrics count
+> as stale is a hand-kept list,
+> `enrichment_claim.RELABEL_STALE_DECIDER_PREFIXES`, so a rubric edit never starts a
+> paid relabel by itself. See `docs/implementations/financeSplitManagerLevel/`.
 
 ---
 

@@ -27,7 +27,7 @@ in the repo-root `.env.local`: a local backend reads that file and would start t
 | `eval/decider/human-picks.jsonl` | the human-verified eval rows built from picks |
 
 Rules that keep the numbers honest (from `docs/implementations/expandingSubcategories/EXPERIMENT.md`):
-- No golden job title or company in the rubric (`run` exits 2 when one is quoted; `--allow-quotes` overrides this for false positives only).
+- No golden job title or company in the rubric (`run` exits 2 when one is quoted; `--allow-quotes` overrides this for false positives only). A company whose name is an everyday word (`decider_eval.COMMON_WORD_COMPANIES`, e.g. Factory) counts only when used as a name, so add such a company there rather than reach for `--allow-quotes`.
 - Shared rubric at most 600 words, each sub-rubric at most 400 (`run` exits 2 over either cap; no override).
 - Tune on `--split tune`. Score holdout only at a baseline and once at the end.
 - Gold changes only by blind adjudication: a judge sees the job and two unlabelled answers. At most 5% of gold may change, and every change is logged.
@@ -95,4 +95,4 @@ Opus or Decider picks become human-verified eval rows (`label_source: human_pick
 
 ## Shipping a rubric change
 
-The `enrich_pending` task loads `data/decider_rubric.json` once per worker process, so a merged rubric change labels new rows from the next deploy on. It does not relabel rows already done (the admin page's re-enrich resets one row at a time).
+The `enrich_pending` task loads `data/decider_rubric.json` once per worker process, so a merged rubric change labels new rows from the next deploy on. It does not relabel rows already done by itself. To relabel every job still on the old rubric, add the old rubric's stamp prefix (for example `"pplx-decider-v1.3+r4."`) to `RELABEL_STALE_DECIDER_PREFIXES` in `src/backend/api/services/enrichment_claim.py`: the relabel tier then re-labels those rows with spare batch capacity, keeping their labels visible until replaced. The admin page's re-enrich resets one row at a time.

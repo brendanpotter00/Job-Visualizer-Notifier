@@ -1,5 +1,5 @@
 {
-  "version": "r3",
+  "version": "r5",
   "model": "pplx-decider-v1.3",
   "design": "one_call",
   "second_subcategory_min_p": 0.25,
@@ -16,7 +16,7 @@
       }
     },
     "level": {
-      "instructions": "The role manages people when the title puts a management rank before the area it runs ('Manager, <area>', 'Senior Manager, <area>', 'Director of <area>', Senior Director, 'Head of <area>', VP), when it is an Engineering Manager, or when the posting states direct reports or a team the person leads. A title whose job name ends in Manager or Lead ('<area> Manager', 'Senior <area> Manager', '<area> Lead') is an individual contributor unless the posting states reports (product, project, account, marketing, supply, engagement): judge it by its seniority word. A posting that says the role has no direct reports is an individual contributor whatever the title. A sales Director who carries a quota with no team is senior_plus. Otherwise pick the tier from explicit signals only, in this order. 1) A seniority word or grade in the title sets the tier, whatever the years say. 2) With no seniority word in the title, use the stated years by their lower bound: under 2 is entry, 2-4 is mid, 5-7 is senior, 8 or more is senior_plus. 3) With neither, choose mid. Ownership or mission language is no signal. When a title lists two levels ('II & Senior', 'Senior/Staff'), choose the lower one; 'Senior Staff' is one level, senior_plus. 'Member of Technical Staff' alone is no signal.",
+      "instructions": "The role is manager when the title puts a management rank before the area ('Manager, <area>', 'Senior Manager, <area>', Director, Head of, VP), when it is an Engineering Manager, when the posting states reports or a team the person leads, or when the word directly before 'Manager' is management-tier: accounting, controller, finance, FP&A, treasury, audit, payroll, tax, HR, people, recruiting, talent acquisition, office or operations, even with no stated reports. Other title words never count: an HR Project Manager is a project manager. Product, program, project, account, success, partner, sourcing, supply or marketing there is an individual contributor unless reports are stated: judge it by its seniority word. 'Product Manager, <area>' is not rank-first. Otherwise a posting stating no direct reports means individual contributor. A quota-carrying sales Director with no team is senior_plus. Otherwise pick the tier from explicit signals, in order: 1) a seniority word or grade in the title, whatever the years say; 2) with none, the stated years by their lower bound: under 2 entry, 2-4 mid, 5-7 senior, 8+ senior_plus; 3) with neither, mid. Ownership or mission language is no signal. When a title lists two levels ('II & Senior', 'Senior/Staff'), choose the lower; 'Senior Staff' is one level, senior_plus. 'Member of Technical Staff' alone is no signal.",
       "criteria": {
         "intern": "Internship or co-op for a current student who returns to school.",
         "new_grad": "Full-time role for recent graduates: 'New Grad', a graduation year, a university or campus program.",
@@ -24,7 +24,7 @@
         "mid": "Engineer II or grade II, 2-4 years, or no explicit seniority signal (the default).",
         "senior": "'Senior', 'Sr.', 'Lead' or 'Tech Lead' in the title, Engineer III, or 5-7 years with no seniority word.",
         "senior_plus": "'Staff', 'Senior Staff', 'Principal', 'Distinguished', 'Fellow' or staff-scope 'Architect', or 8+ years with no seniority word.",
-        "manager": "Manages people: a management rank before the area ('Manager, <area>', 'Senior Manager, <area>', Director, Head of, VP), Engineering Manager, or stated direct reports."
+        "manager": "Manages people or holds a management-tier title: a management rank before the area ('Manager, <area>', Director, Head of, VP), Engineering Manager, a management-tier function Manager, or stated reports."
       }
     }
   },
@@ -77,7 +77,8 @@
         "solutions_engineering": "Technical pre-sales and advisory: solutions and sales engineers, solutions architects, customer engineers who demo and scope.",
         "program_project_mgmt": "Coordinates delivery: program, project and delivery managers, TPMs, scrum masters, PMO.",
         "legal_compliance": "Legal, compliance, risk, fraud and AML, GRC, policy, regulatory.",
-        "finance_accounting": "Accounting, controllership, tax, FP&A, treasury, payroll, audit.",
+        "finance": "Finance, not the books: FP&A, strategic and corporate finance, treasury, financial analysts and finance business partners, corporate development, investor relations. A finance leader over both (CFO, finance VP or finance head) is finance, with accounting second when the posting also runs the books.",
+        "accounting": "The books: accountants, the close and general ledger, controllership, revenue, technical and fund accounting, tax, internal and external audit, payroll, AP/AR and billing.",
         "supply_chain_procurement": "Supply chain, sourcing, procurement, buyers, logistics, planning, inventory.",
         "recruiting": "Recruiters, sourcers, talent acquisition, recruiting coordinators."
       }

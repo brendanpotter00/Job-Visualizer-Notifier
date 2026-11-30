@@ -26,11 +26,11 @@ from api.services.enrichment_writer import (
     subcategories_for,
 )
 
-# The canonical 39, per category, sorted. Duplicated here ON PURPOSE — a test
+# The canonical 40, per category, sorted. Duplicated here ON PURPOSE — a test
 # that derives its expectation from the code under test asserts nothing. The
-# two SWE slugs and three categories added with the Decider rubric r3 are typed
-# out by hand, NOT read from the map, because the independence is the whole
-# assertion.
+# slugs added with the Decider rubrics r3 and r4 (r4 split Business Ops'
+# `finance_accounting` into `finance` and `accounting`) are typed out by hand,
+# NOT read from the map, because the independence is the whole assertion.
 EXPECTED_SUBCATEGORIES = {
     "software_engineering": [
         "ai_engineering",
@@ -70,8 +70,9 @@ EXPECTED_SUBCATEGORIES = {
         "product_marketing",
     ],
     "business_ops": [
+        "accounting",
         "customer_success_support",
-        "finance_accounting",
+        "finance",
         "legal_compliance",
         "program_project_mgmt",
         "recruiting",
@@ -82,8 +83,14 @@ EXPECTED_SUBCATEGORIES = {
 }
 
 
-def test_there_are_exactly_thirty_nine_subcategories() -> None:
-    assert len(SUBCATEGORY_SLUGS) == 39
+def test_there_are_exactly_forty_subcategories() -> None:
+    assert len(SUBCATEGORY_SLUGS) == 40
+    assert {c: len(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()} == {
+        "software_engineering": 19,
+        "hardware_engineer": 8,
+        "growth": 4,
+        "business_ops": 9,
+    }
 
 
 def test_the_map_matches_the_canonical_lists_exactly() -> None:

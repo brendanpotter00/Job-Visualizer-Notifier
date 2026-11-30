@@ -165,7 +165,7 @@ class TestArtifactShape:
         """One dense order: category order, then alphabetical within it."""
         category_order = {r["slug"]: r["sort_order"] for r in artifact["categories"]}
         rows = sorted(artifact["subcategories"], key=lambda r: r["sort_order"])
-        assert [r["sort_order"] for r in rows] == list(range(39))
+        assert [r["sort_order"] for r in rows] == list(range(40))
         assert rows == sorted(
             rows, key=lambda r: (category_order[r["parent_slug"]], r["slug"])
         )
