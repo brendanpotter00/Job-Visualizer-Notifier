@@ -93,6 +93,14 @@ CONF_BAR = 0.9
 # EXPERIMENT.md word caps; `run` refuses a rubric over either.
 SHARED_WORD_CAP = 600
 SUB_RUBRIC_WORD_CAP = 400
+# Golden companies whose name is a common English word the rubric may use in its
+# ordinary sense: "factory automation" is hardware wording, not the company
+# Factory. For these, only the name used as a name counts: capitalised in the
+# middle of a sentence ("roles at Factory"), not the word ("factory automation",
+# or "Factory and process engineering" opening a sentence). Add a name only when
+# it is an everyday word; a distinctive name (Stripe, Apple, Notion) stays out,
+# and is still caught in any case.
+COMMON_WORD_COMPANIES = frozenset({"factory"})
 # The 17 slugs prod could already write (the "no regressions" check).
 OLD_SWE_SLUGS = frozenset({
     "ai_engineering", "backend", "data_engineering", "devops_sre", "embedded_systems",
@@ -160,15 +168,22 @@ def over_word_caps(rubric: Rubric) -> dict[str, int]:
 def overfit_guard(rubric_text: str, golden: list[dict[str, Any]], min_title_words: int = 3) -> list[str]:
     """EXPERIMENT.md: no golden job, title or company may be quoted in a rubric.
     Returns the golden titles (>= `min_title_words` words) and company names that
-    appear verbatim (case-insensitive, whole words) in the rubric text."""
-    text = re.sub(r"\s+", " ", rubric_text.lower())
+    appear verbatim (case-insensitive, whole words) in the rubric text. A company
+    in `COMMON_WORD_COMPANIES` counts only when used as a name (see there)."""
+    cased = re.sub(r"\s+", " ", rubric_text)
+    text = cased.lower()
     hits = []
     for g in golden:
         title = re.sub(r"\s+", " ", str(g.get("title") or "").lower()).strip()
         if len(title.split()) >= min_title_words and re.search(rf"(?<!\w){re.escape(title)}(?!\w)", text):
             hits.append(f"title: {g.get('title')}")
         company = str(g.get("company") or "").lower().strip()
-        if len(company) >= 3 and re.search(rf"(?<!\w){re.escape(company)}(?!\w)", text):
+        if company in COMMON_WORD_COMPANIES:
+            # After a lowercase word, digit or comma: mid-sentence, so a name.
+            quoted = re.search(rf"(?<=[a-z0-9,] ){re.escape(company.capitalize())}(?!\w)", cased)
+        else:
+            quoted = re.search(rf"(?<!\w){re.escape(company)}(?!\w)", text)
+        if len(company) >= 3 and quoted:
             hits.append(f"company: {g.get('company')}")
     return sorted(set(hits))
 

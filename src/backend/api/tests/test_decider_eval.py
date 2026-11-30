@@ -66,9 +66,9 @@ def test_committed_rubric_is_under_its_word_caps_and_quotes_no_golden_text():
 
 
 def test_the_baseline_is_the_rubric_in_prod():
-    """The committed baseline was scored on r3, the rubric the task ships."""
+    """The committed baseline was scored on r4, the rubric the task ships."""
     preds_rubric = Rubric.load()
-    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r3.051c3afe4f"
+    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r4.7b443f0f8b"
     base = json.loads((de.DECIDER_DIR / "baseline" / "summary-tune.json").read_text())
     assert base["split"] == "tune" and base["all_thresholds_pass"] is True
 
@@ -134,6 +134,27 @@ def test_overfit_guard_catches_quoted_and_punctuated_golden_text():
     assert de.overfit_guard(rubric, golden[1:]) == [
         "company: Société Générale", "title: Ingénieur Logiciel Senior"]
     assert de.overfit_guard("an acmes engineer", golden[:1]) == []
+
+
+def test_overfit_guard_reads_a_common_word_company_as_a_word_not_a_name():
+    """The golden set has a company named Factory, and the hardware sub-rubric says
+    "Factory and process engineering ... factory automation". The word is not a
+    quote; the name mid-sentence is. Real titles and distinctive company names
+    are still caught in any case."""
+    golden = [{"title": "Strategic Finance Lead", "company": "factory"},
+              {"title": "Account Executive", "company": "stripe"}]
+    assert "factory" in de.COMMON_WORD_COMPANIES
+    assert "stripe" not in de.COMMON_WORD_COMPANIES
+    for word in ("manufacturing and factory automation",
+                 '{"manufacturing_process": "Factory and process engineering."}',
+                 "Fabs included. Factory floors too."):
+        assert de.overfit_guard(word, golden) == [], word
+    for name in ("roles at Factory, the AI lab", "Stripe, Factory or Ramp"):
+        assert de.overfit_guard(name, golden[:1]) == ["company: factory"], name
+    assert de.overfit_guard("e.g. a strategic finance lead", golden) == [
+        "title: Strategic Finance Lead"]
+    assert de.overfit_guard("payments at stripe", golden) == ["company: stripe"]
+    assert de.overfit_guard("payments at Stripe", golden) == ["company: stripe"]
 
 
 # --- running ------------------------------------------------------------------------
