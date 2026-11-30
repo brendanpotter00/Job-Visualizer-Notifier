@@ -3,30 +3,30 @@
   "n_missing": 0,
   "n_failed_calls": 0,
   "n_excluded_fits_no_category": 3,
-  "n_subcategory_denominator": 204,
-  "n_conf_0_9": 198,
+  "n_subcategory_denominator": 203,
+  "n_conf_0_9": 199,
   "metrics": {
-    "category_accuracy": 0.9673,
-    "level_accuracy_filter_consistent": 0.9224,
-    "level_accuracy_exact": 0.9224,
-    "subcategory_primary_accuracy": 0.9265,
+    "category_accuracy": 0.9633,
+    "level_accuracy_filter_consistent": 0.9388,
+    "level_accuracy_exact": 0.9388,
+    "subcategory_primary_accuracy": 0.931,
     "category_accuracy_at_conf_0_9": 1.0,
-    "conf_0_9_coverage": 0.8082,
+    "conf_0_9_coverage": 0.8122,
     "per_slug_f1_min": 0.5455
   },
   "thresholds": {
     "category_accuracy": {
-      "value": 0.9673,
+      "value": 0.9633,
       "threshold": 0.93,
       "pass": true
     },
     "level_accuracy_filter_consistent": {
-      "value": 0.9224,
+      "value": 0.9388,
       "threshold": 0.88,
       "pass": true
     },
     "subcategory_primary_accuracy": {
-      "value": 0.9265,
+      "value": 0.931,
       "threshold": 0.8,
       "pass": true
     },
@@ -40,8 +40,8 @@
         "data_engineering": 0.5455,
         "finance": 0.9286,
         "full_stack": 0.8421,
-        "infrastructure_platform": 0.7273,
-        "legal_compliance": 0.875,
+        "infrastructure_platform": 0.6957,
+        "legal_compliance": 0.9412,
         "program_project_mgmt": 0.8889
       }
     },
@@ -67,7 +67,7 @@
     },
     "hardware_engineer": {
       "n": 36,
-      "accuracy": 0.9722
+      "accuracy": 0.9444
     },
     "product_manager": {
       "n": 13,
@@ -86,9 +86,9 @@
       "support": 13
     },
     "ai_engineering": {
-      "precision": 0.6667,
-      "recall": 0.6667,
-      "f1": 0.6667,
+      "precision": 0.8333,
+      "recall": 0.8333,
+      "f1": 0.8333,
       "support": 6
     },
     "ai_research": {
@@ -182,15 +182,15 @@
       "support": 6
     },
     "infrastructure_platform": {
-      "precision": 0.8,
+      "precision": 0.7273,
       "recall": 0.6667,
-      "f1": 0.7273,
+      "f1": 0.6957,
       "support": 12
     },
     "legal_compliance": {
-      "precision": 0.875,
-      "recall": 0.875,
-      "f1": 0.875,
+      "precision": 0.8889,
+      "recall": 1.0,
+      "f1": 0.9412,
       "support": 8
     },
     "low_level_systems": {
@@ -212,9 +212,9 @@
       "support": 5
     },
     "ml_engineering": {
-      "precision": 0.4545,
+      "precision": 0.5,
       "recall": 0.8333,
-      "f1": 0.5882,
+      "f1": 0.625,
       "support": 6
     },
     "mobile": {
@@ -272,9 +272,9 @@
       "support": 5
     },
     "robotics_autonomy": {
-      "precision": 1.0,
+      "precision": 0.6667,
       "recall": 0.5,
-      "f1": 0.6667,
+      "f1": 0.5714,
       "support": 4
     },
     "sales": {
@@ -315,28 +315,27 @@
     },
     "systems_engineering": {
       "precision": 1.0,
-      "recall": 0.6667,
-      "f1": 0.8,
+      "recall": 0.3333,
+      "f1": 0.5,
       "support": 3
     }
   },
   "confusion": {
     "category": {
       "data_scientist -> software_engineering": 4,
+      "hardware_engineer -> software_engineering": 2,
       "business_ops -> software_engineering": 1,
       "business_ops -> hardware_engineer": 1,
-      "business_ops -> data_scientist": 1,
-      "hardware_engineer -> software_engineering": 1
+      "business_ops -> data_scientist": 1
     },
     "level": {
-      "senior -> manager": 7,
+      "senior -> manager": 3,
       "entry -> senior": 2,
       "senior_plus -> manager": 2,
       "mid -> entry": 2,
       "mid -> senior": 2,
-      "mid -> manager": 1,
+      "senior -> senior_plus": 2,
       "mid -> senior_plus": 1,
-      "senior -> senior_plus": 1,
       "entry -> senior_plus": 1
     },
     "subcategory_primary": {
@@ -353,16 +352,15 @@
       "ai_research -> robotics_autonomy": 1,
       "frontend -> low_level_systems": 1,
       "data_engineering -> infrastructure_platform": 1,
-      "accounting -> finance": 1,
-      "legal_compliance -> none": 1
+      "accounting -> finance": 1
     }
   },
   "calibration": {
     "category_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 0,
-        "accuracy": null
+        "n": 1,
+        "accuracy": 0.0
       },
       {
         "bin": "[0.50,0.70)",
@@ -371,76 +369,76 @@
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 7,
-        "accuracy": 0.7143
+        "n": 6,
+        "accuracy": 0.6667
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 21,
-        "accuracy": 0.9048
+        "n": 20,
+        "accuracy": 0.9
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 49,
+        "n": 52,
         "accuracy": 1.0
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 157,
+        "n": 155,
         "accuracy": 1.0
       }
     ],
     "level_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 7,
-        "accuracy": 0.4286
+        "n": 2,
+        "accuracy": 0.0
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 12,
-        "accuracy": 0.8333
+        "n": 9,
+        "accuracy": 0.6667
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 14,
-        "accuracy": 0.7857
+        "n": 13,
+        "accuracy": 0.9231
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 37,
-        "accuracy": 0.8919
+        "n": 35,
+        "accuracy": 0.9429
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 73,
-        "accuracy": 0.9452
+        "n": 66,
+        "accuracy": 0.9091
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 102,
-        "accuracy": 0.9804
+        "n": 120,
+        "accuracy": 0.9917
       }
     ],
     "subcategory_primary_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 14,
-        "accuracy": 0.7143
+        "n": 13,
+        "accuracy": 0.7692
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 37,
-        "accuracy": 0.7838
+        "n": 35,
+        "accuracy": 0.7429
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 16,
-        "accuracy": 0.9375
+        "n": 18,
+        "accuracy": 1.0
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 24,
+        "n": 26,
         "accuracy": 1.0
       },
       {
@@ -450,8 +448,8 @@
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 56,
-        "accuracy": 0.9821
+        "n": 54,
+        "accuracy": 0.9815
       }
     ]
   },
@@ -467,7 +465,7 @@
     "decider_agreement": 0.8163,
     "pass": true
   },
-  "input_tokens": 763211,
-  "cost_usd": 0.015264,
+  "input_tokens": 762966,
+  "cost_usd": 0.015259,
   "split": "holdout"
 }

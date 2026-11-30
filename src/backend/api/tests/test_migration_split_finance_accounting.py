@@ -170,7 +170,8 @@ def _is_prod_like(url: str) -> bool:
 
 
 R3_STAMP = "pplx-decider-v1.3+r3.051c3afe4f"
-R4_STAMP = "pplx-decider-v1.3+r4.7b443f0f8b"
+# r4 never reached prod; r5 (the split plus a tighter manager rule) does the relabel.
+R5_STAMP = "pplx-decider-v1.3+r5.6bb5cf2092"
 FA_LINE = REASON.format(cat="business_ops", subs="finance_accounting 0.80")
 FA_SECOND_LINE = REASON.format(cat="business_ops", subs="sales 0.70, finance_accounting 0.30")
 
@@ -353,7 +354,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
         try:
             assert _state(conn) == UPGRADED
             assert _filters(conn)["u-fa"] == ["backend", "finance", "accounting"]
-            # What the r4 relabel and an admin do next: new slugs land.
+            # What the r5 relabel and an admin do next: new slugs land.
             cur = conn.cursor()
             cur.execute(
                 "UPDATE job_listings SET enrichment_subcategories = '{finance,accounting}', "
@@ -362,7 +363,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
             cur.execute(
                 "UPDATE job_enrichment SET taxonomy_version = %s, subcategory_confidence = 0.6, "
                 "classify_reasoning = %s WHERE job_listing_id = 'fa'",
-                (R4_STAMP, REASON.format(cat="business_ops", subs="finance 0.60, accounting 0.30")),
+                (R5_STAMP, REASON.format(cat="business_ops", subs="finance 0.60, accounting 0.30")),
             )
             _insert_job(conn, _make_job({
                 "id": "human-accounting", "source_id": "mig", "status": "OPEN",
@@ -373,7 +374,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
             cur.execute(
                 "INSERT INTO job_enrichment (source_id, job_listing_id, taxonomy_version, "
                 "human_corrected_at) VALUES ('mig', 'human-accounting', %s, now())",
-                (R4_STAMP,),
+                (R5_STAMP,),
             )
             conn.commit()
         finally:
@@ -385,7 +386,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
         try:
             assert _dimension(conn) == sorted(PREVIOUS.SUBCATEGORY_ROWS, key=lambda row: row[2])
             assert _state(conn) == {
-                # Relabelled by r4, folded back.
+                # Relabelled by r5, folded back.
                 "fa": (["finance_accounting"], "classify", 0.6),
                 # Cleared by the upgrade, restored from the r3 line.
                 "fa-second": (["sales", "finance_accounting"], "classify", 0.7),

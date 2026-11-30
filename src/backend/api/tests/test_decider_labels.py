@@ -280,7 +280,7 @@ def test_deployable_subcategories_follow_the_backend_taxonomy(category, subs, ex
 
 def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_every_slug():
     rubric = L.Rubric.load()
-    assert rubric.version == "r4"
+    assert rubric.version == "r5"
     assert rubric.model == "pplx-decider-v1.3"
     # The rubric asks EXACTLY what the backend ships, per category: a shipped
     # slug the rubric does not offer could never be labelled, and an offered
@@ -289,7 +289,7 @@ def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_ever
     assert asked == {c: set(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()}
     # The stamp prod writes into job_enrichment.taxonomy_version. A rubric edit
     # changes it, and must re-run the eval (test_the_baseline_is_the_rubric_in_prod).
-    assert rubric.provenance == "pplx-decider-v1.3+r4.7b443f0f8b"
+    assert rubric.provenance == "pplx-decider-v1.3+r5.6bb5cf2092"
 
 
 def test_a_rubric_with_a_missing_level_is_rejected(tmp_path):

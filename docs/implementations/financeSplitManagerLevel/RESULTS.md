@@ -89,6 +89,8 @@ The golden set is not edited. Each of these looks wrong under the labelling guid
 
 ## Review queue
 
+> **Replaced (2026-11-29):** round r4c shipped r5, and `r4-review.*` gave way to `r5-review.*`. See [RESULTS-r4c.md](RESULTS-r4c.md#review-queue). The commands below are r4's.
+
 [`src/backend/api/eval/decider/review/r4-review.html`](../../../src/backend/api/eval/decider/review/r4-review.html) holds 50 jobs from r4's tune and holdout runs, 8 or 9 per category. They are the jobs where Opus and Decider disagree, plus Decider's low-confidence answers. Open it from the repo root with:
 
 ```bash

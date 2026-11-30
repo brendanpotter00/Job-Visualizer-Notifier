@@ -85,7 +85,8 @@ _CUSTOM_SOURCE_LIKE = CUSTOM_SOURCE_PREFIX + "%"
 # rubrics, listed by hand. Deliberately NOT "anything but the current rubric":
 # a rubric edit must never start a paid relabel of every job by itself. When a
 # new rubric should replace an old one's labels, add the old prefix here.
-#   r3 -> r4 (2026-11-30): finance_accounting split, management-tier levels.
+#   r3 -> r5 (2026-11-30): finance_accounting split, management-tier levels.
+#   r4 never reached prod, so it is not listed.
 RELABEL_STALE_DECIDER_PREFIXES: tuple[str, ...] = ("pplx-decider-v1.3+r3.",)
 
 # Subcategory slugs a migration retired (0b546c556b05 cleared them to NULL).
