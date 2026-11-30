@@ -88,6 +88,13 @@ _use_worker_database()
 
 TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DB_URL)
 
+# ``api.config.settings`` reads DATABASE_URL once, at import, and the task code
+# (enrich_pending, the fan-outs) connects through it. Point it at the test
+# database before anything imports ``api``, serial runs included — otherwise a
+# run with only TEST_DATABASE_URL set writes to whatever DATABASE_URL (or .env)
+# names, e.g. the local dev database.
+os.environ["DATABASE_URL"] = TEST_DB_URL
+
 
 @pytest.fixture(scope="module")
 def db_conn():
