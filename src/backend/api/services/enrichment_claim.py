@@ -1,5 +1,6 @@
 """The enrichment CLAIM: hand out a batch of unenriched OPEN jobs, exactly once,
-plus the RELABEL lease for OPEN jobs still carrying a retired model's labels.
+plus the RELABEL lease for OPEN jobs still carrying stale labels (a retired
+model's, or a listed old Decider rubric's).
 
 The caller is the backend Decider task (``tasks/enrich_pending.py``). The claim
 is ``FOR UPDATE SKIP LOCKED``, so two overlapping claims can never be handed the
@@ -79,6 +80,23 @@ _TITLE_TIER_SQL = (
 # LIKE pattern splitting the two slices. Custom (user-added) companies each own a
 # `custom:<company_id>` source_id namespace — see scripts.shared.constants.
 _CUSTOM_SOURCE_LIKE = CUSTOM_SOURCE_PREFIX + "%"
+
+# Decider labels the relabel tier replaces: `taxonomy_version` prefixes of OLD
+# rubrics, listed by hand. Deliberately NOT "anything but the current rubric":
+# a rubric edit must never start a paid relabel of every job by itself. When a
+# new rubric should replace an old one's labels, add the old prefix here.
+#   r3 -> r4 (2026-11-30): finance_accounting split, management-tier levels.
+RELABEL_STALE_DECIDER_PREFIXES: tuple[str, ...] = ("pplx-decider-v1.3+r3.",)
+
+# Subcategory slugs a migration retired (0b546c556b05 cleared them to NULL).
+# Rows that carried one go first: their subcategories are NULL until relabelled.
+# Found by their Decider line, which still names the old slug.
+RELABEL_FIRST_RETIRED_SUBCATEGORIES: tuple[str, ...] = ("finance_accounting",)
+
+
+def _like_literal(text: str) -> str:
+    """``text`` with LIKE's wildcards escaped (``_`` is one, and slugs have it)."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def reclaim_expired_claims(cur: Any, limit: int) -> None:
@@ -221,18 +239,29 @@ def _claim_custom(cur: Any, budget: int, desc_guard: str) -> list[Any]:
 
 
 def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
-    """Lease up to ``limit`` OPEN rows that still carry a RETIRED model's labels.
+    """Lease up to ``limit`` OPEN rows whose labels are stale.
 
-    The relabel tier. ~41k OPEN rows were labelled by the retired laptop models
-    (``taxonomy_version`` ``v6+…``/``v7+…``) and are ``enrichment_status='done'``,
-    so the ordinary claim (``enrichment_status IS NULL``) never sees them again.
-    The task calls this with the batch's SPARE capacity only, after
-    ``claim_batch``, so new jobs always go first and the per-run cap is shared.
+    The relabel tier. Stale means one of:
 
-    Eligible: OPEN, ``'done'``, its ``job_enrichment`` row is not a Decider label
-    (``taxonomy_version`` not ``pplx-…``, or NULL) and not human-corrected, and
-    its subcategories are not a human's. Once none are left it claims nothing,
-    with no flag. A job reopened with old labels becomes eligible again.
+    * a RETIRED model's labels: ``taxonomy_version`` is not a Decider stamp
+      (``v6+…``/``v7+…``, or NULL, or no ``job_enrichment`` row);
+    * an OLD Decider rubric's labels: ``taxonomy_version`` starts with one of
+      ``RELABEL_STALE_DECIDER_PREFIXES``. Only those listed: the current
+      rubric's labels, and any rubric not listed, are never leased.
+
+    These rows are ``enrichment_status='done'``, so the ordinary claim
+    (``enrichment_status IS NULL``) never sees them again. The task calls this
+    with the batch's SPARE capacity only, after ``claim_batch``, so new jobs
+    always go first and the per-run cap is shared.
+
+    Order: rows that carried a retired subcategory first (their subcategories
+    are NULL until relabelled), then retired-model rows, then old-rubric rows;
+    within each, the claim's title tiers, then newest first.
+
+    Never leased: CLOSED rows, rows not ``'done'``, human-corrected rows and
+    rows whose subcategories are a human's. Once none are left it claims
+    nothing, with no flag. A job reopened with stale labels becomes eligible
+    again.
 
     THE LEASE KEEPS THE LABELS VISIBLE. ``enrichment_status`` stays ``'done'``
     and only ``enrichment_claimed_at`` is stamped, so the category, level and
@@ -244,8 +273,12 @@ def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
     lease older than ``ENRICHMENT_CLAIM_TTL_MINUTES`` is eligible again, the
     same TTL as the ordinary claim.
 
-    Same ``FOR UPDATE SKIP LOCKED``, title tiers and recency as the published
-    claim, over every source (no custom split — this is a one-off, finite set).
+    Same ``FOR UPDATE SKIP LOCKED`` as the published claim, over every source
+    (no custom split — this is a finite set).
+
+    Cost, measured on prod 2026-11-30 (44.4k eligible rows, serial plan as
+    ``FOR UPDATE`` forces): ~0.5s, ~0.3s of it the title regexes. It shrinks as
+    rows are relabelled, and the task stops asking once the tier is empty.
     """
     if limit <= 0:
         return []
@@ -253,29 +286,40 @@ def claim_relabel_batch(cur: Any, limit: int) -> list[Any]:
         "" if settings.enrichment_claim_without_description
         else f"  AND {DESCRIPTION_SQL} IS NOT NULL "
     )
+    decider_like = _like_literal(DECIDER_TAXONOMY_PREFIX) + "%"
+    retired_model = (
+        "(je.taxonomy_version IS NULL OR je.taxonomy_version NOT LIKE %(decider)s)"
+    )
     cur.execute(
         "UPDATE job_listings SET enrichment_claimed_at = now() "
         "WHERE (source_id, id) IN ("
-        "  SELECT source_id, id FROM job_listings "
-        "  WHERE enrichment_status = 'done' AND status = 'OPEN' "
-        "  AND (enrichment_claimed_at IS NULL "
-        "       OR enrichment_claimed_at < now() - make_interval(mins => %s)) "
-        "  AND enrichment_subcategory_source IS DISTINCT FROM 'human' "
-        "  AND NOT EXISTS ("
-        "    SELECT 1 FROM job_enrichment je "
-        "    WHERE je.source_id = job_listings.source_id "
-        "    AND je.job_listing_id = job_listings.id "
-        "    AND (je.taxonomy_version LIKE %s OR je.human_corrected_at IS NOT NULL)"
-        "  ) "
+        "  SELECT jl.source_id, jl.id FROM job_listings jl "
+        "  LEFT JOIN job_enrichment je "
+        "    ON je.source_id = jl.source_id AND je.job_listing_id = jl.id "
+        "  WHERE jl.enrichment_status = 'done' AND jl.status = 'OPEN' "
+        "  AND (jl.enrichment_claimed_at IS NULL "
+        "       OR jl.enrichment_claimed_at < now() - make_interval(mins => %(ttl)s)) "
+        "  AND jl.enrichment_subcategory_source IS DISTINCT FROM 'human' "
+        "  AND je.human_corrected_at IS NULL "
+        f"  AND ({retired_model} OR je.taxonomy_version LIKE ANY(%(stale)s)) "
         f"{desc_guard}"
-        f"  ORDER BY {_TITLE_TIER_SQL}, first_seen_at DESC "
-        "  LIMIT %s FOR UPDATE SKIP LOCKED"
+        "  ORDER BY CASE "
+        "    WHEN jl.enrichment_subcategories IS NULL "
+        "         AND je.classify_reasoning LIKE ANY(%(retired_subs)s) THEN 0 "
+        f"    WHEN {retired_model} THEN 1 "
+        "    ELSE 2 "
+        f"  END, {_TITLE_TIER_SQL}, jl.first_seen_at DESC "
+        "  LIMIT %(limit)s FOR UPDATE OF jl SKIP LOCKED"
         f") RETURNING {JOB_PROJECTION}",
-        (
-            settings.enrichment_claim_ttl_minutes,
-            DECIDER_TAXONOMY_PREFIX + "%",
-            limit,
-        ),
+        {
+            "ttl": settings.enrichment_claim_ttl_minutes,
+            "decider": decider_like,
+            "stale": [_like_literal(p) + "%" for p in RELABEL_STALE_DECIDER_PREFIXES],
+            "retired_subs": [
+                "%" + _like_literal(slug) + "%" for slug in RELABEL_FIRST_RETIRED_SUBCATEGORIES
+            ],
+            "limit": limit,
+        },
     )
     rows: list[Any] = cur.fetchall()
     return rows

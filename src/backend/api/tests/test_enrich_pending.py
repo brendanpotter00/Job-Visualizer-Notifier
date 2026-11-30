@@ -405,8 +405,13 @@ async def test_rows_claimed_by_another_run_are_never_labelled(db_conn, decider):
 OLD_STAMP = "v7+deadbeef"
 
 
+# Rubric r3's stamp: a stale Decider rubric the tier relabels.
+R3_STAMP = "pplx-decider-v1.3+r3.051c3afe4f"
+
+
 def _old_label(db_conn, job_id: str, title: str, *, stamp: str | None = OLD_STAMP,
-               human: bool = False, tags: tuple[str, ...] = ("python",), **overrides):
+               human: bool = False, tags: tuple[str, ...] = ("python",),
+               reasoning: str = "old model", **overrides):
     """An OPEN job a retired model labelled: 'done', old facets, old stamp."""
     fields = {
         "enrichment_status": "done",
@@ -419,8 +424,8 @@ def _old_label(db_conn, job_id: str, title: str, *, stamp: str | None = OLD_STAM
     cur.execute(
         "INSERT INTO job_enrichment (source_id, job_listing_id, taxonomy_version, "
         "classify_reasoning, human_corrected_at) VALUES ('greenhouse:acme', %s, %s, "
-        "'old model', CASE WHEN %s THEN now() END)",
-        (job_id, stamp, human),
+        "%s, CASE WHEN %s THEN now() END)",
+        (job_id, stamp, reasoning, human),
     )
     for tag in tags:
         cur.execute(
@@ -456,7 +461,7 @@ async def test_relabels_an_old_model_row_and_keeps_its_tags(db_conn, decider):
     assert (tick["claimed"], tick["sent"]) == (1, 1)
     assert tick["knobs"]["relabel_claimed"] == 1
     assert tick["knobs"]["relabel_written"] == 1
-    assert "1 relabels of old-model labels claimed, 1 written" in tick["notes"]
+    assert "1 relabels of stale labels claimed, 1 written" in tick["notes"]
 
 
 @pytest.mark.asyncio
@@ -582,6 +587,104 @@ async def test_human_decider_closed_and_unfinished_rows_are_never_relabelled(
         assert _audit(db_conn, job_id)["taxonomy_version"] == OLD_STAMP, job_id
         assert _listing(db_conn, job_id)["enrichment_claimed_at"] is None, job_id
     assert len(decider.requests) == 1
+
+
+def _r3_label(db_conn, job_id: str, title: str = SALES, **overrides):
+    """An OPEN job rubric r3 labelled (Business Ops, sales)."""
+    fields = {
+        "stamp": R3_STAMP,
+        "enrichment_category": "business_ops",
+        "enrichment_level": "mid",
+        "enrichment_subcategories": ["sales"],
+        "enrichment_subcategory_source": "classify",
+        "reasoning": "decider r3: category business_ops 0.95; level mid 0.40; "
+                     "subcategories sales 0.90",
+    }
+    fields.update(overrides)
+    _old_label(db_conn, job_id, title, **fields)
+
+
+def _r3_finance_accounting(db_conn, job_id: str, title: str = SALES, **overrides):
+    """An r3 job the 0b546c556b05 migration cleared: NULL subcategories, and a
+    Decider line that still names finance_accounting."""
+    _r3_label(
+        db_conn, job_id, title,
+        enrichment_subcategories=None, enrichment_subcategory_source=None,
+        reasoning="decider r3: category business_ops 0.95; level senior 0.40; "
+                  "subcategories finance_accounting 0.80",
+        **overrides,
+    )
+
+
+@pytest.mark.asyncio
+async def test_relabels_an_r3_row_with_the_current_rubric(db_conn, decider):
+    _r3_label(db_conn, "r3-1")
+
+    assert await enrich_pending(timestamp=0) == 1
+
+    assert _audit(db_conn, "r3-1")["taxonomy_version"] == PROVENANCE
+    assert _listing(db_conn, "r3-1")["enrichment_claimed_at"] is None
+    (tick,) = _ticks(db_conn)
+    assert tick["knobs"]["relabel_claimed"] == 1
+
+
+def test_only_listed_rubrics_are_stale_and_the_current_one_never_is():
+    """A rubric edit must not start a paid relabel of every job by itself, and a
+    listed prefix that matched the current stamp would relabel forever."""
+    from api.services.enrichment_claim import RELABEL_STALE_DECIDER_PREFIXES
+
+    assert RELABEL_STALE_DECIDER_PREFIXES == ("pplx-decider-v1.3+r3.",)
+    assert not PROVENANCE.startswith(RELABEL_STALE_DECIDER_PREFIXES)
+    assert R3_STAMP.startswith(RELABEL_STALE_DECIDER_PREFIXES)
+
+
+def test_relabel_patterns_are_literal():
+    """`_` is a LIKE wildcard and every slug has one."""
+    from api.services.enrichment_claim import _like_literal
+
+    assert _like_literal("finance_accounting") == "finance\\_accounting"
+    assert _like_literal("a%b\\c") == "a\\%b\\\\c"
+
+
+@pytest.mark.asyncio
+async def test_unlisted_and_current_decider_rows_are_never_relabelled(db_conn, decider):
+    _r3_label(db_conn, "skip-current", stamp=PROVENANCE)
+    _r3_label(db_conn, "skip-unlisted", stamp="pplx-decider-v1.3+r2.0123456789")
+    _r3_label(db_conn, "skip-other-model", stamp="pplx-decider-v1.4+r3.0123456789")
+    # r30 is not r3: the listed prefix ends at the dot.
+    _r3_label(db_conn, "skip-lookalike", stamp="pplx-decider-v1.3+r30.0123456789")
+    _r3_label(db_conn, "skip-human", human=True)
+    _r3_label(db_conn, "skip-human-subs", enrichment_subcategory_source="human")
+    _r3_label(db_conn, "skip-closed", status="CLOSED")
+
+    assert await enrich_pending(timestamp=0) == 0
+    assert decider.requests == []
+    for job_id in ("skip-current", "skip-unlisted", "skip-other-model", "skip-lookalike",
+                   "skip-human", "skip-human-subs", "skip-closed"):
+        assert _listing(db_conn, job_id)["enrichment_claimed_at"] is None, job_id
+
+
+def test_cleared_finance_accounting_rows_go_first_then_retired_models_then_r3(db_conn):
+    """Within each group: the claim's title tiers, then newest first."""
+    _r3_label(db_conn, "r3-new", first_seen_at="2025-06-01T00:00:00Z")
+    _r3_label(db_conn, "r3-intern", "Finance Intern", first_seen_at="2025-01-01T00:00:00Z")
+    _old_label(db_conn, "old-new", SALES, first_seen_at="2025-05-01T00:00:00Z")
+    _old_label(db_conn, "old-old", SALES, first_seen_at="2025-02-01T00:00:00Z")
+    _r3_finance_accounting(db_conn, "fa-old", first_seen_at="2024-01-01T00:00:00Z")
+    _r3_finance_accounting(db_conn, "fa-new", first_seen_at="2024-06-01T00:00:00Z")
+    # Names finance_accounting as an unshipped second, but kept its array: an
+    # ordinary r3 row.
+    _r3_label(db_conn, "r3-mention", first_seen_at="2025-03-01T00:00:00Z",
+              reasoning="decider r3: category business_ops 0.95; level mid 0.40; "
+                        "subcategories sales 0.90, finance_accounting 0.10")
+
+    order = [row["id"] for _ in range(7) for row in ep._claim_sync(1)]
+    assert order == [
+        "fa-new", "fa-old",
+        "old-new", "old-old",
+        "r3-intern", "r3-new", "r3-mention",
+    ]
+    assert ep._claim_sync(1) == []  # all leased
 
 
 @pytest.mark.asyncio
