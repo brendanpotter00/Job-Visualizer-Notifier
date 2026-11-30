@@ -95,4 +95,4 @@ Opus or Decider picks become human-verified eval rows (`label_source: human_pick
 
 ## Shipping a rubric change
 
-The `enrich_pending` task loads `data/decider_rubric.json` once per worker process, so a merged rubric change labels new rows from the next deploy on. It does not relabel rows already done (the admin page's re-enrich resets one row at a time).
+The `enrich_pending` task loads `data/decider_rubric.json` once per worker process, so a merged rubric change labels new rows from the next deploy on. It does not relabel rows already done by itself. To relabel every job still on the old rubric, add the old rubric's stamp prefix (for example `"pplx-decider-v1.3+r4."`) to `RELABEL_STALE_DECIDER_PREFIXES` in `src/backend/api/services/enrichment_claim.py`: the relabel tier then re-labels those rows with spare batch capacity, keeping their labels visible until replaced. The admin page's re-enrich resets one row at a time.

@@ -147,9 +147,11 @@ _DECIDER_PREFIX = "pplx-%"
 _BATCH = 1000
 _ATTEMPTS = 5
 
-# Never a job's subcategories this revision may change.
+# Never a job's subcategories this revision may change. NULL-safe on purpose:
+# ``= 'human'`` is NULL for a NULL source, and ``NOT (NULL OR false)`` would
+# silently skip that row in both the clear and the human-kept count.
 _HUMAN_OWNED_SQL = (
-    "(jl.enrichment_subcategory_source = 'human' OR EXISTS ("
+    "(jl.enrichment_subcategory_source IS NOT DISTINCT FROM 'human' OR EXISTS ("
     "  SELECT 1 FROM job_enrichment h "
     "  WHERE h.source_id = jl.source_id AND h.job_listing_id = jl.id "
     "  AND h.human_corrected_at IS NOT NULL))"

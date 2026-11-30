@@ -230,6 +230,8 @@ def _seed_world(conn) -> None:
     job("fa", ["finance_accounting"], FA_LINE, conf=0.8)
     job("fa-second", ["sales", "finance_accounting"], FA_SECOND_LINE, conf=0.7)
     job("fa-closed", ["finance_accounting"], FA_LINE, status="CLOSED", conf=0.8)
+    # A NULL source is not a human's: `= 'human'` alone would skip this row.
+    job("fa-null-src", ["finance_accounting"], FA_LINE, source=None, conf=0.8)
     job("fa-human-src", ["finance_accounting"], FA_LINE, source="human")
     job("fa-human-fix", ["finance_accounting"], FA_LINE, human=True, conf=0.8)
     job("sales", ["sales"], REASON.format(cat="business_ops", subs="sales 0.90"), conf=0.9)
@@ -273,6 +275,7 @@ UPGRADED = {
     "fa": (None, None, None),
     "fa-second": (None, None, None),
     "fa-closed": (None, None, None),
+    "fa-null-src": (None, None, None),
     # Human-owned: kept as the human left them.
     "fa-human-src": (["finance_accounting"], "human", None),
     "fa-human-fix": (["finance_accounting"], "classify", 0.8),
@@ -387,6 +390,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
                 # Cleared by the upgrade, restored from the r3 line.
                 "fa-second": (["sales", "finance_accounting"], "classify", 0.7),
                 "fa-closed": (["finance_accounting"], "classify", 0.8),
+                "fa-null-src": (["finance_accounting"], "classify", 0.8),
                 "fa-human-src": (["finance_accounting"], "human", None),
                 "fa-human-fix": (["finance_accounting"], "classify", 0.8),
                 # A human's `accounting` is inside the old slug: folded back too.
@@ -411,6 +415,7 @@ def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
             assert after["fa"] == (None, None, None)
             assert after["fa-second"] == (None, None, None)
             assert after["fa-closed"] == (None, None, None)
+            assert after["fa-null-src"] == (None, None, None)
             assert after["fa-human-src"] == (["finance_accounting"], "human", None)
             assert after["human-accounting"] == (["finance_accounting"], "human", None)
             assert after["sales"] == (["sales"], "classify", 0.9)
