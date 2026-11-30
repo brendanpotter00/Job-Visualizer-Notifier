@@ -43,8 +43,8 @@ that safe, and new tests must not break either:
 Do not make a test depend on what ANOTHER file left in the database — under xdist that
 file may have run in a different worker, or not yet. (The `/health/worker` tests once read
 Procrastinate tables that only an earlier module had created in `public`; a test that needs
-those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`) is unchanged
-and still uses `TEST_DATABASE_URL` directly.
+those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`) still uses
+`TEST_DATABASE_URL` directly, and points `DATABASE_URL` at it too.
 
 ## Type checking
 
