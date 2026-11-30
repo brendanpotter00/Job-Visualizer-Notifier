@@ -27,7 +27,7 @@ in the repo-root `.env.local`: a local backend reads that file and would start t
 | `eval/decider/human-picks.jsonl` | the human-verified eval rows built from picks |
 
 Rules that keep the numbers honest (from `docs/implementations/expandingSubcategories/EXPERIMENT.md`):
-- No golden job title or company in the rubric (`run` exits 2 when one is quoted; `--allow-quotes` overrides this for false positives only).
+- No golden job title or company in the rubric (`run` exits 2 when one is quoted; `--allow-quotes` overrides this for false positives only). A company whose name is an everyday word (`decider_eval.COMMON_WORD_COMPANIES`, e.g. Factory) counts only when used as a name, so add such a company there rather than reach for `--allow-quotes`.
 - Shared rubric at most 600 words, each sub-rubric at most 400 (`run` exits 2 over either cap; no override).
 - Tune on `--split tune`. Score holdout only at a baseline and once at the end.
 - Gold changes only by blind adjudication: a judge sees the job and two unlabelled answers. At most 5% of gold may change, and every change is logged.

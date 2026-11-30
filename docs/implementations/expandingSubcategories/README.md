@@ -50,16 +50,20 @@ Changes from the first draft:
 
 The list covers about 74% of hardware jobs, and about 88% once the trades and firmware jobs move out.
 
-## Business ops (9,853): 8 slugs
+## Business ops (9,853): 9 slugs
 
 Kept small on purpose: get a short list working first, then add to it. A business ops job that fits none of these gets no subcategory.
+
+**2026-11-30:** `finance_accounting` was split into `finance` and `accounting` (rubric r4, [../financeSplitManagerLevel/](../financeSplitManagerLevel/EXPERIMENT.md)). The list below is the current one.
 
 - `sales` (~2,090): account executives, account managers, sales reps and leaders, SDRs, BDRs and business development.
 - `customer_success_support` (~870): customer success managers, support agents, implementation and clinical consultants, engagement managers, and technical support that troubleshoots customer issues. A role that writes production code is software engineering, even if the code is support tooling or a support feedback loop. That includes "Customer Support Engineer" titles that build software.
 - `solutions_engineering` (~740).
 - `program_project_mgmt` (~690).
 - `legal_compliance` (~675): legal, compliance, risk, fraud and AML, GRC, and policy.
-- `finance_accounting` (~510): accountants, controllers, tax, FP&A and treasury.
+- `finance` and `accounting` (~510 together; one slug, `finance_accounting`, until 2026-11-30):
+  - `finance`: FP&A, strategic and corporate finance, treasury, financial analysts, corporate development and investor relations. A finance leader over both is `finance`, with `accounting` second.
+  - `accounting`: accountants, the close and general ledger, controllership, revenue and technical accounting, tax, audit, payroll, AP/AR and billing.
 - `supply_chain_procurement` (~480).
 - `recruiting` (~250).
 

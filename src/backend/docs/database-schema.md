@@ -371,11 +371,12 @@ not a frontend redeploy.
   "entry ⊇ new_grad" derivable from data on both sides.
 - **`job_subcategories`** — `slug` PK, `label`, `parent_slug` (FK → `job_categories.slug`,
   NOT NULL: the category the row belongs to), `sort_order` (one dense order, grouped by
-  category). 39 rows: Software Engineering 19, Hardware 8, Growth 4, Business Ops 8
-  (`61cdca34a549`; must equal `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`).
+  category). 40 rows: Software Engineering 19, Hardware 8, Growth 4, Business Ops 9
+  (`0b546c556b05`, which split `finance_accounting` into `finance` and `accounting`;
+  must equal `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`).
   ⚠ **`parent_slug` here is a GROUPING edge, not an expansion edge**, and must never be fed
   into the level-expansion builder — doing so would turn one category selection into all
-  of its subcategories. Deliberately unindexed (39 rows). Seeding it is what makes the
+  of its subcategories. Deliberately unindexed (40 rows). Seeding it is what makes the
   public dropdown options appear, so a seed is a user-visible publish.
 
 ### `company_categories` / `company_category_members`
