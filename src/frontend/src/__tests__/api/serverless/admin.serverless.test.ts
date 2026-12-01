@@ -95,6 +95,61 @@ describe('/api/admin serverless function', () => {
     expect(Object.fromEntries(target.searchParams)).toEqual(view);
   });
 
+  it('forwards GET /api/admin/email-digest/stats with its days param', async () => {
+    mockReq.query = { path: ['email-digest', 'stats'], days: '30' };
+    mockReq.headers = { authorization: 'Bearer admin-token' };
+    fetchMock.mockResolvedValue(
+      mockJsonResponse(200, {
+        days: 30,
+        daily: [],
+        topUsers: [],
+        totals: { sends: 0, clicks: 0, uniqueClickers: 0, clicksAll: 0 },
+      })
+    );
+
+    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8000/api/admin/email-digest/stats?days=30',
+      expect.any(Object)
+    );
+    const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(calledOptions.method).toBe('GET');
+    expect((calledOptions.headers as Record<string, string>).Authorization).toBe(
+      'Bearer admin-token'
+    );
+  });
+
+  it('forwards GET /api/admin/email-digest/preview with its user_id param', async () => {
+    mockReq.query = { path: 'email-digest/preview', user_id: 'u-1' };
+    fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
+
+    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8000/api/admin/email-digest/preview?user_id=u-1',
+      expect.any(Object)
+    );
+  });
+
+  it.each(['send-test', 'run-now'])(
+    'forwards POST /api/admin/email-digest/%s',
+    async (action) => {
+      mockReq.method = 'POST';
+      mockReq.query = { path: ['email-digest', action] };
+      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `http://localhost:8000/api/admin/email-digest/${action}`,
+        expect.any(Object)
+      );
+      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(calledOptions.method).toBe('POST');
+    }
+  );
+
   it.each([
     'enrichment/health',
     'enrichment/needs-human',
@@ -289,6 +344,12 @@ runProxyAllowlistGuard({
     // localhost:8000 — a failure that looks like a routing bug and isn't.
     ['custom-companies', '/api/admin/custom-companies'],
     ['custom-companies/attempts', '/api/admin/custom-companies/attempts'],
+    // Email digest (PLAN §3, §9): the Admin · Users "Email clicks" section and
+    // the three digest helpers.
+    ['email-digest/stats', '/api/admin/email-digest/stats'],
+    ['email-digest/preview', '/api/admin/email-digest/preview'],
+    ['email-digest/send-test', '/api/admin/email-digest/send-test'],
+    ['email-digest/run-now', '/api/admin/email-digest/run-now'],
   ],
   normalizes: ['/users//stats/', '/api/admin/users/stats'],
   encodes: [
