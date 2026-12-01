@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
     field_validator,
     model_validator,
@@ -235,6 +236,42 @@ class EnabledCompaniesUpdateRequest(BaseModel):
     # catalogue passed ~119 and keeps growing.
     company_ids: list[CompanyId] = Field(max_length=1000)
     auto_enroll_new_companies: bool = True
+
+
+class EmailPreferencesResponse(BaseModel):
+    """GET / PUT /api/users/email-preferences: the daily email digest setting.
+
+    ``daily_updates_enabled`` is the one setting the Recent Jobs "Daily job
+    updates" switch and the email's unsubscribe link both write.
+    ``verified`` is the digest's verified-email rule (the stored
+    ``email_verified`` claim, or a Google subject). ``eligible_reason`` is
+    ``None`` when the account meets every D1 rule, otherwise the FIRST failing
+    one, in this order: ``daily_updates_off``, ``email_not_verified``,
+    ``no_saved_filters``, ``inactive``, ``suppressed``
+    (``email_digest_selection.ELIGIBILITY_REASONS``). It ignores the
+    ``EMAIL_DIGEST_ENABLED`` / test-recipient gate and whether any job matches
+    today: neither is something the reader can act on. A plain string, not a
+    Literal, so a reason added later reaches the SPA as "some other reason"
+    instead of failing the response.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    daily_updates_enabled: bool
+    verified: bool
+    eligible_reason: str | None
+
+
+class EmailPreferencesUpdateRequest(BaseModel):
+    """Body of PUT /api/users/email-preferences.
+
+    Strict bool: ``"false"`` or ``0`` is a 422, never a guess. Turning it on
+    re-subscribes someone who used the email's unsubscribe link.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    daily_updates_enabled: StrictBool
 
 
 class FeatureResponse(BaseModel):
@@ -2574,3 +2611,64 @@ class AdminEmailDigestRunResponse(BaseModel):
     failed: int
     dropped_by_confidence: int
     stopped_at_cap: bool
+
+
+class AdminEmailDigestStatsDay(BaseModel):
+    """One America/Chicago day of ``metrics.email_clicks_daily``, zero-filled.
+
+    ``date`` is ``YYYY-MM-DD``. ``clicks`` / ``unique_clickers`` leave out
+    suspected bots (link scanners).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    date: str
+    sends: int = Field(ge=0)
+    clicks: int = Field(ge=0)
+    unique_clickers: int = Field(ge=0)
+
+
+class AdminEmailDigestTopUser(BaseModel):
+    """One of the users with the most non-bot email clicks in the window."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    user_id: str
+    email: str
+    display_name: str | None = None
+    clicks: int = Field(ge=0)
+    # Digests sent to this user in the window (not failed, not admin tests).
+    sends: int = Field(ge=0)
+    last_click_at: datetime | None = None
+
+
+class AdminEmailDigestStatsTotals(BaseModel):
+    """The window's totals. ``clicks_all - clicks`` is what link scanners clicked.
+
+    ``unique_clickers`` is distinct people over the WHOLE window, not the sum of
+    the daily counts (one person clicking on three days is one clicker).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    sends: int = Field(ge=0)
+    clicks: int = Field(ge=0)
+    unique_clickers: int = Field(ge=0)
+    clicks_all: int = Field(ge=0)
+
+
+class AdminEmailDigestStatsResponse(BaseModel):
+    """GET /api/admin/email-digest/stats: email clicks for the admin Users page.
+
+    ``daily`` has one row per America/Chicago date in the window, oldest first,
+    zero-filled; ``top_users`` is the top 10 by non-bot clicks in the window.
+    Internal accounts, admin test sends and the clicks on them are left out
+    everywhere, as in ``metrics.email_clicks_daily``.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    days: int
+    daily: list[AdminEmailDigestStatsDay]
+    top_users: list[AdminEmailDigestTopUser]
+    totals: AdminEmailDigestStatsTotals

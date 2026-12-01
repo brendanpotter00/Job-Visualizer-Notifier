@@ -259,6 +259,48 @@ def update_user(
     return cast(UserRow, dict(row)) if row else None
 
 
+def set_daily_updates_enabled(conn: Connection, user_id: str, enabled: bool) -> bool:
+    """Turn the user's daily email digest on or off. Commits.
+
+    The same column the email's unsubscribe link turns off
+    (``email_links.unsubscribe_user``), so turning it on re-subscribes.
+    ``updated_at`` moves only when the value changes, so a repeated PUT is a
+    no-op. Returns False when no such user exists. A driver error rolls back
+    and re-raises.
+    """
+    # users.updated_at is legacy TEXT holding Python's ISO-8601 string (see
+    # update_user); now()::text would store another format in the session zone.
+    now = datetime.now(timezone.utc).isoformat()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            sql.SQL(
+                "UPDATE {} SET daily_updates_enabled = %s, updated_at = %s"
+                " WHERE id = %s AND daily_updates_enabled IS DISTINCT FROM %s"
+            ).format(_USERS_TABLE),
+            (enabled, now, user_id, enabled),
+        )
+        if cursor.rowcount == 0:
+            cursor.execute(
+                sql.SQL("SELECT 1 FROM {} WHERE id = %s").format(_USERS_TABLE),
+                (user_id,),
+            )
+            exists = cursor.fetchone() is not None
+        else:
+            exists = True
+        conn.commit()
+    except psycopg2.Error as exc:
+        conn.rollback()
+        logger.error(
+            "Database error in set_daily_updates_enabled for user=%s: %s",
+            user_id,
+            exc,
+            exc_info=True,
+        )
+        raise
+    return exists
+
+
 def record_visit(
     conn: Connection, user_id: str, session_id: str | None = None
 ) -> None:

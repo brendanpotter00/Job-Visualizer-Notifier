@@ -42,6 +42,10 @@ from ..models import (
     AdminEmailDigestPreviewResponse,
     AdminEmailDigestRunResponse,
     AdminEmailDigestSendTestResponse,
+    AdminEmailDigestStatsDay,
+    AdminEmailDigestStatsResponse,
+    AdminEmailDigestStatsTotals,
+    AdminEmailDigestTopUser,
     AdminUserRow,
     AdminUsersListResponse,
     AdminEnrichmentCorrectionRequest,
@@ -76,6 +80,11 @@ from ..services.email_digest_render import (
     since_phrase,
 )
 from ..services.email_digest_selection import DigestJob, preview_user_digest
+from ..services.email_digest_stats import (
+    DEFAULT_STATS_DAYS,
+    MAX_STATS_DAYS,
+    get_email_digest_stats,
+)
 from ..services.email_digest_service import (
     SendTestRefused,
     already_sent_today,
@@ -1058,9 +1067,10 @@ def admin_custom_company_attempts(
     )
 
 
-# --- Email digest (PLAN §3) ---------------------------------------------------
+# --- Email digest (PLAN §3, §9) -----------------------------------------------
 #
-# Three admin helpers for the daily digest. None of them takes an email address
+# The click metrics for the admin Users page (stats), and three admin helpers
+# for the daily digest. None of them takes an email address
 # from the request: preview reads, send-test goes to the caller's own stored
 # address, and run-now runs today's digest exactly as the 5pm task would (D7
 # flag included, idempotent per America/Chicago day).
@@ -1246,4 +1256,56 @@ async def admin_email_digest_run_now(
         failed=result.failed,
         dropped_by_confidence=result.dropped_by_confidence,
         stopped_at_cap=result.stopped_at_cap,
+    )
+
+
+@router.get("/email-digest/stats", response_model=AdminEmailDigestStatsResponse)
+def admin_email_digest_stats(
+    days: int = Query(default=DEFAULT_STATS_DAYS, ge=1, le=MAX_STATS_DAYS),
+    conn: Connection = Depends(get_db),
+    _admin: TokenClaims = Depends(require_admin),
+) -> AdminEmailDigestStatsResponse:
+    """Email digest sends and clicks per America/Chicago day, plus the top clickers.
+
+    ``daily`` comes from ``metrics.email_clicks_daily``, one row per day in the
+    last ``days`` days (today included), oldest first, zero-filled.
+    ``topUsers`` is the 10 people with the most non-bot email clicks in the
+    window. Suspected bots are left out of every click count but ``clicksAll``;
+    internal accounts and admin test sends are left out everywhere. Reads only.
+    """
+    try:
+        stats = get_email_digest_stats(conn, days=days)
+    except psycopg2.Error:
+        logger.exception("Failed to load email digest stats")
+        raise HTTPException(status_code=500, detail="Failed to load email digest stats")
+    finally:
+        conn.rollback()
+    return AdminEmailDigestStatsResponse(
+        days=stats.days,
+        daily=[
+            AdminEmailDigestStatsDay(
+                date=day.day.isoformat(),
+                sends=day.sends,
+                clicks=day.clicks,
+                unique_clickers=day.unique_clickers,
+            )
+            for day in stats.daily
+        ],
+        top_users=[
+            AdminEmailDigestTopUser(
+                user_id=user.user_id,
+                email=user.email,
+                display_name=user.display_name,
+                clicks=user.clicks,
+                sends=user.sends,
+                last_click_at=user.last_click_at,
+            )
+            for user in stats.top_users
+        ],
+        totals=AdminEmailDigestStatsTotals(
+            sends=stats.sends,
+            clicks=stats.clicks,
+            unique_clickers=stats.unique_clickers,
+            clicks_all=stats.clicks_all,
+        ),
     )

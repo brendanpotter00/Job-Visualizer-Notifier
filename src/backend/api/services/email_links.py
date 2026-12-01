@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import psycopg2
 from psycopg2 import errors as pg_errors
@@ -170,12 +170,15 @@ def unsubscribe_user(conn: Connection, user_id: str) -> bool:
     caller shows the same "you're unsubscribed" page. A driver error rolls back
     and re-raises.
     """
+    # users.updated_at is legacy TEXT holding Python's ISO-8601 string (as
+    # user_service writes it); now()::text would store another format.
+    now = datetime.now(timezone.utc).isoformat()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE users SET daily_updates_enabled = false, updated_at = now()"
+            "UPDATE users SET daily_updates_enabled = false, updated_at = %s"
             " WHERE id = %s AND daily_updates_enabled",
-            (user_id,),
+            (now, user_id),
         )
         changed: bool = cursor.rowcount == 1
         conn.commit()

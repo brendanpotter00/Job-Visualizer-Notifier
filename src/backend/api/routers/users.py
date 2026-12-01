@@ -12,6 +12,8 @@ from ..auth.jwt import get_normalized_subject
 from ..dependencies import get_db
 from ..models import (
     ApplyClickRequest,
+    EmailPreferencesResponse,
+    EmailPreferencesUpdateRequest,
     EnabledCompaniesResponse,
     EnabledCompaniesUpdateRequest,
     OnboardingRequest,
@@ -22,6 +24,7 @@ from ..models import (
     VisitRequest,
 )
 from ..services.admin_service import is_admin_by_email
+from ..services.email_digest_selection import EligibilityVerdict, get_eligibility
 from ..services.posthog_client import capture_user_event
 from ..services.user_preferences_service import (
     list_enabled_companies,
@@ -34,6 +37,7 @@ from ..services.user_service import (
     get_user_by_email,
     record_apply_click,
     record_visit,
+    set_daily_updates_enabled,
     update_user,
 )
 
@@ -392,3 +396,83 @@ async def update_enabled_companies(
         company_ids=saved,
         auto_enroll_new_companies=body.auto_enroll_new_companies,
     )
+
+
+# --- Daily email digest setting (PLAN §8, D8) --------------------------------
+#
+# The Recent Jobs "Daily job updates" switch. Keyed by the token's email claim
+# like ``PUT /api/users`` and ``/enabled-companies``. Neither route creates the
+# caller's row: GET /api/users does that on every page load, and a settings read
+# that upserted would race it and steal its ``user_signed_up`` event.
+
+
+def _email_preferences_response(verdict: EligibilityVerdict) -> EmailPreferencesResponse:
+    return EmailPreferencesResponse(
+        daily_updates_enabled=verdict.daily_updates_enabled,
+        verified=verdict.verified,
+        eligible_reason=verdict.eligible_reason,
+    )
+
+
+def _token_email(user: TokenClaims) -> str:
+    email = user.get("email")
+    if not email:
+        raise HTTPException(status_code=401, detail="Token missing required 'email' claim")
+    return email
+
+
+@router.get("/email-preferences", response_model=EmailPreferencesResponse)
+def get_email_preferences(
+    conn: Connection = Depends(get_db),
+    user: TokenClaims = Depends(get_current_user),
+) -> EmailPreferencesResponse:
+    """The caller's daily-digest setting and the first D1 rule they fail.
+
+    ``eligibleReason`` comes from the same rules the 5pm run applies
+    (``email_digest_selection.get_eligibility``), so the switch can never say
+    "you're set" to someone the run skips, flag gate and job counts aside.
+    Reads only. 404 when the caller has no ``users`` row yet.
+    """
+    email = _token_email(user)
+    try:
+        row = get_user_by_email(conn, email)
+        verdict = get_eligibility(conn, row["id"]) if row is not None else None
+    except psycopg2.Error:
+        logger.exception("Failed to load email preferences")
+        raise HTTPException(status_code=500, detail="Failed to load email preferences")
+    finally:
+        conn.rollback()
+    if verdict is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _email_preferences_response(verdict)
+
+
+@router.put("/email-preferences", response_model=EmailPreferencesResponse)
+def update_email_preferences(
+    body: EmailPreferencesUpdateRequest,
+    conn: Connection = Depends(get_db),
+    user: TokenClaims = Depends(get_current_user),
+) -> EmailPreferencesResponse:
+    """Turn the caller's daily digest on or off; answers like the GET.
+
+    The same setting the email's unsubscribe link turns off, so ``true``
+    re-subscribes. Idempotent. 404 when the caller has no ``users`` row.
+    """
+    email = _token_email(user)
+    verdict: EligibilityVerdict | None = None
+    try:
+        row = get_user_by_email(conn, email)
+        if row is not None and set_daily_updates_enabled(
+            conn, row["id"], body.daily_updates_enabled
+        ):
+            verdict = get_eligibility(conn, row["id"])
+    except psycopg2.Error:
+        logger.exception("Failed to save email preferences")
+        raise HTTPException(status_code=500, detail="Failed to save email preferences")
+    finally:
+        # The write committed inside set_daily_updates_enabled; this only ends
+        # the read transaction (or the aborted one after an error).
+        conn.rollback()
+    if verdict is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _email_preferences_response(verdict)
