@@ -18,17 +18,17 @@ is exactly how the live drift survived: ``job_categories`` had 7 seeded rows,
 months, with every test green on both sides.
 
 This epic widens that surface from 6 slugs to 23. ``taxonomy.json`` is committed
-so the enricher can VENDOR it with a recorded sha256 and assert set equality
-against its own constants.
+so a consumer can assert set equality against it: the laptop enricher did until it
+was removed (2026-11); the frontend's ``enrichmentFallbackParity.test.ts`` still does.
 
 IT IS GENERATED, NOT HAND-TYPED. The inputs are the migration seeds and
 ``services/enrichment_writer.py``. Hand-editing it would make it a fourth
 independent copy of the taxonomy — the precise failure it exists to prevent.
 
-Subcategory LABELS are the one thing that originates here: phase 1 ships
-``job_subcategories`` empty, so there is no seed migration to read them from yet.
-When SCHEMA-7 lands the seed, its label list and this one must agree, and
-``api/tests/test_taxonomy_artifact.py`` is where that is asserted.
+Subcategories (slug, label, sort order, parent) come from the newest seed's
+``SUBCATEGORY_ROWS`` (``0b546c556b05``, the whole dimension), and must match
+``enrichment_writer.SUBCATEGORIES_BY_CATEGORY`` slug-for-slug and
+parent-for-parent; ``build_artifact`` raises otherwise.
 """
 
 from __future__ import annotations
@@ -48,40 +48,11 @@ for _p in (str(_SRC_BACKEND), str(_REPO_ROOT)):
 from api.services.enrichment_writer import (  # noqa: E402
     CATEGORY_SLUGS,
     LEVEL_SLUGS,
-    SUBCATEGORY_PARENT,
-    SUBCATEGORY_SLUGS,
+    SUBCATEGORY_PARENT_BY_SLUG,
     SUBCATEGORY_SOURCES,
 )
 
 ARTIFACT_PATH = _SRC_BACKEND / "taxonomy.json"
-
-# The display labels for the 17 subcategories. Sole origin until SCHEMA-7's seed
-# migration lands; asserted against that seed once it does.
-#
-# HAND-TYPED, and the second home for these labels after
-# ``enrichment_writer.SUBCATEGORY_SLUGS`` — every key here must be a slug there
-# and vice versa. ``build_artifact`` raises on a mismatch (a missing key is a
-# KeyError, an extra key trips the set assertion below) rather than emitting a
-# half-right artifact.
-SUBCATEGORY_LABELS = {
-    "ai_engineering": "AI Engineering",
-    "backend": "Backend",
-    "data_engineering": "Data Engineering",
-    "devops_sre": "DevOps & Site Reliability",
-    "embedded_systems": "Embedded & Low-Level Systems",
-    "forward_deployed": "Forward Deployed",
-    "frontend": "Frontend",
-    "full_stack": "Full Stack",
-    "growth_engineering": "Growth Engineering",
-    "infrastructure_platform": "Infrastructure & Platform",
-    "ml_engineering": "Machine Learning",
-    "mobile": "Mobile",
-    "product_engineering": "Product Engineering",
-    "qa_testing": "QA & Testing",
-    "quantitative": "Quantitative & Trading Systems",
-    "robotics_autonomy": "Robotics & Autonomy",
-    "security": "Security",
-}
 
 
 def _load_migration(pattern: str) -> Any:
@@ -118,20 +89,20 @@ def build_artifact() -> dict[str, Any]:
     ]
     levels.sort(key=lambda row: row["sort_order"])
 
+    subcategory_seed = _load_migration("*split_finance_accounting*.py")
     subcategories = [
-        {
-            "slug": slug,
-            "label": SUBCATEGORY_LABELS[slug],
-            "sort_order": index,
-            "parent_slug": SUBCATEGORY_PARENT,
-        }
-        for index, slug in enumerate(sorted(SUBCATEGORY_SLUGS))
+        {"slug": slug, "label": label, "sort_order": order, "parent_slug": parent}
+        for slug, label, order, parent in sorted(
+            subcategory_seed.SUBCATEGORY_ROWS, key=lambda row: row[2]
+        )
     ]
 
     # Fail here rather than emit a wrong artifact.
     assert {c["slug"] for c in categories} == set(CATEGORY_SLUGS)
     assert {level["slug"] for level in levels} == set(LEVEL_SLUGS)
-    assert {s["slug"] for s in subcategories} == set(SUBCATEGORY_SLUGS)
+    assert {s["slug"]: s["parent_slug"] for s in subcategories} == dict(
+        SUBCATEGORY_PARENT_BY_SLUG
+    )
 
     return {
         "categories": categories,

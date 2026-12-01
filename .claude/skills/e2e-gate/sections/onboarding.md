@@ -54,7 +54,7 @@ Before claiming "ready to test" on anything touching:
 All of the above. If a case fails because of a bug in one of them, the case is doing its job —
 **report the bug, don't bend the test to it.** The decided behaviours (Skip keeps answers; an
 empty Skip stays on the page; a failed Skip closes for this visit only; a specialty narrows only
-SWE jobs; never on `/` or `/pricing`) are product decisions in the plan, not test choices.
+its own category's jobs; never on `/` or `/pricing`) are product decisions in the plan, not test choices.
 
 ## Per-case reference
 
@@ -65,7 +65,7 @@ SWE jobs; never on `/` or `/pricing`) are product decisions in the plan, not tes
 | **OB-03** | Finish stamps once and saves the four answers; a NEW saved-filters row gets `'all'`/`'90d'` | `complete_onboarding`'s INSERT. `'3h'`/`'7d'` = the column defaults leaked (the INSERT stopped setting the windows) |
 | **OB-04** | A second call changes nothing; two concurrent first calls stamp once with ONE request's answers | The `IS NULL` guard on the UPDATE. **Proven to bite**: removing it turned OB-04 (both) and OB-09 red |
 | **OB-05** | Skip keeps the answers given; an empty Skip still stamps | `skipped` must not clear the lists — decision `keep` |
-| **OB-06** | A specialty is saved only with Software Engineering (mirror: kept with SWE + PM) | `complete_onboarding`'s `SUBCATEGORY_PARENT not in category` rule |
+| **OB-06** | A specialty is saved only with Software Engineering (mirror: kept with SWE + PM) | `complete_onboarding`'s rule: a slug is kept only when its own category (`SUBCATEGORY_PARENT_BY_SLUG`) is in `category` |
 | **OB-07** | An existing row keeps both windows and both keyword-list pointers | The `ON CONFLICT … DO UPDATE SET` list must name only the four answer columns. **Proven to bite** |
 | **OB-08** | No bearer, an email-less token, a token from another key: all 401, no row | `get_current_user` / the router's `email` check |
 | **OB-09** | The seeded pre-stamped account reads its stamp and a POST leaves it (and creates no saved-filters row) | Same guard as OB-04 |
@@ -79,7 +79,7 @@ SWE jobs; never on `/` or `/pricing`) are product decisions in the plan, not tes
 | **OB-U7** | Back disabled on Q1; Back/Continue keep every answer; `1/4`→`2/4`→`3/4`→`4/4` with the bar at ¼/½/¾/1; focus on each h1; moving saves nothing | `OnboardingFlow`'s single draft, `QuestionHeading` focus |
 | **OB-U8** | `/pricing` never shows them (evidence: the signed-in plan read + h1); one click on to `/jobs` does | Gate mounted outside `RootLayout`, or `isOnboardingExcludedPath` |
 | **OB-U9** | The pre-existing account is never asked | Backfill semantics |
-| **OB-U10** | Phone 390x844: full-screen dialog; Back/Continue on screen with 17 specialties open; chips keep their width when tapped; toast under the app bar. Then the 375px filter row: picked levels wrap as chips inside the field, no sideways scroll, a tap on a chip's x removes just that level | `ChoiceChip` padding math, `RESPONSIVE.onboarding`; for the filter-row step, `FacetValueChips.tsx` |
+| **OB-U10** | Phone 390x844: full-screen dialog; Back/Continue on screen with 19 specialties open; chips keep their width when tapped; toast under the app bar. Then the 375px filter row: picked levels wrap as chips inside the field, no sideways scroll, a tap on a chip's x removes just that level | `ChoiceChip` padding math, `RESPONSIVE.onboarding`; for the filter-row step, `FacetValueChips.tsx` |
 | **OB-U11** | A 500 on save: Skip still closes, the tab title is the page's own again (oracle: the pre-existing account's `/jobs` title), DB NULL; reload asks again; server back → Skip stamps | **Proven to bite** twice: removing `onDismiss()` on a failed Skip, and keying the title restore on mount instead of `open` |
 | **OB-U12** | `GET /api/users` without the field (older backend) never opens them; mirror: the field restored does | `OnboardingGate`'s `=== null`. **Proven to bite** (`!onboardingCompletedAt`) |
 | **OB-U13** | With prod-like latency on `/api/users*`, a brand-new account's page h1 is never painted before the questions, and a load sends ONE `GET /api/users`; mirror: a stamped account on a new device waits for that one answer, and on its next load is not held | `RootLayout`'s `useOnboardingHold` + the shared `CurrentUserProvider`. **Proven to bite** (pre-fix frontend: page h1 at 818 ms, questions at 2094 ms — the 2026-11-23 prod report) |

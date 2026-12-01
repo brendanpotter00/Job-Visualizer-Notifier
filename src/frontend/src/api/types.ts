@@ -57,7 +57,7 @@ export interface BackendJobListing {
   consecutiveMisses: number;
   detailsScraped: boolean;
   /**
-   * Enrichment facets (job-enricher pipeline); null/[] until a job is
+   * Enrichment facets (the backend Decider labeller); null/[] until a job is
    * enriched. Optional (not just nullable) so pre-enrichment fixtures and any
    * cached responses without the fields stay assignable — the transformer
    * defaults every one of them.
@@ -65,7 +65,7 @@ export interface BackendJobListing {
   category?: string | null;
   level?: string | null;
   /**
-   * SWE subcategory slugs, ORDERED (index 0 = primary). TRI-STATE on the wire:
+   * Subcategory slugs, ORDERED (index 0 = primary). TRI-STATE on the wire:
    * absent/`null` = never evaluated (the backfill queue), `[]` = evaluated and
    * no specialty applies, a non-empty array = labelled. The transformer
    * preserves all three; it must not coerce `null` to `[]`.

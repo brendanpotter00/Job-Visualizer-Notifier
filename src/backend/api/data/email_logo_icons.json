@@ -2,7 +2,6 @@
   "_generated_by": "src/backend/tools/generate_email_logo_manifest.py",
   "_source": "src/frontend/public/logos/icons/*.png",
   "icons": [
-    "accomplish",
     "adobe",
     "affirm",
     "airbnb",

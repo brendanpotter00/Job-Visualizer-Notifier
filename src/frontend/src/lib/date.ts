@@ -114,3 +114,11 @@ export function calculateJobDateRange(jobs: Array<{ firstSeenAt: string }>): {
     newestJobDate: new Date(Math.max(...timestamps)).toISOString(),
   };
 }
+
+/** Compact humanized age: 90 -> "2m", 5400 -> "1.5h", 200000 -> "2.3d". */
+export function formatAge(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+  if (seconds < 86400) return `${(seconds / 3600).toFixed(1).replace(/\.0$/, '')}h`;
+  return `${(seconds / 86400).toFixed(1).replace(/\.0$/, '')}d`;
+}

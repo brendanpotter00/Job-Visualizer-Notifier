@@ -43,8 +43,8 @@ that safe, and new tests must not break either:
 Do not make a test depend on what ANOTHER file left in the database — under xdist that
 file may have run in a different worker, or not yet. (The `/health/worker` tests once read
 Procrastinate tables that only an earlier module had created in `public`; a test that needs
-those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`) is unchanged
-and still uses `TEST_DATABASE_URL` directly.
+those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`) still uses
+`TEST_DATABASE_URL` directly, and points `DATABASE_URL` at it too.
 
 ## Type checking
 
@@ -95,12 +95,13 @@ All configuration via environment variables:
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID for One Tap validation | *(optional)* |
 | `INTERNAL_API_KEY` | Shared secret for X-Internal-Key middleware (server-to-server auth); unset = allow all requests, log warning | *(optional)* |
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude Haiku Tier-2 location normalization and eval runs | *(required for normalization)* |
-| `ENRICHMENT_USE_EXTERNAL` | Master flag enabling external enrichment pull integration (gates `GET /pending`) | `false` |
-| `ENRICHMENT_CLAIM_TTL_MINUTES` | Stale-claim reclaim window in minutes (must exceed a full enricher tick round-trip) | `240` |
+| `ENRICHMENT_CLAIM_TTL_MINUTES` | Stale-claim reclaim window in minutes: a claimed row not written in time goes back to the queue (must exceed one Decider run, 5 minutes at most). Also the relabel tier's lease: a stale-label row leased but not relabelled in time is eligible again | `240` |
 | `ENRICHMENT_REQUIRE_JUDGE_PASS` | If true, hold judge-flagged rows as `needs_human` instead of publishing `done` | `false` |
 | `ENRICHMENT_CLAIM_WITHOUT_DESCRIPTION` | If true, allow claiming description-less rows (e.g. Workday/Eightfold) | `false` |
-| `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each `/pending` batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
+| `ENRICHMENT_CUSTOM_SHARE_PCT` | Share of each claim batch reserved for custom (user-added) companies; `0` disables custom claiming | `10` |
 | `ENRICHMENT_CUSTOM_PER_COMPANY_CAP` | Per-custom-company eligibility window: only a company's newest N *unclaimed* OPEN rows compete for the custom slice | `500` |
+| `ENRICHMENT_BACKEND_BATCH` | Jobs the backend Decider task claims per run (one run a minute, ~0.45s and ~$0.00007 per job). The spend cap | `200` |
+| `PERPLEXITY_API_KEY` | Perplexity key for the backend Decider task (`tasks/enrich_pending.py`): every minute, claim a batch (`services/enrichment_claim.py`), label each job with one Perplexity Decider call, write with `apply_result()`, record one tick. Set = the task runs; unset = logged once, nothing claimed. Sent only in the `Authorization` header, never logged | *(optional)* |
 | `POSTHOG_PROJECT_TOKEN` | PostHog analytics API key — if unset, all analytics is disabled (`get_posthog()` returns `None`) | *(optional)* |
 | `POSTHOG_HOST` | PostHog ingestion host (US cloud endpoint) | `https://us.i.posthog.com` |
 | `FEEDBACK_RATE_LIMIT_MAX` | Max feedback submissions per client IP per window | `5` |
@@ -196,7 +197,7 @@ All configuration via environment variables:
 - `GET /api/users` - Get or create authenticated user's profile (requires Bearer token). Every endpoint that upserts the caller's row (`get_or_create_user`) also stores the token's `email_verified` claim in `users.email_verified`; a token without the claim leaves the stored value alone
 - `PUT /api/users` - Update display name (requires Bearer token)
 - `POST /api/users/visit` - Record one full-page-load visit (204; upserts the row then increments `visit_count` + stamps `last_visit_at`; requires Bearer token). Optional body `{"sessionId"}` (the PostHog session) is stored on the `user_visits` row; the visit is mirrored to PostHog as `user_visited` (best-effort)
-- `POST /api/users/onboarding` - Save the first-sign-in answers and stamp `users.onboarding_completed_at` (body `category`, `subcategory`, `level`, `locations`, optional `companyCategory` (step 4), `skipped`, optional `step` 1-4 and `sessionId`; `extra='forbid'`, lists bounded like the saved-filters PUT). One transaction: `UPDATE users … WHERE onboarding_completed_at IS NULL` plus an UPSERT of those five `user_saved_filters` columns; an omitted `companyCategory` keeps the stored value (same exception as the saved-filters PUT); a NEW row gets Recent `'all'` / Trend `'90d'` explicitly (the column defaults are `'3h'`/`'7d'`). `subcategory` is stored only when `software_engineering` is among `category`. **Idempotent**: once stamped, a second call writes nothing and returns the stored stamp + saved filters. Skip keeps the answers given. Returns `{onboardingCompletedAt, savedFilters}`. Mirrors PostHog `onboarding_completed` / `onboarding_skipped` (with answer counts, `company_category_count` included; `step` on skip) only from the call that set the stamp. `GET`/`PUT /api/users` return `onboardingCompletedAt` (`null` = show the questions)
+- `POST /api/users/onboarding` - Save the first-sign-in answers and stamp `users.onboarding_completed_at` (body `category`, `subcategory`, `level`, `locations`, optional `companyCategory` (step 4), `skipped`, optional `step` 1-4 and `sessionId`; `extra='forbid'`, lists bounded like the saved-filters PUT). One transaction: `UPDATE users … WHERE onboarding_completed_at IS NULL` plus an UPSERT of those five `user_saved_filters` columns; an omitted `companyCategory` keeps the stored value (same exception as the saved-filters PUT); a NEW row gets Recent `'all'` / Trend `'90d'` explicitly (the column defaults are `'3h'`/`'7d'`). `subcategory` slug is stored only when its own category is among `category` (onboarding's UI offers Software Engineering's only). **Idempotent**: once stamped, a second call writes nothing and returns the stored stamp + saved filters. Skip keeps the answers given. Returns `{onboardingCompletedAt, savedFilters}`. Mirrors PostHog `onboarding_completed` / `onboarding_skipped` (with answer counts, `company_category_count` included; `step` on skip) only from the call that set the stamp. `GET`/`PUT /api/users` return `onboardingCompletedAt` (`null` = show the questions)
 - `POST /api/users/apply-click` - Log one Apply press by a signed-in user (204; body `sourceId`, `jobId`, `surface`, optional `sessionId`; `extra='forbid'`). `surface` is one of the SPA's (`SpaApplyClickSurface`); `email` is a 422, because email clicks are written only by the server's click redirect and a client posting one would inflate the digest's click metrics. Writes `job_apply_clicks` with `job_age_seconds` computed server-side from `job_listings.first_seen_at`, then mirrors PostHog `job_apply_clicked` (best-effort). Feeds `metrics.apply_clicks_weekly` and the PostHog "North Star" dashboard
 - `GET /api/users/enabled-companies` - List user's enabled companies (requires Bearer token)
 - `GET /api/users/email-preferences` - The caller's daily email digest setting (requires Bearer token): `{dailyUpdatesEnabled, verified, eligibleReason}`. `eligibleReason` is `null` when every D1 rule holds, else the FIRST failing code in this order: `daily_updates_off`, `email_not_verified`, `no_saved_filters`, `inactive`, `suppressed`. It comes from `email_digest_selection.get_eligibility`, the rules the 5pm run applies, and leaves out the `EMAIL_DIGEST_ENABLED` / test-recipient gate and job counts (nothing the reader can act on). `verified` is the stored `email_verified` claim or a Google subject. Keyed by the token's email claim like `/enabled-companies`; reads only and never creates the row (a read that upserted would race `GET /api/users` and steal its `user_signed_up` event), so a caller with no row gets 404
@@ -212,9 +213,9 @@ All configuration via environment variables:
 - `DELETE /api/users/saved-filters/keyword-lists/{list_id}` - Delete a list (204; NULLs any active pointer referencing it); 404 if not owned, 422 on the built-in id
 - `GET /api/users/saved-filters/locations/search` - Substring autocomplete over canonical location names (params: `q`, `limit`, `openOnly`)
 
-**Jobs facets:** `GET /api/jobs/facets` - enrichment dropdown catalog with THREE dimensions (categories + levels + subcategories, each carrying labels/order/parent) from the seeded tables. All three row shapes match because the categories query selects `NULL AS parent_slug`, so `FacetOption` needs no per-dimension variant. Since SCHEMA-7 the `subcategories` array carries the seventeen seeded rows; the client still normalizes a MISSING key to `[]`, so an older backend renders exactly today's flat dropdown. A fourth key, **`companyCategories`**, carries the company types (Big Tech, YC Alumni, ...) in display order with `parentSlug: null`. It comes from `company_categories` (seeded on boot from `api/data/company_categories.json`, not part of `taxonomy.json`), and a missing table or failed read gives `[]`, not a 500. The SPA falls back to its bundled copy of the same JSON when the key is missing or empty.
+**Jobs facets:** `GET /api/jobs/facets` - enrichment dropdown catalog with THREE dimensions (categories + levels + subcategories, each carrying labels/order/parent) from the seeded tables. All three row shapes match because the categories query selects `NULL AS parent_slug`, so `FacetOption` needs no per-dimension variant. The `subcategories` array carries 39 seeded rows across four categories (Software Engineering 19, Hardware 8, Growth 4, Business Ops 8; Product Manager and Data Scientist have none), one dense `sortOrder` grouped by category; the client still normalizes a MISSING key to `[]`, so an older backend renders exactly today's flat dropdown. A fourth key, **`companyCategories`**, carries the company types (Big Tech, YC Alumni, ...) in display order with `parentSlug: null`. It comes from `company_categories` (seeded on boot from `api/data/company_categories.json`, not part of `taxonomy.json`), and a missing table or failed read gives `[]`, not a 500. The SPA falls back to its bundled copy of the same JSON when the key is missing or empty.
 
-⚠ **`parentSlug` carries TWO different meanings and they must never be confused.** On `levels` it is a FILTER-EXPANSION edge (`new_grad` sits under `entry`, so selecting Entry also matches New Grad) — that is what the client's level-expansion builder consumes. On `subcategories` it is a GROUPING edge only (`software_engineering` on every row), naming which parent the option renders under. Feeding the subcategory edges into the level-expansion builder would turn one category selection into seventeen, silently, with a 200. The subcategory FILTER expansion is a separate, static map (`enrichment_writer.SUBCATEGORY_FILTER_EXPANSION`) precisely because `full_stack` has two expansion parents that one self-FK column cannot express.
+⚠ **`parentSlug` carries TWO different meanings and they must never be confused.** On `levels` it is a FILTER-EXPANSION edge (`new_grad` sits under `entry`, so selecting Entry also matches New Grad) — that is what the client's level-expansion builder consumes. On `subcategories` it is a GROUPING edge only (the category the row belongs to), naming which parent the option renders under. Feeding the subcategory edges into the level-expansion builder would turn one category selection into all of its subcategories, silently, with a 200. The subcategory FILTER expansion is a separate, static map (`enrichment_writer.SUBCATEGORY_FILTER_EXPANSION`) precisely because `full_stack` has two expansion parents that one self-FK column cannot express.
 
 **Public settings:** `GET /api/jobs/settings` - unauthenticated read of the client-visible feature flags (`sweSubcategoriesEnabled`). It **fails CLOSED**: any read failure returns `false`, because hidden-when-broken costs a feature that is not visible yet while failing open reveals a filter that returns nothing. The CLIENT fails closed too — a non-2xx, a non-object body, a missing key and a non-boolean value all resolve to `false` as DATA, never as an RTK error, so a 404 during a Vercel-ahead-of-Railway window looks exactly like "the flag is off". **It is a UI REVEAL switch only: the backend does NOT gate `?subcategory=` on it**, so flipping it off hides the control without stopping a value a user already saved from filtering. Deliberately NOT a field on `/api/jobs/facets` — that query has no `providesTags` and `keepUnusedDataFor: 3600`, and since the SPA sets no `refetchOnFocus`, a SUBSCRIBED facets entry never refetches for the life of the tab.
 
@@ -250,19 +251,18 @@ a copy.
   `location`, `include`, `exclude`. Repeated (`?category=a&category=b`) rather than
   CSV because canonical location names and keywords legitimately contain commas.
 - **`?subcategory=` in full**, because every clause of it is load-bearing:
-  - **Repeatable, OR within the dimension, and it narrows SOFTWARE rows only.**
-    A specialty refines Software Engineering, so when `category` also names a
-    non-SWE role, that role keeps all its rows: `?category=product_manager
-    &category=software_engineering&subcategory=backend` returns every PM job plus
-    the Backend (and Full Stack) SWE jobs, and `?category=growth&subcategory=backend`
-    returns every Growth job. The SQL is `(enrichment_category <> 'software_engineering'
-    OR enrichment_subcategories && …)`, used only when some selected category is not
-    SWE; with no category, or SWE alone, it is the plain overlap. The client
-    matcher (`matchesSubcategory`) applies the same rule, and the committed oracle
-    (`fixtures/subcategory_filter_oracle.json`) pins both.
-  - **Every slug implies the `software_engineering` parent.** The dimension hangs
-    off exactly one category; the server does not enforce that, it simply falls out
-    of the data.
+  - **Repeatable, OR within the dimension, and a slug narrows only ITS category.**
+    Each slug belongs to one category (`enrichment_writer.SUBCATEGORY_PARENT_BY_SLUG`).
+    A selected category that none of the selected slugs belong to keeps all its
+    rows: `?category=product_manager&category=software_engineering&subcategory=backend`
+    returns every PM job plus the Backend (and Full Stack) SWE jobs, and
+    `?category=software_engineering&category=business_ops&subcategory=sales` returns
+    every SWE job plus the Sales jobs. The SQL is `(enrichment_category = ANY(<kept
+    whole>) OR enrichment_subcategories && …)`, used only when some selected category
+    is kept whole; with no category, or every selected category narrowed, it is the
+    plain overlap. An unknown slug belongs to no category, so beside a category it
+    narrows nothing. The client matcher (`matchesSubcategory`) applies the same rule,
+    and the committed oracle (`fixtures/subcategory_filter_oracle.json`) pins both.
   - **HIDES NULL AND EMPTY ARRAYS.** The predicate is `enrichment_subcategories &&
     %s::text[]`, and `NULL && x` is NULL while `'{}' && x` is false. So an active
     filter excludes BOTH the rows nobody has evaluated yet AND the rows evaluated to
@@ -271,9 +271,8 @@ a copy.
   - **`frontend` and `backend` each also match `full_stack`; `full_stack` alone
     stays EXACT.** One-way, keyed on the SELECTED slug, same direction as
     `entry ⊃ new_grad`.
-  - **20-value cap** (400 past it, like `category`/`level`). Note this is the SEARCH
-    cap; `models.py` allows 50 in a SAVED filter, and the two are deliberately
-    different numbers bounding different things.
+  - **50-value cap** (400 past it), not the 20 of `category`/`level`: the tree offers
+    40 specialties, so it matches the 50 `models.py` allows in a SAVED filter.
   - **A well-formed but UNKNOWN slug matches nothing rather than erroring.**
     Validating against the live taxonomy would make a taxonomy migration a breaking
     API change for anyone holding a bookmarked URL.
@@ -385,30 +384,26 @@ a copy.
   `downgrade()` drops the index but NOT the extension — an extension is
   database-global and a `DROP … CASCADE` could take unrelated objects with it.
 
-**Internal Enrichment Router (`/api/internal/enrichment`, X-Internal-Key):** `GET /pending` (claim batch; title-priority order — entry-level/intern, then software-engineering (which includes the "Member of Technical Staff"/MTS house title and the MTS/SMTS/LMTS/PMTS acronyms), then everything else, newest `first_seen_at` within each tier; the batch is **split** — `ENRICHMENT_CUSTOM_SHARE_PCT` of it is reserved for custom companies, dealt round-robin across them, and each slice absorbs the other's unused budget so the reservation never idles the enricher), `POST /results` (idempotent write-back; returns `written`/`failed[]`(+`source_id`)/`warnings[]`), `GET /sample`, `GET /health`, `POST /metrics` (per-tick push → `enrichment_ticks`, idempotent on `tick_uuid`), `GET /corrections` (human-correction feed for the enricher's golden-merge).
 
-**Three enrichment write-path contracts — worth stating once, plainly:**
+**Job enrichment** (labelling) runs in the backend Decider task, not behind an endpoint: the task (`tasks/enrich_pending.py`) claims with `services/enrichment_claim.py` (new jobs first; any spare room in the batch goes to the **relabel tier**, `claim_relabel_batch`: OPEN `'done'` rows with stale labels, not human-corrected and without human subcategories. Stale means `job_enrichment.taxonomy_version` is not `pplx-…` (a retired laptop model's labels) or starts with a prefix in `RELABEL_STALE_DECIDER_PREFIXES` (an old Decider rubric; today only `r3`). That list is kept by hand, so a rubric edit never starts a paid relabel by itself: add the old rubric's prefix when its labels should be replaced. Order: rows that carried a retired subcategory (`RELABEL_FIRST_RETIRED_SUBCATEGORIES`, today `finance_accounting`; cleared by the migration, or still held because the old container wrote it during the deploy) first, then retired-model rows, then old-rubric rows. It LEASES them with `enrichment_claimed_at` only, keeping `enrichment_status='done'`, so every read path keeps serving the old labels until `apply_result` overwrites them; a failed or crashed lease expires after `ENRICHMENT_CLAIM_TTL_MINUTES`. It stops by itself when none are left (re-checked hourly per process), and the tick's `knobs.relabel_claimed`/`relabel_written` and notes show its share; title-priority order — entry-level/intern, then software-engineering (which includes the "Member of Technical Staff"/MTS house title and the MTS/SMTS/LMTS/PMTS acronyms), then everything else, newest `first_seen_at` within each tier; the batch is **split** — `ENRICHMENT_CUSTOM_SHARE_PCT` of it is reserved for custom companies, dealt round-robin across them, and each slice absorbs the other's unused budget), labels each job with one Perplexity Decider call (`services/decider/`), writes with `services/enrichment_writer.apply_result()` and records one tick per run in `enrichment_ticks` (`enrichment_monitor.record_tick()`). Rubric quality is measured by the human-run golden-set eval `api/eval/decider_eval.py` (the `decider-review` skill). The laptop enricher and its `/api/internal/enrichment/*` routes were removed in November 2026.
 
-1. **`POST /api/internal/enrichment/results` is FULL-REPLACE, EXCEPT subcategories.**
+**Two enrichment write-path contracts — worth stating once, plainly:**
+
+1. **`apply_result()` is FULL-REPLACE, EXCEPT subcategories and tags.**
    Its `job_enrichment` upsert overwrites the whole audit row from the payload, so
-   every item has to ship `clean_description`. The subcategory triple is the one
-   exception: an item that OMITS the `subcategories` key leaves both columns
-   untouched (`_UNSET`), which is what lets an enricher that has not shipped
-   subcategories keep posting ordinary ticks without NULLing the column on every
-   row — a reversible deploy ORDER instead of a code push.
+   every result has to carry `clean_description`. Two exceptions: a result that
+   OMITS the `subcategories` key leaves both columns untouched (`_UNSET`) as long
+   as the stored slugs belong to the row's category; `null` means "never
+   evaluated" and clears them. A result that omits `tags` leaves `job_tags` alone.
+   Decider results always carry `subcategories` and never `tags`, so a relabelled
+   old-model row keeps its keyword tags. Subcategories are validated PER CATEGORY
+   against `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` (the one map; another
+   category's slug is dropped with a warning).
 2. **`job_listings.enrichment_subcategories` has NO FOREIGN KEY.** Postgres cannot
-   FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`
-   and the admin health snapshot's permanently-zero `subcategory_unknown_slugs`
-   counter) is the enforcement.
-3. **`POST /api/internal/enrichment/subcategories` is the ONLY partial write path**
-   into enrichment: two narrow UPDATEs per row and nothing else — not the
-   description, not category/level, not tags, not `enriched_at`. It exists because
-   draining ~8k backfilled labels through `/results` would mean re-shipping ~8k
-   full job descriptions to set two columns.
+   FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`)
+   is the enforcement.
 
-**Internal Enrichment Router (`/api/internal/enrichment`, X-Internal-Key):** `GET /pending` (claim batch; title-priority order — entry-level/intern, then software-engineering, then everything else, newest `first_seen_at` within each tier), `POST /results` (idempotent write-back; returns `written`/`failed[]`(+`source_id`)/`warnings[]`), `GET /sample`, `GET /health`, `POST /metrics` (per-tick push → `enrichment_ticks`, idempotent on `tick_uuid`), `GET /corrections` (human-correction feed for the enricher's golden-merge — carries `subcategories` AND `taxonomy_version`, the latter being what tells a pre-v7 `confirmed_correct` row from a real subcategory confirmation), `POST /subcategories` (bulk PARTIAL write-back, max 500 items; `extra='forbid'` on each item because it has one client and no legacy fleet).
-
-**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /health`, `GET /needs-human` (paginated triage queue), `GET /ticks`, `GET /recent`, `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`), `POST /jobs/{source_id}/{job_id}/confirm` (one-click validate the proposal as-is + lock row; sets `human_decision='confirmed_correct'`; 409 if the row has no proposed labels), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`) is the human verdict — distinct from the judge's `judged`/`judge_passed` — and rides the `/api/internal/enrichment/corrections` feed as `decision` so the enricher can tell a fix from a validated raise.
+**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /summary` (OPEN jobs labelled by the backend Decider — `taxonomy_version LIKE 'pplx-%'`, `enrichment_status='done'`, category set — plus how many are low confidence, `classify_confidence < 0.7` and not human-corrected; overall, per category, and per subcategory with a `noSubcategory` bucket, a two-slug job counting under both), `GET /jobs` (paginated labelled jobs in one selection: `category`, its `subcategory` or `noSubcategory`; `lowOnly`; `sort` = `score` | `subcategory` | `posted` with `dir`, allowlisted, NULLS LAST, PK tail; with a subcategory picked, the shown and sorted confidence is THAT slug's probability parsed from `classify_reasoning` in SQL; `categoryConfidence`/`levelConfidence` are parsed too; the page is picked in a narrow subquery before the company/tags joins, which took OFFSET 23,000 from ~400 ms to ~100 ms on prod), `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`; subcategories validated against the corrected category's own slugs, and re-categorising without the key re-queues the array — the table in `apply_correction`), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`, the last from the retired Confirm button) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
 
 **Admin settings (`/api/admin/settings`, requires admin):** `GET /settings` (every allowlisted runtime setting, with defaults MATERIALIZED for keys that have no row), `PUT /settings/{key}`. The allowlist lives in `services/app_settings.py`, never in the DDL. `app_settings` has **no seed row** — absent means the code default, so a fresh DB, a deleted flag and a rolled-back migration behave identically.
 
@@ -449,12 +444,13 @@ a copy.
 - `POST /api/email/webhook` - **Resend → Railway directly** (the Stripe webhook's pattern): 503 without a usable `RESEND_WEBHOOK_SECRET`, 413 past 1 MB, then the Svix signature (`svix-id` / `svix-timestamp` / `svix-signature`, 5-minute tolerance) is verified with the `svix` package BEFORE a DB connection is taken (400 if bad). `services/resend_webhook.apply_delivery` then records `resend_events` (`ON CONFLICT DO NOTHING` on the svix id) and applies the effect in ONE transaction: `email.bounced` (hard unless `data.bounce.type` says Temporary/Transient/soft) and `email.complained` upsert every lower-cased `data.to` address into `email_suppressions` (a complaint outranks a bounce) and set the send's status, matched on `resend_message_id = data.email_id`; `email.delivered` sets `delivered`. Statuses only move forward (`sent` → `delivered` → `bounced` → `complained`; `failed` is never touched). A replay or any other type → 200 no-op; a failure → 500 and the event stays unrecorded so Resend's retry applies it
 
 **The daily email digest (sending side)** — `tasks/send_email_digest.py` → `services/email_digest_service.py` (PLAN §3, §5). Who and which jobs come from `services/email_digest_selection.py`; this side records, renders and sends.
+- **The confidence bar's subcategory check** follows the search's own rule (`job_search.subcategory_whole_categories`): a selected category none of the chosen slugs belong to stays whole and its rows skip the subcategory confidence; every narrowed category (Software Engineering or not) is checked. The subject names the one subcategory only when no category stays whole.
 - **When:** Procrastinate cron is UTC-only, so the task fires at `0 22,23 * * *` and `run_scheduled_digest` acts only on the tick whose SCHEDULED time is 17:00 America/Chicago (22:00 UTC under CDT, 23:00 UTC under CST): one real run a day with nothing to change at daylight saving. The run is dated by that Chicago date (`email_digest_runs.run_date`).
 - **Never twice, never two at once:** the task carries a Procrastinate `lock` and `queueing_lock` (`email_digest`), and every path (both ticks, a retry, admin run-now) first claims the day's `email_digest_runs` row with `INSERT … ON CONFLICT (run_date) DO NOTHING RETURNING`; no row, no run. A run that dies half way stays `running` and is not resumed (at most one email a day beats completeness). The queue rides the bulk lane; no lane or concurrency was added.
 - **Guards before the claim:** no `RESEND_API_KEY` / `EMAIL_LINK_SECRET` → log and return; `EMAIL_DIGEST_MAX_SENDS_PER_RUN=0` (the kill switch) → log and return. Neither writes a run row, so fixing the config and pressing run-now works the same day.
 - **Per user** (own `try`; a failure is `logger.exception`'d and counted, the run goes on), in a per-day hash rotation so a binding cap does not always skip the same people: their window, candidates, the bar; under `EMAIL_DIGEST_MIN_JOBS` → `skipped_below_min`; else the newest `EMAIL_DIGEST_MAX_JOBS` are recorded, rendered and sent, then PostHog `email_digest_sent` (`distinct_id` = `users.auth0_id`, the normalized sub; `job_count`, `run_date`, `test_mode`, `email_send_id`). The cap counts every Resend CALL, failed ones too, because it is a cost cap. Finally the run row gets `eligible`, `sent`, `skipped_below_min`, `failed`, `dropped_by_confidence` and `done` (or `failed` if the run itself broke).
 - **Record first, then send (`deliver_digest`):** the `email_digest_sends` row and its `email_digest_send_jobs` go in ONE transaction BEFORE the email, as `status='failed'` with a "pending" error, and flip to `sent` + `resend_message_id` once Resend accepts. The row is the day's claim (the partial unique index refuses a second real one), and click tokens need its id. A Resend error overwrites the placeholder; a crash leaves "failed", which is true as far as we know. The one gap, Resend accepted but the flip to `sent` failed, is logged with Resend's id and can only repeat a job in a later digest, never send a second email that day. The Resend `Idempotency-Key` is `email-digest-<send id>`. The D7 gate is checked again here, so no path can email an address the flag does not allow.
-- **Rendering:** `services/email_digest_render.py` + `api/templates/email_digest.html` / `email_digest_job.html` (`string.Template`; every value HTML-escaped before substitution). Subject `"{n} new {label} jobs"` + `" in {city}"` for exactly one location (label: the one subcategory while no non-SWE category is selected, else the one category, else none; `n` counts every job that cleared the bar). Logos come from `<PUBLIC_SITE_URL>/logos/icons/<id>.png` only for ids in `api/data/email_logo_icons.json`, else an initial-letter box; the backend image has no `src/frontend`, so regenerate that manifest with `python tools/generate_email_logo_manifest.py` after adding a logo (`test_email_logo_manifest.py` fails until you do).
+- **Rendering:** `services/email_digest_render.py` + `api/templates/email_digest.html` / `email_digest_job.html` (`string.Template`; every value HTML-escaped before substitution). Subject `"{n} new {label} jobs"` + `" in {city}"` for exactly one location (label: the one subcategory while it narrows every selected category, else the one category, else none; `n` counts every job that cleared the bar). Logos come from `<PUBLIC_SITE_URL>/logos/icons/<id>.png` only for ids in `api/data/email_logo_icons.json`, else an initial-letter box; the backend image has no `src/frontend`, so regenerate that manifest with `python tools/generate_email_logo_manifest.py` after adding a logo (`test_email_logo_manifest.py` fails until you do).
 - **Sender:** `services/email_sender.py` is the only Resend caller (`ResendEmailSender`, 15 s timeout). Code takes an `EmailSender`, and the admin endpoints get it from the `get_email_sender` dependency, so tests inject a fake. Sends are spaced 0.6 s apart (Resend's default 2 requests/s).
 - **Metrics:** `metrics.email_clicks_daily` (one row per America/Chicago day with a send or a click: `sends`, `clicks`, `unique_clickers`, `clicks_all`) is created in the digest's migration and mirrored in `db_models.py` as a DDL hook on `job_apply_clicks`, so create_all-built test schemas have it; keep the two copies identical. `sends` = not `failed`, not `test_mode`; `clicks` = `surface='email'` and not `suspected_bot`; internal accounts and clicks on admin test sends are skipped. The admin stats endpoint reads it, and its own top-users query repeats the same exclusions (`email_digest_stats._COUNTED_EMAIL_CLICKS`). Note `metrics.apply_clicks_weekly` (North Star) counts every `job_apply_clicks` row, so email and suspected-bot clicks are in it too.
 
@@ -504,8 +500,7 @@ src/backend/api/
 │   ├── locations.py             # Public canonical-location search (GET /api/locations/search; internal-key auth)
 │   ├── jobs_search.py           # Server-side filtered job search (GET /api/jobs/search; optional auth)
 │   ├── dev_reset.py             # Dev-only reset endpoint (registered only when DEV_RESET_ENABLED=true)
-│   ├── email.py                 # Email digest public endpoints: click redirect, unsubscribe page/POST, Resend webhook (no internal key)
-│   └── internal_enrichment.py  # Internal enrichment API (X-Internal-Key; GET /pending, POST /results, etc.)
+│   └── email.py                 # Email digest public endpoints: click redirect, unsubscribe page/POST, Resend webhook (no internal key)
 ├── services/
 │   ├── database.py      # API query functions (reuses scripts/shared/database.py)
 │   ├── db_rows.py       # TypedDict definitions for raw DB row shapes
@@ -519,7 +514,9 @@ src/backend/api/
 │   ├── companies_service.py # Curated-companies directory queries
 │   ├── companies_seed.py    # Seed/reconcile the companies table from static config
 │   ├── company_categories.py # Seed company_categories + members from data/company_categories.json on boot; facets + search-filter reads
-│   ├── enrichment_monitor.py    # Admin enrichment triage queries (needs-human queue, ticks, recent)
+│   ├── enrichment_claim.py      # The enrichment claim tasks/enrich_pending.py uses
+│   ├── enrichment_monitor.py    # Admin enrichment queries (labelled summary, labelled-jobs listing, correct/re-enrich)
+│   ├── decider/                 # Perplexity Decider labelling (description clean, rubric, client, labels); rubric in api/data/decider_rubric.json
 │   ├── enrichment_writer.py     # Write-back path for enrichment results and corrections
 │   ├── app_settings.py      # Allowlisted runtime settings (key/value, JSONB) + the public flag read
 │   ├── llm_client.py        # Shared Anthropic API client wrapper
@@ -559,7 +556,8 @@ src/backend/api/
     ├── discover_custom_company.py   # One-time capture task: run discovery for a non-ATS careers URL (browser + Claude Haiku → accept or refuse)
     ├── normalize_location.py        # Leaf task: normalize one job's free-text location via Claude Haiku
     ├── scan_unnormalized.py         # Periodic safety-net task: find NULL-status jobs and defer normalize_location
-    └── send_email_digest.py         # Daily email digest: cron `0 22,23 * * *` UTC, acts only on the tick that is 17:00 in Chicago; `email_digest` queue (bulk lane), Procrastinate lock + queueing lock
+    ├── send_email_digest.py         # Daily email digest: cron `0 22,23 * * *` UTC, acts only on the tick that is 17:00 in Chicago; `email_digest` queue (bulk lane), Procrastinate lock + queueing lock
+    └── enrich_pending.py            # Periodic (every minute, one run at a time): label claimed jobs with Perplexity Decider; runs when PERPLEXITY_API_KEY is set
 ```
 
 ## Evals
@@ -580,6 +578,13 @@ before a `re-normalize-all` backfill. The **pure scorer** (`api/eval/scoring.py`
 is unit-tested in the normal suite (`api/tests/test_eval_scoring.py`). Full how/when:
 **`api/eval/README.md`**.
 
+The same dir holds the **Decider eval** (`api/eval/decider_eval.py`): it scores the
+backend Decider labeller (the rubric in `api/data/decider_rubric.json`) against an
+Opus-labelled golden set in `api/eval/decider/`. `run` spends real Perplexity money
+(about $0.02 per tune split); `score`/`compare`/`review-*` are free. Its tests
+(`api/tests/test_decider_eval.py`) replay recorded responses. Workflow: the
+`decider-review` skill.
+
 A read-only, on-demand **prod monitor** (`api/eval/monitor_prod.py`) verifies the
 *live* normalization pipeline (deployment, backlog drain, integrity invariants,
 queue health) — run it with a read-only `MONITOR_DATABASE_URL` (no Anthropic key
@@ -594,7 +599,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **Database**: Connection pool managed by `dependencies.py`; table naming reused from `scripts/shared/database.py`
 - **Response serialization**: Pydantic models with `alias_generator=to_camel` produce camelCase JSON matching frontend expectations
 - **Background workers**: Three tasks run in the FastAPI lifespan context — **two Procrastinate workers on disjoint queue sets**, plus the auto-scraper:
-  1. **Bulk Procrastinate worker** (`_BULK_QUEUES` in `main.py`, concurrency 5) — the six public ATS fan-outs + per-company fetches, the `*/15` custom-company claim tick and the recurring custom re-harvests it defers (`custom_ats_fetch`, one per board per `companies.cadence_hours` — **1 h**, matching the `*/30` public crons as closely as the INTEGER column allows; it was 24 h while a harvest still meant a browser session), the `*/30` PUBLISHED recipe-board fan-out and its per-company harvests (`recipe_fetch` — its own queue, so curated boards never spend the custom claim's per-tick ceiling of 3), `heartbeat`, `normalize`, and the daily email digest (`email_digest`, one job a day: it borrows one of the five slots for about a minute and adds no lane or concurrency). Scheduled, unattended, tens of thousands of jobs.
+  1. **Bulk Procrastinate worker** (`_BULK_QUEUES` in `main.py`, concurrency 5) — the six public ATS fan-outs + per-company fetches, the `*/15` custom-company claim tick and the recurring custom re-harvests it defers (`custom_ats_fetch`, one per board per `companies.cadence_hours` — **1 h**, matching the `*/30` public crons as closely as the INTEGER column allows; it was 24 h while a harvest still meant a browser session), the `*/30` PUBLISHED recipe-board fan-out and its per-company harvests (`recipe_fetch` — its own queue, so curated boards never spend the custom claim's per-tick ceiling of 3), `heartbeat`, `normalize`, `enrichment` (the backend Decider task, runs when PERPLEXITY_API_KEY is set), and the daily email digest (`email_digest`, one job a day: it borrows one of the five slots for about a minute and adds no lane or concurrency). Scheduled, unattended, tens of thousands of jobs.
   2. **Interactive Procrastinate worker** (`_INTERACTIVE_QUEUES`, concurrency 2) — a **reserved lane** for work a human is watching a spinner for: `custom_discovery` (a pasted URL + its five-step checklist), `custom_ats_first_fetch` (the add-time first harvest, which closes the checklist's last step), and `interactive_heartbeat`. It exists because these used to share one worker with the bulk queues, so a fan-out tick holding all five slots left a user's discovery job sitting in `todo` (2026-08-26). Splitting by queue rather than by `priority` is deliberate — priority only decides who goes next when a slot frees, and the problem was that no slot ever freed.
   - Both are supervised with auto-restart, and both pass **`install_signal_handlers=False`**. This is load-bearing: Procrastinate's default installs `loop.add_signal_handler(SIGTERM, worker.stop)`, which clobbers the `signal.signal(SIGTERM, server.handle_exit)` uvicorn set in `Server.capture_signals()`. One SIGTERM then stops only the worker — `run_worker_async` returns *normally*, so nothing is logged — and uvicorn keeps serving with no worker while still holding the port. That is exactly what happened on 2026-08-26 (14h of no jobs drained; the operator's replacement uvicorn died on "address already in use"). A normal return from `run_worker_async` is now logged as an error and restarted, never returned from.
   - **Observability:** each lane has its own heartbeat queue, so `worker_heartbeats.lane` tells you *which* worker died and `/health/worker` 503s on either lane going stale. A single undifferentiated heartbeat would let one dead lane hide behind the survivor's ticks.
@@ -637,7 +642,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 
 Schema is managed by **Alembic** (not the old `scripts/shared/migrations/` runner, which was removed in the Alembic migration PR). Source of truth is `src/backend/api/db_models.py` (SQLAlchemy declarative models). Revision files live in `src/backend/alembic/versions/`, one per schema change, anchored by the empty baseline revision `91337142414f`.
 
-**`src/backend/taxonomy.json`** is the ONE artifact both the backend and the enricher (`src/enricher/`) read. It is GENERATED from the migration seeds + `services/enrichment_writer.py` (`python tools/generate_taxonomy_artifact.py`), never hand-typed, and `api/tests/test_taxonomy_artifact.py` asserts four-way equality across the artifact, the code constants, the migration seeds and `get_facets`. It exists because every other taxonomy guard is intra-repo — which is exactly how `job_categories` (7 rows) and the enricher's `taxonomy.CATEGORIES` (6) drifted apart for months with both suites green.
+**`src/backend/taxonomy.json`** is the ONE taxonomy artifact the backend and the frontend's fallback-parity test (`enrichmentFallbackParity.test.ts`) both read. It is GENERATED from the migration seeds (subcategories: the newest seed's `SUBCATEGORY_ROWS`, `0b546c556b05`) + `services/enrichment_writer.py` (`python tools/generate_taxonomy_artifact.py`), never hand-typed, and `api/tests/test_taxonomy_artifact.py` asserts four-way equality across the artifact, the code constants, the migration seeds and `get_facets`. It exists because every other taxonomy guard is intra-repo — which is exactly how `job_categories` (7 rows) and the enricher's `taxonomy.CATEGORIES` (6) drifted apart for months with both suites green.
 
 For a human-readable overview of every table — an ER diagram plus per-column notes and conventions — see **`src/backend/docs/database-schema.md`** (point-in-time snapshot of `db_models.py`; refresh it when the schema changes).
 

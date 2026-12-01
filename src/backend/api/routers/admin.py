@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
+from typing import Literal
 from urllib.parse import unquote
 
 import psycopg2
@@ -50,13 +51,9 @@ from ..models import (
     AdminUsersListResponse,
     AdminEnrichmentCorrectionRequest,
     AdminEnrichmentCorrectionResponse,
-    AdminEnrichmentHealthResponse,
-    AdminEnrichmentNeedsHumanResponse,
-    AdminEnrichmentNeedsHumanRow,
-    AdminEnrichmentRecentResponse,
-    AdminEnrichmentRecentRow,
-    AdminEnrichmentTickRow,
-    AdminEnrichmentTicksResponse,
+    AdminEnrichmentJobRow,
+    AdminEnrichmentJobsResponse,
+    AdminEnrichmentSummaryResponse,
     AdminUserVisitsResponse,
     AdminUsersStatsResponse,
     AdminSettingRow,
@@ -109,13 +106,12 @@ from ..services.location_admin import (
     upsert_manual_alias,
 )
 from ..services.enrichment_monitor import (
+    LOW_CONFIDENCE_THRESHOLD,
     CorrectionError,
-    apply_confirmation,
+    EnrichmentQueryError,
     apply_correction,
-    get_admin_health,
-    list_needs_human,
-    list_recent,
-    list_ticks,
+    get_labelling_summary,
+    list_labelled_jobs,
     request_reenrich,
     reset_subcategories,
 )
@@ -696,120 +692,80 @@ async def admin_re_normalize_all(
     )
 
 
-# --- Enrichment pipeline oversight (admin mirror of the pull integration) -----
+# --- Enrichment pipeline oversight -------------------------------------------
 #
-# Read endpoints back the AdminEnrichmentPage (verdict banner, funnel, tick
-# charts, needs-human queue, recent writes); the two POSTs are the human side
-# of the agent loop — corrections lock a row against automated overwrite (and
-# feed the enricher's golden set via GET /api/internal/enrichment/corrections),
-# re-enrich is the sanctioned unlock that hands a row back to the agent.
+# The two GETs back the AdminEnrichmentPage: how many OPEN jobs the current
+# labeller (the backend Decider task) has labelled, per category and
+# subcategory, and the labelled jobs themselves to review. The POSTs are the
+# human side: a correction locks a row against automated overwrite, re-enrich
+# is the sanctioned unlock that hands a row back to the labeller.
 
 
-@router.get("/enrichment/health", response_model=AdminEnrichmentHealthResponse)
-def admin_enrichment_health(
+@router.get("/enrichment/summary", response_model=AdminEnrichmentSummaryResponse)
+def admin_enrichment_summary(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
-    window_hours: int = Query(default=24, ge=1, le=168, alias="windowHours"),
-) -> AdminEnrichmentHealthResponse:
-    """Pipeline health snapshot (pure SELECTs; sync def -> FastAPI threadpool)."""
+) -> AdminEnrichmentSummaryResponse:
+    """Labelled and low-confidence counts for OPEN jobs, overall and per
+    category (pure SELECTs; sync def -> FastAPI threadpool)."""
     try:
-        data = get_admin_health(conn, window_hours)
+        data = get_labelling_summary(conn)
     except psycopg2.Error:
         conn.rollback()
-        logger.exception("Failed to load enrichment health")
-        raise HTTPException(status_code=500, detail="Failed to load enrichment health")
-    return AdminEnrichmentHealthResponse(**data)
+        logger.exception("Failed to load enrichment summary")
+        raise HTTPException(status_code=500, detail="Failed to load enrichment summary")
+    return AdminEnrichmentSummaryResponse(**data)
 
 
-@router.get("/enrichment/needs-human", response_model=AdminEnrichmentNeedsHumanResponse)
-def admin_enrichment_needs_human(
-    conn: Connection = Depends(get_db),
-    _admin: TokenClaims = Depends(require_admin),
-    limit: int = Query(default=25, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    company: str | None = Query(default=None, max_length=100),
-    category: str | None = Query(default=None, pattern=r"^[a-z_]{1,40}$"),
-    level: str | None = Query(default=None, pattern=r"^[a-z_]{1,20}$"),
-    include_corrected: bool = Query(default=False, alias="includeCorrected"),
-    only_open: bool = Query(default=True, alias="onlyOpen"),
-    sort: str = Query(default="enriched_at", pattern=r"^[a-z_]{1,40}$"),
-    sort_dir: str = Query(default="desc", pattern=r"^(asc|desc)$", alias="sortDir"),
-    subcategory: str | None = Query(default=None, pattern=r"^[a-z_]{1,40}$"),
-    subcategory_state: str = Query(
-        default="any",
-        pattern=r"^(any|unlabelled_swe|labelled)$",
-        alias="subcategoryState",
-    ),
-) -> AdminEnrichmentNeedsHumanResponse:
-    """One page of the needs-human triage queue.
-
-    Default order is newest-first. `sort` is resolved through the service's
-    allowlist (`enriched_at` | `classify_confidence` | `judge_confidence` |
-    `subcategory_confidence`), always NULLS LAST in both directions, with the
-    composite PK as a tiebreak so OFFSET paging over ties is stable."""
-    try:
-        rows, total = list_needs_human(
-            conn,
-            limit=limit,
-            offset=offset,
-            company=company,
-            category=category,
-            level=level,
-            include_corrected=include_corrected,
-            only_open=only_open,
-            sort=sort,
-            sort_dir=sort_dir,
-            subcategory=subcategory,
-            subcategory_state=subcategory_state,
-        )
-    except psycopg2.Error:
-        conn.rollback()
-        logger.exception("Failed to list needs-human queue")
-        raise HTTPException(status_code=500, detail="Failed to load needs-human queue")
-    return AdminEnrichmentNeedsHumanResponse(
-        rows=[AdminEnrichmentNeedsHumanRow(**r) for r in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
+_ENRICHMENT_SLUG = r"^[a-z_]{1,40}$"
 
 
-@router.get("/enrichment/ticks", response_model=AdminEnrichmentTicksResponse)
-def admin_enrichment_ticks(
-    conn: Connection = Depends(get_db),
-    _admin: TokenClaims = Depends(require_admin),
-    window_hours: int = Query(default=24, ge=1, le=168, alias="windowHours"),
-) -> AdminEnrichmentTicksResponse:
-    """Pushed tick series for the charts + the latest scorecard/knobs."""
-    try:
-        data = list_ticks(conn, window_hours)
-    except psycopg2.Error:
-        conn.rollback()
-        logger.exception("Failed to list enrichment ticks")
-        raise HTTPException(status_code=500, detail="Failed to load enrichment ticks")
-    return AdminEnrichmentTicksResponse(
-        ticks=[AdminEnrichmentTickRow(**t) for t in data["ticks"]],
-        window_hours=data["window_hours"],
-        latest_scorecard=data["latest_scorecard"],
-        latest_scorecard_tick_uuid=data["latest_scorecard_tick_uuid"],
-        latest_knobs=data["latest_knobs"],
-    )
-
-
-@router.get("/enrichment/recent", response_model=AdminEnrichmentRecentResponse)
-def admin_enrichment_recent(
+@router.get("/enrichment/jobs", response_model=AdminEnrichmentJobsResponse)
+def admin_enrichment_jobs(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
     limit: int = Query(default=25, ge=1, le=100),
-) -> AdminEnrichmentRecentResponse:
-    """Latest enrichment writes — eyeball the agent's output without SQL."""
+    offset: int = Query(default=0, ge=0),
+    category: str | None = Query(default=None, pattern=_ENRICHMENT_SLUG),
+    subcategory: str | None = Query(default=None, pattern=_ENRICHMENT_SLUG),
+    no_subcategory: bool = Query(default=False, alias="noSubcategory"),
+    low_only: bool = Query(default=False, alias="lowOnly"),
+    sort: Literal["score", "subcategory", "posted"] = Query(default="score"),
+    direction: Literal["asc", "desc"] = Query(default="asc", alias="dir"),
+) -> AdminEnrichmentJobsResponse:
+    """One page of OPEN jobs the current model labelled, in one selection:
+    every category, one category, one of its subcategories, or its jobs with
+    no subcategory. `lowOnly` keeps the ones scored below the threshold.
+    Sorted by score, by the shown subcategory's probability, or by posted
+    date, either way, NULLs last. A subcategory must belong to `category`,
+    and `noSubcategory` needs a category that has subcategories (422 else).
+    An unknown but well-formed category alone is an empty page, not an
+    error."""
     try:
-        rows = list_recent(conn, limit)
+        rows, total = list_labelled_jobs(
+            conn,
+            limit=limit,
+            offset=offset,
+            category=category,
+            subcategory=subcategory,
+            no_subcategory=no_subcategory,
+            low_only=low_only,
+            sort=sort,
+            direction=direction,
+        )
+    except EnrichmentQueryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except psycopg2.Error:
         conn.rollback()
-        logger.exception("Failed to list recent enrichments")
-        raise HTTPException(status_code=500, detail="Failed to load recent enrichments")
-    return AdminEnrichmentRecentResponse(rows=[AdminEnrichmentRecentRow(**r) for r in rows])
+        logger.exception("Failed to list labelled jobs")
+        raise HTTPException(status_code=500, detail="Failed to load labelled jobs")
+    return AdminEnrichmentJobsResponse(
+        rows=[AdminEnrichmentJobRow(**r) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+        threshold=LOW_CONFIDENCE_THRESHOLD,
+    )
 
 
 @router.post(
@@ -850,38 +806,6 @@ def admin_enrichment_correct(
         conn.rollback()
         logger.exception("Failed to apply enrichment correction")
         raise HTTPException(status_code=500, detail="Failed to apply correction")
-    return AdminEnrichmentCorrectionResponse(**result)
-
-
-@router.post(
-    "/enrichment/jobs/{source_id}/{job_id}/confirm",
-    response_model=AdminEnrichmentCorrectionResponse,
-)
-def admin_enrichment_confirm(
-    source_id: str,
-    job_id: str,
-    conn: Connection = Depends(get_db),
-    admin: TokenClaims = Depends(require_admin),
-) -> AdminEnrichmentCorrectionResponse:
-    """Confirm a needs-human row's proposal as correct in one click: keeps the
-    published facets, clears the needs-human flag, and LOCKS the row (same lock
-    as a correction) while recording human_decision='confirmed_correct' — the
-    'flagged but the AI was right' signal for the golden-merge feed. 409 for a
-    row with no proposed labels (a demoted row — use Correct), 404 for an
-    unknown job."""
-    try:
-        result = apply_confirmation(
-            conn,
-            source_id=source_id,
-            job_listing_id=job_id,
-            admin_email=admin.get("email", "unknown"),
-        )
-    except CorrectionError as exc:
-        raise HTTPException(status_code=404 if exc.not_found else 409, detail=str(exc))
-    except psycopg2.Error:
-        conn.rollback()
-        logger.exception("Failed to confirm enrichment")
-        raise HTTPException(status_code=500, detail="Failed to confirm enrichment")
     return AdminEnrichmentCorrectionResponse(**result)
 
 
@@ -974,7 +898,7 @@ def admin_enrichment_reenrich(
 ) -> AdminEnrichmentCorrectionResponse:
     """Reset a job to unenriched: facets/tags cleared, needs-human cleared, and
     the human-correction lock LIFTED — the one sanctioned way to hand a
-    corrected row back to the agent. The next /pending poll re-claims it."""
+    corrected row back to the agent. The next enrichment run re-claims it."""
     try:
         result = request_reenrich(conn, source_id=source_id, job_listing_id=job_id)
     except CorrectionError as exc:

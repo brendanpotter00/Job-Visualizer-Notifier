@@ -38,12 +38,14 @@ LABELS = TaxonomyLabels(
     categories={
         "software_engineering": "Software Engineering",
         "product_manager": "Product Manager",
+        "business_ops": "Business & Operations",
     },
     subcategories={
         "backend": "Backend",
         "full_stack": "Full Stack",
         "ai_engineering": "AI Engineering",
         "devops_sre": "DevOps & Site Reliability",
+        "sales": "Sales",
     },
     levels={"mid": "Mid", "senior": "Senior"},
 )
@@ -145,6 +147,14 @@ def _hrefs(page: str) -> list[str]:
             4,
             _filters(categories=["product_manager", "software_engineering"], subcategories=["backend"]),
             "4 new jobs",
+        ),
+        # A non-SWE specialty narrows its own category, so it names the email.
+        (3, _filters(categories=["business_ops"], subcategories=["sales"]), "3 new sales jobs"),
+        # ...but not once a category it does not belong to rides along whole.
+        (
+            3,
+            _filters(categories=["software_engineering", "business_ops"], subcategories=["sales"]),
+            "3 new jobs",
         ),
         (2, _filters(categories=["product_manager"]), "2 new product manager jobs"),
         (7, _filters(), "7 new jobs"),

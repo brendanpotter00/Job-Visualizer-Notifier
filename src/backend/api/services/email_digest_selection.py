@@ -64,8 +64,12 @@ from psycopg2.extensions import connection as Connection
 from ..config import Settings, settings
 from .custom_companies_service import list_owned_companies, list_owned_source_ids
 from .database import _JOBS_TABLE, _KEYSET_ORDER_BY
-from .enrichment_writer import SUBCATEGORY_PARENT
-from .job_search import _DISABLE_JIT, build_search_where, resolve_search_filters
+from .job_search import (
+    _DISABLE_JIT,
+    build_search_where,
+    resolve_search_filters,
+    subcategory_whole_categories,
+)
 from .saved_filters_service import get_saved_filters, list_keyword_lists
 from .user_preferences_service import list_enabled_companies
 
@@ -430,23 +434,26 @@ def _confidence_bar(
 
     The category / level label always (``classify_confidence``). The
     subcategory label only when the user filters by subcategory, and then only
-    for the rows the subcategory filter actually narrowed: with a non-SWE
-    category also selected, ``build_search_where`` lets that category's rows
-    skip the subcategory, so they skip its confidence too. A NULL subcategory
+    for the rows the subcategory filter actually narrowed: a selected category
+    that none of the chosen slugs belong to stays whole in
+    ``build_search_where`` (its rows match on category, not on a subcategory),
+    so its rows skip the subcategory confidence too. Every narrowed category,
+    Software Engineering or not, is checked. The same
+    ``subcategory_whole_categories`` rule decides both. A NULL subcategory
     confidence passes (a rule assigned the label, not the model).
     """
     parts: list[sql.Composable] = [sql.SQL("je.classify_confidence >= %s")]
     params: list[Any] = [min_confidence]
     if search.subcategories:
-        subcategory_ok = sql.SQL(
+        subcategory_ok: sql.Composable = sql.SQL(
             "je.subcategory_confidence >= %s OR je.subcategory_confidence IS NULL"
         )
-        if search.categories and any(
-            c != SUBCATEGORY_PARENT for c in search.categories
-        ):
+        whole = subcategory_whole_categories(search.categories, search.subcategories)
+        if whole:
             subcategory_ok = sql.SQL(
-                "job_listings.enrichment_category <> {} OR {}"
-            ).format(sql.Literal(SUBCATEGORY_PARENT), subcategory_ok)
+                "job_listings.enrichment_category = ANY(%s::text[]) OR "
+            ) + subcategory_ok
+            params.append(whole)
         parts.append(sql.SQL("(") + subcategory_ok + sql.SQL(")"))
         params.append(min_confidence)
     return sql.SQL("(") + sql.SQL(" AND ").join(parts) + sql.SQL(")"), params

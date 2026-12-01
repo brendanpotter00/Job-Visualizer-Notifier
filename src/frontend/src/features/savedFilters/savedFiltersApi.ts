@@ -18,7 +18,7 @@ export interface UpdateKeywordListArgs {
 /** The first-sign-in answers. Every list may be empty, which means "any". */
 export interface OnboardingAnswers {
   category: string[];
-  /** SWE specialties; the server keeps them only with `software_engineering` in `category`. */
+  /** Specialties; the server keeps each only with its own category in `category`. */
   subcategory: string[];
   level: string[];
   /** Canonical location names (or the `United States` whole-country option). */

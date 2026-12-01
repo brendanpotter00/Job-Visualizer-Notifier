@@ -155,3 +155,54 @@ in today's mistakes). Update `_meta.pulled_on` and `_meta.corpus_at_pull`.
   - The model is nondeterministic — gate on `--repeat 3` (majority) for a stable
     number; a single `--repeat 1` run can flip an ambiguous case. Re-capture the
     baseline after any intentional prompt/model change.
+
+---
+
+# Decider eval (backend job-labelling quality guard)
+
+`decider_eval.py` scores **Perplexity Decider** — what the `enrich_pending` task
+labels jobs with — against an Opus-labelled golden set. It calls the task's own
+code (`services/decider/labels.py`, rubric `api/data/decider_rubric.json`), so a
+rubric or model change is measured exactly as prod would run it. Like the
+location eval it is **human-run, never CI**: `run` makes one paid Decider call per
+job (about $0.00006 each; the r3 tune split cost $0.019). It needs only
+`PERPLEXITY_API_KEY` (no DB) — export it for the run rather than adding it to the
+root `.env.local`, which would also switch on a local backend's `enrich_pending`
+task. The workflow — tune, score, compare, build and serve
+a human review queue — is the `decider-review` skill
+(`.claude/skills/decider-review/SKILL.md`).
+
+```bash
+# from the repo root
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval run --split tune --out src/backend/api/eval/decider/runs/<round>/pred-tune.jsonl
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval score --split tune --pred <that file> --summary <summary.json>
+PYTHONPATH=. python -m src.backend.api.eval.decider_eval compare --base src/backend/api/eval/decider/baseline/summary-tune.json --new <summary.json>
+```
+
+`api/tests/test_decider_eval.py` runs in the normal backend suite with recorded
+Decider responses (no key, no network).
+
+`decider/` holds the data:
+
+- `golden.jsonl` — 685 open prod jobs, Opus gold: 535 from 2026-11-27 and 90 finance,
+  accounting and "Manager" titles added 2026-11-29 (60/40 tune/holdout), plus 60 mixed
+  "Manager" titles as `holdout2` (2026-11-29, EXPERIMENT-r4c.md). `--split tune2` is
+  tune + holdout; `all` is every row.
+- `seed-human.jsonl` — the 57 human-labelled regression rows (`run|score --seed-human`).
+- `human-picks.jsonl` — human picks from the review queue (`review-apply` writes it).
+- `LABELLING-GUIDE.md`, `adjudication-round1.json`, `definition-change-2026-11-29.json` —
+  the gold's rules and its change logs.
+- `baseline/summary-{tune,holdout,holdout2,seed}.json` and `baseline/slices-{tune,holdout,holdout2}.json` —
+  rubric `r5.6bb5cf2092`: r4's `finance`/`accounting` split and management-tier
+  "Manager" rule, with the level rule keyed on the word directly before "Manager".
+  Tune passes every threshold. Holdout (seen while tuning r5, so not a fair test):
+  `finance` F1 0.93, `accounting` 0.92, manager-slice level 95.2%, per-slug F1 0.55 for
+  `data_engineering` (bar 0.60). Holdout2 (60 hard mixed titles, scored once): level
+  80.0% (bar 85%), individual-role "Manager" answered `manager` 28.9% (bar ≤ 10%),
+  `mixed_tier` managers answered `manager` 100% (bar 85%). r4 scored 71.7% and 42.1%
+  there. Seed 51/57 category, 48/57 level. Report:
+  `docs/implementations/financeSplitManagerLevel/RESULTS-r4c.md`.
+- `review/` — review pages and picks; `tools/` — the golden-set sampling scripts and
+  `slices.py` (the manager-level metrics, holdout2's two included:
+  `python3 .../tools/slices.py --pred <pred> --split <split>`).
+- `runs/` — your outputs (gitignored).

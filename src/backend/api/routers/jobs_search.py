@@ -79,6 +79,11 @@ router = APIRouter()
 # companies the reader follows.
 _MAX_COMPANIES = 500
 _MAX_FACET_VALUES = 20
+# ``subcategory`` gets the saved-filters model's own facet bound (50, ``models.py``
+# ``_MAX_FACET_VALUES``) instead of 20: the tree offers 40 specialties across four
+# categories, so a reader ticking most of them must not hit a 400 that their own
+# saved filter would have accepted.
+_MAX_SUBCATEGORY_VALUES = 50
 _MAX_LOCATIONS = 100
 _MAX_LOCATION_LENGTH = 200
 # Keyword terms are the one filter whose cost is linear in the number of VALUES,
@@ -171,7 +176,7 @@ _LEVEL_RE = re.compile(r"\A[a-z_]{1,20}\Z")
 # Same ``\A``/``\Z`` rule and the same reason: ``?subcategory=backend%0A`` would
 # pass a ``^…$`` pattern, then be compared against the array elements as a
 # different string and match nothing — a silent 200 where the contract promises
-# a 422. The longest live slug is ``infrastructure_platform`` (23), so 40 leaves
+# a 422. The longest live slug is ``supply_chain_procurement`` (24), so 40 leaves
 # room without letting anything unbounded through.
 _SUBCATEGORY_RE = re.compile(r"\A[a-z_]{1,40}\Z")
 # Company-category slugs (``company_categories.slug``), same rule and reason.
@@ -232,7 +237,11 @@ def _reject(status_code: int, detail: str, **context: object) -> NoReturn:
 
 
 def _validate_slugs(
-    values: list[str] | None, *, pattern: re.Pattern[str], field: str
+    values: list[str] | None,
+    *,
+    pattern: re.Pattern[str],
+    field: str,
+    max_values: int = _MAX_FACET_VALUES,
 ) -> list[str] | None:
     """Validate a repeated slug parameter (``category`` / ``level``).
 
@@ -243,8 +252,8 @@ def _validate_slugs(
     """
     if not values:
         return None
-    if len(values) > _MAX_FACET_VALUES:
-        _reject(400, f"'{field}' accepts at most {_MAX_FACET_VALUES} values.",
+    if len(values) > max_values:
+        _reject(400, f"'{field}' accepts at most {max_values} values.",
                 field=field, received=len(values))
     for value in values:
         if not pattern.match(value):
@@ -440,9 +449,10 @@ def search(
     subcategory: list[str] | None = Query(
         default=None,
         description=(
-            "Repeatable SWE subcategory slug. Multiple values OR together and "
-            "AND with every other dimension; every slug implies the "
-            "software_engineering parent. 'frontend' and 'backend' each also "
+            "Repeatable subcategory slug (facets' subcategories). Multiple values "
+            "OR together and AND with every other dimension. A slug narrows only "
+            "its own category: a selected category none of the slugs belong to "
+            "keeps all its jobs. 'frontend' and 'backend' each also "
             "match 'full_stack', while 'full_stack' alone stays exact. An "
             "active filter HIDES jobs whose subcategory array is NULL (never "
             "evaluated) or empty (evaluated, no specialty applies)."
@@ -573,7 +583,10 @@ def search(
     # live taxonomy here would make a taxonomy migration a breaking API change
     # for any client holding a bookmarked URL.
     subcategories = _validate_slugs(
-        subcategory, pattern=_SUBCATEGORY_RE, field="subcategory"
+        subcategory,
+        pattern=_SUBCATEGORY_RE,
+        field="subcategory",
+        max_values=_MAX_SUBCATEGORY_VALUES,
     )
     companies = _validate_companies(company)
     # Like ``category``: a well-formed but unknown slug is not an error, it

@@ -1,0 +1,154 @@
+{
+  "split": "holdout2",
+  "manager_slice_n": 47,
+  "manager_slice_level_accuracy": 0.766,
+  "ic_manager_n": 26,
+  "ic_manager_false_manager_rate": 0.3846,
+  "ic_manager_any_n": 38,
+  "ic_manager_any_false_manager_rate": 0.2895,
+  "mixed_tier_manager_n": 20,
+  "mixed_tier_manager_rate": 1.0,
+  "thresholds": {
+    "manager_slice_level_accuracy": 0.85,
+    "ic_manager_false_manager_rate_max": 0.1,
+    "ic_manager_any_false_manager_rate_max": 0.1,
+    "mixed_tier_manager_rate": 0.85
+  },
+  "misses": [
+    {
+      "title": "Accounting Partnerships Manager",
+      "gold": "mid",
+      "pred": "manager",
+      "pred_conf": 0.8245013665138458
+    },
+    {
+      "title": "People Operations Program Manager – People Systems & Process Design",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.708243027783085
+    },
+    {
+      "title": "Senior People Experience Program Manager",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6575535714547563
+    },
+    {
+      "title": "Program Manager, Risk Operations ",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6489306120888914
+    },
+    {
+      "title": "Senior Program Manager, Validation Operations",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6081816060032182
+    },
+    {
+      "title": "Security Operations Technical Program Manager",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.44543486743712035
+    },
+    {
+      "title": "Staff People Program Manager, Production",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.6420733479626496
+    },
+    {
+      "title": "Senior People Program Manager, Site Expansions",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.8525576668295172
+    },
+    {
+      "title": "Talent Engagement Marketing Manager",
+      "gold": "mid",
+      "pred": "manager",
+      "pred_conf": 0.4024305528250481
+    },
+    {
+      "title": "Platform Operations Program Manager",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.8136556799727452
+    },
+    {
+      "title": "Technical Program Manager - Core Autonomy",
+      "gold": "mid",
+      "pred": "senior",
+      "pred_conf": 0.8736113464219646
+    }
+  ],
+  "ic_manager_any_misses": [
+    {
+      "title": "Operations Systems Product Manager",
+      "gold": "mid",
+      "pred": "manager",
+      "pred_conf": 0.8323321686398167
+    },
+    {
+      "title": "Accounting Partnerships Manager",
+      "gold": "mid",
+      "pred": "manager",
+      "pred_conf": 0.8245013665138458
+    },
+    {
+      "title": "People Operations Program Manager – People Systems & Process Design",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.708243027783085
+    },
+    {
+      "title": "Senior People Experience Program Manager",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6575535714547563
+    },
+    {
+      "title": "Program Manager, Risk Operations ",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6489306120888914
+    },
+    {
+      "title": "Senior Program Manager, Validation Operations",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.6081816060032182
+    },
+    {
+      "title": "Security Operations Technical Program Manager",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.44543486743712035
+    },
+    {
+      "title": "Staff People Program Manager, Production",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.6420733479626496
+    },
+    {
+      "title": "Senior People Program Manager, Site Expansions",
+      "gold": "senior",
+      "pred": "manager",
+      "pred_conf": 0.8525576668295172
+    },
+    {
+      "title": "Talent Engagement Marketing Manager",
+      "gold": "mid",
+      "pred": "manager",
+      "pred_conf": 0.4024305528250481
+    },
+    {
+      "title": "Platform Operations Program Manager",
+      "gold": "senior_plus",
+      "pred": "manager",
+      "pred_conf": 0.8136556799727452
+    }
+  ],
+  "mixed_tier_misses": []
+}

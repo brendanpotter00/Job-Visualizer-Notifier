@@ -33,32 +33,70 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-#: The 17 slugs, exactly as `enrichment_writer.SUBCATEGORY_SLUGS` holds them.
+#: The 40 slugs by parent category, exactly as
+#: `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` holds them.
 #: Re-declared rather than imported ON PURPOSE: a gate that reads the taxonomy
 #: out of the code it is gating cannot notice the code dropping a slug. The
-#: API tier asserts these two lists agree (`test_taxonomy.py`, SC-00), which is
-#: the only place the import direction is allowed to close.
+#: API tier asserts the two agree (`test_taxonomy.py`, SC-00), which is the
+#: only place the import direction is allowed to close.
+EXPECTED_SUBCATEGORIES_BY_CATEGORY = {
+    "software_engineering": [
+        "ai_engineering",
+        "ai_research",
+        "backend",
+        "data_engineering",
+        "devops_sre",
+        "embedded_systems",
+        "forward_deployed",
+        "frontend",
+        "full_stack",
+        "growth_engineering",
+        "infrastructure_platform",
+        "low_level_systems",
+        "ml_engineering",
+        "mobile",
+        "product_engineering",
+        "qa_testing",
+        "quantitative",
+        "robotics_autonomy",
+        "security",
+    ],
+    "hardware_engineer": [
+        "electrical_hardware",
+        "hardware_test",
+        "manufacturing_process",
+        "mechanical",
+        "rf_wireless",
+        "silicon_design",
+        "silicon_verification",
+        "systems_engineering",
+    ],
+    "growth": [
+        "brand_content_comms",
+        "demand_gen_field",
+        "performance_lifecycle",
+        "product_marketing",
+    ],
+    "business_ops": [
+        "accounting",
+        "customer_success_support",
+        "finance",
+        "legal_compliance",
+        "program_project_mgmt",
+        "recruiting",
+        "sales",
+        "solutions_engineering",
+        "supply_chain_procurement",
+    ],
+}
+
+#: Every slug, flattened. The seed's `sort_order` is this order: category
+#: order above, then alphabetical within the category.
 EXPECTED_SUBCATEGORY_SLUGS = [
-    "ai_engineering",
-    "backend",
-    "data_engineering",
-    "devops_sre",
-    "embedded_systems",
-    "forward_deployed",
-    "frontend",
-    "full_stack",
-    "growth_engineering",
-    "infrastructure_platform",
-    "ml_engineering",
-    "mobile",
-    "product_engineering",
-    "qa_testing",
-    "quantitative",
-    "robotics_autonomy",
-    "security",
+    slug for slugs in EXPECTED_SUBCATEGORIES_BY_CATEGORY.values() for slug in slugs
 ]
 
-#: The parent every subcategory hangs off (`SUBCATEGORY_PARENT`).
+#: The category every fixture row with subcategories sits in.
 SWE_CATEGORY = "software_engineering"
 
 #: A category that may NOT carry subcategories — the SC-01 control.
@@ -237,6 +275,7 @@ __all__ = [
     "ALL_COMPANIES",
     "BY_KEY",
     "Company",
+    "EXPECTED_SUBCATEGORIES_BY_CATEGORY",
     "EXPECTED_SUBCATEGORY_SLUGS",
     "EXPECTED_WIDENING",
     "Job",

@@ -147,7 +147,7 @@ first_seen_at = the board's posted date, when the board gives us a real one
 
 | Column | Means | Read by |
 | --- | --- | --- |
-| **`first_seen_at`** | the **effective posted date** | everything a person sees, keyset pagination, the enricher's claim |
+| **`first_seen_at`** | the **effective posted date** | everything a person sees, keyset pagination, the enrichment claim |
 | **`created_at`** | **the true insert time** — the only column that still means "when this row entered the DB" | the audit trail: deploy correlation, onboarding-batch/bulk-insert forensics |
 | **`posted_on`** | the **raw** board value, re-stamped on every upsert | diagnostics only — never sort or filter by it |
 
@@ -159,7 +159,7 @@ first_seen_at = the board's posted date, when the board gives us a real one
 
 **`first_seen_at` and `created_at` NEVER change after the insert.** Both are deliberately absent from `_UPSERT_ON_CONFLICT` (`shared/database.py`), and the only trigger on `job_listings` is AFTER **INSERT**. A job that closes and comes back keeps its **original** date. Note that `batch_writer.py` *does* stamp a `first_seen_at` on every buffered job — Postgres discards it on conflict, which is a common source of confusion. **The quiet way to break all of this is to add `first_seen_at` to `_UPSERT_ON_CONFLICT`'s SET list:** it compiles, most tests still pass, and it silently imports every board's date drift (Workday re-stamps its relative dates daily) while destroying the reopen guarantee.
 
-That immutability is load-bearing, not incidental: keyset pagination (`ORDER BY first_seen_at DESC, source_id DESC, id DESC`) and the enricher's `/pending` claim both sort on it, and a value that moved mid-walk would reshuffle pages and silently skip rows. See commit `8e71fad` (#215) and `src/backend/api/pagination.py`.
+That immutability is load-bearing, not incidental: keyset pagination (`ORDER BY first_seen_at DESC, source_id DESC, id DESC`) and the enrichment claim (`src/backend/api/services/enrichment_claim.py`) both sort on it, and a value that moved mid-walk would reshuffle pages and silently skip rows. See commit `8e71fad` (#215) and `src/backend/api/pagination.py`.
 
 **A reopen leaves no per-row trace.** `closed_on` is set back to `NULL` and `consecutive_misses` back to `0`, so nothing on the row records that it was ever closed. Reopens are only countable in aggregate: `sum(scrape_runs.closed_jobs) - count(*) WHERE status='CLOSED'` (19,607 on prod as of 2026-08-25 — 25% of rows; Apple 79%, Microsoft 86%). Making a reopen *visible* anywhere would require a new column; it cannot be recovered from stored data.
 

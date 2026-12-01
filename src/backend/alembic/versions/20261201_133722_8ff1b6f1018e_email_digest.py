@@ -1,7 +1,7 @@
 """email digest: send log tables, users/job_apply_clicks columns, metrics view
 
 Revision ID: 8ff1b6f1018e
-Revises: c05510cf06fe
+Revises: 0b546c556b05
 Create Date: 2026-12-01 13:37:22.355044+00:00
 
 Schema for the daily email digest. Plan:
@@ -52,7 +52,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '8ff1b6f1018e'
-down_revision: Union[str, None] = 'c05510cf06fe'
+down_revision: Union[str, None] = '0b546c556b05'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

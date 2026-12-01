@@ -149,7 +149,7 @@ def test_trigger_scrape_rejects_invalid_company(client):
 #
 # `EnrichmentResultItem` has NO `extra='forbid'`, so before the field existed
 # Pydantic's default `ignore` ACCEPTED an unknown `subcategories` key and threw
-# it away — while `POST /results` returned 200 and reported `written: N`. These
+# it away — while the row still counted as written. These
 # tests pin both halves of that: the field is declared, and the reason it had to
 # be is a silent drop that inflates exactly the number an operator would check.
 
@@ -158,7 +158,7 @@ def test_unknown_key_is_ignored_not_rejected():
     """The mechanism that made the drop silent, asserted directly.
 
     This is what makes the round-trip test meaningful: without a declared field,
-    the round trip fails while the endpoint still returns 200 and `written: 1`.
+    the round trip fails while the row still counts as written.
     """
     from api.models import EnrichmentResultItem
 
@@ -241,48 +241,32 @@ def test_job_facets_response_constructs_without_subcategories():
     assert resp.subcategories == []
 
 
-def test_subcategories_round_trip_through_results(client, db_conn, seed_taxonomy):
-    """⚠ THE CERTIFIED ROUND TRIP: POST /results -> GET the job -> the array is there.
+def test_subcategories_round_trip_through_the_write_path(client, db_conn, seed_taxonomy):
+    """⚠ THE CERTIFIED ROUND TRIP: the Decider task's write path -> GET the job ->
+    the array is there.
 
-    NEVER assert on `written: N` here. `written` is exactly the number a silent
+    NEVER assert on the written count here. It is exactly the number a silent
     Pydantic drop inflates: before `EnrichmentResultItem.subcategories` existed,
-    this endpoint accepted the key, discarded it, persisted nothing, and reported
-    `written: 1`. The only honest proof is reading the value back out of the
+    the key was accepted, discarded, nothing persisted, and the row still counted
+    as written. The only honest proof is reading the value back out of the
     public read path.
     """
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-
-    from api.dependencies import get_db
-    from api.routers import internal_enrichment
+    from api.tasks.enrich_pending import _write_sync
 
     _insert_job(db_conn, _make_job({"id": "rt-1", "source_id": "rt-src"}))
     db_conn.commit()
 
-    internal_app = FastAPI()
-    internal_app.include_router(
-        internal_enrichment.router, prefix="/api/internal/enrichment"
-    )
-    internal_app.dependency_overrides[get_db] = lambda: db_conn
-    internal_client = TestClient(internal_app)
-
-    resp = internal_client.post(
-        "/api/internal/enrichment/results",
-        json={
-            "results": [
-                {
-                    "jobListingId": "rt-1",
-                    "sourceId": "rt-src",
-                    "category": "software_engineering",
-                    "level": "senior",
-                    "subcategories": ["backend"],
-                    "subcategorySource": "classify",
-                    "subcategoryConfidence": 0.82,
-                }
-            ]
-        },
-    )
-    assert resp.status_code == 200, resp.text
+    assert _write_sync([
+        {
+            "job_listing_id": "rt-1",
+            "source_id": "rt-src",
+            "category": "software_engineering",
+            "level": "senior",
+            "subcategories": ["backend"],
+            "subcategory_source": "classify",
+            "subcategory_confidence": 0.82,
+        }
+    ])[1] == 0  # no failed row
 
     detail = client.get("/api/jobs/rt-src/rt-1")
     assert detail.status_code == 200, detail.text

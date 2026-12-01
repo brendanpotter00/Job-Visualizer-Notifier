@@ -17,7 +17,6 @@ Job Posting Analytics - A monorepo containing a TypeScript + React frontend, Pyt
 ├── STRATEGY.md            # Product vision: accept/resist tests for every change (read first)
 ├── src/frontend/          # React SPA (see src/frontend/AGENTS.md)
 ├── src/backend/api/       # FastAPI backend (see src/backend/AGENTS.md)
-├── src/enricher/          # Local enrichment worker, runs on the Mac (see src/enricher/AGENTS.md)
 ├── scripts/               # Python scrapers (see scripts/AGENTS.md)
 ├── api/                   # Vercel serverless functions (ATS proxies)
 └── docs/                  # Docs: local setup, implementations, incidents, analysis, enrichment, animations
@@ -102,8 +101,8 @@ Use the `scraper-health-watch` skill (`.claude/skills/scraper-health-watch/`) �
 **Improving the North Star (autonomous loop):**
 Use the `north-star-loop` skill (`.claude/skills/north-star-loop/`) — texts Brendan once a week with up to 3 small ideas aimed at 7-day+ return plus the best big initiative for him to build (ranked against past ideas and existing ClickUp work, checked against STRATEGY.md); builds only the small ideas he picks (plan doc in `docs/north-star-loop/`, ClickUp task, PR via no-mistakes, never merges), never the big ones; reads out the result after merge. State and every decision/mistake live in `scripts/north_star_loop/loop.py` (`loop.py show N`); runbook in `scripts/north_star_loop/README.md`.
 
-**Working on the enricher:**
-Edit it in this checkout's `src/enricher/` (or a JVN worktree); its tests run with `cd src/enricher && uv run pytest`. Prod is a separate JVN clone at `~/developer/personal/enricher-prod`, changed only by `src/enricher/scripts/deploy.sh <ref>` — merging to `main` deploys nothing to it. Never run the enricher CLI against prod. `~/developer/personal/app` and `~/developer/personal/job-enricher` are retired once the post-merge cutover has run (until then `app/` is still prod; the `com.bp.job-enricher` plist's `WorkingDirectory` is always the truth). Start with `src/enricher/AGENTS.md`.
+**Job labelling (category, level, subcategories):**
+Runs only in the backend: the `enrich_pending` Procrastinate task (`src/backend/api/tasks/enrich_pending.py`) labels claimed jobs with Perplexity Decider whenever `PERPLEXITY_API_KEY` is set, and it ships with every backend deploy. New jobs go first; spare batch room relabels OPEN jobs still carrying stale labels: a retired model's, or an old Decider rubric's listed in `enrichment_claim.RELABEL_STALE_DECIDER_PREFIXES` (they keep showing their old labels until the new ones land). Subcategories exist for four categories (SWE, Hardware, Growth, Business Ops), defined once in `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`. Rubric changes are measured with the golden-set eval (`src/backend/api/eval/decider_eval.py`, the `decider-review` skill). The laptop enricher (`src/enricher/`, launchd `com.bp.job-enricher`) was removed in November 2026.
 
 **Reading the North Star metrics:**
 The USER-METRICS.md definitions live as read-only views in the Postgres `metrics` schema: `SELECT * FROM metrics.north_star_weekly ORDER BY cohort_week` (also `metrics.signup_retention`, one row per user, `metrics.apply_clicks_weekly`, and `metrics.email_clicks_daily`, the email digest's sends and clicks per America/Chicago day, bots and admin test sends left out of `clicks`). Use only rows with `mature = true`. Accounts with `users.is_internal` are skipped. The same numbers are tiles on the PostHog "North Star" dashboard, computed from the mirrored `user_signed_up` / `user_visited` / `job_apply_clicked` events.

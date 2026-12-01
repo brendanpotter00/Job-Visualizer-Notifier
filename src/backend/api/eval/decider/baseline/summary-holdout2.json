@@ -1,0 +1,247 @@
+{
+  "n_scored": 60,
+  "n_missing": 0,
+  "n_failed_calls": 0,
+  "n_excluded_fits_no_category": 0,
+  "n_subcategory_denominator": 35,
+  "n_conf_0_9": 51,
+  "metrics": {
+    "category_accuracy": 0.9833,
+    "level_accuracy_filter_consistent": 0.8,
+    "level_accuracy_exact": 0.8,
+    "subcategory_primary_accuracy": 0.9143,
+    "category_accuracy_at_conf_0_9": 1.0,
+    "conf_0_9_coverage": 0.85,
+    "per_slug_f1_min": 0.8475
+  },
+  "thresholds": {
+    "category_accuracy": {
+      "value": 0.9833,
+      "threshold": 0.93,
+      "pass": true
+    },
+    "level_accuracy_filter_consistent": {
+      "value": 0.8,
+      "threshold": 0.88,
+      "pass": false
+    },
+    "subcategory_primary_accuracy": {
+      "value": 0.9143,
+      "threshold": 0.8,
+      "pass": true
+    },
+    "per_slug_f1_min": {
+      "value": 0.8475,
+      "threshold": 0.6,
+      "pass": true,
+      "slugs": {
+        "program_project_mgmt": 0.8475
+      }
+    },
+    "category_accuracy_at_conf_0_9": {
+      "value": 1.0,
+      "threshold": 0.97,
+      "pass": true
+    }
+  },
+  "all_thresholds_pass": false,
+  "per_category_accuracy": {
+    "business_ops": {
+      "n": 43,
+      "accuracy": 1.0
+    },
+    "growth": {
+      "n": 4,
+      "accuracy": 0.75
+    },
+    "product_manager": {
+      "n": 13,
+      "accuracy": 1.0
+    }
+  },
+  "per_slug": {
+    "brand_content_comms": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 2
+    },
+    "customer_success_support": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 1
+    },
+    "demand_gen_field": {
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667,
+      "support": 1
+    },
+    "finance": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 3
+    },
+    "legal_compliance": {
+      "precision": 1.0,
+      "recall": 0.4,
+      "f1": 0.5714,
+      "support": 5
+    },
+    "performance_lifecycle": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0
+    },
+    "program_project_mgmt": {
+      "precision": 0.7353,
+      "recall": 1.0,
+      "f1": 0.8475,
+      "support": 25
+    },
+    "sales": {
+      "precision": 0.4,
+      "recall": 1.0,
+      "f1": 0.5714,
+      "support": 2
+    },
+    "supply_chain_procurement": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 1
+    }
+  },
+  "confusion": {
+    "category": {
+      "growth -> business_ops": 1
+    },
+    "level": {
+      "senior -> manager": 5,
+      "mid -> manager": 3,
+      "senior_plus -> manager": 3,
+      "mid -> senior": 1
+    },
+    "subcategory_primary": {
+      "brand_content_comms -> performance_lifecycle": 1,
+      "legal_compliance -> program_project_mgmt": 1,
+      "supply_chain_procurement -> program_project_mgmt": 1
+    }
+  },
+  "calibration": {
+    "category_top_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 0,
+        "accuracy": null
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 2,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 1,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 5,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 12,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 40,
+        "accuracy": 1.0
+      }
+    ],
+    "level_top_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 3,
+        "accuracy": 0.6667
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 7,
+        "accuracy": 0.4286
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 7,
+        "accuracy": 0.7143
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 18,
+        "accuracy": 0.7222
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 15,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 10,
+        "accuracy": 1.0
+      }
+    ],
+    "subcategory_primary_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 3,
+        "accuracy": 0.3333
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 2,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 5,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 10,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 14,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 1,
+        "accuracy": 1.0
+      }
+    ]
+  },
+  "prod_baseline": {
+    "category_accuracy": 0.9833,
+    "category_n": 60,
+    "level_accuracy_filter_consistent": 0.6,
+    "level_n": 60
+  },
+  "no_regression_old_swe_slugs": {
+    "n": 0,
+    "prod_agreement": null,
+    "decider_agreement": null,
+    "pass": false
+  },
+  "input_tokens": 207881,
+  "cost_usd": 0.004158,
+  "split": "holdout2"
+}

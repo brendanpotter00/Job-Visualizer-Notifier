@@ -8,9 +8,32 @@
 > human corrections + re-enrich). This document remains the design record; the
 > per-section notes below flag what shipped and what changed.
 
-> Companion: the enrichment workflow itself lives in **`src/enricher/`** (the
-> laptop-side worker that pulls, cleans, classifies, judges, and writes back).
-> See `src/enricher/AGENTS.md` + `src/enricher/README.md`.
+> **2026-11 update:** the laptop-side enricher (`src/enricher/`) and the
+> `/api/internal/enrichment/*` endpoints it called ("Monitoring (internal)" in §1,
+> the metrics push and corrections feed in §3, the flag in §4) are gone.
+> Labelling now runs in the backend task `src/backend/api/tasks/enrich_pending.py`
+> (Perplexity Decider), which records its ticks in the same `enrichment_ticks`
+> table; `ENRICHMENT_USE_EXTERNAL` no longer exists.
+>
+> **Later 2026-11 update:** the admin page was rebuilt to do two things only: count
+> the OPEN jobs the current model has labelled, per category
+> (`GET /api/admin/enrichment/summary`), and page through its labels scored below
+> 0.7 with Correct and Re-label (`GET /api/admin/enrichment/low-confidence`). The
+> verdict banner, funnel, tick charts, scorecard, needs-human queue, recent table,
+> Confirm action and their endpoints (`health`, `needs-human`, `ticks`, `recent`,
+> `confirm`) are gone. The admin sections below describe the old page. Later still,
+> `low-confidence` gave way to `GET /api/admin/enrichment/jobs`: every labelled job,
+> drillable to a subcategory, with a below-0.7 switch and three sorts.
+>
+> **2026-11-30 update:** Decider rubric r5 splits Business Ops' `finance_accounting`
+> into `finance` and `accounting` (40 subcategories). Migration `0b546c556b05` clears
+> the subcategories of jobs that held the old slug; category and level stay. The
+> relabel tier in `enrich_pending` now also relabels every OPEN job on rubric r3,
+> those cleared jobs first. Jobs the old container labels `finance_accounting` during
+> the deploy (it keeps running until cutover) also go first. Which old rubrics count
+> as stale is a hand-kept list,
+> `enrichment_claim.RELABEL_STALE_DECIDER_PREFIXES`, so a rubric edit never starts a
+> paid relabel by itself. See `docs/implementations/financeSplitManagerLevel/`.
 
 ---
 

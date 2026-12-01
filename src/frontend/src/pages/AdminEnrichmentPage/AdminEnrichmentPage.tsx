@@ -1,128 +1,100 @@
 import { useState } from 'react';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
-import Grid from '@mui/material/Grid';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import Paper from '@mui/material/Paper';
+import MenuItem from '@mui/material/MenuItem';
+import Skeleton from '@mui/material/Skeleton';
 import Switch from '@mui/material/Switch';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import {
-  adminApi,
-  useGetAdminSettingsQuery,
-  useGetEnrichmentHealthQuery,
-  useGetEnrichmentTicksQuery,
-  useUpdateAdminSettingMutation,
-} from '../../features/admin/adminApi';
+import { adminApi, useGetEnrichmentSummaryQuery } from '../../features/admin/adminApi';
 import { useAppDispatch } from '../../app/hooks';
-import { PageHeaderSkeleton, SkeletonRegion } from '../../components/shared/Skeletons';
+import {
+  PageHeaderSkeleton,
+  SkeletonRegion,
+  TableSkeleton,
+} from '../../components/shared/Skeletons';
 import { ErrorState } from '../../components/shared/ErrorDisplay';
 import { extractErrorMessage } from '../../lib/errors';
 import { RESPONSIVE } from '../../config/responsive';
-import { StatTile } from '../AdminUsersPage/components/StatTile';
-import { computeEnrichmentVerdict, formatAge } from './verdict';
-import { PipelineFunnel } from './components/PipelineFunnel';
-import { TickStrip } from './components/TickStrip';
-import { TickCharts } from './components/TickCharts';
-import { ScorecardPanel } from './components/ScorecardPanel';
-import { NeedsHumanTable } from './components/NeedsHumanTable';
-import { RecentEnrichmentsTable } from './components/RecentEnrichmentsTable';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { CategoryLedger } from './components/CategoryLedger';
+import { LabelledJobsTable } from './components/LabelledJobsTable';
 import {
-  EnrichmentPageBodySkeleton,
-  HealthSlotSkeleton,
-  TicksSlotSkeleton,
-} from './components/EnrichmentSkeletons';
+  DEFAULT_SORT,
+  SORT_OPTIONS,
+  TABLE_COLUMNS,
+  formatScore,
+  sortPhrase,
+  sortValue,
+  type JobSort,
+} from './components/enrichmentFormat';
+import {
+  ALL_SELECTED,
+  selectionCounts,
+  selectionName,
+  type LedgerSelection,
+} from './components/ledgerSelection';
 
-/**
- * Admin oversight for the external-enrichment pull pipeline. The pull model's
- * contract is that JVN never depends on the laptop being up — which means JVN
- * must be able to SEE when it isn't. This page is that seeing: a verdict
- * banner (is it alive?), the backlog funnel (is work moving?), the tick EKG +
- * charts (how is each cycle behaving?), eval quality (should I trust the
- * labels?), and the needs-human queue (what does the agent want ME to decide?).
- */
-/**
- * The reveal threshold, DISPLAYED and never enforced.
- *
- * ⚠ The switch is flipped BY HAND. There is deliberately no auto-reveal: a
- * filter that switches itself on mid-session is surprising, and a coverage
- * number hovering near the line would flap the UI on and off. The frontend
- * reads only a boolean; this constant exists so the operator can see how close
- * they are.
- */
-const REVEAL_THRESHOLD_PCT = 90;
-
-const SWE_SUBCATEGORIES_KEY = 'swe_subcategories_enabled';
-
-const PAGE_TITLE = 'Admin · Enrichment Pipeline';
+const PAGE_TITLE = 'Admin · Enrichment';
 const PAGE_SUBTITLE =
-  'The laptop-side Claude agent that classifies jobs (category · level · tags), its ' +
-  'liveness, quality, and the queue of rows waiting on a human.';
+  'How many open jobs the labeller has labelled, and the labels it was least sure about.';
 
+/**
+ * Enrichment oversight. Labelling runs on the backend (the `enrich_pending`
+ * task), so this page answers two questions only: how much is labelled, and
+ * which labels deserve a second look. The category breakdown doubles as the
+ * list's filter, down to a category's subcategories.
+ */
 export function AdminEnrichmentPage() {
   const dispatch = useAppDispatch();
-  const [windowHours, setWindowHours] = useState(24);
-  const [settingError, setSettingError] = useState<string | null>(null);
+  const isMobile = useIsMobile();
+  const [selection, setSelection] = useState<LedgerSelection>(ALL_SELECTED);
+  const [lowOnly, setLowOnly] = useState(false);
+  const [sort, setSort] = useState<JobSort>(DEFAULT_SORT);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const summaryQuery = useGetEnrichmentSummaryQuery();
+  const summary = summaryQuery.data;
 
-  const settingsQuery = useGetAdminSettingsQuery();
-  const [updateSetting, { isLoading: savingSetting }] = useUpdateAdminSettingMutation();
-  const revealRow = settingsQuery.data?.find((row) => row.key === SWE_SUBCATEGORIES_KEY);
-  const revealEnabled = revealRow?.value === true;
-
-  const handleRevealToggle = async (next: boolean) => {
-    setSettingError(null);
-    try {
-      await updateSetting({ key: SWE_SUBCATEGORIES_KEY, value: next }).unwrap();
-    } catch (err) {
-      setSettingError(extractErrorMessage(err, 'Failed to update the rollout flag'));
-    }
+  const handleRefresh = () => {
+    // Tags, not refetch(): the list owns its query and whatever page it is on.
+    dispatch(adminApi.util.invalidateTags(['EnrichmentSummary', 'EnrichmentJobs']));
   };
 
-  const healthQuery = useGetEnrichmentHealthQuery({ windowHours });
-  const ticksQuery = useGetEnrichmentTicksQuery({ windowHours });
+  const threshold = summary ? formatScore(summary.threshold, 1) : null;
+  const counts = summary ? selectionCounts(summary, selection) : null;
+  const shown = counts ? (lowOnly ? counts.lowConfidence : counts.labelled) : null;
+  const phrase = sortPhrase(sort);
+  // e.g. "1,266 below 0.7 in Business Ops, least sure first."
+  const summaryLine =
+    shown != null
+      ? `${shown.toLocaleString()}${lowOnly ? ` below ${threshold}` : ''} in ${selectionName(selection)}, ${phrase}.`
+      : `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`;
 
-  const health = healthQuery.data;
-  const ticks = ticksQuery.data;
-
-  // Per-slot loading semantics (AdminLocationNormalizationPage pattern): the
-  // whole-page placeholder shows only while BOTH top reads are pending;
-  // afterwards each section renders its own state.
-  const healthSlotLoading = healthQuery.isLoading && !health;
-  const ticksSlotLoading = ticksQuery.isLoading && !ticks;
-  if (healthSlotLoading && ticksSlotLoading && !healthQuery.error && !ticksQuery.error) {
+  // First load: one skeleton for the whole page. Headings arrive with the data,
+  // so "the heading is there" keeps meaning "the page loaded" (see AGENTS.md).
+  if (summaryQuery.isLoading && !summary) {
     return (
-      <Container maxWidth="xl" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
-        <SkeletonRegion label="Loading enrichment pipeline…">
-          <PageHeaderSkeleton title={PAGE_TITLE} subtitle={PAGE_SUBTITLE} actions={2} />
-          <EnrichmentPageBodySkeleton />
+      <Container maxWidth="lg" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
+        <SkeletonRegion label="Loading enrichment…">
+          <PageHeaderSkeleton title={PAGE_TITLE} subtitle={PAGE_SUBTITLE} actions={1} />
+          <SummarySkeleton />
+          <TableSkeleton
+            columns={TABLE_COLUMNS}
+            rows={8}
+            surface="none"
+            pagination
+            mobileVariant="list"
+          />
         </SkeletonRegion>
       </Container>
     );
   }
 
-  const verdict = health ? computeEnrichmentVerdict(health) : null;
-
-  const handleRefresh = () => {
-    healthQuery.refetch();
-    ticksQuery.refetch();
-    // The queue + recent tables own their queries; refresh via tags so
-    // whatever page/filter they're on reloads in place.
-    dispatch(
-      adminApi.util.invalidateTags([
-        'EnrichmentNeedsHuman',
-        'EnrichmentRecent',
-        'AdminSettings',
-      ])
-    );
-  };
-
   return (
-    <Container maxWidth="xl" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
+    <Container maxWidth="lg" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
       <Box
         sx={{
           display: 'flex',
@@ -130,10 +102,10 @@ export function AdminEnrichmentPage() {
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           gap: 2,
-          mb: 3,
+          mb: { xs: 3, sm: 5 },
         }}
       >
-        <Box>
+        <Box sx={{ flex: '1 1 320px', minWidth: 0 }}>
           <Typography variant="h4" component="h1" gutterBottom>
             {PAGE_TITLE}
           </Typography>
@@ -141,278 +113,120 @@ export function AdminEnrichmentPage() {
             {PAGE_SUBTITLE}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={windowHours}
-            onChange={(_e, v: number | null) => {
-              if (v !== null) setWindowHours(v);
-            }}
-            aria-label="Metrics window"
-          >
-            <ToggleButton value={24}>24h</ToggleButton>
-            <ToggleButton value={72}>3d</ToggleButton>
-            <ToggleButton value={168}>7d</ToggleButton>
-          </ToggleButtonGroup>
-          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh}>
-            Refresh
-          </Button>
-        </Box>
+        <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh}>
+          Refresh
+        </Button>
       </Box>
 
-      {/* 1. Verdict banner — the focal element (family style: left border + chip). */}
-      {verdict && health ? (
-        <Paper
-          variant="outlined"
-          sx={{
-            p: 2.5,
-            mb: RESPONSIVE.spacing.sectionMarginB,
-            borderLeft: 6,
-            borderLeftColor: `${verdict.color}.main`,
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', mb: 1 }}>
-            <Chip label={verdict.verdict} color={verdict.color} />
-            <Typography variant="h6" component="p">
-              {verdict.summary}
+      {summaryQuery.error ? (
+        <Box sx={{ mb: RESPONSIVE.spacing.sectionMarginB }}>
+          <ErrorState
+            inline
+            message={extractErrorMessage(summaryQuery.error, 'Failed to load the label counts')}
+            onRetry={() => summaryQuery.refetch()}
+          />
+        </Box>
+      ) : summary ? (
+        <Box component="section" aria-labelledby="enrichment-count" sx={{ mb: { xs: 4, sm: 6 } }}>
+          <Box sx={{ mb: { xs: 3, sm: 4 } }}>
+            <Typography
+              id="enrichment-count"
+              component="p"
+              sx={{
+                fontSize: { xs: '3rem', sm: '4.5rem' },
+                fontWeight: 500,
+                lineHeight: 1,
+                letterSpacing: '-0.035em',
+                fontVariantNumeric: 'tabular-nums',
+                mb: 1,
+              }}
+            >
+              {summary.labelled.toLocaleString()}
+            </Typography>
+            <Typography variant="body1" color="text.secondary">
+              of {summary.openTotal.toLocaleString()} open jobs are labelled by the current model.
             </Typography>
           </Box>
-          <Typography variant="body2" color="text.secondary">
-            {health.lastTickAgeS !== null
-              ? `Last tick ${formatAge(health.lastTickAgeS)} ago (${health.lastTickStatus})`
-              : 'No ticks pushed yet'}
-            {' · '}
-            {health.lastEnrichedAgeS !== null
-              ? `last write ${formatAge(health.lastEnrichedAgeS)} ago`
-              : 'no writes yet'}
-            {' · '}
-            claim TTL {health.claimTtlMinutes}m
-          </Typography>
-          {verdict.notes.length > 0 && (
-            <Box sx={{ mt: 1 }}>
-              {verdict.notes.map((note) => (
-                <Typography key={note} variant="body2" color="text.secondary">
-                  • {note}
-                </Typography>
-              ))}
-            </Box>
-          )}
-        </Paper>
-      ) : healthQuery.error ? (
-        <Paper
-          variant="outlined"
+          <CategoryLedger summary={summary} selected={selection} onSelect={setSelection} />
+        </Box>
+      ) : null}
+
+      <Box component="section" aria-labelledby="labelled-jobs-heading">
+        <Box
           sx={{
-            p: 2.5,
-            mb: RESPONSIVE.spacing.sectionMarginB,
-            borderLeft: 6,
-            borderLeftColor: 'text.disabled',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            columnGap: 2,
+            rowGap: 1,
+            mb: 2,
           }}
         >
-          <ErrorState
-            inline
-            message={extractErrorMessage(healthQuery.error, 'Failed to load pipeline health')}
-            onRetry={() => healthQuery.refetch()}
-          />
-        </Paper>
-      ) : (
-        <SkeletonRegion label="Loading health…">
-          <HealthSlotSkeleton />
-        </SkeletonRegion>
-      )}
-
-      {/* 2. Backlog funnel + key stats. */}
-      {health && (
-        <Paper
-          variant="outlined"
-          sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-        >
-          <Typography variant="h6" component="h2" gutterBottom>
-            Backlog funnel
-          </Typography>
-          <PipelineFunnel health={health} />
-          <Grid container spacing={2} sx={{ mt: 1.5 }}>
-            <Grid size={{ xs: 6, sm: 3 }}>
-              <StatTile
-                label={`Enriched / ${health.windowHours}h`}
-                value={health.enrichedInWindow.toLocaleString()}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 3 }}>
-              <StatTile
-                label="Needs human (open)"
-                value={health.needsHumanOpen.toLocaleString()}
-                meta={`${health.humanCorrectedTotal.toLocaleString()} corrected all-time`}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 3 }}>
-              <StatTile
-                label="Stale claims"
-                value={health.staleClaims.toLocaleString()}
-                meta={`TTL ${health.claimTtlMinutes}m`}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 3 }}>
-              <StatTile
-                label={`Error ticks / ${health.windowHours}h`}
-                value={health.errorTicksInWindow.toLocaleString()}
-              />
-            </Grid>
-          </Grid>
-        </Paper>
-      )}
-
-      {/* 2b. Subcategory rollout: the number you are watching and the switch
-              you throw, deliberately side by side. Reading coverage on one
-              screen and flipping the flag on another is how a flag gets turned
-              on at the wrong number. */}
-      {health && (
-        <Paper
-          variant="outlined"
-          sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-        >
-          <Typography variant="h6" component="h2" gutterBottom>
-            Subcategory rollout
-          </Typography>
-          <Grid container spacing={2} alignItems="flex-start">
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <StatTile
-                label="OPEN SWE coverage"
-                value={
-                  // ⚠ Guard the divide. `sweOpenTotal: 0` is the state of a
-                  // pre-migration or empty database, and NaN% on the admin page
-                  // is worse than an em dash.
-                  health.sweOpenTotal > 0
-                    ? `${((health.sweSubcategorized / health.sweOpenTotal) * 100).toFixed(1)}%`
-                    : '—'
-                }
-                meta={
-                  health.sweOpenTotal > 0
-                    ? `${health.sweSubcategorized.toLocaleString()} of ${health.sweOpenTotal.toLocaleString()} OPEN SWE rows evaluated · ${health.sweSubcategoryLabelled.toLocaleString()} labelled · reveal at ${REVEAL_THRESHOLD_PCT}%`
-                    : 'No OPEN software-engineering rows yet'
-                }
-              />
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                Coverage counts EVALUATED rows, not labelled ones — an empty
-                array is a legitimate terminal answer ("we looked, no specialty
-                applies"), so counting only non-empty results would asymptote
-                below the threshold and never cross it.
-              </Typography>
-              {health.subcategoryUnknownSlugs > 0 && (
-                <Alert severity="warning" sx={{ mt: 1 }}>
-                  {health.subcategoryUnknownSlugs.toLocaleString()} persisted
-                  subcategory slug(s) are not in the taxonomy. This must be
-                  permanently 0 — the array has no foreign key, and this counter
-                  is the only thing that catches a producer writing slugs the
-                  taxonomy does not contain.
-                </Alert>
-              )}
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={revealEnabled}
-                    disabled={savingSetting || settingsQuery.isLoading}
-                    onChange={(e) => void handleRevealToggle(e.target.checked)}
-                  />
-                }
-                label="Show the subcategory filter to users"
-              />
-              <Typography variant="caption" color="text.secondary" display="block">
-                Saved, but nothing user-facing reads it yet — the subcategory
-                filter ships in a later PR.
-                {/* ⚠ SAY WHAT ACTUALLY HAPPENS TODAY. This switch persists the
-                    flag and GET /api/jobs/settings serves it, but NO frontend
-                    query consumes that endpoint yet and there is no public
-                    subcategory filter to reveal, so flipping it has zero
-                    observable user effect. The previous copy ("users' browsers
-                    pick the change up within about a minute") described the
-                    finished rollout and would have had an admin believe a
-                    reveal had gone live. When PR-F wires the filter, replace
-                    this with the flag query's TTL restated in prose — and move
-                    this line whenever that TTL moves. */}
-              </Typography>
-              {settingError && (
-                <Alert severity="error" onClose={() => setSettingError(null)} sx={{ mt: 1 }}>
-                  {settingError}
-                </Alert>
-              )}
-            </Grid>
-          </Grid>
-        </Paper>
-      )}
-
-      {/* 3. Tick EKG + charts (the push-metrics surface). */}
-      <Paper
-        variant="outlined"
-        sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-      >
-        <Typography variant="h6" component="h2" gutterBottom>
-          Ticks
-        </Typography>
-        {ticksQuery.error ? (
-          <ErrorState
-            inline
-            message={extractErrorMessage(ticksQuery.error, 'Failed to load ticks')}
-            onRetry={() => ticksQuery.refetch()}
-          />
-        ) : ticksSlotLoading || !ticks ? (
-          <SkeletonRegion label="Loading ticks…">
-            <TicksSlotSkeleton />
-          </SkeletonRegion>
-        ) : (
-          <>
-            <TickStrip ticks={ticks.ticks} windowHours={ticks.windowHours} />
-            <Box sx={{ mt: 3 }}>
-              <TickCharts ticks={ticks.ticks} />
-            </Box>
-          </>
-        )}
-      </Paper>
-
-      {/* 4. Quality: latest eval scorecard + runtime knobs. */}
-      {ticks?.latestScorecard && (
-        <Paper
-          variant="outlined"
-          sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-        >
-          <Typography variant="h6" component="h2" gutterBottom>
-            Quality — latest eval scorecard
-          </Typography>
-          <ScorecardPanel
-            scorecard={ticks.latestScorecard}
-            scorecardTickUuid={ticks.latestScorecardTickUuid}
-            knobs={ticks.latestKnobs}
-          />
-        </Paper>
-      )}
-
-      {/* 5. Needs-human triage queue (self-contained). */}
-      <Paper
-        variant="outlined"
-        sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-      >
-        <Typography variant="h6" component="h2" gutterBottom>
-          Needs human
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Rows the judge flagged for a person. Corrections publish immediately, lock the row
-          against automated overwrite, and feed the enricher's golden set as human labels.
-        </Typography>
-        <NeedsHumanTable />
-      </Paper>
-
-      {/* 6. Recent writes (self-contained glance surface). */}
-      <Paper
-        variant="outlined"
-        sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
-      >
-        <Typography variant="h6" component="h2" gutterBottom>
-          Recent enrichments
-        </Typography>
-        <RecentEnrichmentsTable />
-      </Paper>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography id="labelled-jobs-heading" variant="h6" component="h2">
+              Labelled jobs
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {summaryLine}
+            </Typography>
+          </Box>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              columnGap: 2,
+              rowGap: 1,
+            }}
+          >
+            <FormControlLabel
+              control={<Switch checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />}
+              label={threshold ? `Below ${threshold} only` : 'Low confidence only'}
+              sx={{ mr: 0 }}
+            />
+            {/* The table sorts from its headers; a phone has no headers. */}
+            {isMobile && (
+              <TextField
+                select
+                size="small"
+                label="Sort"
+                value={sortValue(sort)}
+                onChange={(e) => {
+                  const option = SORT_OPTIONS.find((o) => o.value === e.target.value);
+                  if (option) setSort(option.sort);
+                }}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          </Box>
+        </Box>
+        <LabelledJobsTable
+          selection={selection}
+          lowOnly={lowOnly}
+          sort={sort}
+          onSortChange={setSort}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={setRowsPerPage}
+        />
+      </Box>
     </Container>
+  );
+}
+
+function SummarySkeleton() {
+  return (
+    <Box sx={{ mb: { xs: 4, sm: 6 } }}>
+      <Skeleton variant="text" sx={{ fontSize: { xs: '3rem', sm: '4.5rem' }, width: 220 }} />
+      <Skeleton variant="text" sx={{ width: 320, mb: 3 }} />
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <Skeleton key={i} variant="rectangular" height={44} sx={{ mb: 0.5 }} />
+      ))}
+    </Box>
   );
 }

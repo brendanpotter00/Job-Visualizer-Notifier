@@ -143,7 +143,7 @@ SCRIPT_COMPANY_CAREERS_HOSTS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
 # that source_id, never a different user's company. That is precisely the
 # 2026-03-29 class of mass-mutation bug, walled off at the schema level.
 #
-# The enrichment claim (routers/internal_enrichment.py) leans on both halves:
+# The enrichment claim (services/enrichment_claim.py) leans on both halves:
 # the PREFIX separates the custom slice from the published one, and the
 # per-company namespace is what its round-robin partitions on.
 CUSTOM_SOURCE_PREFIX: Final[str] = "custom:"
@@ -215,7 +215,7 @@ def recipe(company_id: str) -> str:
     a DELIBERATELY DIFFERENT PREFIX. Three things key off ``custom:`` and would
     be wrong for a published board if it reused that prefix:
 
-    * ``routers/internal_enrichment`` partitions the enrichment queue on
+    * ``services/enrichment_claim`` partitions the enrichment queue on
       ``source_id LIKE 'custom:%'`` and reserves only ~10% of every batch for that
       slice (``enrichment_custom_share_pct``). A published board on a ``custom:``
       id would silently ride the private-board fairness brake — a real bug, and a

@@ -13,10 +13,12 @@ itself the same way test_admin_router does).
 """
 
 import json
+from datetime import datetime, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
-from .conftest import _insert_job, _make_job
+from .conftest import _insert_company, _insert_job, _make_job
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse fixture
 
 
@@ -25,9 +27,8 @@ def _seed_flagged_job(db_conn, job_id="q-1", source_id="src-a", *, status="OPEN"
                       category=None, level=None, subcategories=None,
                       subcategory_source=None, subcategory_confidence=None):
     """Seed a needs-human row. By default the published facets are NULL (a row
-    demoted under require_judge_pass — nothing to one-click confirm). Pass
-    ``category``/``level`` to seed a row that kept its proposal (the flag-off
-    case), which is what a Confirm can validate."""
+    demoted under require_judge_pass). Pass ``category``/``level`` to seed a
+    row that kept its proposal (the flag-off case)."""
     _insert_job(db_conn, _make_job({
         "id": job_id, "source_id": source_id, "status": status, "company": company,
         "details": json.dumps({"description_html": "<p>x</p>"}),
@@ -71,17 +72,13 @@ class TestAdminEnrichmentGate:
         try:
             client = TestClient(test_app)
             for path in (
-                "/api/admin/enrichment/health",
-                "/api/admin/enrichment/needs-human",
-                "/api/admin/enrichment/ticks",
-                "/api/admin/enrichment/recent",
+                "/api/admin/enrichment/summary",
+                "/api/admin/enrichment/jobs",
+                "/api/admin/enrichment/jobs?category=business_ops&subcategory=sales",
             ):
                 assert client.get(path).status_code in (401, 403), path
             assert client.post(
                 "/api/admin/enrichment/jobs/s/j/correct", json={}
-            ).status_code in (401, 403)
-            assert client.post(
-                "/api/admin/enrichment/jobs/s/j/confirm"
             ).status_code in (401, 403)
             assert client.post(
                 "/api/admin/enrichment/jobs/s/j/reenrich"
@@ -89,171 +86,6 @@ class TestAdminEnrichmentGate:
         finally:
             if saved is not None:
                 test_app.dependency_overrides[require_admin] = saved
-
-
-class TestAdminEnrichmentHealth:
-    def test_health_snapshot(self, client, db_conn):
-        _seed_flagged_job(db_conn)
-        resp = client.get("/api/admin/enrichment/health")
-        assert resp.status_code == 200, resp.text
-        body = resp.json()
-        assert body["schemaPresent"] is True
-        assert body["openByStatus"] == {"needs_human": 1}
-        assert body["needsHumanOpen"] == 1
-        assert body["humanCorrectedTotal"] == 0
-        assert body["enrichedInWindow"] == 1
-        # nothing pushed yet
-        assert body["lastTickUuid"] is None
-        assert body["lastTickStatus"] is None
-
-    def test_subcategory_coverage_counters(self, client, db_conn):
-        """Coverage counts EVALUATED rows, and the denominator is OPEN SWE only.
-
-        `'{}'` is a legitimate terminal answer, so it counts toward coverage.
-        Defining coverage as non-empty instead asymptotes near 91% and can never
-        cross the 90% reveal threshold.
-        """
-        _seed_flagged_job(db_conn, job_id="c-lab", category="software_engineering",
-                          subcategories=["backend"])
-        _seed_flagged_job(db_conn, job_id="c-empty", category="software_engineering",
-                          subcategories=[])
-        _seed_flagged_job(db_conn, job_id="c-null1", category="software_engineering")
-        _seed_flagged_job(db_conn, job_id="c-null2", category="software_engineering")
-        # Not SWE -> outside the denominator even though it carries an array.
-        _seed_flagged_job(db_conn, job_id="c-ds", category="data_scientist",
-                          subcategories=["backend"])
-        # CLOSED -> outside the denominator.
-        _seed_flagged_job(db_conn, job_id="c-closed", status="CLOSED",
-                          category="software_engineering", subcategories=["backend"])
-
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["sweOpenTotal"] == 4
-        assert body["sweSubcategorized"] == 2       # {backend} + '{}'
-        assert body["sweSubcategoryLabelled"] == 1  # only {backend}
-
-    def test_unknown_slug_counter_stays_zero_for_LEGITIMATE_slugs_in_phase_1(
-        self, client, db_conn
-    ):
-        """⚠ THE PHASE-1 WINDOW IS THE WHOLE POINT.
-
-        `job_subcategories` ships EMPTY (SCHEMA-7 seeds it later), so comparing
-        persisted slugs against the *table* makes every legitimate slug
-        "unknown" — the counter reads non-zero from the moment PR-C/D start
-        labelling, AdminEnrichmentPage renders a permanent red warning, and the
-        only compensating control for the array having no FK gets ignored
-        exactly when it matters. The reference set is the TAXONOMY; the
-        dimension is only its persisted form.
-
-        The old version of this test exercised `not_a_real_slug` only, so it
-        passed against that broken shape.
-        """
-        _seed_flagged_job(db_conn, job_id="c-be", category="software_engineering",
-                          subcategories=["backend"])
-        _seed_flagged_job(db_conn, job_id="c-fe", category="software_engineering",
-                          subcategories=["frontend"])
-        _seed_flagged_job(db_conn, job_id="c-mob", category="software_engineering",
-                          subcategories=["mobile"])
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["subcategoryUnknownSlugs"] == 0
-
-    def test_unknown_slug_counter_still_catches_a_bogus_slug_in_phase_1(
-        self, client, db_conn
-    ):
-        """The control must not be inert while the dimension is empty: falling
-        back to the code arbiter still flags a producer writing off-taxonomy
-        slugs, which is the only thing this counter exists for."""
-
-    def test_unknown_slug_counter_against_the_SEEDED_dimension(
-        self, client, db_conn
-    ):
-        """The counter's contract is 'permanently 0 once seeded'.
-
-        Phase 2 seeds the dimension (SCHEMA-7) and the fixture now mirrors that,
-        so this reads the counter the way prod does: a real slug does not count,
-        a slug absent from `job_subcategories` does. Before the seed every
-        persisted slug was 'unknown' by definition, which is why the assertion
-        was only worth making once the fixture and prod agreed.
-        """
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["subcategoryUnknownSlugs"] == 0
-
-        # A REAL slug stays uncounted — that is the "permanently 0" half.
-        _seed_flagged_job(db_conn, job_id="c-good", category="software_engineering",
-                          subcategories=["backend"])
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["subcategoryUnknownSlugs"] == 0
-
-        _seed_flagged_job(db_conn, job_id="c-bad", category="software_engineering",
-                          subcategories=["not_a_real_slug"])
-        _seed_flagged_job(db_conn, job_id="c-ok", category="software_engineering",
-                          subcategories=["backend"])
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["subcategoryUnknownSlugs"] == 1
-
-    def test_a_seeded_dimension_takes_over_from_the_code_arbiter(
-        self, client, db_conn
-    ):
-        """Once SCHEMA-7 seeds the table, the DIMENSION is authoritative again —
-        the fallback is scoped to the empty-table window and nothing else. Seed
-        a PARTIAL dimension: slugs the code knows but the table does not must
-        now count, or the post-Phase-1 semantics silently never come back."""
-        _seed_flagged_job(db_conn, job_id="c-be", category="software_engineering",
-                          subcategories=["backend"])
-        _seed_flagged_job(db_conn, job_id="c-fe", category="software_engineering",
-                          subcategories=["frontend"])
-        # PARTIAL means partial. Once SCHEMA-7 (PR-F) landed, the conftest
-        # fixture seeds all seventeen slugs to mirror prod — so INSERTing 'backend'
-        # no longer creates a gap and this test silently asserted nothing. Remove
-        # 'frontend' instead, which produces the gap under either fixture.
-        cur = db_conn.cursor()
-        cur.execute(
-            "INSERT INTO job_subcategories (slug, label, parent_slug, sort_order) "
-            "VALUES ('backend','Backend','software_engineering',1) "
-            "ON CONFLICT (slug) DO NOTHING"
-        )
-        cur.execute("SELECT label, sort_order FROM job_subcategories WHERE slug='frontend'")
-        restore = cur.fetchone()
-        cur.execute("DELETE FROM job_subcategories WHERE slug='frontend'")
-        db_conn.commit()
-        try:
-            body = client.get("/api/admin/enrichment/health").json()
-            assert body["subcategoryUnknownSlugs"] == 1  # 'frontend' is not seeded
-        finally:
-            if restore is not None:
-                cur.execute(
-                    "INSERT INTO job_subcategories (slug, label, parent_slug, sort_order) "
-                    "VALUES ('frontend', %s, 'software_engineering', %s) "
-                    "ON CONFLICT (slug) DO NOTHING",
-                    (restore["label"], restore["sort_order"]),
-                )
-            cur.execute("DELETE FROM job_subcategories WHERE slug='backend'")
-            db_conn.commit()
-
-    def test_health_still_200s_when_the_dimension_table_is_absent(
-        self, client, db_conn
-    ):
-        """THE GUARD IS LOAD-BEARING: without it a pre-migration process raises
-        UndefinedColumn and the router 500s the ENTIRE endpoint — blanking the
-        verdict banner, not just the new tile."""
-        cur = db_conn.cursor()
-        cur.execute("DROP TABLE IF EXISTS job_subcategories")
-        db_conn.commit()
-        try:
-            resp = client.get("/api/admin/enrichment/health")
-            assert resp.status_code == 200, resp.text
-            body = resp.json()
-            assert body["sweOpenTotal"] == 0
-            assert body["sweSubcategorized"] == 0
-            assert body["subcategoryUnknownSlugs"] == 0
-        finally:
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS job_subcategories ("
-                "  slug TEXT PRIMARY KEY,"
-                "  label TEXT NOT NULL,"
-                "  parent_slug TEXT NOT NULL REFERENCES job_categories(slug),"
-                "  sort_order INTEGER NOT NULL DEFAULT 0)"
-            )
-            db_conn.commit()
 
 
 class TestAdminSubcategoryReset:
@@ -370,139 +202,6 @@ class TestAdminSubcategoryReset:
         assert resp.status_code == 422
 
 
-class TestAdminEnrichmentNeedsHuman:
-    def test_queue_pagination_and_shape(self, client, db_conn):
-        for i in range(3):
-            _seed_flagged_job(db_conn, job_id=f"q-{i}", company=f"co-{i}")
-        resp = client.get("/api/admin/enrichment/needs-human?limit=2&offset=0")
-        assert resp.status_code == 200, resp.text
-        body = resp.json()
-        assert body["total"] == 3
-        assert len(body["rows"]) == 2
-        row = body["rows"][0]
-        assert row["judgeNotes"] == "ambiguous level"
-        assert row["classifyConfidence"] == 0.4
-        assert row["enrichmentStatus"] == "needs_human"
-
-    def test_sort_by_classify_confidence_puts_unscored_rows_LAST_both_ways(
-        self, client, db_conn
-    ):
-        """NULLS LAST IN BOTH DIRECTIONS IS THE POINT.
-
-        Postgres defaults to NULLS FIRST on DESC, so a descending confidence
-        sort would open with a wall of unscored rows — defeating the only query
-        an auditor actually runs.
-        """
-        for job_id, conf in (("s-hi", 0.9), ("s-lo", 0.1), ("s-mid", 0.5),
-                             ("s-null", None)):
-            _seed_flagged_job(db_conn, job_id=job_id, confidence=conf)
-
-        asc = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"sort": "classify_confidence", "sortDir": "asc"},
-        ).json()["rows"]
-        assert [r["classifyConfidence"] for r in asc] == [0.1, 0.5, 0.9, None]
-
-        desc = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"sort": "classify_confidence", "sortDir": "desc"},
-        ).json()["rows"]
-        assert [r["classifyConfidence"] for r in desc] == [0.9, 0.5, 0.1, None]
-
-    def test_sort_by_subcategory_confidence(self, client, db_conn):
-        _seed_flagged_job(db_conn, job_id="sc-hi", subcategory_confidence=0.8)
-        _seed_flagged_job(db_conn, job_id="sc-lo", subcategory_confidence=0.2)
-        _seed_flagged_job(db_conn, job_id="sc-null")
-
-        rows = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"sort": "subcategory_confidence", "sortDir": "asc"},
-        ).json()["rows"]
-        assert [r["subcategoryConfidence"] for r in rows] == [0.2, 0.8, None]
-
-    def test_paging_over_ties_is_stable(self, client, db_conn):
-        """Without the composite-PK tiebreak, OFFSET paging over equal sort keys
-        duplicates some rows and hides others. Confidences tie constantly."""
-        for i in range(6):
-            _seed_flagged_job(db_conn, job_id=f"tie-{i}", confidence=0.5)
-
-        seen = []
-        for offset in (0, 2, 4):
-            page = client.get(
-                "/api/admin/enrichment/needs-human",
-                params={"sort": "classify_confidence", "sortDir": "desc",
-                        "limit": 2, "offset": offset},
-            ).json()["rows"]
-            seen.extend(r["jobListingId"] for r in page)
-        assert sorted(seen) == [f"tie-{i}" for i in range(6)]
-        assert len(set(seen)) == 6
-
-    def test_unknown_sort_key_falls_back_instead_of_erroring(self, client, db_conn):
-        _seed_flagged_job(db_conn)
-        resp = client.get(
-            "/api/admin/enrichment/needs-human", params={"sort": "drop_table"}
-        )
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["total"] == 1
-
-    def test_subcategory_filter(self, client, db_conn):
-        _seed_flagged_job(db_conn, job_id="f-be", subcategories=["backend"],
-                          category="software_engineering")
-        _seed_flagged_job(db_conn, job_id="f-fe", subcategories=["frontend"],
-                          category="software_engineering")
-        _seed_flagged_job(db_conn, job_id="f-none", category="software_engineering")
-
-        body = client.get(
-            "/api/admin/enrichment/needs-human", params={"subcategory": "backend"}
-        ).json()
-        assert body["total"] == 1
-        assert body["rows"][0]["jobListingId"] == "f-be"
-        assert body["rows"][0]["subcategories"] == ["backend"]
-
-    def test_subcategory_state_unlabelled_swe_surfaces_human_locked_rows(
-        self, client, db_conn
-    ):
-        """The lens that finds SWE rows nothing has evaluated — including the
-        human-locked ones every other view hides."""
-        _seed_flagged_job(db_conn, job_id="u-swe", category="software_engineering")
-        _seed_flagged_job(db_conn, job_id="u-locked", category="software_engineering",
-                          corrected=True)
-        _seed_flagged_job(db_conn, job_id="u-labelled", category="software_engineering",
-                          subcategories=["backend"])
-        _seed_flagged_job(db_conn, job_id="u-growth", category="growth")
-
-        body = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"subcategoryState": "unlabelled_swe", "includeCorrected": "true"},
-        ).json()
-        ids = {r["jobListingId"] for r in body["rows"]}
-        assert ids == {"u-swe", "u-locked"}
-
-        labelled = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"subcategoryState": "labelled"},
-        ).json()
-        assert {r["jobListingId"] for r in labelled["rows"]} == {"u-labelled"}
-
-    def test_filters(self, client, db_conn):
-        _seed_flagged_job(db_conn, job_id="q-a", company="alpha")
-        _seed_flagged_job(db_conn, job_id="q-b", company="beta")
-        _seed_flagged_job(db_conn, job_id="q-closed", company="alpha", status="CLOSED")
-        _seed_flagged_job(db_conn, job_id="q-fixed", company="alpha", corrected=True)
-
-        resp = client.get("/api/admin/enrichment/needs-human", params={"company": "alpha"})
-        body = resp.json()
-        assert body["total"] == 1
-        assert body["rows"][0]["jobListingId"] == "q-a"
-
-        # includeCorrected + onlyOpen widen the view
-        resp = client.get(
-            "/api/admin/enrichment/needs-human",
-            params={"company": "alpha", "includeCorrected": "true", "onlyOpen": "false"},
-        )
-        assert resp.json()["total"] == 3
-
-
 class TestAdminEnrichmentCorrect:
     def test_correction_publishes_and_locks(self, client, db_conn):
         _seed_flagged_job(db_conn)
@@ -530,9 +229,6 @@ class TestAdminEnrichmentCorrect:
         assert row["human_corrected_at"] is not None
         assert row["human_decision"] == "corrected"
         assert "[human] actually growth" in row["judge_notes"]
-
-        # queue no longer lists it
-        assert client.get("/api/admin/enrichment/needs-human").json()["total"] == 0
 
     # --- subcategories: the tri-state, and THE DATA-LOSS FIX -----------------
 
@@ -636,8 +332,8 @@ class TestAdminEnrichmentCorrect:
         """§1.2: confidence MUST be null when the array is `[]` or null.
 
         A surviving score describes a producer's guess that no longer exists,
-        and `enrichment_monitor`'s NeedsHuman/Recent queries select it straight
-        into the admin tables — so the admin sees `subcategories: null` beside
+        and `enrichment_monitor`'s low-confidence query selects it straight
+        into the admin table — so the admin sees `subcategories: null` beside
         a confident-looking number.
         """
         _seed_flagged_job(db_conn, subcategories=["backend"],
@@ -653,17 +349,88 @@ class TestAdminEnrichmentCorrect:
     def test_recategorising_away_from_swe_clears_the_confidence_too(
         self, client, db_conn
     ):
-        """The forced `'{}'` path. `[]` is terminal, so the score beside it has
-        nothing left to score."""
+        """The forced `'{}'` path (a category without subcategories). `[]` is
+        terminal, so the score beside it has nothing left to score."""
         _seed_flagged_job(db_conn, subcategories=["backend"],
                           subcategory_source="classify", subcategory_confidence=0.88)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "product_manager", "level": "mid"},
+        )
+        assert resp.status_code == 200, resp.text
+        assert self._subcats(db_conn)["subcats"] == []
+        assert self._confidence(db_conn) is None
+
+    def test_recategorising_to_another_parent_without_the_key_requeues(
+        self, client, db_conn
+    ):
+        """Growth has its own subcategories: the stored SWE array does not fit
+        it, and nobody evaluated Growth's, so the row goes back to NULL (not the
+        terminal `'{}'`), source and confidence with it."""
+        _seed_flagged_job(db_conn, category="software_engineering", level="mid",
+                          subcategories=["backend"], subcategory_source="classify",
+                          subcategory_confidence=0.88)
         resp = client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
             json={"category": "growth", "level": "mid"},
         )
         assert resp.status_code == 200, resp.text
-        assert self._subcats(db_conn)["subcats"] == []
+        row = self._subcats(db_conn)
+        assert row["subcats"] is None
+        assert row["source"] is None
         assert self._confidence(db_conn) is None
+
+    def test_a_swe_empty_array_moved_to_another_parent_requeues(self, client, db_conn):
+        """`'{}'` said "no SWE specialty" — not "no Business Ops specialty"."""
+        _seed_flagged_job(db_conn, category="software_engineering", level="mid",
+                          subcategories=[], subcategory_source="classify")
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "business_ops", "level": "mid"},
+        )
+        assert resp.status_code == 200, resp.text
+        assert self._subcats(db_conn)["subcats"] is None
+
+    def test_an_unchanged_parent_without_the_key_leaves_its_array(self, client, db_conn):
+        _seed_flagged_job(db_conn, category="business_ops", level="mid",
+                          subcategories=["sales"], subcategory_source="classify")
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "business_ops", "level": "senior"},
+        )
+        assert resp.status_code == 200, resp.text
+        row = self._subcats(db_conn)
+        assert row["subcats"] == ["sales"]
+        assert row["source"] == "classify"
+
+    @pytest.mark.parametrize(
+        ("category", "subs"),
+        [
+            ("software_engineering", ["ai_research"]),
+            ("hardware_engineer", ["silicon_design", "rf_wireless"]),
+            ("growth", ["product_marketing"]),
+            ("business_ops", ["sales", "recruiting"]),
+        ],
+    )
+    def test_every_parent_takes_a_human_list(self, client, db_conn, category, subs):
+        _seed_flagged_job(db_conn)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": category, "subcategories": subs},
+        )
+        assert resp.status_code == 200, resp.text
+        row = self._subcats(db_conn)
+        assert row["subcats"] == subs
+        assert row["source"] == "human"
+
+    def test_a_slug_of_another_category_is_a_409(self, client, db_conn):
+        _seed_flagged_job(db_conn)
+        resp = client.post(
+            "/api/admin/enrichment/jobs/src-a/q-1/correct",
+            json={"category": "growth", "subcategories": ["sales"]},
+        )
+        assert resp.status_code == 409
+        assert "sales" in resp.json()["detail"]
 
     def test_a_LEVEL_ONLY_correction_leaves_the_confidence_alone(
         self, client, db_conn
@@ -740,12 +507,13 @@ class TestAdminEnrichmentCorrect:
         assert resp.status_code == 409, resp.text
 
     def test_non_swe_forces_the_terminal_empty_array(self, client, db_conn):
-        """Re-categorizing away from SWE ends the row's subcategory life."""
+        """Re-categorizing to a category WITHOUT subcategories ends the row's
+        subcategory life."""
         _seed_flagged_job(db_conn, subcategories=["backend"],
                           subcategory_source="classify")
         resp = client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
-            json={"category": "growth", "level": "mid"},
+            json={"category": "data_scientist", "level": "mid"},
         )
         assert resp.status_code == 200, resp.text
         row = self._subcats(db_conn)
@@ -820,10 +588,9 @@ class TestAdminEnrichmentCorrect:
         `request_reenrich` promises the row is "fully reopened" with the
         human-correction lock LIFTED. Leaving the subcategory triple behind
         breaks that three ways: (a) a NULL-category row keeps publishing
-        subcategory labels to /api/jobs; (b) a surviving `source='human'` makes
-        `apply_subcategory_result` refuse the row forever with
-        `reason: "human-locked"` — on a row whose lock was just lifted, which
-        is the ONLY way to undo a wrongly-written terminal `'{}'`; and (c) a
+        subcategory labels to /api/jobs; (b) a surviving `source='human'` keeps
+        marking the row human-labelled — on a row whose lock was just lifted,
+        which is the ONLY way to undo a wrongly-written terminal `'{}'`; and (c) a
         stale confidence sits beside a NULL array.
 
         NULLing the array is also what re-enters the backfill queue: a NULL
@@ -867,138 +634,507 @@ class TestAdminEnrichmentCorrect:
         assert cur.fetchone()["c"] is None
 
 
-class TestAdminEnrichmentConfirm:
-    def test_confirm_validates_and_locks(self, client, db_conn):
-        # A flagged row that kept its proposal (facets published) — confirmable.
-        _seed_flagged_job(db_conn, category="growth", level="mid")
-        resp = client.post("/api/admin/enrichment/jobs/src-a/q-1/confirm")
+# --- Summary + labelled-jobs listing (the current labeller's output) ---------
+
+DECIDER_STAMP = "pplx-decider-v1.3+r3.051c3afe4f"
+
+
+def _reasoning(category="software_engineering", category_p="0.99",
+               level="mid", level_p="0.29"):
+    """A classify_reasoning line in the shape `decider.labels.reasoning()` writes."""
+    return (
+        f"decider r3: category {category} {category_p}; "
+        f"level {level} {level_p}; subcategories none"
+    )
+
+
+def _seed_label(db_conn, job_id, *, source_id="src-a",
+                category="software_engineering", level="mid", confidence=0.5,
+                taxonomy_version=DECIDER_STAMP, status="OPEN",
+                enrichment_status="done", corrected=False, reasoning=None,
+                enriched_at="2026-11-01T00:00:00+00:00", subcategories=None,
+                subcategory_confidence=None, tags=(), company="acme",
+                first_seen_at="2026-10-01T00:00:00+00:00"):
+    """One labelled job: the published facets on job_listings plus the
+    job_enrichment audit row. Defaults describe a Decider label on an OPEN job."""
+    _insert_job(db_conn, _make_job({
+        "id": job_id, "source_id": source_id, "status": status,
+        "title": f"Title {job_id}", "company": company,
+        "url": f"https://example.com/{job_id}", "first_seen_at": first_seen_at,
+    }))
+    cur = db_conn.cursor()
+    cur.execute(
+        "UPDATE job_listings SET enrichment_status = %s, enrichment_category = %s, "
+        "enrichment_level = %s, enrichment_subcategories = %s::text[] "
+        "WHERE source_id = %s AND id = %s",
+        (enrichment_status, category, level, subcategories, source_id, job_id),
+    )
+    cur.execute(
+        "INSERT INTO job_enrichment (source_id, job_listing_id, classify_confidence, "
+        "classify_reasoning, taxonomy_version, enriched_at, human_corrected_at, "
+        "subcategory_confidence) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            source_id, job_id, confidence,
+            reasoning if reasoning is not None else _reasoning(),
+            taxonomy_version, enriched_at,
+            "2026-11-02T00:00:00+00:00" if corrected else None,
+            subcategory_confidence,
+        ),
+    )
+    for tag in tags:
+        cur.execute(
+            "INSERT INTO job_tags (source_id, job_listing_id, tag) VALUES (%s, %s, %s)",
+            (source_id, job_id, tag),
+        )
+    db_conn.commit()
+
+
+def _seed_mixed(db_conn):
+    """Two low-confidence Decider labels among rows that must NOT count."""
+    _seed_label(db_conn, "d-hi", confidence=0.95)
+    _seed_label(db_conn, "d-lo", confidence=0.4)
+    # 0.7 itself is NOT low; 0.69 is.
+    _seed_label(db_conn, "d-at", category="business_ops", confidence=0.7)
+    _seed_label(db_conn, "d-below", category="business_ops", confidence=0.69)
+    # Human-corrected: still labelled, never low.
+    _seed_label(db_conn, "d-fixed", confidence=0.3, corrected=True)
+    # Not the current labeller, or not a published OPEN label: none count.
+    _seed_label(db_conn, "x-qwen", confidence=0.2, taxonomy_version="v7+qwen3.abc")
+    _seed_label(db_conn, "x-nostamp", confidence=0.2, taxonomy_version=None)
+    _seed_label(db_conn, "x-closed", confidence=0.2, status="CLOSED")
+    _seed_label(db_conn, "x-flagged", confidence=0.2, enrichment_status="needs_human")
+    _seed_label(db_conn, "x-nocat", confidence=0.2, category=None, level=None)
+    # An OPEN job nobody labelled: counts toward openTotal only.
+    _insert_job(db_conn, _make_job({"id": "x-bare", "source_id": "src-a"}))
+
+
+class TestDeciderReasoningParse:
+    def test_reads_category_and_level(self):
+        from api.services.enrichment_monitor import parse_decider_confidences
+
+        assert parse_decider_confidences(_reasoning(category_p="0.99", level_p="0.29")) == (
+            0.99, 0.29,
+        )
+        # A real prod line: subcategory tail and the "(shipped None)" note.
+        line = (
+            "decider r3: category business_ops 1.00; level senior 0.96; "
+            "subcategories recruiting 0.99 (shipped None)"
+        )
+        assert parse_decider_confidences(line) == (1.0, 0.96)
+
+    def test_question_mark_is_none(self):
+        from api.services.enrichment_monitor import parse_decider_confidences
+
+        assert parse_decider_confidences(_reasoning(category_p="?")) == (None, 0.29)
+        assert parse_decider_confidences(_reasoning(level_p="?")) == (0.99, None)
+        assert parse_decider_confidences(_reasoning(category_p="?", level_p="?")) == (
+            None, None,
+        )
+
+    def test_anything_else_is_none(self):
+        from api.services.enrichment_monitor import parse_decider_confidences
+
+        for text in (None, "", "because", "category growth 0.9; level mid 0.8;",
+                     "decider r3: category growth high; level mid 0.80;"):
+            assert parse_decider_confidences(text) == (None, None), text
+
+    def test_a_slug_never_reads_a_longer_slugs_probability(self):
+        """`accounting` is the tail of the retired `finance_accounting`, which
+        r3 lines still carry. (The pattern is Postgres ARE; Python's `re` reads
+        it the same way.)"""
+        import re
+
+        from api.services.enrichment_monitor import subcategory_probability_pattern
+
+        pattern = subcategory_probability_pattern("accounting")
+        head = "decider r3: category business_ops 0.99; level mid 0.29; subcategories "
+        r3 = head + "sales 0.90, finance_accounting 0.40"
+        r4 = head.replace("r3", "r4") + "finance 0.90, accounting 0.40"
+        assert re.search(pattern, r3) is None
+        match = re.search(pattern, r4)
+        assert match is not None and match.group(1) == "0.40"
+
+
+def _no_subs(**counts):
+    """The summary keys of a category with no subcategories."""
+    return {"subcategories": [], "noSubcategory": None, **counts}
+
+
+class TestAdminEnrichmentSummary:
+    URL = "/api/admin/enrichment/summary"
+
+    def test_counts_only_open_decider_labels(self, client, db_conn):
+        _seed_mixed(db_conn)
+        resp = client.get(self.URL)
         assert resp.status_code == 200, resp.text
         body = resp.json()
-        assert body["category"] == "growth"          # proposal unchanged
-        assert body["level"] == "mid"
-        assert body["enrichmentStatus"] == "done"
-        assert body["humanDecision"] == "confirmed_correct"
-        assert body["humanCorrectedBy"] == "test@example.com"
+        assert {k: v for k, v in body.items() if k != "categories"} == {
+            "openTotal": 10,       # every OPEN row; x-closed is the one left out
+            "labelled": 5,         # d-hi, d-lo, d-at, d-below, d-fixed
+            "lowConfidence": 2,    # d-lo, d-below
+            "threshold": 0.7,
+        }
+        assert [(c["slug"], c["labelled"], c["lowConfidence"]) for c in body["categories"]] == [
+            ("software_engineering", 3, 1),
+            ("business_ops", 2, 1),
+        ]
 
-        cur = db_conn.cursor()
-        cur.execute(
-            "SELECT needs_human, human_corrected_at, human_decision, judge_notes "
-            "FROM job_enrichment WHERE source_id='src-a' AND job_listing_id='q-1'"
+    def test_categories_tie_break_on_slug(self, client, db_conn):
+        _seed_label(db_conn, "c-1", category="growth", confidence=0.9)
+        _seed_label(db_conn, "c-2", category="data_scientist", confidence=0.9)
+        _seed_label(db_conn, "c-3", confidence=0.9)
+        _seed_label(db_conn, "c-4", confidence=0.9)
+        slugs = [c["slug"] for c in client.get(self.URL).json()["categories"]]
+        assert slugs == ["software_engineering", "data_scientist", "growth"]
+
+    def test_empty(self, client, db_conn):
+        assert client.get(self.URL).json() == {
+            "openTotal": 0, "labelled": 0, "lowConfidence": 0,
+            "threshold": 0.7, "categories": [],
+        }
+
+    def test_subcategory_counts_with_the_none_bucket(self, client, db_conn):
+        """Each subcategory counts its jobs wherever the slug sits in the
+        array, so a two-slug job counts twice; NULL and `{}` both land in the
+        none bucket; only the current model's OPEN labels count."""
+        ops = "business_ops"
+        _seed_label(db_conn, "s-1", category=ops, subcategories=["sales"], confidence=0.9)
+        _seed_label(db_conn, "s-2", category=ops, subcategories=["sales"], confidence=0.4)
+        _seed_label(db_conn, "s-3", category=ops, confidence=0.3,
+                    subcategories=["accounting", "sales"])
+        _seed_label(db_conn, "s-4", category=ops, subcategories=["accounting"],
+                    confidence=0.95)
+        _seed_label(db_conn, "s-null", category=ops, subcategories=None, confidence=0.5)
+        _seed_label(db_conn, "s-empty", category=ops, subcategories=[], confidence=0.9)
+        # Corrected: labelled, never low.
+        _seed_label(db_conn, "s-fixed", category=ops, subcategories=["sales"],
+                    confidence=0.1, corrected=True)
+        # Not counted at all.
+        _seed_label(db_conn, "x-old", category=ops, subcategories=["sales"],
+                    confidence=0.1, taxonomy_version="v7+qwen3.abc")
+        _seed_label(db_conn, "x-closed", category=ops, subcategories=["sales"],
+                    confidence=0.1, status="CLOSED")
+        # A category without subcategories, and one whose jobs all have one.
+        _seed_label(db_conn, "pm-1", category="product_manager", confidence=0.4)
+        _seed_label(db_conn, "g-1", category="growth", subcategories=["product_marketing"],
+                    confidence=0.6)
+
+        cats = {c["slug"]: c for c in client.get(self.URL).json()["categories"]}
+        assert cats["business_ops"] == {
+            "slug": "business_ops", "labelled": 7, "lowConfidence": 3,
+            "subcategories": [
+                {"slug": "sales", "labelled": 4, "lowConfidence": 2},
+                {"slug": "accounting", "labelled": 2, "lowConfidence": 1},
+            ],
+            "noSubcategory": {"labelled": 2, "lowConfidence": 1},
+        }
+        assert cats["product_manager"] == _no_subs(
+            slug="product_manager", labelled=1, lowConfidence=1,
         )
-        row = cur.fetchone()
-        assert row["needs_human"] is False
-        assert row["human_corrected_at"] is not None
-        assert row["human_decision"] == "confirmed_correct"
-        # Confirm keeps the row's evidence intact — no [human] note appended.
-        assert "[human]" not in (row["judge_notes"] or "")
+        assert cats["growth"] == {
+            "slug": "growth", "labelled": 1, "lowConfidence": 1,
+            "subcategories": [{"slug": "product_marketing", "labelled": 1, "lowConfidence": 1}],
+            # Has subcategories, so the bucket is there even at zero.
+            "noSubcategory": {"labelled": 0, "lowConfidence": 0},
+        }
 
-        cur.execute(
-            "SELECT enrichment_category, enrichment_level, enrichment_status "
-            "FROM job_listings WHERE source_id='src-a' AND id='q-1'"
-        )
-        jl = cur.fetchone()
-        assert jl["enrichment_category"] == "growth"   # facets untouched
-        assert jl["enrichment_level"] == "mid"
-        assert jl["enrichment_status"] == "done"
-
-        # leaves the needs-human queue
-        assert client.get("/api/admin/enrichment/needs-human").json()["total"] == 0
-
-    def test_confirm_reads_subcategories_BACK_FROM_THE_ROW(self, client, db_conn):
-        """A confirmation changes no labels, so it must report the ones the row
-        still holds. `AdminEnrichmentCorrectionResponse.subcategories` defaults
-        to None, so an omitted SELECT column reported `null` on a row carrying
-        real labels — indistinguishable from "never evaluated"."""
-        _seed_flagged_job(db_conn, category="software_engineering", level="senior",
-                          subcategories=["backend", "full_stack"],
-                          subcategory_source="classify")
-        resp = client.post("/api/admin/enrichment/jobs/src-a/q-1/confirm")
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["subcategories"] == ["backend", "full_stack"]
-
-    def test_confirm_reports_null_for_a_never_evaluated_row(self, client, db_conn):
-        """The other half: `null` still has to mean null, not `[]`."""
-        _seed_flagged_job(db_conn, category="software_engineering", level="senior")
-        resp = client.post("/api/admin/enrichment/jobs/src-a/q-1/confirm")
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["subcategories"] is None
-
-    def test_confirm_without_proposed_labels_409(self, client, db_conn):
-        # A demoted needs_human row has NULL facets — nothing to validate.
-        _seed_flagged_job(db_conn)
-        resp = client.post("/api/admin/enrichment/jobs/src-a/q-1/confirm")
-        assert resp.status_code == 409, resp.text
-        assert "Correct" in resp.json()["detail"]
-
-        # untouched: still flagged, no decision recorded, still in the queue
-        cur = db_conn.cursor()
-        cur.execute(
-            "SELECT needs_human, human_corrected_at, human_decision FROM job_enrichment "
-            "WHERE source_id='src-a' AND job_listing_id='q-1'"
-        )
-        row = cur.fetchone()
-        assert row["needs_human"] is True
-        assert row["human_corrected_at"] is None
-        assert row["human_decision"] is None
-        assert client.get("/api/admin/enrichment/needs-human").json()["total"] == 1
-
-    def test_confirm_unknown_job_404(self, client, db_conn):
-        resp = client.post("/api/admin/enrichment/jobs/ghost-src/ghost-id/confirm")
-        assert resp.status_code == 404
+    def test_subcategories_tie_break_on_slug(self, client, db_conn):
+        for i, slug in enumerate(("sales", "recruiting", "legal_compliance", "sales")):
+            _seed_label(db_conn, f"t-{i}", category="business_ops", subcategories=[slug])
+        subs = client.get(self.URL).json()["categories"][0]["subcategories"]
+        assert [s["slug"] for s in subs] == ["sales", "legal_compliance", "recruiting"]
 
 
-class TestAdminEnrichmentTicks:
-    _PAYLOAD = {
-        "tick_uuid": "tick-admin-1",
-        "started_at": "2026-07-08T10:00:00+00:00",
-        "ended_at": "2026-07-08T10:05:00+00:00",
-        "status": "ok",
-        "counters": {"claimed": 5, "classified": 5, "sent": 5},
-        "duration_s": 300.0,
-        "taxonomy_version": "v2+abc",
-        "knobs": {"judge_scope": "low_confidence"},
-        "stage_timings": [{"stage": "classify", "ms": 1000, "items": 5, "retries": 0}],
-        "scorecard": {"category_accuracy": 0.91},
-    }
+def _ids(body):
+    return [r["jobListingId"] for r in body["rows"]]
 
-    def test_ticks_series_and_latest_scorecard(self, client, db_conn):
-        from api.services.enrichment_monitor import record_tick
 
-        record_tick(db_conn, self._PAYLOAD)
-        resp = client.get("/api/admin/enrichment/ticks?windowHours=168")
+class TestAdminEnrichmentJobs:
+    URL = "/api/admin/enrichment/jobs"
+
+    def test_lists_every_decider_label_by_default(self, client, db_conn):
+        _seed_mixed(db_conn)
+        resp = client.get(self.URL)
         assert resp.status_code == 200, resp.text
         body = resp.json()
-        # started_at is in the past relative to the test clock — it may fall
-        # outside a small window, so we asked for the max (168h) and only assert
-        # scorecard/knobs behavior plus row shape when present.
-        assert body["latestScorecard"] == {"category_accuracy": 0.91}
-        assert body["latestScorecardTickUuid"] == "tick-admin-1"
-        assert body["latestKnobs"] == {"judge_scope": "low_confidence"}
+        # Least sure first; the corrected row is listed (it is labelled).
+        assert _ids(body) == ["d-fixed", "d-lo", "d-below", "d-at", "d-hi"]
+        assert body["total"] == 5
+        assert (body["limit"], body["offset"], body["threshold"]) == (25, 0, 0.7)
 
-    def test_health_last_tick(self, client, db_conn):
-        from api.services.enrichment_monitor import record_tick
+    def test_low_only(self, client, db_conn):
+        _seed_mixed(db_conn)
+        body = client.get(self.URL, params={"lowOnly": "true"}).json()
+        assert _ids(body) == ["d-lo", "d-below"]
+        assert body["total"] == 2
+        body = client.get(self.URL, params={"lowOnly": "false"}).json()
+        assert body["total"] == 5
 
-        record_tick(db_conn, dict(self._PAYLOAD, status="error"))
-        body = client.get("/api/admin/enrichment/health").json()
-        assert body["lastTickUuid"] == "tick-admin-1"
-        assert body["lastTickStatus"] == "error"
+    def test_row_shape(self, client, db_conn):
+        _seed_label(
+            db_conn, "r-1", category="software_engineering", level="senior",
+            confidence=0.29, reasoning=_reasoning(category_p="0.99", level_p="0.29"),
+            subcategories=["backend", "full_stack"], subcategory_confidence=0.81,
+            tags=["python", "go"], first_seen_at="2026-11-12T16:10:31+00:00",
+        )
+        row = client.get(self.URL).json()["rows"][0]
+        assert row == {
+            "sourceId": "src-a",
+            "jobListingId": "r-1",
+            "title": "Title r-1",
+            "company": "acme",
+            "url": "https://example.com/r-1",
+            "category": "software_engineering",
+            "level": "senior",
+            "subcategories": ["backend", "full_stack"],   # order kept, primary first
+            "subcategoryConfidence": 0.81,
+            "shownSubcategory": "backend",                # the primary
+            "shownSubcategoryConfidence": 0.81,
+            "tags": ["go", "python"],
+            "classifyConfidence": 0.29,
+            "categoryConfidence": 0.99,
+            "levelConfidence": 0.29,
+            "classifyReasoning": _reasoning(category_p="0.99", level_p="0.29"),
+            "enrichedAt": row["enrichedAt"],
+            "humanCorrectedAt": None,
+            "firstSeenAt": row["firstSeenAt"],
+        }
+        assert datetime.fromisoformat(row["enrichedAt"]) == datetime(
+            2026, 11, 1, tzinfo=timezone.utc
+        )
+        assert datetime.fromisoformat(row["firstSeenAt"]) == datetime(
+            2026, 11, 12, 16, 10, 31, tzinfo=timezone.utc
+        )
 
+    def test_corrected_rows_say_so(self, client, db_conn):
+        _seed_label(db_conn, "c-1", confidence=0.3, corrected=True)
+        row = client.get(self.URL).json()["rows"][0]
+        assert datetime.fromisoformat(row["humanCorrectedAt"]) == datetime(
+            2026, 11, 2, tzinfo=timezone.utc
+        )
 
-class TestAdminEnrichmentRecent:
-    def test_recent_rows(self, client, db_conn):
-        _seed_flagged_job(db_conn)
-        resp = client.get("/api/admin/enrichment/recent")
+    def test_null_subcategories_stay_null_and_empty_stays_empty(self, client, db_conn):
+        _seed_label(db_conn, "s-null", confidence=0.1)
+        _seed_label(db_conn, "s-empty", confidence=0.2, subcategories=[],
+                    subcategory_confidence=0.4)
+        rows = {r["jobListingId"]: r for r in client.get(self.URL).json()["rows"]}
+        assert rows["s-null"]["subcategories"] is None
+        assert rows["s-empty"]["subcategories"] == []
+        # Nothing to show for either, even with a stale stored number.
+        for r in rows.values():
+            assert (r["shownSubcategory"], r["shownSubcategoryConfidence"]) == (None, None)
+
+    def test_company_is_the_display_name_with_the_id_as_fallback(self, client, db_conn):
+        """A custom board's id is `u-…`, which tells the admin nothing. The
+        owner's rename wins, then the derived name, then the raw id when there
+        is no companies row at all."""
+        _insert_company(db_conn, "u-4pbocf3o0k")
+        _insert_company(db_conn, "u-renamed")
+        cur = db_conn.cursor()
+        cur.execute("UPDATE companies SET display_name = 'Oracle' WHERE id = 'u-4pbocf3o0k'")
+        cur.execute(
+            "UPDATE companies SET display_name = 'Derived', "
+            "user_display_name = 'My Name' WHERE id = 'u-renamed'"
+        )
+        db_conn.commit()
+        _seed_label(db_conn, "n-1", confidence=0.1, company="u-4pbocf3o0k")
+        _seed_label(db_conn, "n-2", confidence=0.2, company="u-renamed")
+        _seed_label(db_conn, "n-3", confidence=0.3, company="no-row-co")
+        rows = client.get(self.URL).json()["rows"]
+        assert [r["company"] for r in rows] == ["Oracle", "My Name", "no-row-co"]
+
+    def test_unparseable_reasoning_gives_null_confidences(self, client, db_conn):
+        _seed_label(db_conn, "u-1", confidence=0.4, reasoning="because")
+        row = client.get(self.URL).json()["rows"][0]
+        assert row["categoryConfidence"] is None
+        assert row["levelConfidence"] is None
+        assert row["classifyReasoning"] == "because"
+
+    def test_category_filter(self, client, db_conn):
+        _seed_mixed(db_conn)
+        _seed_label(db_conn, "b-2", category="business_ops", confidence=0.1)
+        body = client.get(self.URL, params={"category": "business_ops"}).json()
+        assert _ids(body) == ["b-2", "d-below", "d-at"]
+        assert body["total"] == 3
+        body = client.get(
+            self.URL, params={"category": "business_ops", "lowOnly": "true"}
+        ).json()
+        assert (_ids(body), body["total"]) == (["b-2", "d-below"], 2)
+        # Well-formed but unknown: an empty page, not an error.
+        body = client.get(self.URL, params={"category": "astronaut"}).json()
+        assert (body["rows"], body["total"]) == ([], 0)
+
+    def _seed_ops(self, db_conn):
+        """Business Ops jobs where Accounting is the primary, the
+        second slug, absent, or listed without a parseable number."""
+        ops = "business_ops"
+
+        def line(subs):
+            return f"decider r3: category business_ops 0.95; level mid 0.90; subcategories {subs}"
+
+        _seed_label(db_conn, "ac-primary", category=ops, confidence=0.9,
+                    subcategories=["accounting"], subcategory_confidence=0.85,
+                    reasoning=line("accounting 0.85"))
+        # Second slug: shows ITS 0.40, not the primary's 0.90.
+        _seed_label(db_conn, "ac-second", category=ops, confidence=0.6,
+                    subcategories=["sales", "accounting"], subcategory_confidence=0.9,
+                    reasoning=line("sales 0.90, accounting 0.40"))
+        # Listed after a `?` item and before a shipped note.
+        _seed_label(db_conn, "ac-third", category=ops, confidence=0.5,
+                    subcategories=["recruiting", "accounting"],
+                    subcategory_confidence=None,
+                    reasoning=line("recruiting ?, accounting 0.62 (shipped ['recruiting'])"))
+        # The slug only appears in the shipped note / with `?` / not at all.
+        _seed_label(db_conn, "ac-note", category=ops, confidence=0.4,
+                    subcategories=["accounting"], subcategory_confidence=0.7,
+                    reasoning=line("sales 0.70 (shipped ['accounting'])"))
+        _seed_label(db_conn, "ac-qmark", category=ops, confidence=0.3,
+                    subcategories=["accounting"],
+                    reasoning=line("accounting ?"))
+        _seed_label(db_conn, "ac-garbage", category=ops, confidence=0.2,
+                    subcategories=["accounting"], reasoning="because")
+        # Other Business Ops rows: a sales-only job and two with none.
+        _seed_label(db_conn, "sales-only", category=ops, confidence=0.1,
+                    subcategories=["sales"], subcategory_confidence=0.5,
+                    reasoning=line("sales 0.50"))
+        _seed_label(db_conn, "none-null", category=ops, confidence=0.35)
+        _seed_label(db_conn, "none-empty", category=ops, confidence=0.75, subcategories=[])
+
+    def _get(self, client, **params):
+        resp = client.get(self.URL, params=params)
         assert resp.status_code == 200, resp.text
-        rows = resp.json()["rows"]
-        assert len(rows) == 1
-        assert rows[0]["jobListingId"] == "q-1"
-        assert rows[0]["needsHuman"] is True
-        # Evidence fields ride along so the dashboard can show the agent's
-        # rationale and open the correction editor from any recent row.
-        assert rows[0]["classifyReasoning"] == "because"
-        assert rows[0]["judgeNotes"] == "ambiguous level"
-        assert rows[0]["judgeConfidence"] == 0.5
-        assert "url" in rows[0]
+        return resp.json()
+
+    def test_subcategory_filter_matches_either_slot(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", subcategory="accounting")
+        assert set(_ids(body)) == {"ac-primary", "ac-second", "ac-third", "ac-note",
+                                   "ac-qmark", "ac-garbage"}
+        assert body["total"] == 6
+        assert {r["shownSubcategory"] for r in body["rows"]} == {"accounting"}
+
+    def test_selected_subcategory_shows_its_own_probability(self, client, db_conn):
+        self._seed_ops(db_conn)
+        rows = {
+            r["jobListingId"]: r["shownSubcategoryConfidence"]
+            for r in self._get(
+                client, category="business_ops", subcategory="accounting"
+            )["rows"]
+        }
+        assert rows == {
+            "ac-primary": 0.85, "ac-second": 0.4, "ac-third": 0.62,
+            # Not in the list, `?`, garbage: NULL, never the primary's number.
+            "ac-note": None, "ac-qmark": None, "ac-garbage": None,
+        }
+
+    def test_subcategory_sort_both_ways_nulls_last(self, client, db_conn):
+        self._seed_ops(db_conn)
+        sel = {"category": "business_ops", "subcategory": "accounting",
+               "sort": "subcategory"}
+        up = _ids(self._get(client, **sel, dir="asc"))
+        down = _ids(self._get(client, **sel, dir="desc"))
+        assert up[:3] == ["ac-second", "ac-third", "ac-primary"]
+        assert down[:3] == ["ac-primary", "ac-third", "ac-second"]
+        # NULLs last both ways, tied, so newest posted first then the key.
+        assert up[3:] == down[3:] == ["ac-garbage", "ac-note", "ac-qmark"]
+
+    def test_subcategory_sort_without_a_selection_uses_the_primary(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", sort="subcategory", dir="desc")
+        ids = _ids(body)
+        # Stored primary confidences: ac-second 0.9, ac-primary 0.85,
+        # ac-note 0.7, sales-only 0.5; the rest have none.
+        assert ids[:4] == ["ac-second", "ac-primary", "ac-note", "sales-only"]
+        assert set(ids[4:]) == {"ac-third", "ac-qmark", "ac-garbage", "none-null",
+                                "none-empty"}
+        shown = {r["jobListingId"]: r["shownSubcategory"] for r in body["rows"]}
+        assert (shown["ac-second"], shown["none-null"]) == ("sales", None)
+
+    def test_no_subcategory(self, client, db_conn):
+        self._seed_ops(db_conn)
+        body = self._get(client, category="business_ops", noSubcategory="true")
+        assert _ids(body) == ["none-null", "none-empty"]
+        body = self._get(client, category="business_ops", noSubcategory="true",
+                         lowOnly="true")
+        assert _ids(body) == ["none-null"]
+
+    def test_score_sort_both_ways(self, client, db_conn):
+        _seed_label(db_conn, "o-60", confidence=0.6)
+        _seed_label(db_conn, "o-10", confidence=0.1)
+        _seed_label(db_conn, "o-50-old", confidence=0.5,
+                    first_seen_at="2026-09-01T00:00:00+00:00")
+        _seed_label(db_conn, "o-50-new", confidence=0.5,
+                    first_seen_at="2026-11-20T00:00:00+00:00")
+        _seed_label(db_conn, "o-none", confidence=None)
+        assert _ids(self._get(client)) == _ids(self._get(client, sort="score", dir="asc"))
+        assert _ids(self._get(client, sort="score", dir="asc")) == [
+            "o-10", "o-50-new", "o-50-old", "o-60", "o-none",
+        ]
+        assert _ids(self._get(client, sort="score", dir="desc")) == [
+            "o-60", "o-50-new", "o-50-old", "o-10", "o-none",
+        ]
+
+    def test_posted_sort_both_ways(self, client, db_conn):
+        _seed_label(db_conn, "p-mid", first_seen_at="2026-10-15T00:00:00+00:00")
+        _seed_label(db_conn, "p-new", first_seen_at="2026-11-20T00:00:00+00:00")
+        _seed_label(db_conn, "p-old", first_seen_at="2026-09-01T00:00:00+00:00")
+        _seed_label(db_conn, "p-tie-b", source_id="src-b",
+                    first_seen_at="2026-10-15T00:00:00+00:00")
+        assert _ids(self._get(client, sort="posted", dir="desc")) == [
+            "p-new", "p-tie-b", "p-mid", "p-old",
+        ]
+        assert _ids(self._get(client, sort="posted", dir="asc")) == [
+            "p-old", "p-mid", "p-tie-b", "p-new",
+        ]
+
+    @pytest.mark.parametrize("sort", ["score", "subcategory", "posted"])
+    @pytest.mark.parametrize("direction", ["asc", "desc"])
+    def test_paging_over_ties_is_stable(self, client, db_conn, sort, direction):
+        """Every title-only label is exactly 0.5 and many jobs share a posted
+        date. Without the primary-key tail, OFFSET paging over ties repeats
+        some rows and hides others."""
+        keys = [("src-b", "t-1"), ("src-a", "t-3"), ("src-a", "t-1"),
+                ("src-b", "t-0"), ("src-a", "t-2")]
+        for source_id, job_id in keys:
+            _seed_label(db_conn, job_id, source_id=source_id, confidence=0.5)
+        seen = []
+        for offset in (0, 2, 4):
+            body = self._get(client, sort=sort, dir=direction, limit=2, offset=offset)
+            assert body["total"] == 5
+            seen.extend((r["sourceId"], r["jobListingId"]) for r in body["rows"])
+        assert sorted(seen) == sorted(keys)
+        one_page = self._get(client, sort=sort, dir=direction, limit=5)
+        assert seen == [(r["sourceId"], r["jobListingId"]) for r in one_page["rows"]]
+
+    def test_bad_params_422(self, client, db_conn):
+        for params in (
+            {"category": "Business-Ops"}, {"category": "a" * 41},
+            {"category": "drop table"}, {"limit": 0}, {"limit": 101},
+            {"offset": -1}, {"sort": "title"}, {"sort": "first_seen_at desc"},
+            {"dir": "up"}, {"dir": "desc; drop table job_listings"},
+            {"lowOnly": "maybe"}, {"subcategory": "Sales"},
+        ):
+            assert client.get(self.URL, params=params).status_code == 422, params
+
+    def test_impossible_selections_422(self, client, db_conn):
+        for params in (
+            # A subcategory needs its own category.
+            {"subcategory": "sales"},
+            {"category": "software_engineering", "subcategory": "sales"},
+            {"category": "business_ops", "subcategory": "astronaut"},
+            {"category": "astronaut", "subcategory": "sales"},
+            # "No subcategory" needs a category that has them.
+            {"noSubcategory": "true"},
+            {"category": "product_manager", "noSubcategory": "true"},
+            # Not both.
+            {"category": "business_ops", "subcategory": "sales", "noSubcategory": "true"},
+        ):
+            resp = client.get(self.URL, params=params)
+            assert resp.status_code == 422, params
+            assert isinstance(resp.json()["detail"], str), params
+
+    def test_the_old_low_confidence_route_is_gone(self, client, db_conn):
+        assert client.get("/api/admin/enrichment/low-confidence").status_code == 404
 
 
 class TestPublicSettings:
@@ -1081,23 +1217,32 @@ class TestJobFacets:
 
         The prod equivalent is
         `curl .../api/jobs/facets | jq '[.subcategories|length,(.categories|length)]'`
-        returning `[17, 6]`.
+        returning `[40, 6]`.
         """
         body = client.get("/api/jobs/facets").json()
 
         assert set(body) >= {"categories", "levels", "subcategories"}
         subs = body["subcategories"]
-        assert len(subs) == 17
+        assert len(subs) == 40
         assert len(body["categories"]) == 6
         assert "project_manager" not in [c["slug"] for c in body["categories"]]
 
-        # `parentSlug` on THIS dimension is a GROUPING edge — uniformly the one
-        # parent category — and must never be fed to the client's LEVEL
+        # `parentSlug` on THIS dimension is a GROUPING edge — the category each
+        # row belongs to — and must never be fed to the client's LEVEL
         # expansion builder, where the same field name means something else.
-        assert [s["parentSlug"] for s in subs] == ["software_engineering"] * 17
-
-        # Ordered by sort_order, contiguous 0..16.
-        assert [s["sortOrder"] for s in subs] == list(range(17))
-        assert [s["slug"] for s in subs] == sorted(s["slug"] for s in subs)
-        assert subs[1]["slug"] == "backend"
-        assert subs[1]["label"] == "Backend"
+        # Ordered by sort_order, contiguous 0..39, grouped by category.
+        assert [s["sortOrder"] for s in subs] == list(range(40))
+        parents = [s["parentSlug"] for s in subs]
+        assert parents == (
+            ["software_engineering"] * 19 + ["hardware_engineer"] * 8
+            + ["growth"] * 4 + ["business_ops"] * 9
+        )
+        swe = [s["slug"] for s in subs if s["parentSlug"] == "software_engineering"]
+        assert swe == sorted(swe)
+        assert subs[2]["slug"] == "backend"
+        assert subs[2]["label"] == "Backend"
+        by_slug = {s["slug"]: s["label"] for s in subs}
+        assert by_slug["program_project_mgmt"] == "Program & Project Management"
+        assert by_slug["embedded_systems"] == "Embedded Systems"
+        assert (by_slug["finance"], by_slug["accounting"]) == ("Finance", "Accounting")
+        assert "finance_accounting" not in by_slug

@@ -69,32 +69,47 @@ describe('/api/admin serverless function', () => {
     );
   });
 
-  it('forwards every list query param (limit, offset, sort, sortDir, subcategory)', async () => {
+  it('forwards every list query param (paging, selection, switch, sort)', async () => {
     // The admin tables keep their whole view in the query string: the page,
-    // the size and the order. A proxy that dropped one would answer 200 with
-    // the wrong rows (the default sort, page 1) and no error anywhere.
-    mockReq.query = {
-      path: ['enrichment', 'needs-human'],
+    // the size, the selection and the sort. A proxy that dropped one would
+    // answer 200 with the wrong rows (page 1, every category, least sure
+    // first) and no error anywhere.
+    const view = {
       limit: '25',
       offset: '50',
-      sort: 'judge_confidence',
-      sortDir: 'asc',
-      subcategory: 'backend',
+      category: 'business_ops',
+      subcategory: 'accounting',
+      noSubcategory: 'false',
+      lowOnly: 'true',
+      sort: 'subcategory',
+      dir: 'desc',
     };
+    mockReq.query = { path: ['enrichment', 'jobs'], ...view };
     fetchMock.mockResolvedValue(mockJsonResponse(200, { rows: [], total: 0 }));
 
     await handler(mockReq as VercelRequest, mockRes as VercelResponse);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const target = new URL(fetchMock.mock.calls[0][0] as string);
-    expect(target.pathname).toBe('/api/admin/enrichment/needs-human');
-    expect(Object.fromEntries(target.searchParams)).toEqual({
-      limit: '25',
-      offset: '50',
-      sort: 'judge_confidence',
-      sortDir: 'asc',
-      subcategory: 'backend',
-    });
+    expect(target.pathname).toBe('/api/admin/enrichment/jobs');
+    expect(Object.fromEntries(target.searchParams)).toEqual(view);
+  });
+
+  it.each([
+    'enrichment/health',
+    'enrichment/needs-human',
+    'enrichment/ticks',
+    'enrichment/recent',
+    'enrichment/jobs/greenhouse_api/q-1/confirm',
+    // Replaced by `enrichment/jobs` (every labelled job, `lowOnly` narrows).
+    'enrichment/low-confidence',
+  ])('refuses the retired enrichment route %s without calling the backend', async (path) => {
+    mockReq.query = { path };
+
+    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockRes.status).toHaveBeenCalledWith(404);
   });
 
   it('forwards the Authorization header to the backend', async () => {
@@ -259,15 +274,12 @@ runProxyAllowlistGuard({
     ['locations/problem-jobs', '/api/admin/locations/problem-jobs'],
     ['locations/re-normalize-all', '/api/admin/locations/re-normalize-all'],
     ['locations/reverse', '/api/admin/locations/reverse'],
-    ['enrichment/health', '/api/admin/enrichment/health'],
-    ['enrichment/needs-human', '/api/admin/enrichment/needs-human'],
-    ['enrichment/recent', '/api/admin/enrichment/recent'],
-    ['enrichment/ticks', '/api/admin/enrichment/ticks'],
+    ['enrichment/summary', '/api/admin/enrichment/summary'],
+    ['enrichment/jobs', '/api/admin/enrichment/jobs'],
     [
       'enrichment/jobs/greenhouse:openai/q-1/correct',
       '/api/admin/enrichment/jobs/greenhouse:openai/q-1/correct',
     ],
-    ['enrichment/jobs/custom:u-x/q-1/confirm', '/api/admin/enrichment/jobs/custom:u-x/q-1/confirm'],
     [
       'enrichment/jobs/custom:u-x/q-1/reenrich',
       '/api/admin/enrichment/jobs/custom:u-x/q-1/reenrich',

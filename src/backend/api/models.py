@@ -84,10 +84,8 @@ class JobListingResponse(BaseModel):
     last_seen_at: datetime
     consecutive_misses: int = Field(ge=0)
     details_scraped: bool
-    # External enrichment facets (job-enricher). All optional — NULL/absent for
-    # jobs not yet enriched. The enrichment flag gates claiming in /pending, NOT
-    # this response, so a row enriched while the flag was on keeps serializing
-    # its facets even after the flag is turned back off.
+    # Enrichment facets (written by tasks/enrich_pending.py). All optional —
+    # NULL/absent for jobs not yet enriched.
     category: str | None = None            # job_categories.slug
     level: str | None = None               # job_levels.slug (see the new_grad⊂entry hierarchy)
     tags: list[str] = Field(default_factory=list)
@@ -897,9 +895,8 @@ class OnboardingRequest(BaseModel):
     whatever was answered before it, so a skipped body can still carry
     answers. The four lists are bounded and deduped exactly like
     ``SavedFiltersUpdateRequest``, because they land in the same
-    ``user_saved_filters`` columns. ``subcategory`` is saved only when
-    ``software_engineering`` is among ``category`` (the service drops it
-    otherwise).
+    ``user_saved_filters`` columns. A ``subcategory`` slug is saved only when
+    its own category is among ``category`` (the service drops it otherwise).
 
     ``company_category`` follows the saved-filters PUT's exception: omitted (or
     ``null``) keeps the stored value, so an SPA built before step 4 still
@@ -1044,24 +1041,21 @@ class LocationSearchResult(BaseModel):
     remote_scope: str | None = None
 
 
-# --- External enrichment (POST /results) request models ----------------------
+# --- Enrichment result + tick models (tasks/enrich_pending.py) ----------------
 #
-# The job-enricher laptop POSTs enrichment results to
-# /api/internal/enrichment/results. These models validate that external,
-# untrusted body at the trust boundary. All accept snake_case field names (the
-# enricher's wire format) via ``populate_by_name`` alongside the camelCase alias.
-#
-# CRITICAL isolation rule: only the ENVELOPE is validated at the FastAPI
-# boundary (``EnrichmentResultsBody`` — a ``BaseModel`` whose ``results`` field is
-# a ``list[Any]``), and each ITEM is validated INSIDE the per-row SAVEPOINT in the
-# router. That keeps a single bad item confined to ``failed[]`` instead of 422-ing
-# the whole batch, while a mis-keyed or non-object envelope still 422s up front.
+# The backend Decider task validates each result through ``EnrichmentResultItem``
+# before ``apply_result()``, and each run's tick through ``EnrichmentMetricsBody``
+# before ``record_tick()``. They began as the laptop enricher's wire format, so
+# they accept snake_case field names via ``populate_by_name`` alongside the
+# camelCase alias. Each item is validated INSIDE the task's per-row SAVEPOINT, so
+# one bad item fails only that row.
 
 
 class JudgeVerdict(BaseModel):
-    """The laptop judge's verdict for one result item. All fields optional so an
-    absent/partial ``judge`` object never fails item validation — the writer
-    reads ``needs_human`` to decide the publish gate."""
+    """The judge's verdict for one result item (the Decider task never judges:
+    it sends ``judged=False``). All fields optional so an absent/partial
+    ``judge`` object never fails item validation — the writer reads
+    ``needs_human`` to decide the publish gate."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -1070,33 +1064,6 @@ class JudgeVerdict(BaseModel):
     passed: bool | None = None
     confidence: float | None = None
     notes: str | None = None
-
-
-class EnrichmentLocationItem(BaseModel):
-    """DOCUMENTATION ONLY — the Contract-of-Record shape of one ``locations[]``
-    element. It is deliberately NOT used to validate ``EnrichmentResultItem``:
-    that field is typed ``list[Any]`` so BOTH a value-type-malformed location
-    (e.g. ``confidence: "high"``) AND a NON-DICT element (``["Berlin"]``,
-    ``[None]``, ``[123]``) are carried through unchanged and degraded by
-    ``CanonicalLocation(**loc)`` inside the writer's ``enr_loc`` savepoint
-    ("labels persisted, location skipped + warned"), rather than routing the
-    whole item to ``failed[]``. ``CanonicalLocation`` is the sole strict arbiter;
-    enforcing primitive types — or even ``dict``-ness (``list[dict[str, Any]]``,
-    which raises Pydantic ``dict_type`` on a non-dict) — here would instead fail
-    the whole item on a bad location (reversing F2's "location degrades
-    independently" intent). Kept as a typed reference of the fields the enricher
-    sends.
-    """
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    canonical_name: str | None = None
-    kind: str | None = None
-    city: str | None = None
-    region: str | None = None
-    country: str | None = None
-    remote_scope: str | None = None
-    confidence: float | None = None
 
 
 class EnrichmentResultItem(BaseModel):
@@ -1111,19 +1078,19 @@ class EnrichmentResultItem(BaseModel):
     fail validation → per-row ``failed[]`` inside the SAVEPOINT.
 
     ``category`` / ``level`` stay ``str | None`` (NOT a strict ``Literal``): the
-    writer's ``_valid()`` soft-nulls an out-of-taxonomy slug so a laptop-side
-    taxonomy drift degrades to "unlabelled", never a 422/dropped batch (CR-3).
+    writer's ``_valid()`` soft-nulls an out-of-taxonomy slug so taxonomy drift
+    degrades to "unlabelled", never a failed row (CR-3).
 
-    ``locations`` is typed ``list[Any]`` (NOT ``list[dict[str, Any]]`` and NOT
-    ``EnrichmentLocationItem``) so BOTH a value-malformed location AND a NON-DICT
-    location element (``["Berlin"]``, ``[None]``, ``[123]``) are carried through
-    item validation and degraded by ``CanonicalLocation(**loc)`` in the writer's
-    ``enr_loc`` savepoint — a non-dict splat raises ``TypeError`` there, so the
-    location is skipped + warned while the row stays ``written``/``done``
-    (F2/F10/F12). ``CanonicalLocation`` is the sole strict arbiter; a stricter
-    type here (even ``dict``) would instead route the WHOLE item to ``failed[]``
-    at ``model_validate`` (Pydantic ``dict_type``), discarding the good
-    ``category``/``level``/``tags`` and re-opening the F2 reclaim churn.
+    ``locations`` is typed ``list[Any]`` (NOT ``list[dict[str, Any]]``) so BOTH a
+    value-malformed location AND a NON-DICT location element (``["Berlin"]``,
+    ``[None]``, ``[123]``) are carried through item validation and degraded by
+    ``CanonicalLocation(**loc)`` in the writer's ``enr_loc`` savepoint — a
+    non-dict splat raises ``TypeError`` there, so the location is skipped + warned
+    while the row stays ``written``/``done`` (F2/F10/F12). ``CanonicalLocation``
+    is the sole strict arbiter; a stricter type here (even ``dict``) would instead
+    route the WHOLE item to ``failed[]`` at ``model_validate`` (Pydantic
+    ``dict_type``), discarding the good ``category``/``level``/``tags`` and
+    re-opening the F2 reclaim churn.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -1140,7 +1107,7 @@ class EnrichmentResultItem(BaseModel):
     raw_location: str | None = None
     locations: list[Any] = Field(default_factory=list)
     judge: JudgeVerdict | None = None
-    # SWE subcategories, three fields, one contract.
+    # Subcategories, three fields, one contract.
     #
     # WHY THESE HAVE TO EXIST AT ALL: this model has NO `extra='forbid'`, so
     # Pydantic's default `ignore` accepts an unknown `subcategories` key and
@@ -1169,75 +1136,10 @@ class EnrichmentResultItem(BaseModel):
     subcategory_source: str | None = None
 
 
-class EnrichmentResultsBody(BaseModel):
-    """Envelope for POST /results: ``{"results": [...]}``.
-
-    ``results`` is REQUIRED (no default): a mis-keyed body (``{}``,
-    ``{"items": [...]}``) must 422 up front rather than silently return
-    ``200 {"written": 0}`` — with the enricher ignoring ``failed[]`` (CR-1) an
-    envelope-key drift would otherwise look like success. An explicit
-    ``{"results": []}`` is still accepted (a no-op poll).
-
-    The element type stays ``list[Any]`` — the top-level shape is validated here,
-    but each element is validated into an ``EnrichmentResultItem`` INSIDE the
-    per-row SAVEPOINT (router) so a null / non-dict / schema-invalid element lands
-    in ``failed[]`` and never 422s or 500s the whole batch.
-    """
-
-    results: list[Any]
-
-
-class SubcategoryResultItem(BaseModel):
-    """One row of the BULK subcategory drain (POST /enrichment/subcategories).
-
-    ``extra='forbid'``, UNLIKE ``EnrichmentResultItem``, and the difference is
-    deliberate. That model has a legacy fleet — an older enricher posting a key
-    this backend has not learned about must degrade, not fail. This endpoint has
-    exactly ONE client and no legacy fleet, so an unknown key (``category``,
-    ``tags``, a typo) is a client bug that must fail LOUDLY. The alternative is
-    the specific failure mode this whole endpoint exists to avoid: a 200 reporting
-    ``written: N`` while nothing of consequence was written.
-
-    ``subcategories`` is typed ``Any`` on purpose (same reasoning as
-    ``EnrichmentResultItem``): the WRITER is the sole arbiter, and a malformed
-    value must degrade with a warning rather than route the row to ``failed[]``.
-
-    The ``= None`` default does NOT mean "absent reads as null": the key may not
-    be absent on this endpoint (§1.2 B). ``model_dump()`` cannot tell the two
-    apart, so the ROUTER pops the key when ``model_fields_set`` reports it
-    unset, and the writer's ``_UNSET`` guard then fails the row into
-    ``failed[]``. Drop that pop and an item with no ``subcategories`` key NULLs
-    an existing array and its source while reporting ``written: 1``.
-    """
-
-    model_config = ConfigDict(
-        alias_generator=to_camel, populate_by_name=True, extra="forbid"
-    )
-
-    job_listing_id: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
-    source_id: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
-    subcategories: Any = None
-    subcategory_confidence: float | None = None
-    subcategory_source: str | None = None
-    taxonomy_version: str | None = None
-
-
-class SubcategoryResultsBody(BaseModel):
-    """Envelope for POST /enrichment/subcategories: ``{"items": [...]}``.
-
-    Mirrors ``EnrichmentResultsBody``: ``items`` is REQUIRED (no default) so a
-    mis-keyed body 422s up front instead of returning ``200 {"written": 0}``,
-    while the ELEMENT type stays ``list[Any]`` and each element is validated
-    inside the per-row SAVEPOINT so one bad element lands in ``failed[]``.
-    """
-
-    items: list[Any]
-
-
 class EnrichmentTickCounters(BaseModel):
-    """Per-tick pipeline counters pushed by the enricher. All default 0 so a
-    partial counters object degrades to zeros instead of failing the push —
-    metrics are best-effort observability, never a write path worth 422-ing."""
+    """Per-tick pipeline counters. All default 0 so a partial counters object
+    degrades to zeros — ticks are best-effort observability, never a write path
+    worth failing."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -1253,13 +1155,12 @@ class EnrichmentTickCounters(BaseModel):
 
 
 class EnrichmentMetricsBody(BaseModel):
-    """Body for POST /api/internal/enrichment/metrics — one enricher tick
-    snapshot (see docs/enrichment/HANDOFF.md §3 and the enricher's
-    ``cli metrics-push``). Idempotent on ``tick_uuid`` (re-push upserts).
+    """One enrichment tick snapshot — the row ``record_tick()`` writes to
+    ``enrichment_ticks`` for the admin page (idempotent on ``tick_uuid``).
 
     Size caps (``knobs`` ≤ 2 KB, ``stage_timings`` ≤ 20 rows, ``scorecard``
-    ≤ 16 KB when JSON-encoded) bound what an internal-key holder can persist
-    per row; the payloads land in JSONB and are echoed to the admin UI.
+    ≤ 16 KB when JSON-encoded) bound what one row can hold; the payloads land
+    in JSONB and are echoed to the admin UI.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -1308,11 +1209,11 @@ class FacetOption(BaseModel):
     #                        frontend builds its client-side level expansion
     #                        from exactly this, so entry ⊇ new_grad stays
     #                        data-driven end to end.
-    #   * job_subcategories -> a GROUPING edge. Every row's parent is
-    #                        'software_engineering', and it exists so the
+    #   * job_subcategories -> a GROUPING edge: the category the row belongs
+    #                        to (one of the four with subcategories), so the
     #                        dropdown can render a tree. It must NEVER be fed
     #                        into the level-expansion builder, which would turn
-    #                        one category selection into seventeen subcategories.
+    #                        one category selection into all its subcategories.
     #   * job_categories  -> always NULL (the query selects `NULL AS parent_slug`).
     parent_slug: str | None = None
 
@@ -1390,60 +1291,102 @@ class JobSearchResponse(BaseModel):
     meta: JobSearchMeta | None = None
 
 
-# --- Enrichment MONITOR models (admin oversight of the pull pipeline) ---------
+# --- Enrichment MONITOR models (admin oversight of the labelling pipeline) ----
 
 
-class AdminEnrichmentHealthResponse(BaseModel):
-    """Health snapshot for the admin enrichment page
-    (GET /api/admin/enrichment/health)."""
+class AdminEnrichmentCount(BaseModel):
+    """A labelled count and how many of those are low confidence."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    schema_present: bool
-    enabled: bool
-    # OPEN jobs by COALESCE(enrichment_status,'unenriched'). Keys:
-    # unenriched | claimed | done | needs_human (absent => 0).
-    open_by_status: dict[str, int]
-    # Of the unenriched OPEN rows, how many the /pending claim query could
-    # actually hand out (description present, allowlist respected). The gap
-    # (unenriched - eligible) is permanently invisible to the enricher — the
-    # dark-vs-idle distinction the bare 'unenriched' count can't make.
-    eligible_unenriched: int = Field(ge=0)
-    stale_claims: int = Field(ge=0)
-    claim_ttl_minutes: int = Field(ge=0)
-    # Open, un-corrected needs-human queue depth (the actionable number, unlike
-    # the internal /health's raw job_enrichment.needs_human count which includes
-    # CLOSED jobs and already-corrected rows).
-    needs_human_open: int = Field(ge=0)
-    human_corrected_total: int = Field(ge=0)
-    # --- Subcategory coverage: the number the 90% reveal is read off ---------
-    #
-    # `swe_open_total` is OPEN + enrichment_category='software_engineering'. It
-    # MUST use the same definition as the backfill's PARAM_BACKFILL_DENOMINATOR,
-    # or the tile and the backfill disagree about what 90% means.
-    swe_open_total: int = Field(default=0, ge=0)
-    # EVALUATED rows (`enrichment_subcategories IS NOT NULL`), NOT non-empty
-    # ones — `'{}'` is a legitimate terminal answer. The non-empty definition
-    # asymptotes near 91% and can never cross the 90% threshold.
-    swe_subcategorized: int = Field(default=0, ge=0)
-    # The non-empty subset, reported separately so both numbers are visible.
-    swe_subcategory_labelled: int = Field(default=0, ge=0)
-    # Persisted slugs absent from job_subcategories — the compensating control
-    # for the array having no FK. MUST BE PERMANENTLY 0.
-    subcategory_unknown_slugs: int = Field(default=0, ge=0)
-    last_enriched_at: datetime | None = None
-    last_enriched_age_s: float | None = None
-    # Latest pushed tick (enrichment_ticks); all None when nothing pushed yet.
-    last_tick_uuid: str | None = None
-    last_tick_status: str | None = None
-    last_tick_started_at: datetime | None = None
-    last_tick_age_s: float | None = None
-    last_tick_drift_suspected: bool = False
-    # Aggregates over the trailing window (default 24h): enriched throughput
-    # from job_enrichment, tick error count from enrichment_ticks.
-    window_hours: int = Field(ge=1)
-    enriched_in_window: int = Field(ge=0)
-    error_ticks_in_window: int = Field(ge=0)
+    labelled: int = Field(ge=0)
+    low_confidence: int = Field(ge=0)
+
+
+class AdminEnrichmentSubcategoryCount(AdminEnrichmentCount):
+    """One subcategory of a category. A job with two subcategories counts in
+    both, so a category's subcategories can add up to more than it."""
+
+    slug: str
+
+
+class AdminEnrichmentCategoryCount(AdminEnrichmentCount):
+    """One category's slice of the summary. Every count is OPEN jobs labelled
+    by the current labeller (the backend Decider task)."""
+
+    slug: str
+    # Only subcategories with labelled jobs, most first. `[]` for a category
+    # that has none (Product Manager, Data Scientist).
+    subcategories: list[AdminEnrichmentSubcategoryCount] = Field(default_factory=list)
+    # Its jobs whose array is NULL or empty. `None` (not zero) means the
+    # category has no subcategories at all, so there is nothing to drill into.
+    no_subcategory: AdminEnrichmentCount | None = None
+
+
+class AdminEnrichmentSummaryResponse(BaseModel):
+    """GET /api/admin/enrichment/summary. `labelled` and `low_confidence` are
+    the sums of `categories`; `threshold` is the bar a label is low below."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    open_total: int = Field(ge=0)
+    labelled: int = Field(ge=0)
+    low_confidence: int = Field(ge=0)
+    threshold: float
+    categories: list[AdminEnrichmentCategoryCount]
+
+
+class AdminEnrichmentJobRow(BaseModel):
+    """One Decider-labelled job (job_enrichment ⋈ job_listings)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    source_id: str
+    job_listing_id: str
+    title: str | None = None
+    # The company's display name (the owner's rename first); the raw id only
+    # when there is no companies row.
+    company: str | None = None
+    url: str | None = None
+    category: str | None = None              # published facet (job_listings)
+    level: str | None = None
+    # ORDERED (index 0 = primary), tri-state. Nullable, never
+    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
+    # nothing applies) are different facts.
+    subcategories: list[str] | None = None
+    # The PRIMARY subcategory's probability, as stored.
+    subcategory_confidence: float | None = None
+    # The subcategory the row shows, and the number the `subcategory` sort
+    # orders by: the selected subcategory and ITS probability (parsed from
+    # `classify_reasoning`) when the request names one, else the primary and
+    # `subcategory_confidence`. Null when the row has no subcategory.
+    shown_subcategory: str | None = None
+    shown_subcategory_confidence: float | None = None
+    tags: list[str] = Field(default_factory=list)
+    # The lower of the two below (clamped to 0.5 for a title-only label).
+    classify_confidence: float | None = None
+    # Parsed out of `classify_reasoning`; None when absent or unparseable.
+    category_confidence: float | None = None
+    level_confidence: float | None = None
+    classify_reasoning: str | None = None
+    enriched_at: datetime | None = None
+    # Set when an admin corrected the labels. A corrected row is never low
+    # confidence, whatever its model score says.
+    human_corrected_at: datetime | None = None
+    # When the job was posted (the effective posted date; the recency sort).
+    first_seen_at: datetime
+
+
+class AdminEnrichmentJobsResponse(BaseModel):
+    """GET /api/admin/enrichment/jobs — one page of labelled jobs."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    rows: list[AdminEnrichmentJobRow]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+    threshold: float
 
 
 class AdminSettingRow(BaseModel):
@@ -1521,134 +1464,6 @@ class AdminSubcategoryResetResponse(BaseModel):
     applied: int = Field(ge=0)
 
 
-class AdminEnrichmentNeedsHumanRow(BaseModel):
-    """One needs-human queue row (job_enrichment ⋈ job_listings)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    source_id: str
-    job_listing_id: str
-    title: str | None = None
-    company: str | None = None
-    url: str | None = None
-    job_status: str | None = None            # job_listings.status (OPEN/CLOSED)
-    enrichment_status: str | None = None
-    category: str | None = None              # published facet (job_listings)
-    level: str | None = None
-    # ORDERED (index 0 = primary), tri-state. Nullable, never
-    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
-    # nothing applies) are different facts and the triage UI renders them
-    # differently.
-    subcategories: list[str] | None = None
-    subcategory_confidence: float | None = None
-    tags: list[str] = Field(default_factory=list)
-    clean_description: str | None = None
-    classify_confidence: float | None = None
-    classify_reasoning: str | None = None
-    taxonomy_version: str | None = None
-    judged: bool = False
-    judge_passed: bool | None = None
-    judge_confidence: float | None = None
-    judge_notes: str | None = None
-    enriched_at: datetime | None = None
-    human_corrected_at: datetime | None = None
-    human_corrected_by: str | None = None
-    human_decision: str | None = None        # NULL | 'corrected' | 'confirmed_correct'
-
-
-class AdminEnrichmentNeedsHumanResponse(BaseModel):
-    """GET /api/admin/enrichment/needs-human — paginated queue."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    rows: list[AdminEnrichmentNeedsHumanRow]
-    total: int = Field(ge=0)
-    limit: int = Field(ge=1)
-    offset: int = Field(ge=0)
-
-
-class AdminEnrichmentTickRow(BaseModel):
-    """One pushed tick (GET /api/admin/enrichment/ticks)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    tick_uuid: str
-    started_at: datetime
-    ended_at: datetime | None = None
-    status: str
-    notes: str | None = None
-    claimed: int = 0
-    cleaned: int = 0
-    classified: int = 0
-    judged: int = 0
-    corrected: int = 0
-    needs_human: int = 0
-    sent: int = 0
-    errors: int = 0
-    nulled_facets: int = 0
-    duration_s: float | None = None
-    taxonomy_version: str | None = None
-    stage_timings: list[dict[str, Any]] | None = None
-    heartbeat_age_s: float | None = None
-    drift_suspected: bool = False
-    received_at: datetime | None = None
-
-
-class AdminEnrichmentTicksResponse(BaseModel):
-    """GET /api/admin/enrichment/ticks — trailing-window tick series plus the
-    latest pushed scorecard/knobs (returned once, not per row, to keep the
-    series light)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    ticks: list[AdminEnrichmentTickRow]
-    window_hours: int = Field(ge=1)
-    latest_scorecard: dict[str, Any] | None = None
-    latest_scorecard_tick_uuid: str | None = None
-    latest_knobs: dict[str, Any] | None = None
-
-
-class AdminEnrichmentRecentRow(BaseModel):
-    """One recently-enriched job (GET /api/admin/enrichment/recent)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    source_id: str
-    job_listing_id: str
-    title: str | None = None
-    company: str | None = None
-    url: str | None = None
-    enrichment_status: str | None = None
-    category: str | None = None
-    level: str | None = None
-    # ORDERED (index 0 = primary), tri-state. Nullable, never
-    # `default_factory=list` — `null` (never evaluated) and `[]` (evaluated,
-    # nothing applies) are different facts and the triage UI renders them
-    # differently.
-    subcategories: list[str] | None = None
-    subcategory_confidence: float | None = None
-    tags: list[str] = Field(default_factory=list)
-    classify_confidence: float | None = None
-    classify_reasoning: str | None = None
-    judged: bool = False
-    judge_passed: bool | None = None
-    judge_confidence: float | None = None
-    judge_notes: str | None = None
-    taxonomy_version: str | None = None
-    needs_human: bool = False
-    human_corrected_at: datetime | None = None
-    human_decision: str | None = None        # NULL | 'corrected' | 'confirmed_correct'
-    enriched_at: datetime | None = None
-
-
-class AdminEnrichmentRecentResponse(BaseModel):
-    """GET /api/admin/enrichment/recent — latest enrichment writes."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    rows: list[AdminEnrichmentRecentRow]
-
-
 class AdminEnrichmentCorrectionRequest(BaseModel):
     """Body for POST /api/admin/enrichment/jobs/{source_id}/{job_id}/correct.
 
@@ -1693,7 +1508,7 @@ class AdminEnrichmentCorrectionRequest(BaseModel):
 
 
 class AdminEnrichmentCorrectionResponse(BaseModel):
-    """Result of a correct / confirm / re-enrich action."""
+    """Result of a correct / re-enrich action."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 

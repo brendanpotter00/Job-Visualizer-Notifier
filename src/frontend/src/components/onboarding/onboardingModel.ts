@@ -1,5 +1,5 @@
 import { ROUTES } from '../../config/routes';
-import { SUBCATEGORY_PARENT_SLUG } from '../../constants/enrichment';
+import { SOFTWARE_ENGINEERING_SLUG } from '../../constants/enrichment';
 import type {
   CompleteOnboardingArgs,
   OnboardingAnswers,
@@ -78,7 +78,7 @@ export const EMPTY_ANSWERS: OnboardingAnswers = {
 export function toRequestAnswers(draft: OnboardingAnswers): OnboardingAnswers {
   return {
     category: [...draft.category],
-    subcategory: draft.category.includes(SUBCATEGORY_PARENT_SLUG) ? [...draft.subcategory] : [],
+    subcategory: draft.category.includes(SOFTWARE_ENGINEERING_SLUG) ? [...draft.subcategory] : [],
     level: [...draft.level],
     locations: [...draft.locations],
     companyCategory: [...(draft.companyCategory ?? [])],

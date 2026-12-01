@@ -231,6 +231,19 @@ class TestPostOnboarding:
         assert row["subcategory"] == []
         assert row["category"] == ["product_manager"]
 
+    def test_each_subcategory_is_kept_only_with_its_own_category(self, client, db_conn):
+        """`sales` needs Business Ops, `backend` needs SWE; an unknown slug has
+        no category, so it is dropped too."""
+        resp = client.post(
+            "/api/users/onboarding",
+            json={
+                "category": ["business_ops", "growth"],
+                "subcategory": ["sales", "backend", "ai_ml", "product_marketing"],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["savedFilters"]["subcategory"] == ["sales", "product_marketing"]
+
     def test_subcategory_is_dropped_with_no_category(self, client, db_conn):
         resp = client.post("/api/users/onboarding", json={"subcategory": ["backend"]})
         assert resp.status_code == 200

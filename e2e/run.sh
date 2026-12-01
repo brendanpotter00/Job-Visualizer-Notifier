@@ -31,12 +31,6 @@ if [ -z "$SECTION" ]; then
   echo "  company-categories   \$0, unconditionally. The Company type filter: own stack on" >&2
   echo "                       :8208/:3208, own database, nine seeded rows. No LLM, no" >&2
   echo "                       browser hour, PostHog off, the browser fenced to 127.0.0.1." >&2
-  echo "  enricher             \$0, unconditionally. Real enricher CLI + wrapper against a" >&2
-  echo "                       real backend on :8207 and a STUB ollama on :8215 (never" >&2
-  echo "                       :11434). --enricher-ref <ref> runs another version." >&2
-  echo "  enricher-cutover     \$0, no network: the enricher cutover + its merge watcher in a" >&2
-  echo "                       sandbox (fake HOME, stub launchd/gh/send.sh, local remotes)." >&2
-  echo "                       No stack, no ports. Also runs in GitHub CI." >&2
   echo >&2
   echo "the verify-onesecondswe skill is the \$0 front door to the same features:" >&2
   echo "  .claude/skills/verify-onesecondswe/helpers/name_search.sh   (\$0; --live ~\$0.27)" >&2
@@ -81,12 +75,6 @@ case "$SECTION" in
   company-categories)
     echo "run.sh: COST — \$0, unconditionally. Nine seeded rows against its own stack; no LLM" \
          "call, no Browserbase session, no PostHog event, no host but 127.0.0.1." ;;
-  enricher)
-    echo "run.sh: COST — \$0, unconditionally. The enricher's model is a deterministic stub" \
-         "on loopback; no claude, no real ollama, no Browserbase, a blank Anthropic key." ;;
-  enricher-cutover)
-    echo "run.sh: COST — \$0, unconditionally, and no network: local file remotes, uv offline," \
-         "stub launchctl/gh/send.sh. It never touches the real HOME, launchd or app/." ;;
 esac
 
 # `company-name-search` brings its own runner and hands off BEFORE anything below
@@ -137,20 +125,6 @@ fi
 # filters), ports :8208/:3208, lock and flags (`--keep-up`).
 if [ "$SECTION" = "company-categories" ]; then
   exec bash "$SCRIPT_DIR/company-categories/run.sh" "$@"
-fi
-
-# `enricher` owns its database, its backend port, a stub model, a throwaway
-# enricher checkout and its own flags (`--keep-up`, `--enricher-ref`); it has
-# no frontend and no boards.
-if [ "$SECTION" = "enricher" ]; then
-  exec bash "$SCRIPT_DIR/enricher/run.sh" "$@"
-fi
-
-# `enricher-cutover` needs no stack at all: every case builds its own sandboxed
-# "machine" (fake HOME, stub launchd, local remotes) around the real cutover and
-# watcher scripts. It owns its lock and flags (`--keep`).
-if [ "$SECTION" = "enricher-cutover" ]; then
-  exec bash "$SCRIPT_DIR/enricher-cutover/run.sh" "$@"
 fi
 
 FAST=0

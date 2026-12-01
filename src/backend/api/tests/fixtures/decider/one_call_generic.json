@@ -1,0 +1,108 @@
+{
+ "model": "pplx-decider-v1.3",
+ "answers": {
+  "category": {
+   "type": "choice",
+   "choice": "software_engineering",
+   "confidence": 0.9858917790958961,
+   "probabilities": {
+    "software_engineering": 0.9882431492465801,
+    "hardware_engineer": 0.0016107873622964904,
+    "product_manager": 0.0013458670677412932,
+    "data_scientist": 0.0012434439733414483,
+    "growth": 0.0005644837321983008,
+    "business_ops": 0.0069922686178421935
+   }
+  },
+  "level": {
+   "type": "choice",
+   "choice": "mid",
+   "confidence": 0.9932831502331165,
+   "probabilities": {
+    "intern": 0.0006282521244835527,
+    "new_grad": 0.001250992233073591,
+    "entry": 0.00114257943848096,
+    "mid": 0.9942427001998143,
+    "senior": 0.0009792685383689752,
+    "senior_plus": 0.0009668481486516744,
+    "manager": 0.0007893593171268064
+   }
+  },
+  "sub__software_engineering": {
+   "type": "choice",
+   "choice": "none",
+   "confidence": 0.9872226359747714,
+   "probabilities": {
+    "none": 0.9878615041760329,
+    "ai_engineering": 0.0014235497752715205,
+    "ai_research": 0.0006182315019487042,
+    "backend": 0.0023902999048977733,
+    "data_engineering": 0.0004952972196274179,
+    "devops_sre": 0.0004173251779190941,
+    "embedded_systems": 0.00028329099795804374,
+    "forward_deployed": 0.0002679887591762825,
+    "frontend": 0.0005717166904010559,
+    "full_stack": 0.000465142712552777,
+    "growth_engineering": 0.00024607397274264135,
+    "infrastructure_platform": 0.0006318241121695994,
+    "low_level_systems": 0.0002486291411219332,
+    "ml_engineering": 0.0003272862508971663,
+    "mobile": 0.00032678988155199727,
+    "product_engineering": 0.002293388296837416,
+    "qa_testing": 0.0003153314259758767,
+    "quantitative": 0.0002711889735701735,
+    "robotics_autonomy": 0.0002873419396436674,
+    "security": 0.0002577990897041146
+   }
+  },
+  "sub__hardware_engineer": {
+   "type": "choice",
+   "choice": "none",
+   "confidence": 0.7444897030310266,
+   "probabilities": {
+    "none": 0.7728797360275791,
+    "manufacturing_process": 0.01031229802949398,
+    "electrical_hardware": 0.12168854783444541,
+    "mechanical": 0.004286769264197037,
+    "silicon_design": 0.01591306905575601,
+    "hardware_test": 0.01855872041467804,
+    "silicon_verification": 0.0063297151451819425,
+    "systems_engineering": 0.04584458828177778,
+    "rf_wireless": 0.004186555946890637
+   }
+  },
+  "sub__business_ops": {
+   "type": "choice",
+   "choice": "none",
+   "confidence": 0.8707912682062463,
+   "probabilities": {
+    "none": 0.8851477939611079,
+    "sales": 0.004886889011449602,
+    "customer_success_support": 0.006717201459146451,
+    "solutions_engineering": 0.05273463107431756,
+    "program_project_mgmt": 0.03826231218738723,
+    "legal_compliance": 0.003389912682667061,
+    "finance": 0.0013728819251571196,
+    "accounting": 0.0013728819251571196,
+    "supply_chain_procurement": 0.0035244573234235843,
+    "recruiting": 0.0025910384501864414
+   }
+  },
+  "sub__growth": {
+   "type": "choice",
+   "choice": "none",
+   "confidence": 0.6984241969769186,
+   "probabilities": {
+    "none": 0.7587393575815349,
+    "demand_gen_field": 0.025664099471405674,
+    "product_marketing": 0.05032877374321677,
+    "brand_content_comms": 0.13672692357723423,
+    "performance_lifecycle": 0.028540845626608507
+   }
+  }
+ },
+ "usage": {
+  "input_tokens": 2196,
+  "output_tokens": 0
+ }
+}

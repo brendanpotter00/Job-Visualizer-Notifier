@@ -44,6 +44,7 @@ from psycopg2.extensions import connection as Connection
 from ..config import Settings, settings
 from .email_digest_selection import DigestJob, UserSearchFilters
 from .email_tokens import mint_click_token, mint_unsubscribe_token
+from .job_search import subcategory_whole_categories
 
 _API_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = _API_DIR / "templates"
@@ -238,13 +239,16 @@ def company_phrase(jobs: Sequence[DigestJob]) -> str:
 def _subject_label(filters: UserSearchFilters, labels: TaxonomyLabels) -> str | None:
     """One subcategory, else one category, else no label.
 
-    A subcategory names the email only while it narrows every listed job: with
-    a non-SWE category also selected, those jobs skip the subcategory filter,
-    so "backend" would be wrong for them.
+    A subcategory names the email only while it narrows every listed job: a
+    selected category the slug does not belong to stays whole
+    (``subcategory_whole_categories``), so with Product Manager also selected
+    "backend" would be wrong for the PM jobs.
     """
     categories = filters.categories or []
     subcategories = filters.subcategories or []
-    if len(subcategories) == 1 and set(categories) <= {"software_engineering"}:
+    if len(subcategories) == 1 and not subcategory_whole_categories(
+        categories, subcategories
+    ):
         return labels.subcategory(subcategories[0])
     if len(categories) == 1:
         return labels.category(categories[0])

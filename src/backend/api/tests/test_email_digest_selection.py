@@ -611,6 +611,46 @@ def test_a_role_that_skips_the_subcategory_filter_skips_its_confidence(
     assert result.matched_count == 3
 
 
+def test_a_non_swe_subcategory_needs_a_confident_subcategory_too(db_conn, seed_taxonomy):
+    """Every category has specialties now. Business Ops + Sales narrows Business
+    Ops to Sales jobs, so a Sales label is what those jobs matched on and the
+    bar checks it. Adding Software Engineering keeps that category whole: its
+    rows match by category and skip the subcategory confidence."""
+    user_id = _user(db_conn)
+    sales = {"category": "business_ops", "subcategories": ["sales"]}
+    _job(db_conn, "sure-sales", subcategory_confidence=0.95, **sales)
+    _job(db_conn, "rule-sales", subcategory_confidence=None, **sales)
+    _job(db_conn, "unsure-sales", subcategory_confidence=0.3, **sales)
+    _job(db_conn, "swe", subcategories=["backend"], subcategory_confidence=0.3)
+
+    only_sales = _candidates(
+        db_conn,
+        user_id,
+        replace(_no_filters(), categories=["business_ops"], subcategories=["sales"]),
+        include_matched=True,
+    )
+    with_swe = _candidates(
+        db_conn,
+        user_id,
+        replace(
+            _no_filters(),
+            categories=["software_engineering", "business_ops"],
+            subcategories=["sales"],
+        ),
+    )
+
+    assert sorted(_ids(only_sales.jobs)) == ["rule-sales", "sure-sales"]
+    assert only_sales.matched_count == 3
+    assert only_sales.dropped_by_confidence == 1
+    assert {j.job_id: j.clears_bar for j in only_sales.matched} == {
+        "sure-sales": True,
+        "rule-sales": True,
+        "unsure-sales": False,
+    }
+    assert sorted(_ids(with_swe.jobs)) == ["rule-sales", "sure-sales", "swe"]
+    assert with_swe.matched_count == 4
+
+
 def test_jobs_come_newest_first_and_limit_caps_the_list_not_the_counts(
     db_conn, seed_taxonomy
 ):

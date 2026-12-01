@@ -130,7 +130,8 @@ def test_sc05_the_facets_endpoint_publishes_the_children_regardless_of_the_flag(
         "The facets endpoint is not the reveal switch."
     )
     parents = {option.get("parentSlug") for option in body["subcategories"]}
-    assert parents == {fixtures.SWE_CATEGORY}, (
-        f"every subcategory must hang off {fixtures.SWE_CATEGORY!r}; got parents "
+    assert parents == set(fixtures.EXPECTED_SUBCATEGORIES_BY_CATEGORY), (
+        "the subcategories must hang off "
+        f"{sorted(fixtures.EXPECTED_SUBCATEGORIES_BY_CATEGORY)!r}; got parents "
         f"{parents!r}"
     )

@@ -408,8 +408,8 @@ labels the eval gate is built on.
   seeded at INSERT from the board's own posting date when the board publishes a real one,
   and from first sight when it does not. Set once and **preserved across close→reopen**
   (`upsert_job` ON CONFLICT keeps it; `database.py`). This is **the** recency field — order by
-  it for "freshest first" (the keyset ordering below; the `/api/internal/enrichment/pending`
-  claim orders `first_seen_at DESC`). The full rule — including why a relative bucket like
+  it for "freshest first" (the keyset ordering below; the enrichment claim,
+  `services/enrichment_claim.py`, orders `first_seen_at DESC`). The full rule — including why a relative bucket like
   Workday's `"Posted 30+ Days Ago"` counts as no date at all — is in
   **`scripts/AGENTS.md` § Job Lifecycle**.
 - **`last_seen_at`** (on **`job_freshness`**, NOT `job_listings` — see below) — last scrape
@@ -475,12 +475,14 @@ not a frontend redeploy.
   here is a **FILTER-EXPANSION** edge: `new_grad -> entry`, which is what makes
   "entry ⊇ new_grad" derivable from data on both sides.
 - **`job_subcategories`** — `slug` PK, `label`, `parent_slug` (FK → `job_categories.slug`,
-  NOT NULL, `'software_engineering'` on every row), `sort_order`. Seventeen SWE specialties.
+  NOT NULL: the category the row belongs to), `sort_order` (one dense order, grouped by
+  category). 40 rows: Software Engineering 19, Hardware 8, Growth 4, Business Ops 9
+  (`0b546c556b05`, which split `finance_accounting` into `finance` and `accounting`;
+  must equal `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`).
   ⚠ **`parent_slug` here is a GROUPING edge, not an expansion edge**, and must never be fed
-  into the level-expansion builder — doing so would turn one category selection into
-  seventeen subcategories. Deliberately unindexed (17 rows, one parent). **Ships EMPTY in
-  phase 1**: seeding it is what makes the public dropdown appear, so the seed is a
-  user-visible publish and lands with the UI.
+  into the level-expansion builder — doing so would turn one category selection into all
+  of its subcategories. Deliberately unindexed (40 rows). Seeding it is what makes the
+  public dropdown options appear, so a seed is a user-visible publish.
 
 ### `company_categories` / `company_category_members`
 The company types behind the Recent page's "Company type" filter (Big Tech, YC Alumni, ...).

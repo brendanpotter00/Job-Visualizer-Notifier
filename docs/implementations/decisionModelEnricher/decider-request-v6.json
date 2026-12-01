@@ -1,0 +1,60 @@
+{
+  "model": "pplx-decider-v1.3",
+  "state": {
+    "title": "<job title>",
+    "company": "<company>",
+    "department": "<department>",
+    "description": "<cleaned description, first 6,000 characters>"
+  },
+  "questions": {
+    "category": {
+      "type": "choice",
+      "instructions": "Pick the role's primary function: what the person is hired to produce day to day, not the team, company or product domain. Read the responsibilities, not just the title. 1) Any title with 'Scientist' (Data, Applied, Research, ML Scientist) is data_scientist. Machine learning and research engineers split on their main work: designing, training and evaluating models (modeling, prediction, research, alignment, reinforcement learning) is data_scientist; building the systems around models (pipelines, feature platforms, serving, ranking and recommendation infrastructure, MLOps, production integration) is software_engineering. Managers of ML engineering teams are software_engineering. 2) Forward-deployed, solutions or customer engineers are software_engineering when their main output is production code they write for customers; they are business_ops when they mainly demo, advise, scope or support. 3) Program, project, delivery and TPM roles coordinate rather than own product direction, so they are business_ops. 4) Marketing of any kind, including product marketing, is growth; a growth PM is product_manager. 5) Physical hardware and firmware for board bring-up are hardware_engineer. 6) 'Member of Technical Staff' is a house title: software_engineering unless its qualifier or the body points elsewhere (a TPM qualifier is business_ops; research or analyst work is data_scientist). 7) An engineering manager's category is the discipline they manage.",
+      "criteria": {
+        "software_engineering": "The core deliverable is software the person writes and commits: software, backend, frontend, full-stack, platform, infrastructure, mobile, SRE and security engineers; data and analytics engineers, and ML engineers who build the systems around models (pipelines, feature platforms, serving, ranking infrastructure, MLOps); forward-deployed or customer-facing engineers whose main output is production code; 'Member of Technical Staff' by default; managers of software teams.",
+        "hardware_engineer": "Designs, builds or validates physical hardware: electrical, mechanical, ASIC/FPGA/RTL, PCB, RF, firmware for board bring-up, hardware test and validation; managers of hardware teams.",
+        "product_manager": "Owns product direction, deciding what gets built and why (roadmap, requirements): product managers, technical PMs, product owners, growth PMs, including senior and principal PMs.",
+        "data_scientist": "The deliverable is models, research, experiments or analysis: data scientists, applied, research and ML scientists, quantitative researchers, machine learning or research engineers whose main work is designing, training and evaluating models, and analysts whose work is metric design, evaluations and A/B analysis.",
+        "growth": "Marketing: performance and paid marketing, demand generation, lifecycle/CRM/email, SEO and content, brand, social, events, product and customer marketing.",
+        "business_ops": "Everything else: sales, account executives, business development, partnerships, operations, supply chain and sourcing, finance, legal, HR, recruiting, customer success and support, technicians, program/project/TPM roles, solutions and sales engineers who mainly demo, advise or scope, data or BI analysts who report without production code, and non-technical rotational programs."
+      }
+    },
+    "level": {
+      "type": "choice",
+      "instructions": "Pick the most specific seniority tier, using evidence in this order. 1) A seniority word or grade in the title sets the tier, whatever the years of experience say: 'Senior' asking for 10+ years is still senior, and 'Staff' asking for 5 years is still senior_plus. 2) Only when the title has no seniority word, use the stated years of experience by its lower bound: '4+ years' is mid, '5+ years' is senior, '8+ years' is senior_plus; a years requirement under a 'Preferred' heading still counts. 3) With neither, choose mid. Difficulty, ownership, high-agency or mission language is never a seniority signal. 'Member of Technical Staff' alone is not a seniority signal (AMTS entry, SMTS senior, LMTS or PMTS senior_plus). When a posting lists two levels (for example 'Software Engineer II & Senior Software Engineer' or 'Senior/Staff'), choose the lower one. Internships and co-ops for current students are intern; full-time roles for recent graduates are new_grad; when unsure between new_grad and entry choose entry. Managing people beats IC seniority, but choose manager only when the title is Engineering Manager, 'Manager, <function>', 'Senior Manager, <function>', Director, Head of or VP, or the posting explicitly mentions direct reports or managing a team. 'Senior Manager, Product Management' is manager, while 'Senior Product Manager', 'Product Marketing Manager', 'Sourcing Manager', 'Program Lead' and 'Chief Engineer' are individual contributors judged by their seniority signals.",
+      "criteria": {
+        "intern": "Internship or co-op for a current student who returns to school afterward.",
+        "new_grad": "Full-time role specifically for recent graduates: 'New Grad', a graduation class year, university or campus program.",
+        "entry": "'Junior', 'Associate', Engineer I or grade I, or 0-2 years required, open to early-career people without requiring recent-grad status.",
+        "mid": "Engineer II or grade II, or about 2-4 years required, or no explicit seniority signal at all (the default).",
+        "senior": "'Senior', 'Sr.' or 'Lead' in the title, Engineer III or grade III and above, or about 5-7 years required when the title has no seniority word.",
+        "senior_plus": "'Staff', 'Principal', 'Distinguished', 'Fellow' or staff-scope 'Architect' in the title, or about 8+ years required when the title has no seniority word.",
+        "manager": "Manages people: Engineering Manager, 'Manager, <function>' or 'Senior Manager, <function>' titles, Director, Head of, VP, or a posting that says the role has direct reports. '<function> Manager' titles such as Product Manager, Account Manager, Marketing Manager, Program Manager or Customer Success Manager are individual contributors unless the posting says they manage people."
+      }
+    },
+    "subcategory": {
+      "type": "choice",
+      "instructions": "Assume this is a software engineering role. Which subcategory best describes what the person ships? Decide by the deliverable and who consumes the code, never by an AI mention or the company's mission. If the title names a specialty (Backend, Frontend, Full Stack, Mobile, iOS, Android, Data Engineer, SRE, DevOps, Security, ML Engineer, Product Engineer), that specialty is the answer. Backend serves the product's users; infrastructure_platform serves other engineers. A generic 'Software Engineer' with no stated specialty is none.",
+      "criteria": {
+        "none": "The posting doesn't say what kind of engineering it is, or it is a generic software engineering role. This is common and better than a guess.",
+        "ai_engineering": "Builds product features on a model it did not train: prompting, RAG, agents, evals, LLM integration. Not training models.",
+        "backend": "Server-side code for the product's own users or client apps: APIs, services, business logic, the request path.",
+        "data_engineering": "Moves and shapes data: pipelines, ETL, warehouses, streaming, data models. Output is tables, not request-serving services.",
+        "devops_sre": "Keeps other teams shipping and running: CI/CD, on-call, SLOs, reliability, observability, incident response.",
+        "embedded_systems": "Code compiled against hardware or a kernel: firmware, drivers, RTOS, kernel and systems-level work, silicon validation software.",
+        "forward_deployed": "Writes production code inside a named customer's environment.",
+        "frontend": "Owns UI only (web or desktop client, design systems) and does not own the server.",
+        "full_stack": "Explicitly owns both frontend and backend: the title or posting says full stack.",
+        "growth_engineering": "Ships code whose success metric is signups, activation, retention or revenue: funnels, onboarding, paywalls, running experiments. Needs a growth metric or 'Growth' in the title.",
+        "infrastructure_platform": "Code whose consumers are other engineers or services: internal platforms, developer tooling, cloud and distributed infrastructure, storage and compute.",
+        "ml_engineering": "Trains or fine-tunes models, or builds the systems that train and serve them (including inference serving and optimization); success is a model metric.",
+        "mobile": "Ships an iOS or Android app or a mobile SDK.",
+        "product_engineering": "Owns a named user-facing product surface end to end and decides what ships, beside or instead of a PM. Ownership boilerplate alone doesn't count.",
+        "qa_testing": "Software test coverage or test infrastructure: automation frameworks, QA engineering. Not hardware validation.",
+        "quantitative": "Trading systems, market data, execution, low-latency financial infrastructure. Not payments, billing or banking products.",
+        "robotics_autonomy": "Perception, planning, control or autonomy software that acts in the physical world.",
+        "security": "Security is the subject and the deliverable is code: appsec, cryptography, detection, security platforms."
+      }
+    }
+  }
+}

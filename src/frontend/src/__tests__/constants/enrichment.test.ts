@@ -6,6 +6,7 @@ import {
   FALLBACK_LEVELS,
   FALLBACK_SUBCATEGORIES,
   SUBCATEGORY_FILTER_EXPANSION,
+  SUBCATEGORY_PARENT_BY_SLUG,
 } from '../../constants/enrichment';
 
 /**
@@ -14,30 +15,60 @@ import {
  * cross-language pin against the committed oracle fixture the backend authors.
  */
 
-/** Label-alphabetical, which for this set is also slug-alphabetical. */
-const CANONICAL_SLUGS = [
-  'ai_engineering',
-  'backend',
-  'data_engineering',
-  'devops_sre',
-  'embedded_systems',
-  'forward_deployed',
-  'frontend',
-  'full_stack',
-  'growth_engineering',
-  'infrastructure_platform',
-  'ml_engineering',
-  'mobile',
-  'product_engineering',
-  'qa_testing',
-  'quantitative',
-  'robotics_autonomy',
-  'security',
-];
+/**
+ * Per category, label-alphabetical (also slug-alphabetical), categories in the
+ * job_categories order. Typed out by hand: the independence is the assertion.
+ */
+const CANONICAL_BY_PARENT: Record<string, string[]> = {
+  software_engineering: [
+    'ai_engineering',
+    'ai_research',
+    'backend',
+    'data_engineering',
+    'devops_sre',
+    'embedded_systems',
+    'forward_deployed',
+    'frontend',
+    'full_stack',
+    'growth_engineering',
+    'infrastructure_platform',
+    'low_level_systems',
+    'ml_engineering',
+    'mobile',
+    'product_engineering',
+    'qa_testing',
+    'quantitative',
+    'robotics_autonomy',
+    'security',
+  ],
+  hardware_engineer: [
+    'electrical_hardware',
+    'hardware_test',
+    'manufacturing_process',
+    'mechanical',
+    'rf_wireless',
+    'silicon_design',
+    'silicon_verification',
+    'systems_engineering',
+  ],
+  growth: ['brand_content_comms', 'demand_gen_field', 'performance_lifecycle', 'product_marketing'],
+  business_ops: [
+    'accounting',
+    'customer_success_support',
+    'finance',
+    'legal_compliance',
+    'program_project_mgmt',
+    'recruiting',
+    'sales',
+    'solutions_engineering',
+    'supply_chain_procurement',
+  ],
+};
+const CANONICAL_SLUGS = Object.values(CANONICAL_BY_PARENT).flat();
 
 describe('FALLBACK_SUBCATEGORIES', () => {
-  it('has exactly seventeen entries', () => {
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(17);
+  it('has exactly forty entries', () => {
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(40);
   });
 
   it('matches the canonical slug list IN ORDER', () => {
@@ -46,24 +77,31 @@ describe('FALLBACK_SUBCATEGORIES', () => {
     expect(FALLBACK_SUBCATEGORIES.map((o) => o.slug)).toEqual(CANONICAL_SLUGS);
   });
 
-  it('hangs every entry off software_engineering', () => {
-    expect(FALLBACK_SUBCATEGORIES.every((o) => o.parentSlug === 'software_engineering')).toBe(
-      true
-    );
+  it('hangs every entry off its own category', () => {
+    for (const [parent, slugs] of Object.entries(CANONICAL_BY_PARENT)) {
+      expect(
+        FALLBACK_SUBCATEGORIES.filter((o) => o.parentSlug === parent).map((o) => o.slug)
+      ).toEqual(slugs);
+    }
+    expect(SUBCATEGORY_PARENT_BY_SLUG['sales']).toBe('business_ops');
+    expect(SUBCATEGORY_PARENT_BY_SLUG['backend']).toBe('software_engineering');
+    expect(SUBCATEGORY_PARENT_BY_SLUG['not_a_slug']).toBeUndefined();
   });
 
-  it('carries sortOrder 0..16 with no gaps', () => {
+  it('carries sortOrder 0..39 with no gaps', () => {
     expect(FALLBACK_SUBCATEGORIES.map((o) => o.sortOrder)).toEqual(
-      Array.from({ length: 17 }, (_, i) => i)
+      Array.from({ length: 40 }, (_, i) => i)
     );
   });
 
-  it('is in ascending label order', () => {
-    // Verified true for this set: Fo < Fr < Fu < Gr, Da < De, Ma < Mo < Pr,
-    // Pr < QA, qa < qu.
-    const labels = FALLBACK_SUBCATEGORIES.map((o) => o.label);
-    const sorted = [...labels].sort((a, b) => a.localeCompare(b));
-    expect(labels).toEqual(sorted);
+  it('is in ascending label order within each category', () => {
+    for (const parent of Object.keys(CANONICAL_BY_PARENT)) {
+      const labels = FALLBACK_SUBCATEGORIES.filter((o) => o.parentSlug === parent).map(
+        (o) => o.label
+      );
+      const sorted = [...labels].sort((a, b) => a.localeCompare(b));
+      expect(labels).toEqual(sorted);
+    }
   });
 
   it('labels quantitative "Quantitative & Trading Systems"', () => {
@@ -117,12 +155,19 @@ describe('FACET_LABELS', () => {
     }
   });
 
-  it('resolves the two slugs whose label is not a de-underscored slug', () => {
+  it('resolves slugs whose label is not a de-underscored slug', () => {
     // These are exactly the cases where `slug.split('_').join(' ')` — the chip
     // fallback — would produce the wrong string, so they are what proves the
     // fold is being consulted at all.
     expect(FACET_LABELS['ai_engineering']).toBe('AI Engineering');
     expect(FACET_LABELS['ml_engineering']).toBe('Machine Learning');
+    expect(FACET_LABELS['program_project_mgmt']).toBe('Program & Project Management');
+  });
+
+  it('labels the two halves of the old Finance & Accounting', () => {
+    expect(FACET_LABELS['finance']).toBe('Finance');
+    expect(FACET_LABELS['accounting']).toBe('Accounting');
+    expect(FACET_LABELS['finance_accounting']).toBeUndefined();
   });
 
   it('still resolves category and level slugs', () => {

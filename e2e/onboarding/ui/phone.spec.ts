@@ -1,7 +1,7 @@
 // OB-U10 — the headline path on a 390x844 phone.
 //
 // What only a real phone-sized layout can show: the dialog covers the whole
-// screen; Back and Continue stay on screen at the bottom even with all 17
+// screen; Back and Continue stay on screen at the bottom even with all 19
 // specialties open above them; a chip keeps ONE width picked or not (the check
 // replaces padding, so a tap never reflows the row); the "Saved filters"
 // toast sits under the app bar, not over it; and on the list, at the narrowest
@@ -105,7 +105,7 @@ test.describe('OB-U10 phone', () => {
 
     await roleBox(dialog, HEADLINE_LABELS.role).tap();
     await expect(roleBox(dialog, HEADLINE_LABELS.role)).toBeChecked();
-    // All 17 specialties are open now; the footer must still be reachable.
+    // All 19 specialties are open now; the footer must still be reachable.
     await expect(chip(dialog, 'Security')).toBeAttached();
     await expectFooterReachable(page, dialog, 'Continue', 'Q1 with the specialties open');
     await tapKeepsWidth(page, chip(dialog, HEADLINE_LABELS.specialty), 'Backend specialty chip');

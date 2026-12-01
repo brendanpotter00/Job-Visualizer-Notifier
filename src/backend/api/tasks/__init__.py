@@ -25,5 +25,6 @@ from . import heartbeat  # noqa: F401  (registers heartbeat + cleanup periodic t
 from . import normalize_location  # noqa: F401  (registers task on app)
 from . import scan_unnormalized  # noqa: F401  (registers periodic task on app)
 from . import send_email_digest  # noqa: F401  (registers the daily email digest periodic task)
+from . import enrich_pending  # noqa: F401  (registers the backend Decider periodic task; runs when PERPLEXITY_API_KEY is set)
 
 __all__ = ["procrastinate_app"]

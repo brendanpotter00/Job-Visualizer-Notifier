@@ -1,0 +1,184 @@
+{
+ "verdicts": [
+  {
+   "job_listing_id": "8882616002",
+   "verdict": "B",
+   "why": "No seniority word in the title and 1+ years asked for, so it falls in the 0-2 year entry band; RTL design is hardware_engineer + silicon_design."
+  },
+  {
+   "job_listing_id": "8950289002",
+   "verdict": "A",
+   "why": "1+ years with no seniority word is entry, and the role is integration and test of sub-assemblies, so hardware_test fits; systems_engineering as primary is not supported."
+  },
+  {
+   "job_listing_id": "343927",
+   "verdict": "B",
+   "why": "A trailing '4' is not a seniority word in the guide, so mid is the default; it is plainly SRE."
+  },
+  {
+   "job_listing_id": "R1001486",
+   "verdict": "A",
+   "why": "'Engineer 4' is not a listed seniority word and there is no description, so mid is the default; it is mobile."
+  },
+  {
+   "job_listing_id": "R1006154",
+   "verdict": "A",
+   "why": "The guide maps a 'Senior Manager, <function>' title to manager, and the function is product management."
+  },
+  {
+   "job_listing_id": "R1006359",
+   "verdict": "neither",
+   "why": "The category should be product_manager (B is right there), but a 'Senior Manager, <function>' title is manager, and both answers say senior."
+  },
+  {
+   "job_listing_id": "R1004247",
+   "verdict": "neither",
+   "why": "Communications belongs in growth + brand_content_comms, but 'Senior' in the title makes it senior; A has mid and B has the wrong category."
+  },
+  {
+   "job_listing_id": "R1002493",
+   "verdict": "B",
+   "why": "'Senior' in the title sets the level to senior, and a project manager is business_ops + program_project_mgmt."
+  },
+  {
+   "job_listing_id": "R1006336",
+   "verdict": "A",
+   "why": "'Principal' in the title is senior_plus, and the role is project management."
+  },
+  {
+   "job_listing_id": "R1003764",
+   "verdict": "A",
+   "why": "'Principal' is senior_plus, and SEO marketing is growth + performance_lifecycle."
+  },
+  {
+   "job_listing_id": "5386949008",
+   "verdict": "A",
+   "why": "Internal IT support is plain IT, which the guide puts in business_ops with no subcategory, not customer-facing support; 7+ years with no seniority word is senior."
+  },
+  {
+   "job_listing_id": "375f9fc9-392e-4d0b-9a10-4b2013e05ad4",
+   "verdict": "B",
+   "why": "There is an explicit growth title and the success metrics are activation, retention and conversion, so growth_engineering applies alongside mobile; 3+ years is mid."
+  },
+  {
+   "job_listing_id": "57bbaedc-30c1-4f1d-b194-e32a6adf874c",
+   "verdict": "B",
+   "why": "The title says Growth and the mandate is activation, conversion and retention, so growth_engineering applies alongside mobile; 4+ years is mid."
+  }
+ ],
+ "changes": [
+  {
+   "job_listing_id": "5386949008",
+   "title": "IT Support Engineer ",
+   "from": {
+    "category": "business_ops",
+    "level": "senior",
+    "subcategories": [
+     "customer_success_support"
+    ]
+   },
+   "to": {
+    "category": "business_ops",
+    "level": "senior",
+    "subcategories": []
+   },
+   "why": "Internal IT support is plain IT, which the guide puts in business_ops with no subcategory, not customer-facing support; 7+ years with no seniority word is senior."
+  },
+  {
+   "job_listing_id": "R1002493",
+   "title": "Senior Associate, Project Manager (Social Innovation - Auto)",
+   "from": {
+    "category": "business_ops",
+    "level": "entry",
+    "subcategories": [
+     "program_project_mgmt"
+    ]
+   },
+   "to": {
+    "category": "business_ops",
+    "level": "senior",
+    "subcategories": [
+     "program_project_mgmt"
+    ]
+   },
+   "why": "'Senior' in the title sets the level to senior, and a project manager is business_ops + program_project_mgmt."
+  },
+  {
+   "job_listing_id": "R1006336",
+   "title": "Principal Associate, Project Manager - Retail Bank MAPS",
+   "from": {
+    "category": "business_ops",
+    "level": "entry",
+    "subcategories": [
+     "program_project_mgmt"
+    ]
+   },
+   "to": {
+    "category": "business_ops",
+    "level": "senior_plus",
+    "subcategories": [
+     "program_project_mgmt"
+    ]
+   },
+   "why": "'Principal' in the title is senior_plus, and the role is project management."
+  },
+  {
+   "job_listing_id": "R1003764",
+   "title": "Principal Associate, SEO/GEO Marketing Strategist | Retail Bank",
+   "from": {
+    "category": "growth",
+    "level": "entry",
+    "subcategories": [
+     "performance_lifecycle"
+    ]
+   },
+   "to": {
+    "category": "growth",
+    "level": "senior_plus",
+    "subcategories": [
+     "performance_lifecycle"
+    ]
+   },
+   "why": "'Principal' is senior_plus, and SEO marketing is growth + performance_lifecycle."
+  },
+  {
+   "job_listing_id": "8882616002",
+   "title": "ASIC Design Engineer (Silicon Engineering)",
+   "from": {
+    "category": "hardware_engineer",
+    "level": "mid",
+    "subcategories": [
+     "silicon_design"
+    ]
+   },
+   "to": {
+    "category": "hardware_engineer",
+    "level": "entry",
+    "subcategories": [
+     "silicon_design"
+    ]
+   },
+   "why": "No seniority word in the title and 1+ years asked for, so it falls in the 0-2 year entry band; RTL design is hardware_engineer + silicon_design."
+  },
+  {
+   "job_listing_id": "8950289002",
+   "title": "Integration & Test Engineer (Bus & Payload Sub-Assemblies)",
+   "from": {
+    "category": "hardware_engineer",
+    "level": "mid",
+    "subcategories": [
+     "systems_engineering",
+     "hardware_test"
+    ]
+   },
+   "to": {
+    "category": "hardware_engineer",
+    "level": "entry",
+    "subcategories": [
+     "hardware_test"
+    ]
+   },
+   "why": "1+ years with no seniority word is entry, and the role is integration and test of sub-assemblies, so hardware_test fits; systems_engineering as primary is not supported."
+  }
+ ]
+}

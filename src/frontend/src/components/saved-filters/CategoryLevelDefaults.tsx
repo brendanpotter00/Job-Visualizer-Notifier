@@ -17,7 +17,7 @@ export interface CategoryLevelDefaultsProps {
   onChangeCategory: (slugs: string[]) => void;
   onChangeLevel: (slugs: string[]) => void;
   /**
-   * SWE subcategory defaults. OPTIONAL, and that is deliberate rather than
+   * Subcategory defaults. OPTIONAL, and that is deliberate rather than
    * lazy: it lets this component land and typecheck on its own, before the
    * Saved Filters page has a `subcategory` field to give it and before the
    * backend column exists. With no handler the control degrades to exactly

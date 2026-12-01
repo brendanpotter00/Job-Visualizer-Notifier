@@ -26,7 +26,6 @@ from .routers import (
     email,
     feedback,
     features,
-    internal_enrichment,
     jobs,
     jobs_qa,
     jobs_search,
@@ -40,6 +39,7 @@ from .tasks.heartbeat import LANE_BULK as _LANE_BULK
 from .tasks.heartbeat import LANE_INTERACTIVE as _LANE_INTERACTIVE
 from .tasks.procrastinate_app import CUSTOM_ATS_FIRST_FETCH_QUEUE
 from .tasks.procrastinate_app import EMAIL_DIGEST_QUEUE
+from .tasks.procrastinate_app import ENRICHMENT_QUEUE
 from .tasks.procrastinate_app import RECIPE_FETCH_QUEUE
 from .tasks.procrastinate_app import ensure_schema_async
 from .migrations import apply_alembic_migrations_with_retry
@@ -114,6 +114,9 @@ _BULK_QUEUES: tuple[str, ...] = (
     # the task's Procrastinate `lock` plus the `email_digest_runs` row keep two
     # digest runs from ever overlapping.
     EMAIL_DIGEST_QUEUE,
+    # Backend Decider labelling (`tasks/enrich_pending.py`): one run a minute,
+    # one at a time, a no-op until PERPLEXITY_API_KEY is set.
+    ENRICHMENT_QUEUE,
 )
 
 # Interactive lane: reserved for work a human is actively watching a spinner
@@ -657,11 +660,6 @@ app.include_router(billing.router, prefix="/api/billing", tags=["billing"])
 # and Resend's webhook (called on Railway directly). No Vercel function proxies
 # them, and all three are exempt from X-Internal-Key (auth/internal_key.py).
 app.include_router(email.router, prefix="/api/email", tags=["email"])
-app.include_router(
-    internal_enrichment.router,
-    prefix="/api/internal/enrichment",
-    tags=["internal-enrichment"],
-)
 
 
 @app.exception_handler(Exception)

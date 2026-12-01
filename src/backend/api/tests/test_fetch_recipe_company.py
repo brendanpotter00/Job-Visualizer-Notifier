@@ -99,7 +99,7 @@ async def test_a_published_board_writes_the_recipe_namespace_not_the_custom_one(
 ) -> None:
     """THE namespace split, end to end.
 
-    ``recipe:<id>`` is not cosmetic. ``routers/internal_enrichment`` partitions the
+    ``recipe:<id>`` is not cosmetic. ``services/enrichment_claim`` partitions the
     enrichment queue on ``source_id LIKE 'custom:%'`` and reserves ~10% of every
     batch for that slice; a published board carrying a ``custom:`` id would silently
     ride the private-board fairness brake. The same prefix is also what

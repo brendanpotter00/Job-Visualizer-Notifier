@@ -1030,14 +1030,23 @@ def test_a_trailing_newline_in_a_subcategory_slug_is_a_422_not_a_silent_200(
     assert "subcategory" in _detail(resp)
 
 
-def test_more_than_twenty_subcategory_values_is_a_structural_400(client, db_conn):
-    """Every value here is well-formed, so only the CAP can be what rejected it."""
-    slugs = [f"sub{chr(ord('a') + n)}" for n in range(21)]
+def test_more_than_fifty_subcategory_values_is_a_structural_400(client, db_conn):
+    """Every value here is well-formed, so only the CAP can be what rejected it.
+    50, not the 20 of category/level: the tree offers 40 specialties."""
+    slugs = [f"sub{chr(ord('a') + n // 26)}{chr(ord('a') + n % 26)}" for n in range(51)]
 
     resp = client.get(SEARCH, params=[("subcategory", slug) for slug in slugs])
 
     assert resp.status_code == 400, resp.text
-    assert "at most 20" in _detail(resp)
+    assert "at most 50" in _detail(resp)
+
+
+def test_fifty_subcategory_values_are_accepted(client, db_conn):
+    slugs = [f"sub{chr(ord('a') + n // 26)}{chr(ord('a') + n % 26)}" for n in range(50)]
+
+    resp = client.get(SEARCH, params=[("subcategory", slug) for slug in slugs])
+
+    assert resp.status_code == 200, resp.text
 
 
 def test_duplicate_subcategory_values_dedupe_preserving_order(client, db_conn):
