@@ -590,6 +590,12 @@ class User(Base):
     daily_updates_enabled = Column(
         Boolean, nullable=False, server_default=text("true")
     )
+    # When ``daily_updates_enabled`` last actually changed (toggle or
+    # unsubscribe link; a write of the same value leaves it alone). NULL =
+    # never changed since this column was added, so an account that is still
+    # on its D5 default reads NULL. Deliberately NO server_default: a default
+    # would stamp every new account at INSERT as if it had changed.
+    daily_updates_changed_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("email", name="users_email_key"),
