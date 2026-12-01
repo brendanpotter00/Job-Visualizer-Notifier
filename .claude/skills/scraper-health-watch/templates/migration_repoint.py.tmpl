@@ -1,7 +1,8 @@
 # TEMPLATE for scraper-health-watch fix migrations. Copy to
 # src/backend/alembic/versions/<UTC %Y%m%d_%H%M%S>_{{REVISION}}_repoint_moved_boards.py
-# and fill every {{SLOT}}. Modeled on 20260730_120000_a7c31d9e0b46 (the merged
-# repoint-and-deactivate precedent) — read its docstring before deviating.
+# and fill every {{SLOT}}. Modeled on 20260730_120000_a7c31d9e0b46 (repoints)
+# and 20261201_021111_87e18dac1a0d (retirements = full purge) — read their
+# docstrings before deviating.
 """repoint moved job boards detected by scraper-health-watch on {{RUN_DATE}}
 
 Revision ID: {{REVISION}}
@@ -9,15 +10,15 @@ Revises: {{DOWN_REVISION}}
 Create Date: {{CREATE_DATE}}
 
 Hand-written data migration (the documented exception to the autogenerate-only
-rule). No schema change — UPDATEs against ``companies`` / ``job_listings`` only,
-so ``scripts/tests/integration/test_alembic_parity.py`` and ``db_models.py`` are
+rule). No schema change — UPDATEs for repoints, DELETEs for retirements, so ``scripts/tests/integration/test_alembic_parity.py`` and ``db_models.py`` are
 untouched.
 
 Why
 ---
 {{WHY — one paragraph per company: old board dead since <date> (<evidence:
 HTTP 404 / 200-empty>), found live at <ats>/<token> with <N> jobs. Cite the
-probe URLs. For soft-disables: where the board went and why it is unsupported.}}
+probe URLs. For retirements: where the board went and why it is unsupported or
+gone.}}
 
 Verified live API results at authoring time ({{RUN_DATE}})
 ----------------------------------------------------------
@@ -37,8 +38,9 @@ new migration.
 
 Expected prod rowcounts on first run (logged, not asserted)
 -----------------------------------------------------------
-{{EXPECTED_ROWCOUNTS — per company: 1 companies row repointed, N stale
-job_listings rows closed. From live read-only SELECT count(*) at authoring time.}}
+{{EXPECTED_ROWCOUNTS — per repointed company: 1 companies row repointed, N stale
+job_listings rows closed. Per retired company: 1 companies row and N job_listings
+rows (all statuses) DELETED. From live read-only SELECT count(*) at authoring time.}}
 
 - ``created_at`` is NOT touched (auto-enroll watermark).
 - ``provider_config`` is NOT touched unless the new ATS requires one.
@@ -48,10 +50,14 @@ job_listings rows closed. From live read-only SELECT count(*) at authoring time.
   status='OPEN') so it cannot touch other companies, incoming rows, or
   already-closed rows.
 - All operations are idempotent and safe to re-run.
+- RETIRED companies are DELETED, not disabled: the row, every job listing (and
+  its tags / enrichment / locations / freshness), scrape_runs, users' saved
+  company picks and category membership. IRREVERSIBLE — ``downgrade()`` does
+  not restore them. ``job_apply_clicks`` is kept (a click outlives its listing).
 
 The frontend counterpart (``companies.ts`` entries moved to the new ATS section;
-soft-disabled companies' entries + ``COMPANY_IDS`` members removed) ships in the
-same PR.
+retired companies' entries, ``COMPANY_IDS`` members, logos, profile and category
+membership removed) ships in the same PR.
 """
 import logging
 from typing import Sequence, Union
@@ -76,16 +82,71 @@ REPOINTED = [
     #  'new_ats': 'ashby', 'new_token': '...', 'old_source_id': 'greenhouse_api'},
     {{REPOINTED_ROWS}}
 ]
-# Companies soft-disabled because the destination is unsupported/gone
-# (unity3d precedent: row + history preserved, fully reversible).
-DISABLED = [
+# Companies RETIRED because the destination is unsupported/gone. Fully removed
+# by purge_company() below — irreversible (87e18dac1a0d precedent).
+RETIRED = [
     # {'id': '...', 'reason': '...'},
-    {{DISABLED_ROWS}}
+    {{RETIRED_ROWS}}
 ]
 # Fixed sentinel, NOT now(): downgrade() matches on it to re-open exactly the
 # rows this migration closed. Must be later than every pre-existing closed_on
 # for the affected companies — verify with a read-only MAX(closed_on) query.
 _BACKFILL_CLOSED_ON = '{{RUN_DATE}}T00:00:00+00:00'
+
+
+# One retired company's rows, in the only order that works. Nothing has a
+# foreign key onto companies.id, so every dependent row is deleted by hand.
+# Copied verbatim from 87e18dac1a0d — read its comments before changing it.
+#  1. Cancel queued fetches first: a job with no companies row is VISIBLE on
+#     the public reads (the hidden-company guard is an anti-join).
+#  2. job_locations (no FK, keyed by id alone) only for ids no other company
+#     uses, while the listings still exist.
+#  3. job_tags / job_enrichment, then job_listings (job_freshness cascades).
+#  4. scrape_runs, user_enabled_companies, company_category_members.
+#  5. The companies row last, public rows only.
+_CANCEL_QUEUED = sa.text(
+    "UPDATE procrastinate_jobs SET status = 'cancelled' "
+    "WHERE status = 'todo' AND args->>'company_id' = :id"
+)
+_PURGE = [
+    ('job_locations', sa.text(
+        "DELETE FROM job_locations jl "
+        "WHERE jl.job_listing_id IN (SELECT id FROM job_listings WHERE company = :id) "
+        "AND NOT EXISTS (SELECT 1 FROM job_listings o "
+        "WHERE o.id = jl.job_listing_id AND o.company <> :id)"
+    )),
+    ('job_tags', sa.text(
+        "DELETE FROM job_tags t USING job_listings j "
+        "WHERE j.company = :id AND t.source_id = j.source_id AND t.job_listing_id = j.id"
+    )),
+    ('job_enrichment', sa.text(
+        "DELETE FROM job_enrichment e USING job_listings j "
+        "WHERE j.company = :id AND e.source_id = j.source_id AND e.job_listing_id = j.id"
+    )),
+    ('job_listings', sa.text("DELETE FROM job_listings WHERE company = :id")),
+    ('scrape_runs', sa.text("DELETE FROM scrape_runs WHERE company = :id")),
+    ('user_enabled_companies', sa.text(
+        "DELETE FROM user_enabled_companies WHERE company_id = :id"
+    )),
+    ('company_category_members', sa.text(
+        "DELETE FROM company_category_members WHERE company_id = :id"
+    )),
+    ('companies', sa.text(
+        "DELETE FROM companies WHERE id = :id AND visibility = 'public'"
+    )),
+]
+
+
+def purge_company(bind, company_id: str) -> None:
+    has_queue = bind.execute(
+        sa.text("SELECT to_regclass('procrastinate_jobs') IS NOT NULL")
+    ).scalar()
+    if has_queue:
+        res = bind.execute(_CANCEL_QUEUED, {'id': company_id})
+        logger.info("purge %s: cancelled %d queued job(s)", company_id, res.rowcount)
+    for table, stmt in _PURGE:
+        res = bind.execute(stmt, {'id': company_id})
+        logger.info("purge %s: %d %s row(s)", company_id, res.rowcount, table)
 
 
 def upgrade() -> None:
@@ -129,31 +190,18 @@ def upgrade() -> None:
             closed.rowcount, row['old_source_id'], row['id'],
         )
 
-    for row in DISABLED:
-        disabled = bind.execute(
-            sa.text("UPDATE companies SET enabled = FALSE WHERE id = :id"),
-            {'id': row['id']},
-        )
-        if disabled.rowcount == 0:
-            logger.warning(
-                "deactivate: no companies row matched id=%s — still enabled",
-                row['id'],
-            )
-        else:
-            logger.info(
-                "deactivate: %s enabled=FALSE (%s)", row['id'], row['reason']
-            )
+    for row in RETIRED:
+        logger.info("retire: purging %s (%s)", row['id'], row['reason'])
+        purge_company(bind, row['id'])
 
 
 def downgrade() -> None:
-    # Exact inverse, in reverse order. The closed_on sentinel match makes the
-    # re-open surgical: rows closed by a real scrape stay CLOSED.
+    # Inverse of the repoints, in reverse order. The closed_on sentinel match
+    # makes the re-open surgical: rows closed by a real scrape stay CLOSED.
+    # RETIRED companies are NOT restored — the purge is irreversible.
     bind = op.get_bind()
-    for row in DISABLED:
-        bind.execute(
-            sa.text("UPDATE companies SET enabled = TRUE WHERE id = :id"),
-            {'id': row['id']},
-        )
+    for row in RETIRED:
+        logger.warning("downgrade: %s was purged and is NOT restored", row['id'])
     reopen = sa.text(
         "UPDATE job_listings SET status = 'OPEN', closed_on = NULL "
         "WHERE company = :id AND source_id = :source_id AND status = 'CLOSED' "

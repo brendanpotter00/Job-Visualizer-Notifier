@@ -250,6 +250,10 @@ read paths (`services/database.py::_HIDDEN_COMPANY_PREDICATE`). The `/api/jobs-q
 and `/api/jobs-qa/scrape-runs` diagnostics deliberately still see it. Note the QA page's
 Jobs table reads the public `/api/jobs`, so it does **not** — an operator sees a
 deactivated company counted in the stats card but absent from the table below it.
+`enabled = FALSE` is now a temporary switch only. **Retiring** a company (dead board)
+deletes the row and everything keyed on it instead — nothing has a foreign key onto
+`companies.id`, so the retire migration deletes each dependent table by hand. See
+`purge_company()` in migration `87e18dac1a0d` and the scraper-health-watch skill §7.3a.
 
 ### `admins`
 Admin grants. PK `user_id` → `users.id` (CASCADE). `granted_by` → `users.id` (SET NULL) so
