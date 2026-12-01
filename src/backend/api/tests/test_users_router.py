@@ -855,10 +855,10 @@ class _FakePostHog:
 
 
 def _install_fake_posthog(monkeypatch, *, fail: bool = False) -> _FakePostHog:
-    import api.routers.users as users_router
+    import api.services.posthog_client as posthog_client
 
     fake = _FakePostHog(fail=fail)
-    monkeypatch.setattr(users_router, "get_posthog", lambda: fake)
+    monkeypatch.setattr(posthog_client, "get_posthog", lambda: fake)
     return fake
 
 

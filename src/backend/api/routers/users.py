@@ -1,11 +1,9 @@
 """User profile endpoints."""
 
 import logging
-from typing import Any
 
 import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, Response
-from posthog import identify_context, new_context
 from psycopg2.extensions import connection as Connection
 
 from ..auth.claims import email_verified_claim
@@ -24,7 +22,7 @@ from ..models import (
     VisitRequest,
 )
 from ..services.admin_service import is_admin_by_email
-from ..services.posthog_client import get_posthog
+from ..services.posthog_client import capture_user_event
 from ..services.user_preferences_service import (
     list_enabled_companies,
     set_enabled_companies,
@@ -42,34 +40,6 @@ from ..services.user_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-def _capture_event(
-    event: str,
-    auth0_id: str,
-    properties: dict[str, Any],
-    session_id: str | None,
-) -> None:
-    """Mirror one server-side event to PostHog. Never raises.
-
-    Same pattern as ``user_signed_up``: ``distinct_id`` is the provider subject
-    the SPA ``identify()``s with, so the event joins the person. ``$session_id``
-    ties it to the browser session when the SPA sent one. Analytics must never
-    fail the request, so any error is logged and dropped; with PostHog unset
-    (``get_posthog() is None``) this is a no-op.
-    """
-    ph = get_posthog()
-    if ph is None:
-        return
-    props = dict(properties)
-    if session_id:
-        props["$session_id"] = session_id
-    try:
-        with new_context():
-            identify_context(auth0_id)
-            ph.capture(event, distinct_id=auth0_id, properties=props)
-    except Exception:
-        logger.warning("PostHog capture failed for %s", event, exc_info=True)
 
 
 def _row_to_user_response(row: UserRow, *, is_admin: bool) -> UserResponse:
@@ -141,7 +111,7 @@ async def get_current_user_profile(
         raise HTTPException(status_code=500, detail="Failed to load user profile")
     is_new_user = result["created_at"] == result["updated_at"]
     if is_new_user:
-        _capture_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
+        capture_user_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
     is_admin = is_admin_by_email(conn, email)
     return _row_to_user_response(result, is_admin=is_admin)
 
@@ -189,7 +159,7 @@ async def record_user_visit(
     except psycopg2.Error:
         logger.exception("Failed to record visit for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to record visit")
-    _capture_event("user_visited", auth0_id, {}, session_id)
+    capture_user_event("user_visited", auth0_id, {}, session_id)
     return Response(status_code=204)
 
 
@@ -239,7 +209,7 @@ async def record_user_apply_click(
     except psycopg2.Error:
         logger.exception("Failed to record apply click for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to record apply click")
-    _capture_event(
+    capture_user_event(
         "job_apply_clicked",
         auth0_id,
         {
@@ -316,14 +286,14 @@ async def complete_user_onboarding(
             "company_category_count": len(saved["company_category"]),
         }
         if body.skipped:
-            _capture_event(
+            capture_user_event(
                 "onboarding_skipped",
                 auth0_id,
                 {"step": body.step, **counts},
                 body.session_id,
             )
         else:
-            _capture_event("onboarding_completed", auth0_id, counts, body.session_id)
+            capture_user_event("onboarding_completed", auth0_id, counts, body.session_id)
     return OnboardingResponse(
         onboarding_completed_at=result["completed_at"],
         saved_filters=SavedFiltersResponse.model_validate(saved),
