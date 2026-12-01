@@ -80,7 +80,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
   1. **Guards:** if `RESEND_API_KEY` or `EMAIL_LINK_SECRET` is missing, log it and return. Insert the `email_digest_runs` row for today's Chicago date; if one already exists, return.
   2. **Eligible users:** `last_visit_at >= now() - 60 days`, `daily_updates_enabled`, verified (§4), a `user_saved_filters` row, and the email not in `email_suppressions`. **If the flag is off,** also keep only users whose lower-cased email is in `EMAIL_DIGEST_TEST_RECIPIENTS`.
   3. **For each user** (`try` per user, so one failure never stops the run):
-     1. **Window start:** the user's last `sent` digest's `sent_at`, or `now() - 24h` if there's none.
+     1. **Window start:** the user's last `sent` digest's `sent_at`, or `now() - 24h` if there's none. The query reaches 2 hours further back (`WINDOW_OVERLAP`), because `created_at` is stamped before a scrape's upsert commits; the never-resend `NOT EXISTS` dedupes the overlap. The email still names the window start.
      2. **Candidates:** build `SearchFilters` exactly as the Recent Jobs page would for this user, so the email matches what they see:
         - saved filters (`saved_filters_service.get_saved_filters`);
         - the active keyword list split into include and exclude terms, with `builtin-swe` synthesized (`saved_filters_service.py:51`);

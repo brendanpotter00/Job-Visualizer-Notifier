@@ -37,10 +37,16 @@ resolution (``job_search.resolve_search_filters``) and the SAME WHERE clause
 only:
 
 * ``status = 'OPEN'`` (the endpoint's default too);
-* ``created_at > window_start``. ``created_at`` is when WE first stored the job;
-  ``first_seen_at`` holds the board's posting date, which can be weeks old for a
-  job that is new to us. The window starts at the user's last delivered digest
-  (``sent`` / ``delivered``, not a test), or 24 hours ago;
+* ``created_at > window_start - WINDOW_OVERLAP``. ``created_at`` is when WE
+  first stored the job; ``first_seen_at`` holds the board's posting date, which
+  can be weeks old for a job that is new to us. The window starts at the user's
+  last delivered digest (``sent`` / ``delivered``, not a test), or 24 hours ago.
+  The query reaches :data:`WINDOW_OVERLAP` further back than that, because
+  ``created_at`` is stamped in Python before the scrape's upsert commits: a job
+  stamped just before the last send but committed after that send's selection
+  was invisible then and would be "too old" ever after. The never-resend rule
+  below makes the overlap safe (a job the last digest listed is not listed
+  again);
 * never a job an earlier digest already sent this user (a failed send or an
   admin test send does not count: the user never got that as a digest).
 
@@ -79,6 +85,16 @@ logger = logging.getLogger(__name__)
 ACTIVE_WINDOW = timedelta(days=60)
 # The window for a user who has never had a digest delivered (PLAN §3 3.1).
 DEFAULT_WINDOW = timedelta(hours=24)
+# How much further back than ``window_start`` the ``created_at`` filter reaches.
+# ``job_listings.created_at`` is a client-side stamp taken when a scraper
+# transforms the job, before its upsert commits (seconds for an ATS fetch, up to
+# a whole run for a script scraper that commits in one batch at the end). The
+# window starts at the last digest's ``sent_at``, which is AFTER that digest's
+# selection ran, so without an overlap a job stamped before the send but
+# committed after the selection would never be emailed. Jobs an earlier digest
+# already listed are excluded by ``_NOT_SENT_BEFORE``, so the overlap only ever
+# adds jobs this user has not been sent.
+WINDOW_OVERLAP = timedelta(hours=2)
 
 EligibilityReason = Literal[
     "daily_updates_off",
@@ -366,8 +382,10 @@ class DigestJob:
 class DigestCandidates:
     """The jobs that would go in one user's digest.
 
-    ``jobs`` is the newest ``limit`` jobs that clear the confidence bar, which
-    is what the email lists. ``matched`` (only when asked for, for the admin
+    ``window_start`` is the window as the email states it ("new since …"); the
+    query itself reaches :data:`WINDOW_OVERLAP` before it. ``jobs`` is the
+    newest ``limit`` jobs that clear the confidence bar, which is what the
+    email lists. ``matched`` (only when asked for, for the admin
     preview) is the newest ``limit`` jobs before the bar, each marked with
     ``clears_bar``. The two counts cover the whole window, not just ``limit``.
     """
@@ -393,6 +411,10 @@ def digest_window_start(
     "Delivered" means a real (non-test) send whose status is ``sent`` or
     ``delivered``. A failed send never reached them, and an admin test send is
     not a digest, so neither moves the window.
+
+    This is the time the email names ("new since …").
+    :func:`select_digest_candidates` reaches :data:`WINDOW_OVERLAP` further
+    back so a job committed after the last digest's selection is not lost.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -508,8 +530,9 @@ def select_digest_candidates(
 
     ``search`` comes from :func:`build_user_search_filters`. Resolution and the
     WHERE clause are the ones ``GET /api/jobs/search`` uses; this adds OPEN, the
-    ``created_at`` window and "never sent before" (see the module docstring),
-    then counts and lists the jobs before and after the confidence bar.
+    ``created_at`` window (from ``window_start`` minus :data:`WINDOW_OVERLAP`)
+    and "never sent before" (see the module docstring), then counts and lists
+    the jobs before and after the confidence bar.
 
     The caller passes ``window_start`` (:func:`digest_window_start` for the
     daily run; the admin send-test uses its own 24 hours) and ``min_confidence``
@@ -540,7 +563,7 @@ def select_digest_candidates(
         + sql.SQL(" AND job_listings.created_at > %s AND ")
         + _NOT_SENT_BEFORE
     )
-    where_params: list[Any] = [*search_params, window_start, user_id]
+    where_params: list[Any] = [*search_params, window_start - WINDOW_OVERLAP, user_id]
     bar, bar_params = _confidence_bar(search, min_confidence)
 
     with conn.cursor() as cur:

@@ -497,6 +497,40 @@ def test_the_next_day_sends_only_jobs_new_since_the_last_digest(db_conn, seed_ta
     assert _send_jobs(db_conn, second["id"]) == ["day2-b", "day2-a"]
 
 
+def test_a_job_committed_after_the_last_selection_still_arrives_exactly_once(
+    db_conn, seed_taxonomy
+):
+    """A scraper stamps ``created_at`` before its upsert commits. A job stamped
+    just before yesterday's send but committed after that run had selected was
+    invisible yesterday; it must still reach the reader, and only once."""
+    _reader(db_conn, "a@example.com")
+    _job(db_conn, "day1-a", created_at=NOW - timedelta(hours=2))
+    _job(db_conn, "day1-b", created_at=NOW - timedelta(hours=1))
+    sender = FakeSender()
+    _run(db_conn, sender)
+    [first] = _sends(db_conn)
+    assert first["sent_at"] == NOW
+
+    # Committed only now, but stamped a minute before yesterday's send.
+    _job(db_conn, "lagged", created_at=NOW - timedelta(minutes=1))
+    tomorrow = NOW + timedelta(days=1)
+    _job(db_conn, "day2", created_at=tomorrow - timedelta(hours=1))
+    _run(db_conn, sender, at=tomorrow)
+
+    second = _sends(db_conn)[-1]
+    assert _send_jobs(db_conn, second["id"]) == ["day2", "lagged"]
+    # The email still says "new since" yesterday's digest, not the overlap.
+    assert "New since yesterday at 5pm CT." in sender.sent[-1]["text"]
+
+    # Day 3: the lagged job (inside the overlap again) is never sent twice.
+    day3 = tomorrow + timedelta(days=1)
+    _job(db_conn, "day3-a", created_at=day3 - timedelta(hours=2))
+    _job(db_conn, "day3-b", created_at=day3 - timedelta(hours=1))
+    _run(db_conn, sender, at=day3)
+
+    assert _send_jobs(db_conn, _sends(db_conn)[-1]["id"]) == ["day3-b", "day3-a"]
+
+
 def test_one_users_failure_never_stops_the_run(db_conn, seed_taxonomy):
     _reader(db_conn, "broken@example.com")
     _reader(db_conn, "fine@example.com")

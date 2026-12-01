@@ -28,6 +28,7 @@ from api.config import Settings
 from api.services.company_categories import CompanyCategoryDef, seed_company_categories
 from api.services.email_digest_selection import (
     DEFAULT_WINDOW,
+    WINDOW_OVERLAP,
     ELIGIBILITY_REASONS,
     UserSearchFilters,
     build_user_search_filters,
@@ -487,13 +488,22 @@ def test_the_window_is_on_created_at_not_first_seen_at(db_conn, seed_taxonomy):
         created_at=NOW - timedelta(days=2),
         first_seen_at=NOW - timedelta(hours=1),
     )
-    # Exactly on the boundary: the window is strictly after it.
-    _job(db_conn, "on-the-boundary", created_at=NOW - DEFAULT_WINDOW)
+    # Stamped a little before the window opened, inside the overlap that
+    # covers a scrape's stamp-to-commit lag: IN.
+    _job(
+        db_conn,
+        "inside-the-overlap",
+        created_at=NOW - DEFAULT_WINDOW - WINDOW_OVERLAP + timedelta(minutes=1),
+    )
+    # Exactly on the overlap's edge: the window is strictly after it.
+    _job(db_conn, "on-the-boundary", created_at=NOW - DEFAULT_WINDOW - WINDOW_OVERLAP)
 
     result = _candidates(db_conn, user_id, window_start=NOW - DEFAULT_WINDOW)
 
-    assert _ids(result.jobs) == ["new-row-old-date"]
-    assert result.matched_count == 1
+    assert sorted(_ids(result.jobs)) == ["inside-the-overlap", "new-row-old-date"]
+    assert result.matched_count == 2
+    # The email still names the window itself, not the overlap.
+    assert result.window_start == NOW - DEFAULT_WINDOW
 
 
 def test_window_starts_24h_back_without_a_delivered_digest(db_conn):
