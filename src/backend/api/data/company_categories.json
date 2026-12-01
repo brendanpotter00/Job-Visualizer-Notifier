@@ -173,7 +173,8 @@
         "warp",
         "wordsmith-ai",
         "workweave",
-        "xdof"
+        "xdof",
+        "kernel"
       ]
     },
     {
@@ -221,7 +222,8 @@
         "raindrop-ai",
         "sieve",
         "david-ai",
-        "ploy"
+        "ploy",
+        "kernel"
       ]
     },
     {
@@ -493,7 +495,8 @@
         "callosum",
         "gimlet",
         "wafer",
-        "workweave"
+        "workweave",
+        "kernel"
       ]
     },
     {

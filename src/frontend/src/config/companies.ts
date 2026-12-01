@@ -1599,6 +1599,11 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('mecka.ai', 'Mecka AI', 'https://www.mecka.ai/careers', {
     sourceAts: 'ashby',
   }),
+  // Kernel (kernel.sh) — browser infrastructure for AI agents. Ashby token `usekernel`
+  // (not `kernel`); 17 open roles on the day it was added.
+  createBackendScraperCompany('kernel', 'Kernel', 'https://www.kernel.sh/careers', {
+    sourceAts: 'ashby',
+  }),
   // The research-automation lab Jeff Dean, Sanjay Ghemawat, Quoc Le and Oriol Vinyals
   // started in 2026 (discoveryloop.com — the board's own publicWebsite). Ashby serves the
   // board as both `Discovery-Loop` (its hosted-page casing) and `discovery-loop`; the
@@ -1778,6 +1783,7 @@ export const enum COMPANY_IDS {
   JudgmentLabs = 'judgmentlabs',
   K2Space = 'k2-space',
   Kalshi = 'kalshi',
+  Kernel = 'kernel',
   Krea = 'krea',
   LangChain = 'langchain',
   Lawhive = 'lawhive',
