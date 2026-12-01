@@ -23,6 +23,11 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
 - **Resend:** the account is set up, and onesecondswe.dev is verified (DKIM, SPF, DMARC). `RESEND_API_KEY` is in Railway.
 - **Auth0 email:** Auth0 sends its verification emails through Resend from `no-reply@onesecondswe.dev`, and a test email arrived on 2026-11-28.
 - **Login token:** the post-login Action "Add Profile Claims to Access Token" (version 2) puts `email_verified` on the access token.
+- **Saving `email_verified`:** the backend stores the token's claim in `users.email_verified` each time the site loads a signed-in user's profile; a token without the claim leaves the stored value alone.
+
+## Rollout
+
+The steps after merge are in [PLAN.md §11](PLAN.md#11-rollout-after-merge): the owner sets `EMAIL_DIGEST_ENABLED=false`, `EMAIL_DIGEST_TEST_RECIPIENTS` (their own address) and `EMAIL_LINK_SECRET` in Railway, creates the Resend webhook and pastes its secret into `RESEND_WEBHOOK_SECRET`, runs admin send-test, lets one 5pm CT run go out with the flag off, then turns the flag on. Addresses and secrets go only in Railway, never in the repo.
 
 ## Numbers on 2026-11-28
 
@@ -37,4 +42,3 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
 - **A postal address in the footer:** CAN-SPAM requires one in commercial email. Not checked whether a job digest counts as commercial.
 - **Backing off** for people who never click, once click tracking exists.
 - **Local send times,** if we start saving each visitor's browser timezone.
-- **Saving `email_verified` in the backend:** it's part of building the sender.
