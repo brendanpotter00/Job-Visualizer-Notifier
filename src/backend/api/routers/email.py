@@ -10,7 +10,9 @@
   scanners open links.
 - ``POST /u/{token}``: unsubscribes. Both the page's button and RFC 8058
   one-click (``List-Unsubscribe=One-Click`` from the mailbox provider) land
-  here; the body is not read, so both get the same 200 page.
+  here and get the same 200 page. The body only labels the PostHog
+  ``email_unsubscribed`` event (``source`` ``link`` or ``one_click``), sent
+  when the POST actually turned daily updates off.
 - ``POST /webhook``: Resend's delivery/bounce/complaint webhook.
 
 The site reaches ``/c/`` and ``/u/`` through ``vercel.json`` rewrites
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import html
 import logging
+from typing import Literal
 
 import psycopg2
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -198,9 +201,45 @@ async def unsubscribe_page(token: str) -> HTMLResponse:
     )
 
 
+UnsubscribeSource = Literal["link", "one_click"]
+
+# An RFC 8058 body is ``List-Unsubscribe=One-Click``, a few dozen bytes even as
+# multipart; nothing past this is read.
+_MAX_UNSUBSCRIBE_BODY_BYTES = 1024
+
+
+async def _unsubscribe_source(request: Request) -> UnsubscribeSource:
+    """``one_click`` for a mailbox provider's RFC 8058 POST, else ``link``.
+
+    The confirm page's form has no fields, so its button POSTs an empty body;
+    a one-click POST carries the ``List-Unsubscribe=One-Click`` pair (as
+    ``application/x-www-form-urlencoded`` or ``multipart/form-data``). This
+    only labels the PostHog event: both unsubscribe. A dependency so the route
+    itself stays sync; it reads at most ``_MAX_UNSUBSCRIBE_BODY_BYTES``.
+    """
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) >= _MAX_UNSUBSCRIBE_BODY_BYTES:
+            break
+    lowered = bytes(body[:_MAX_UNSUBSCRIBE_BODY_BYTES]).lower()
+    if b"list-unsubscribe" in lowered and b"one-click" in lowered:
+        return "one_click"
+    return "link"
+
+
 @router.post("/u/{token}", response_class=HTMLResponse, include_in_schema=False)
-def unsubscribe(token: str, request: Request) -> HTMLResponse:
-    """Turn off daily updates for the token's user. The page button and one-click."""
+def unsubscribe(
+    token: str,
+    request: Request,
+    source: UnsubscribeSource = Depends(_unsubscribe_source),
+) -> HTMLResponse:
+    """Turn off daily updates for the token's user. The page button and one-click.
+
+    Only a POST that actually turned them off is mirrored to PostHog as
+    ``email_unsubscribed`` (best-effort, after the write has committed); a
+    repeat unsubscribe, or one for a deleted account, captures nothing.
+    """
     ip = client_ip_from_request(request)
     if email_unsubscribe_rate_limiter.check(ip) is not None:
         logger.info("Unsubscribe from %s over the rate limit", ip)
@@ -210,7 +249,7 @@ def unsubscribe(token: str, request: Request) -> HTMLResponse:
         return _invalid_link_page()
     try:
         with pooled_connection() as conn:
-            unsubscribe_user(conn, target.user_id)
+            unsubscribed_auth0_id = unsubscribe_user(conn, target.user_id)
     except (psycopg2.Error, RuntimeError):
         logger.exception("Unsubscribe failed for user %s", target.user_id)
         return _page(
@@ -218,6 +257,8 @@ def unsubscribe(token: str, request: Request) -> HTMLResponse:
             "Something went wrong",
             "<p>Your daily job updates are unchanged. Try again in a minute.</p>",
         )
+    if unsubscribed_auth0_id is not None:
+        capture_user_event("email_unsubscribed", unsubscribed_auth0_id, {"source": source})
     return _page(
         200,
         "You're unsubscribed",

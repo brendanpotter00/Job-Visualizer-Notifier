@@ -457,15 +457,28 @@ def update_email_preferences(
 
     The same setting the email's unsubscribe link turns off, so ``true``
     re-subscribes. Idempotent. 404 when the caller has no ``users`` row.
+
+    A write that actually flips the value is mirrored to PostHog as
+    ``email_unsubscribed`` / ``email_resubscribed`` with ``source: "toggle"``
+    (best-effort, like the other events here); saving the same value captures
+    nothing. ``distinct_id`` is the token's subject, as for the other events in
+    this router.
     """
     email = _token_email(user)
     verdict: EligibilityVerdict | None = None
     try:
         row = get_user_by_email(conn, email)
-        if row is not None and set_daily_updates_enabled(
-            conn, row["id"], body.daily_updates_enabled
-        ):
-            verdict = get_eligibility(conn, row["id"])
+        if row is not None:
+            outcome = set_daily_updates_enabled(conn, row["id"], body.daily_updates_enabled)
+            if outcome == "changed":
+                # The write has committed: mirror it even if the read below fails.
+                capture_user_event(
+                    "email_resubscribed" if body.daily_updates_enabled else "email_unsubscribed",
+                    get_normalized_subject(user) or row["auth0_id"],
+                    {"source": "toggle"},
+                )
+            if outcome != "no_user":
+                verdict = get_eligibility(conn, row["id"])
     except psycopg2.Error:
         logger.exception("Failed to save email preferences")
         raise HTTPException(status_code=500, detail="Failed to save email preferences")

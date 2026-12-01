@@ -54,6 +54,7 @@ erDiagram
         timestamptz onboarding_completed_at "nullable, no default"
         boolean email_verified "nullable — NULL = not seen yet"
         boolean daily_updates_enabled "NOT NULL default true"
+        timestamptz daily_updates_changed_at "nullable, no default"
     }
 
     user_enabled_companies {
@@ -249,6 +250,7 @@ Authenticated accounts (Auth0 / Google One Tap). One row per person.
 | `onboarding_completed_at` | timestamptz | When the account answered or skipped the first-sign-in questions. `NULL` = not yet, and the SPA's `OnboardingGate` opens the questions only then. Nullable with **no default** (a `now()` default would stamp every new account at insert). Rev `ef0f7d8c8e11` backfilled every row that existed then; stamped once by `POST /api/users/onboarding` (`WHERE onboarding_completed_at IS NULL`), never cleared. |
 | `email_verified` | boolean | The token's `email_verified` claim, stored by `get_or_create_user` on every sign-in (rev `8ff1b6f1018e`). `NULL` = not seen yet. A token **without** the claim leaves the stored value alone, so a known value is never overwritten with `NULL`. The email digest also counts `google|` / `google-oauth2|` subjects as verified. Nullable, no default. |
 | `daily_updates_enabled` | boolean | The "Daily job updates" setting (email digest). On by default, including for every account that existed when it shipped (D5). The email's unsubscribe link and the Recent Jobs toggle turn it off; the toggle turns it back on. `NOT NULL DEFAULT true`. |
+| `daily_updates_changed_at` | timestamptz | When `daily_updates_enabled` last actually changed, written in the same `UPDATE` by its only two writers (`user_service.set_daily_updates_enabled`, the toggle, and `email_links.unsubscribe_user`, the unsubscribe link), both of which skip a write of the same value. `NULL` = never changed since rev `8ac3f8bf0a74` added it. Nullable with **no default** (a default would stamp every new account as changed). |
 
 ### `user_visits`
 Append-only log, one row per `POST /api/users/visit` (one full page load). `visited_at`
@@ -308,7 +310,9 @@ are Monday-start UTC.
 - `metrics.north_star_weekly` — one row per `cohort_week`: `signups`, `mature` (whole week is
   31+ days old), `weeks_returned_mature` (week 8 has ended), the fractions, `avg_weeks_returned`.
 - `metrics.apply_clicks_weekly` — one row per week: `clicks`, `sessions` (distinct non-null
-  session ids across `user_visits` and `job_apply_clicks`), `clicks_per_session`.
+  session ids across `user_visits` and `job_apply_clicks`), `clicks_per_session`. Email
+  digest clicks count; since rev `8ac3f8bf0a74`, `suspected_bot` clicks add neither a click
+  nor a session.
 - `metrics.email_clicks_daily` (rev `8ff1b6f1018e`) — one row per **America/Chicago** `day`
   with an email send or an email click (a day with only one of the two still appears):
   `sends` (digests that went out, i.e. not `failed`), `clicks` and `unique_clickers`

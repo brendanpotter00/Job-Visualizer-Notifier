@@ -513,3 +513,157 @@ class TestUnsubscribePost:
         assert resp.status_code == 500
         assert resp.headers["content-type"].startswith("text/html")
         assert _daily_updates(db_conn, user["id"]) is True
+
+
+def _preference(db_conn, user_id: str) -> dict:
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "SELECT daily_updates_enabled, daily_updates_changed_at, updated_at"
+            " FROM users WHERE id = %s",
+            (user_id,),
+        )
+        row = dict(cur.fetchone())
+    db_conn.commit()
+    return row
+
+
+def _press_confirm_button(client, token: str):
+    """What a browser sends for the confirm page's field-less form."""
+    return client.post(
+        f"/api/email/u/{token}",
+        content=b"",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+
+def _one_click(client, token: str):
+    """RFC 8058, as Gmail sends it."""
+    return client.post(
+        f"/api/email/u/{token}",
+        content="List-Unsubscribe=One-Click",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+
+class TestUnsubscribeChangeTracking:
+    """``users.daily_updates_changed_at`` + the PostHog ``email_unsubscribed`` event."""
+
+    def test_the_confirm_button_stamps_the_change_and_captures_source_link(
+        self, client, db_conn, posthog
+    ):
+        user = _seed_reader(db_conn)
+        assert _preference(db_conn, user["id"])["daily_updates_changed_at"] is None
+        before = datetime.now(timezone.utc)
+
+        resp = _press_confirm_button(client, _unsubscribe_token(user))
+
+        assert resp.status_code == 200
+        row = _preference(db_conn, user["id"])
+        assert row["daily_updates_enabled"] is False
+        changed_at = row["daily_updates_changed_at"]
+        assert changed_at is not None and before <= changed_at <= datetime.now(timezone.utc)
+        assert datetime.fromisoformat(row["updated_at"]) == changed_at
+        assert posthog.calls == [
+            {
+                "event": "email_unsubscribed",
+                "distinct_id": "google-oauth2|reader1",
+                "properties": {"source": "link"},
+            }
+        ]
+
+    def test_one_click_stamps_the_change_and_captures_source_one_click(
+        self, client, db_conn, posthog
+    ):
+        user = _seed_reader(db_conn)
+
+        resp = _one_click(client, _unsubscribe_token(user))
+
+        assert resp.status_code == 200
+        assert _preference(db_conn, user["id"])["daily_updates_changed_at"] is not None
+        assert posthog.calls == [
+            {
+                "event": "email_unsubscribed",
+                "distinct_id": "google-oauth2|reader1",
+                "properties": {"source": "one_click"},
+            }
+        ]
+
+    def test_a_multipart_one_click_is_one_click_too(self, client, db_conn, posthog):
+        """RFC 8058 lets the provider send the pair as multipart/form-data."""
+        user = _seed_reader(db_conn)
+
+        resp = client.post(
+            f"/api/email/u/{_unsubscribe_token(user)}",
+            files={"List-Unsubscribe": (None, "One-Click")},
+        )
+
+        assert resp.status_code == 200
+        assert posthog.calls[0]["properties"] == {"source": "one_click"}
+
+    def test_a_repeat_unsubscribe_moves_nothing_and_captures_nothing(
+        self, client, db_conn, posthog
+    ):
+        user = _seed_reader(db_conn)
+        token = _unsubscribe_token(user)
+        _press_confirm_button(client, token)
+        first = _preference(db_conn, user["id"])
+        posthog.calls.clear()
+
+        assert _one_click(client, token).status_code == 200
+        assert _press_confirm_button(client, token).status_code == 200
+
+        assert _preference(db_conn, user["id"]) == first
+        assert posthog.calls == []
+
+    def test_the_confirm_page_writes_nothing_and_captures_nothing(
+        self, client, db_conn, posthog
+    ):
+        user = _seed_reader(db_conn)
+        before = _preference(db_conn, user["id"])
+
+        assert client.get(f"/api/email/u/{_unsubscribe_token(user)}").status_code == 200
+
+        assert _preference(db_conn, user["id"]) == before
+        assert before["daily_updates_changed_at"] is None
+        assert posthog.calls == []
+
+    def test_no_capture_for_a_deleted_user_a_bad_token_or_an_over_limit_post(
+        self, client, db_conn, posthog
+    ):
+        assert _one_click(client, mint_unsubscribe_token(user_id="no-such-user")).status_code == 200
+        user = _seed_reader(db_conn)
+        segment, _ = _unsubscribe_token(user).split(".")
+        assert _one_click(client, f"{segment}.forged").status_code == 400
+        for _ in range(settings.email_link_rate_limit_max):
+            email_unsubscribe_rate_limiter.check("203.0.113.7")
+        resp = client.post(
+            f"/api/email/u/{_unsubscribe_token(user)}",
+            headers={"X-Forwarded-For": "203.0.113.7"},
+        )
+        assert resp.status_code == 429
+
+        assert posthog.calls == []
+        assert _preference(db_conn, user["id"])["daily_updates_changed_at"] is None
+
+    def test_a_posthog_failure_changes_neither_the_page_nor_the_write(
+        self, client, db_conn, monkeypatch
+    ):
+        monkeypatch.setattr(posthog_client, "get_posthog", lambda: FakePostHog(fail=True))
+        user = _seed_reader(db_conn)
+
+        resp = _one_click(client, _unsubscribe_token(user))
+
+        assert resp.status_code == 200
+        assert "You're unsubscribed" in html.unescape(resp.text)
+        row = _preference(db_conn, user["id"])
+        assert row["daily_updates_enabled"] is False
+        assert row["daily_updates_changed_at"] is not None
+
+    def test_a_database_failure_captures_nothing(
+        self, client, db_conn, posthog, database_down
+    ):
+        user = _seed_reader(db_conn)
+
+        assert _one_click(client, _unsubscribe_token(user)).status_code == 500
+
+        assert posthog.calls == []

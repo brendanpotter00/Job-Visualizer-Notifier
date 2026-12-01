@@ -18,7 +18,7 @@ See ``docs/implementations/auth0/REVIEW_AUDIT.md`` "2026-04-14 — Design revers
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 import psycopg2
 from psycopg2 import sql
@@ -79,6 +79,7 @@ class UserRow(TypedDict):
     onboarding_completed_at: datetime | None
     email_verified: bool | None
     daily_updates_enabled: bool
+    daily_updates_changed_at: datetime | None
 
 
 def get_or_create_user(
@@ -259,35 +260,46 @@ def update_user(
     return cast(UserRow, dict(row)) if row else None
 
 
-def set_daily_updates_enabled(conn: Connection, user_id: str, enabled: bool) -> bool:
+# What ``set_daily_updates_enabled`` did: ``"changed"`` (this call flipped the
+# value), ``"unchanged"`` (it already had it) or ``"no_user"`` (no such row).
+DailyUpdatesWrite = Literal["changed", "unchanged", "no_user"]
+
+
+def set_daily_updates_enabled(
+    conn: Connection, user_id: str, enabled: bool
+) -> DailyUpdatesWrite:
     """Turn the user's daily email digest on or off. Commits.
 
     The same column the email's unsubscribe link turns off
     (``email_links.unsubscribe_user``), so turning it on re-subscribes.
-    ``updated_at`` moves only when the value changes, so a repeated PUT is a
-    no-op. Returns False when no such user exists. A driver error rolls back
-    and re-raises.
+    ``updated_at`` and ``daily_updates_changed_at`` move only when the value
+    changes, so a repeated PUT is a no-op and returns ``"unchanged"``; the
+    router mirrors only a ``"changed"`` write to PostHog. A driver error rolls
+    back and re-raises.
     """
     # users.updated_at is legacy TEXT holding Python's ISO-8601 string (see
     # update_user); now()::text would store another format in the session zone.
-    now = datetime.now(timezone.utc).isoformat()
+    # daily_updates_changed_at is a real timestamptz: the same instant.
+    changed_at = datetime.now(timezone.utc)
     cursor = conn.cursor()
     try:
         cursor.execute(
             sql.SQL(
-                "UPDATE {} SET daily_updates_enabled = %s, updated_at = %s"
+                "UPDATE {} SET daily_updates_enabled = %s, updated_at = %s,"
+                " daily_updates_changed_at = %s"
                 " WHERE id = %s AND daily_updates_enabled IS DISTINCT FROM %s"
             ).format(_USERS_TABLE),
-            (enabled, now, user_id, enabled),
+            (enabled, changed_at.isoformat(), changed_at, user_id, enabled),
         )
-        if cursor.rowcount == 0:
+        outcome: DailyUpdatesWrite
+        if cursor.rowcount == 1:
+            outcome = "changed"
+        else:
             cursor.execute(
                 sql.SQL("SELECT 1 FROM {} WHERE id = %s").format(_USERS_TABLE),
                 (user_id,),
             )
-            exists = cursor.fetchone() is not None
-        else:
-            exists = True
+            outcome = "unchanged" if cursor.fetchone() is not None else "no_user"
         conn.commit()
     except psycopg2.Error as exc:
         conn.rollback()
@@ -298,7 +310,7 @@ def set_daily_updates_enabled(conn: Connection, user_id: str, enabled: bool) -> 
             exc_info=True,
         )
         raise
-    return exists
+    return outcome
 
 
 def record_visit(

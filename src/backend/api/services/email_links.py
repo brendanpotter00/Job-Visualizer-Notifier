@@ -162,30 +162,35 @@ def record_email_click(
     )
 
 
-def unsubscribe_user(conn: Connection, user_id: str) -> bool:
+def unsubscribe_user(conn: Connection, user_id: str) -> str | None:
     """Turn off the user's daily job updates. Commits.
 
-    Returns True if this call turned them off, False if they were already off
-    or the user no longer exists. Either way the user now gets no digest, so the
-    caller shows the same "you're unsubscribed" page. A driver error rolls back
-    and re-raises.
+    Returns the account's ``auth0_id`` (the PostHog ``distinct_id``) if this
+    call turned them off, so the caller can mirror the change; ``None`` if they
+    were already off or the user no longer exists. Either way the user now gets
+    no digest, so the caller shows the same "you're unsubscribed" page.
+    ``updated_at`` and ``daily_updates_changed_at`` move only on a change. A
+    driver error rolls back and re-raises.
     """
     # users.updated_at is legacy TEXT holding Python's ISO-8601 string (as
     # user_service writes it); now()::text would store another format.
-    now = datetime.now(timezone.utc).isoformat()
+    # daily_updates_changed_at is a real timestamptz: the same instant.
+    changed_at = datetime.now(timezone.utc)
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE users SET daily_updates_enabled = false, updated_at = %s"
-            " WHERE id = %s AND daily_updates_enabled",
-            (now, user_id),
+            "UPDATE users SET daily_updates_enabled = false, updated_at = %s,"
+            " daily_updates_changed_at = %s"
+            " WHERE id = %s AND daily_updates_enabled"
+            " RETURNING auth0_id",
+            (changed_at.isoformat(), changed_at, user_id),
         )
-        changed: bool = cursor.rowcount == 1
+        row = cursor.fetchone()
         conn.commit()
     except psycopg2.Error:
         conn.rollback()
         raise
-    return changed
+    return str(row["auth0_id"]) if row is not None else None
 
 
 __all__ = [
