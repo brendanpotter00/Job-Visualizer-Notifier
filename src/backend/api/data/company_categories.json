@@ -175,7 +175,8 @@
         "workweave",
         "xdof",
         "concept",
-        "sfdata"
+        "sfdata",
+        "kernel"
       ]
     },
     {
@@ -223,7 +224,8 @@
         "raindrop-ai",
         "sieve",
         "david-ai",
-        "ploy"
+        "ploy",
+        "kernel"
       ]
     },
     {
@@ -495,7 +497,8 @@
         "callosum",
         "gimlet",
         "wafer",
-        "workweave"
+        "workweave",
+        "kernel"
       ]
     },
     {
