@@ -219,7 +219,11 @@ All configuration via environment variables:
 **Jobs Search Router (`/api/jobs/search`)** — the Recent Jobs page's read path. Where
 `GET /api/jobs` is a windowed dump the client filters, this applies the user's whole
 filter set in SQL and pages the *result*. Router `routers/jobs_search.py`, SQL
-`services/job_search.py`.
+`services/job_search.py`. The catalog lookups (locations, company type) and the
+`SearchFilters` mapping are ONE function, `job_search.resolve_search_filters`, shared
+with the email digest (`services/email_digest_selection.py`) so the email lists exactly
+what the Recent page would show the same user; change the filter mapping there, never in
+a copy.
 
 - **Params:** `status` (default `OPEN`, unlike `/api/jobs` which has none), `since`
   (inclusive, tz-aware ISO), `cursor`, `limit` (default 100, max 500), plus six
@@ -512,6 +516,7 @@ src/backend/api/
 │   ├── email_tokens.py      # Signed click / unsubscribe tokens for the email digest (HMAC over EMAIL_LINK_SECRET)
 │   ├── email_links.py       # Email click logging (record_email_click, bot heuristics) and unsubscribe_user
 │   ├── resend_webhook.py    # Resend webhook: Svix verification + dedupe/suppression/status effects
+│   ├── email_digest_selection.py # Email digest: D1 eligibility (+ the D7 flag gate), the Recent page's search built from saved filters, candidate jobs (created_at window, never resent, confidence bar) and the admin dry-run preview. Read-only
 │   ├── scraper_lock.py  # asyncio.Lock singleton shared by runner + auto-scraper
 │   ├── scraper_runner.py # Async subprocess runner for scrapers
 │   ├── scraper_health.py    # Stale-scraper report query (used by GET /api/jobs-qa/scraper-health)
