@@ -34,6 +34,8 @@
 --   company end-to-end). The md5 checksums above are regenerated only by a full
 --   prod re-dump via the query above, so they no longer match this file — refresh
 --   them on the next re-dump.
+--   The retired 'poke' and 'unity3d' rows were also removed by hand
+--   (migration 87e18dac1a0d deletes retired companies).
 --
 -- APPLY (from repo root, with the Postgres container running)
 --   docker exec -i jobscraper-postgres psql -U postgres -d jobscraper \
@@ -126,7 +128,6 @@ INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_con
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('perplexity', 'Perplexity', 'ashby', 'perplexity', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('pinterest', 'Pinterest', 'greenhouse', 'pinterest', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('plaid', 'Plaid', 'ashby', 'plaid', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
-INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('poke', 'Poke', 'ashby', 'interaction', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('posthog', 'PostHog', 'ashby', 'posthog', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('pylon-labs', 'Pylon', 'ashby', 'pylon-labs', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('ramp', 'Ramp', 'ashby', 'ramp', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
@@ -158,7 +159,6 @@ INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_con
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('turo', 'Turo', 'workday', 'turo', true, '{"base_url": "https://turo.wd12.myworkdayjobs.com", "tenant_slug": "turo", "career_site_slug": "Turo_careers"}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('twilio', 'Twilio', 'greenhouse', 'twilio', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('twitch', 'Twitch', 'greenhouse', 'twitch', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
-INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('unity3d', 'Unity', 'greenhouse', 'unity3d', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('vercel', 'Vercel', 'greenhouse', 'vercel', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('vizcom', 'Vizcom', 'ashby', 'vizcom', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('waymo', 'Waymo', 'greenhouse', 'waymo', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;

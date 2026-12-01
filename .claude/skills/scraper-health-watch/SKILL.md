@@ -253,12 +253,12 @@ makes `_prove_job_link` blind on iCIMS boards. Only the API answers this.
 
 **What the informational branch must say**, because suppressing the page has a
 real cost: the guard stays latched, so every OPEN row for that company is frozen
-— never refreshed, never closed — until a human closes them or disables the
+— never refreshed, never closed — until a human closes them or retires the
 company. Emit key `board_empty:<company>` on the 72h informational cooldown
 (§4.3) carrying the frozen-row count and both facts that produced the verdict:
 the probe result AND the stored token. Phrase it as a decision to make, not an
 outage: *"console: Ashby board alive but empty (200, 0 jobs); 15 OPEN rows
-frozen by the guard — close them or disable the company."*
+frozen by the guard — close them or retire the company."*
 
 Re-probe on every run. A company that comes back (200 with > 0 jobs) while still
 latched flips straight to CRITICAL, which is the case this branch must never
@@ -405,7 +405,7 @@ Severity — highest wins, and it decides the alert cadence (§4):
   200 with 0 jobs. The scraper agrees with the board; the company stopped
   hiring. Not an outage, so it takes the 72h cooldown (§4.3) rather than paging
   every run. It still has to be said, because the latch freezes every OPEN row
-  for that company until a human closes them or disables it.
+  for that company until a human closes them or retires it.
 - **INFORMATIONAL — `close_volume_high:global`** — Check B's global volume arm
   tripped but the OPEN corpus did not net-shrink (and no per-company row fired).
   High churn on a growing fleet, not an outage, so it takes the 72h cooldown
@@ -515,7 +515,7 @@ Return ONLY strict JSON:
 
 Map verdicts to actions: `found` (and parent re-probe confirms) → include in the
 fix PR (§7). `unsupported`/`gone` **with affirmative evidence** → include as a
-soft-disable (unity3d precedent). `inconclusive` → text-only finding
+**retirement** — the company is fully removed, not disabled (§7.3a). `inconclusive` → text-only finding
 (`notfound:<company>` alert key), **no code change** — never act on absence of
 evidence.
 
@@ -563,8 +563,29 @@ Skip this phase entirely if no company reached `found`/`unsupported`/`gone`.
    company's `createBackendScraperCompany(...)` entry into its new ATS section
    with the new `sourceAts` and board URL (`https://jobs.ashbyhq.com/<token>`
    form for Ashby). The `id` and `COMPANY_IDS` enum member never change (PK +
-   logo key). For soft-disables, remove the entry + enum member (unity3d
-   precedent, see commit `0a6ddf9`).
+   logo key). Retired companies are removed everywhere — see 3a.
+3a. **Retiring a company = removing it everywhere.** Retirement used to be a
+   soft-disable (`enabled = FALSE`); it is now a full delete (precedent
+   `87e18dac1a0d`). A company lives in all of these — remove it from each:
+   - **DB** — list it in the migration's `RETIRED`. `purge_company()` deletes
+     the `companies` row and everything keyed on it (no FK points at
+     `companies`, so nothing cascades by itself): `job_listings` (all
+     statuses) + `job_tags` / `job_enrichment` / `job_locations` /
+     `job_freshness`, `scrape_runs`, `user_enabled_companies` (users' saved
+     company picks), `company_category_members`. It also cancels queued
+     fetches. `job_apply_clicks` is kept on purpose. **Irreversible.**
+   - **Frontend** — the `createBackendScraperCompany(...)` entry and the
+     `COMPANY_IDS` member in `src/frontend/src/config/companies.ts`.
+   - **Logos** — `src/frontend/public/logos/{icons,wordmarks,lockups}/<id>.png`.
+   - **Profile** — its key in `src/backend/api/data/company_profiles.json`.
+   - **Categories** — its id in every `companyIds` list in
+     `src/backend/api/data/company_categories.json`.
+   - **Local dev seed** — its line in `src/backend/seed/companies_seed.sql`.
+   - **Catch-all** — `git grep -n -w '<id>' -- ':!src/backend/alembic/versions'`
+     must come back empty apart from test fixtures and eval data.
+   Stale `?company=<id>` links already fall back to the default company (#408).
+   In the PR body, give the job_listings rowcount being deleted (read-only
+   `SELECT count(*) FROM job_listings WHERE company = '<id>'`).
 4. **Checks (all inside the worktree):**
    - `npm ci --no-audit --no-fund` then `npm run type-check` (if `npm ci` fails,
      note "type-check not run: <reason>" in the PR body — degraded PR beats no PR)
@@ -611,7 +632,7 @@ Fix PR: <url>
 - A `board_empty` finding names the probe AND the consequence, so the reader can
   tell it apart from a latch that IS a bug and knows what is being asked of them:
   `console: Ashby board alive but empty (200, 0 jobs) — 15 OPEN rows frozen by the
-  guard; close them or disable the company`. Never write it as "dark" or
+  guard; close them or retire the company`. Never write it as "dark" or
   "broken" — the scraper is agreeing with the board.
 - **CRITICAL escalation (§4.2):** when a CRITICAL key is still active on a repeat
   run, lead with the elapsed duration and a day counter so each send is visibly
@@ -666,7 +687,7 @@ then end the turn immediately (headless: no further tool calls).
 
 | Situation | Action |
 |---|---|
-| Board moved to an ATS with no client in this repo (`unsupported`, affirmative evidence) | Soft-disable PR (`enabled = FALSE`, listings untouched — unity3d precedent); text names the ATS it moved to |
+| Board moved to an ATS with no client in this repo (`unsupported`, affirmative evidence) | Retirement PR — full removal per §7.3a (row, jobs and every reference deleted); text names the ATS it moved to |
 | Research inconclusive | Text-only (`notfound:<company>`), NO code change |
 | Company seeded <`WARM_UP_HOURS` ago, no runs yet | Not degraded — A1's warm-up guard drops it. It re-enters A1 automatically once it ages past the window; A2 already covers a bad `board_token` |
 | Current board self-healed by probe time | Drop from work list, note `self_healed` in heartbeat |
