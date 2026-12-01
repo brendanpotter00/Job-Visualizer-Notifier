@@ -47,6 +47,8 @@ only:
   was invisible then and would be "too old" ever after. The never-resend rule
   below makes the overlap safe (a job the last digest listed is not listed
   again);
+* a job URL starting ``http://`` or ``https://`` (the only kind the click
+  redirect signs; a custom-board row can store an empty url);
 * never a job an earlier digest already sent this user (a failed send or an
   admin test send does not count: the user never got that as a digest).
 
@@ -440,6 +442,10 @@ _NOT_SENT_BEFORE = sql.SQL(
     " AND s.user_id = %s AND NOT s.test_mode AND s.status <> 'failed')"
 )
 
+# Only a web URL can go through the signed click redirect (``email_tokens``);
+# a custom-board row may store an empty url.
+_SIGNABLE_URL = sql.SQL("job_listings.url ~* '^https?://'")
+
 # ``job_enrichment`` keyed the way every other reader joins it
 # (``enrichment_monitor``): the composite (source_id, job_listing_id).
 _ENRICHMENT_JOIN = sql.SQL(
@@ -561,6 +567,8 @@ def select_digest_candidates(
     where = (
         search_where
         + sql.SQL(" AND job_listings.created_at > %s AND ")
+        + _SIGNABLE_URL
+        + sql.SQL(" AND ")
         + _NOT_SENT_BEFORE
     )
     where_params: list[Any] = [*search_params, window_start - WINDOW_OVERLAP, user_id]

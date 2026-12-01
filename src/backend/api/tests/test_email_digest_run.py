@@ -179,6 +179,7 @@ def _job(
     confidence: float = 0.95,
     company: str = "acme",
     title: str | None = None,
+    url: str | None = None,
 ) -> str:
     seen = first_seen_at or created_at
     _insert_job(
@@ -189,7 +190,7 @@ def _job(
                 "company": company,
                 "source_id": "greenhouse_api",
                 "title": title or f"Backend Engineer {job_id}",
-                "url": f"https://jobs.example.com/{job_id}",
+                "url": f"https://jobs.example.com/{job_id}" if url is None else url,
                 "status": "OPEN",
                 "created_at": created_at.isoformat(),
                 "first_seen_at": seen.isoformat(),
@@ -566,6 +567,26 @@ def test_a_failed_send_does_not_count_as_delivered_the_next_day(db_conn, seed_ta
 
     assert result.sent == 1
     assert _send_jobs(db_conn, _sends(db_conn)[-1]["id"]) == ["y", "x"]
+
+
+def test_a_job_with_no_web_url_is_left_out_and_never_fails_the_send(
+    db_conn, seed_taxonomy
+):
+    """A custom-board row can store url ''. The click redirect signs only
+    http(s) URLs, so such a job must not be listed, or it would fail the whole
+    digest every day it stays OPEN."""
+    _reader(db_conn, "a@example.com")
+    _job(db_conn, "x", created_at=NOW - timedelta(hours=3))
+    _job(db_conn, "no-url", created_at=NOW - timedelta(hours=2), url="")
+    _job(db_conn, "y", created_at=NOW - timedelta(hours=1))
+    sender = FakeSender()
+
+    result = _run(db_conn, sender)
+
+    assert (result.sent, result.failed) == (1, 0)
+    [send] = _sends(db_conn)
+    assert send["status"] == "sent"
+    assert _send_jobs(db_conn, send["id"]) == ["y", "x"]
 
 
 # --- the D7 flag, end to end ------------------------------------------------------
