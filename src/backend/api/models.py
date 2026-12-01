@@ -2449,3 +2449,128 @@ class BillingRedirectResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     url: str
+
+
+# ---------------------------------------------------------------------------
+# Email digest admin helpers (/api/admin/email-digest/*, PLAN §3)
+# ---------------------------------------------------------------------------
+
+
+class AdminEmailDigestJob(BaseModel):
+    """One candidate job in the admin digest preview (``DigestJob``)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    source_id: str
+    job_id: str
+    title: str
+    company_id: str
+    company_name: str
+    location: str | None = None
+    url: str
+    posted_at: datetime
+    created_at: datetime
+    category: str | None = None
+    level: str | None = None
+    subcategories: list[str] | None = None
+    classify_confidence: float | None = None
+    subcategory_confidence: float | None = None
+    clears_bar: bool
+
+
+class AdminEmailDigestFilters(BaseModel):
+    """The Recent Jobs search the digest runs for the user (``UserSearchFilters``)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    categories: list[str] | None = None
+    subcategories: list[str] | None = None
+    levels: list[str] | None = None
+    companies: list[str] | None = None
+    company_categories: list[str] | None = None
+    locations: list[str] | None = None
+    include: list[str] | None = None
+    exclude: list[str] | None = None
+    owned_source_ids: list[str] | None = None
+
+
+class AdminEmailDigestPreviewResponse(BaseModel):
+    """GET /api/admin/email-digest/preview: one user's digest, dry run.
+
+    ``eligible`` is every D1 rule AND the D7 flag gate (``may_send``);
+    ``reasons`` lists every failing D1 rule in contract order. ``matched`` is
+    the newest jobs before the confidence bar, ``cleared`` the ones the email
+    would list; both counts cover the whole window. ``would_send`` also needs
+    no real digest for this user today (``already_sent_today``). ``run_date``
+    is today's America/Chicago date, ``YYYY-MM-DD``.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    user_id: str
+    email: str
+    eligible: bool
+    meets_rules: bool
+    may_send: bool
+    reasons: list[str]
+    eligible_reason: str | None = None
+    verified: bool
+    daily_updates_enabled: bool
+    run_date: str
+    already_sent_today: bool
+    would_send: bool
+    window_start: datetime
+    min_confidence: float
+    min_jobs: int
+    max_jobs: int
+    matched_count: int
+    cleared_count: int
+    dropped_by_confidence: int
+    subject: str | None = None
+    preheader: str | None = None
+    filters: AdminEmailDigestFilters
+    matched: list[AdminEmailDigestJob]
+    cleared: list[AdminEmailDigestJob]
+
+
+class AdminEmailDigestSendTestResponse(BaseModel):
+    """POST /api/admin/email-digest/send-test: what the test send did.
+
+    ``status``: ``sent``; ``failed`` (recorded, with ``error``); or
+    ``skipped_below_min`` (no job in the last 24 hours cleared the bar, so
+    nothing was sent or recorded). ``to_email`` is always the caller's own
+    stored address.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    sent: bool
+    status: str
+    to_email: str
+    send_id: int | None = None
+    job_count: int
+    total_count: int
+    subject: str | None = None
+    resend_message_id: str | None = None
+    error: str | None = None
+
+
+class AdminEmailDigestRunResponse(BaseModel):
+    """POST /api/admin/email-digest/run-now: today's run, or why it did nothing.
+
+    ``ran`` is false with ``skip_reason`` ``already_ran`` (the counts are then
+    that run's) or ``kill_switch`` (``EMAIL_DIGEST_MAX_SENDS_PER_RUN=0``).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    run_date: str
+    ran: bool
+    skip_reason: str | None = None
+    status: str | None = None
+    eligible: int
+    sent: int
+    skipped_below_min: int
+    failed: int
+    dropped_by_confidence: int
+    stopped_at_cap: bool

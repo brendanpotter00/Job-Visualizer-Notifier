@@ -24,5 +24,6 @@ from . import reap_ownerless_companies  # noqa: F401  (registers the ownerless-r
 from . import heartbeat  # noqa: F401  (registers heartbeat + cleanup periodic tasks)
 from . import normalize_location  # noqa: F401  (registers task on app)
 from . import scan_unnormalized  # noqa: F401  (registers periodic task on app)
+from . import send_email_digest  # noqa: F401  (registers the daily email digest periodic task)
 
 __all__ = ["procrastinate_app"]

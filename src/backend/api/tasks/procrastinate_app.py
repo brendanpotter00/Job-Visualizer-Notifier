@@ -92,6 +92,14 @@ CUSTOM_FETCH_QUEUES: tuple[str, ...] = (
 # ``CUSTOM_FETCH_QUEUES`` above.
 RECIPE_FETCH_QUEUE = "recipe_fetch"
 
+# The daily email digest (``tasks.send_email_digest``). Its own queue in the BULK
+# lane (``api.main._BULK_QUEUES``): one job a day that nobody watches. It takes no
+# lane or concurrency of its own; the task's Procrastinate ``lock`` keeps two
+# digest jobs from running together, and ``email_digest_runs`` keeps a day's
+# digest from running twice. Named here, not in ``api.main``, for the same
+# circular-import reason as ``CUSTOM_ATS_FIRST_FETCH_QUEUE``.
+EMAIL_DIGEST_QUEUE = "email_digest"
+
 # Single source of truth for the worker app. Other task modules attach
 # themselves to this instance.
 procrastinate_app: App = App(

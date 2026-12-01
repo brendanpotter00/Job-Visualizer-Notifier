@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from urllib.parse import unquote
 
 import psycopg2
@@ -36,6 +37,11 @@ from ..models import (
     AdminCustomCompanyAttemptsResponse,
     AdminCustomCompanyRow,
     AdminCustomCompanyUserRow,
+    AdminEmailDigestFilters,
+    AdminEmailDigestJob,
+    AdminEmailDigestPreviewResponse,
+    AdminEmailDigestRunResponse,
+    AdminEmailDigestSendTestResponse,
     AdminUserRow,
     AdminUsersListResponse,
     AdminEnrichmentCorrectionRequest,
@@ -63,6 +69,21 @@ from ..services.admin_service import (
     list_users_with_admin_flag,
     revoke_admin,
 )
+from ..services.email_digest_render import (
+    digest_preheader,
+    digest_subject,
+    load_taxonomy_labels,
+    since_phrase,
+)
+from ..services.email_digest_selection import DigestJob, preview_user_digest
+from ..services.email_digest_service import (
+    SendTestRefused,
+    already_sent_today,
+    chicago_date,
+    run_daily_digest,
+    send_test_digest,
+)
+from ..services.email_sender import EmailSender, get_email_sender
 from ..services.feedback_service import count_feedback, list_feedback
 from ..services.custom_companies_admin import (
     list_add_attempts,
@@ -1034,4 +1055,195 @@ def admin_custom_company_attempts(
         users=[AdminCustomCompanyUserRow(**r) for r in data["users"]],
         users_truncated=data["users_truncated"],
         schema_present=data["schema_present"],
+    )
+
+
+# --- Email digest (PLAN §3) ---------------------------------------------------
+#
+# Three admin helpers for the daily digest. None of them takes an email address
+# from the request: preview reads, send-test goes to the caller's own stored
+# address, and run-now runs today's digest exactly as the 5pm task would (D7
+# flag included, idempotent per America/Chicago day).
+
+
+def _digest_job(job: DigestJob) -> AdminEmailDigestJob:
+    return AdminEmailDigestJob(
+        source_id=job.source_id,
+        job_id=job.job_id,
+        title=job.title,
+        company_id=job.company_id,
+        company_name=job.company_name,
+        location=job.location,
+        url=job.url,
+        posted_at=job.posted_at,
+        created_at=job.created_at,
+        category=job.category,
+        level=job.level,
+        subcategories=job.subcategories,
+        classify_confidence=job.classify_confidence,
+        subcategory_confidence=job.subcategory_confidence,
+        clears_bar=job.clears_bar,
+    )
+
+
+def _require_email_sender(sender: EmailSender | None) -> EmailSender:
+    """503 unless Resend and the link secret are both configured."""
+    if sender is None or not settings.email_sending_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="Email sending is not configured (RESEND_API_KEY / EMAIL_LINK_SECRET)",
+        )
+    return sender
+
+
+@router.get("/email-digest/preview", response_model=AdminEmailDigestPreviewResponse)
+def admin_email_digest_preview(
+    user_id: str = Query(min_length=1, max_length=128),
+    conn: Connection = Depends(get_db),
+    _admin: TokenClaims = Depends(require_admin),
+) -> AdminEmailDigestPreviewResponse:
+    """Dry-run one user's digest: verdict, jobs before and after the bar, would it send.
+
+    Uses the window, bar and limits today's run would use. Writes nothing:
+    every read here is rolled back, nothing is recorded and nothing is sent.
+    """
+    now = datetime.now(timezone.utc)
+    run_date = chicago_date(now)
+    try:
+        preview = preview_user_digest(conn, user_id, now=now)
+        sent_today = (
+            already_sent_today(conn, user_id, run_date) if preview is not None else False
+        )
+        labels = load_taxonomy_labels(conn) if preview is not None else None
+    except psycopg2.Error:
+        logger.exception("Failed to preview the email digest for user_id=%s", user_id)
+        raise HTTPException(status_code=500, detail="Failed to preview the digest")
+    finally:
+        conn.rollback()
+    if preview is None or labels is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    verdict = preview.verdict
+    candidates = preview.candidates
+    cleared = candidates.jobs
+    subject = preheader = None
+    if cleared:
+        subject = digest_subject(candidates.cleared_count, preview.filters, labels)
+        preheader = digest_preheader(cleared, since_phrase(candidates.window_start, now))
+    filters = preview.filters
+    return AdminEmailDigestPreviewResponse(
+        user_id=verdict.user_id,
+        email=verdict.email,
+        eligible=verdict.eligible,
+        meets_rules=verdict.meets_rules,
+        may_send=verdict.may_send,
+        reasons=list(verdict.reasons),
+        eligible_reason=verdict.eligible_reason,
+        verified=verdict.verified,
+        daily_updates_enabled=verdict.daily_updates_enabled,
+        run_date=run_date.isoformat(),
+        already_sent_today=sent_today,
+        would_send=preview.would_send and not sent_today,
+        window_start=candidates.window_start,
+        min_confidence=candidates.min_confidence,
+        min_jobs=preview.min_jobs,
+        max_jobs=settings.email_digest_max_jobs,
+        matched_count=candidates.matched_count,
+        cleared_count=candidates.cleared_count,
+        dropped_by_confidence=candidates.dropped_by_confidence,
+        subject=subject,
+        preheader=preheader,
+        filters=AdminEmailDigestFilters(
+            categories=filters.categories,
+            subcategories=filters.subcategories,
+            levels=filters.levels,
+            companies=filters.companies,
+            company_categories=filters.company_categories,
+            locations=filters.locations,
+            include=filters.include,
+            exclude=filters.exclude,
+            owned_source_ids=filters.owned_source_ids,
+        ),
+        matched=[_digest_job(job) for job in candidates.matched],
+        cleared=[_digest_job(job) for job in cleared],
+    )
+
+
+@router.post("/email-digest/send-test", response_model=AdminEmailDigestSendTestResponse)
+def admin_email_digest_send_test(
+    conn: Connection = Depends(get_db),
+    admin_claims: TokenClaims = Depends(require_admin),
+    sender: EmailSender | None = Depends(get_email_sender),
+) -> AdminEmailDigestSendTestResponse:
+    """Send the CALLING admin their own digest now, as a test.
+
+    The recipient is the caller's stored ``users.email``, found by their token's
+    email claim (the key their admin grant uses); the request carries no
+    address and no user id. Their saved filters, the last 24 hours, one job is
+    enough, ``[TEST]`` subject, recorded with ``test_mode = true`` (so it never
+    blocks or moves the real 5pm digest). 503 unconfigured; 409 when the D7
+    flag gate or a suppression refuses the caller's address.
+    """
+    email_sender = _require_email_sender(sender)
+    email = admin_claims.get("email")
+    if not email:
+        raise HTTPException(status_code=401, detail="Token missing 'email' claim")
+    try:
+        caller = get_user_by_email(conn, email)
+        conn.rollback()
+        if caller is None:
+            raise HTTPException(status_code=404, detail="No user record for the caller")
+        outcome = send_test_digest(conn, user_id=caller["id"], sender=email_sender)
+    except SendTestRefused as exc:
+        status = 404 if exc.code == "unknown_user" else 409
+        raise HTTPException(status_code=status, detail=str(exc))
+    except psycopg2.Error:
+        conn.rollback()
+        logger.exception("Email digest send-test failed on the database")
+        raise HTTPException(status_code=500, detail="Failed to send the test digest")
+    return AdminEmailDigestSendTestResponse(
+        sent=outcome.status == "sent",
+        status=outcome.status,
+        to_email=outcome.to_email or caller["email"],
+        send_id=outcome.send_id,
+        job_count=outcome.job_count,
+        total_count=outcome.total_count,
+        subject=outcome.subject,
+        resend_message_id=outcome.resend_message_id,
+        error=outcome.error,
+    )
+
+
+@router.post("/email-digest/run-now", response_model=AdminEmailDigestRunResponse)
+async def admin_email_digest_run_now(
+    conn: Connection = Depends(get_db),
+    _admin: TokenClaims = Depends(require_admin),
+    sender: EmailSender | None = Depends(get_email_sender),
+) -> AdminEmailDigestRunResponse:
+    """Run today's digest now, exactly as the 5pm task would.
+
+    Respects ``EMAIL_DIGEST_ENABLED`` (flag off: test recipients only) and the
+    send cap, and is idempotent per America/Chicago day: if today's run already
+    happened (or is happening), this returns its counts with
+    ``skipReason = "already_ran"`` and sends nothing. Running it before 5pm
+    means the 5pm task finds today done. 503 unconfigured.
+    """
+    email_sender = _require_email_sender(sender)
+    try:
+        result = await run_daily_digest(conn, sender=email_sender)
+    except psycopg2.Error:
+        await asyncio.to_thread(conn.rollback)
+        logger.exception("Email digest run-now failed on the database")
+        raise HTTPException(status_code=500, detail="Failed to run the digest")
+    return AdminEmailDigestRunResponse(
+        run_date=result.run_date.isoformat(),
+        ran=result.ran,
+        skip_reason=result.skip_reason,
+        status=result.status,
+        eligible=result.eligible,
+        sent=result.sent,
+        skipped_below_min=result.skipped_below_min,
+        failed=result.failed,
+        dropped_by_confidence=result.dropped_by_confidence,
+        stopped_at_cap=result.stopped_at_cap,
     )
