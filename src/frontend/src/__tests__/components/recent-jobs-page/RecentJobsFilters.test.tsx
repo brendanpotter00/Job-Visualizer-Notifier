@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, createTestStore } from '../../../test/testUtils';
 import { RecentJobsFilters } from '../../../components/recent-jobs-page/RecentJobsFilters';
 import { jobsApi } from '../../../features/jobs/jobsApi';
+import { savedFiltersApi } from '../../../features/savedFilters/savedFiltersApi';
+import { recentJobsInitialFilters } from '../../../features/filters/slices/recentJobsFiltersSlice';
 import { SubcategoryRevealProvider } from '../../../features/settings/subcategoryReveal';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
 
@@ -13,6 +15,9 @@ const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 // serve both the anonymous default (what every test below assumed before custom
 // companies existed) and the signed-in case.
 const { authState } = vi.hoisted(() => ({ authState: { isAuthenticated: false } }));
+// One function for every render, as the real `useAuth().getToken` is: the
+// daily-updates switch reads its setting with it, keyed on its identity.
+const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn(async () => 'token') }));
 
 // The custom-companies feature flag, read once at module load — a getter keeps
 // it flippable per test.
@@ -39,7 +44,7 @@ vi.mock('../../../features/auth/useAuth', async (importActual) => {
       user: null,
       login: vi.fn(),
       logout: vi.fn(),
-      getToken: vi.fn(),
+      getToken: getTokenMock,
     }),
   };
 });
@@ -116,6 +121,56 @@ describe('RecentJobsFilters', () => {
     expect(
       screen.queryByRole('button', { name: 'Reset to default search' })
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the Daily job updates switch in the default-search row only when signed in', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      input === '/api/users/email-preferences'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ dailyUpdatesEnabled: true, verified: true, eligibleReason: null }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          )
+        : new Promise<Response>(() => {})
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const signedOut = renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+      expect(screen.queryByRole('switch', { name: 'Daily job updates' })).not.toBeInTheDocument();
+      signedOut.unmount();
+
+      authState.isAuthenticated = true;
+      // The save buttons read the saved default from the cache, not the network.
+      const store = createTestStore({
+        recentJobsFilters: {
+          filters: recentJobsInitialFilters,
+          hydrated: true,
+          userModified: false,
+        },
+      });
+      await store.dispatch(
+        savedFiltersApi.util.upsertQueryData('getSavedFilters', undefined, {
+          recentTimeWindow: '7d',
+          trendTimeWindow: '90d',
+          locations: [],
+          category: [],
+          level: [],
+          subcategory: [],
+          recentActiveKeywordListId: null,
+          trendActiveKeywordListId: null,
+        })
+      );
+      await store.dispatch(savedFiltersApi.util.upsertQueryData('getKeywordLists', undefined, []));
+      renderWithProviders(<RecentJobsFilters />, { store });
+
+      const toggle = await screen.findByRole('switch', { name: 'Daily job updates' });
+      expect(toggle).toBeChecked();
+      const save = screen.getByRole('button', { name: 'Update default search' });
+      expect(save.parentElement?.contains(toggle)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders no Company control', async () => {

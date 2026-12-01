@@ -226,6 +226,88 @@ export async function updateCurrentUser(
   return parseUserResponse(await response.json());
 }
 
+/**
+ * The signed-in user's daily email digest setting (`/api/users/email-preferences`).
+ *
+ * `dailyUpdatesEnabled` is the one setting the "Daily job updates" switch and
+ * the email's unsubscribe link both change; it is on for every account until
+ * someone turns it off. `eligibleReason` is `null` when the account meets every
+ * rule for the digest, otherwise the first rule it fails, in this order:
+ * `daily_updates_off`, `email_not_verified`, `no_saved_filters`, `inactive`,
+ * `suppressed`. It is a plain string so a code added on the backend later reads
+ * as "some other reason" rather than failing the whole response.
+ */
+export interface EmailPreferences {
+  dailyUpdatesEnabled: boolean;
+  verified: boolean;
+  eligibleReason: string | null;
+}
+
+function parseEmailPreferences(raw: unknown): EmailPreferences {
+  if (raw == null || typeof raw !== 'object') {
+    throw new Error('Invalid /api/users/email-preferences response: body is not an object');
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.dailyUpdatesEnabled !== 'boolean' || typeof obj.verified !== 'boolean') {
+    throw new Error(
+      'Invalid /api/users/email-preferences response: dailyUpdatesEnabled and verified must be booleans'
+    );
+  }
+  if (obj.eligibleReason !== null && typeof obj.eligibleReason !== 'string') {
+    throw new Error(
+      'Invalid /api/users/email-preferences response: eligibleReason must be a string or null'
+    );
+  }
+  return {
+    dailyUpdatesEnabled: obj.dailyUpdatesEnabled,
+    verified: obj.verified,
+    eligibleReason: obj.eligibleReason,
+  };
+}
+
+export async function fetchEmailPreferences(
+  token: string,
+  signal?: AbortSignal
+): Promise<EmailPreferences> {
+  const response = await fetch('/api/users/email-preferences', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+    signal,
+  });
+
+  if (!response.ok) {
+    const detail = await extractErrorDetail(response);
+    throw new Error(detail || `Failed to fetch email preferences (${response.status})`);
+  }
+
+  return parseEmailPreferences(await response.json());
+}
+
+/** Turning daily updates on re-subscribes: it is the same setting unsubscribe turns off. */
+export async function updateEmailPreferences(
+  token: string,
+  updates: { dailyUpdatesEnabled: boolean }
+): Promise<EmailPreferences> {
+  const response = await fetch('/api/users/email-preferences', {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(updates),
+  });
+
+  if (!response.ok) {
+    const detail = await extractErrorDetail(response);
+    throw new Error(detail || `Failed to update email preferences (${response.status})`);
+  }
+
+  return parseEmailPreferences(await response.json());
+}
+
 export interface EnabledCompaniesResult {
   companyIds: string[];
   // When true, companies added after the user's last save auto-enroll into

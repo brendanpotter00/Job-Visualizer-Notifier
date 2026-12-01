@@ -26,6 +26,7 @@ import { KeywordFilterInput } from '../shared/filters/KeywordFilterInput.tsx';
 import { TimeWindowSelect } from '../shared/filters/TimeWindowSelect.tsx';
 import { AsyncMultiSelectAutocomplete } from '../shared/filters/AsyncMultiSelectAutocomplete.tsx';
 import { DefaultSearchButtons } from './DefaultSearchButtons.tsx';
+import { DailyUpdatesToggle } from './DailyUpdatesToggle.tsx';
 
 /**
  * The two default-search buttons share one size: small, and shrunk on mobile
@@ -46,8 +47,9 @@ const FILTER_ACTION_BUTTON_SX = {
  * Filter controls for Recent Job Postings page.
  *
  * What is actually rendered: keywords (free text + saved keyword lists), time
- * window, job category, level, company type, location, and the default-search
- * buttons (Save / Update default search, then Reset to default search). The slice
+ * window, job category, level, company type, location, the default-search
+ * buttons (Save / Update default search, then Reset to default search) and, signed
+ * in, the "Daily job updates" switch for the email digest. The slice
  * also generates `toggle/setRecentJobsSoftwareOnly`, but
  * NOTHING dispatches them — there is no software-only control on this page; the
  * built-in "Software Engineering" keyword list in the keywords input is how a
@@ -164,9 +166,12 @@ export function RecentJobsFilters() {
         </Stack>
 
         {/* Wraps on a phone: an error beside the buttons drops to the next
-            line instead of squeezing them. */}
+            line instead of squeezing them, and the daily-updates switch (signed
+            in only) takes its own line. From 600px up it sits at the right end:
+            it emails the default search the buttons save. */}
         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <DefaultSearchButtons sx={FILTER_ACTION_BUTTON_SX} />
+          <DailyUpdatesToggle />
         </Stack>
       </Stack>
     </Box>
