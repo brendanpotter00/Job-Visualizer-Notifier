@@ -529,11 +529,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22108761911%22%5D',
   }),
-  createBackendScraperCompany('cursor', 'Cursor', 'https://cursor.com/careers', {
-    sourceAts: 'ashby',
-    recruiterLinkedInUrl:
-      'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22105614038%22%5D',
-  }),
   createBackendScraperCompany('modal', 'Modal Labs', 'https://careers.ashbyhq.com/modal', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1716,7 +1711,6 @@ export const enum COMPANY_IDS {
   CrowdStrike = 'crowdstrike',
   Crunchyroll = 'crunchyroll',
   Crusoe = 'crusoe',
-  Cursor = 'cursor',
   Databricks = 'databricks',
   Decagon = 'decagon',
   Datadog = 'datadog',
