@@ -27,7 +27,7 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
 
 ## Rollout
 
-The steps after merge are in [PLAN.md §11](PLAN.md#11-rollout-after-merge): the owner sets `EMAIL_DIGEST_ENABLED=false`, `EMAIL_DIGEST_TEST_RECIPIENTS` (their own address) and `EMAIL_LINK_SECRET` in Railway, creates the Resend webhook and pastes its secret into `RESEND_WEBHOOK_SECRET`, runs admin send-test, lets one 5pm CT run go out with the flag off, then turns the flag on. Addresses and secrets go only in Railway, never in the repo.
+The steps after merge are in [PLAN.md §11](PLAN.md#11-rollout-after-merge): the owner sets `EMAIL_DIGEST_ENABLED=false`, `EMAIL_DIGEST_TEST_RECIPIENTS` (their own address) and `EMAIL_LINK_SECRET` in Railway, creates the Resend webhook and pastes its secret into `RESEND_WEBHOOK_SECRET`, gives the go-ahead for the PostHog "Email clicks per day" tile on North Star and the new "Email digest" dashboard (not built yet), runs admin send-test, lets one 5pm CT run go out with the flag off, then turns the flag on. Addresses and secrets go only in Railway, never in the repo.
 
 ## Numbers on 2026-11-28
 
