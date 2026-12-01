@@ -42,13 +42,14 @@ module.
 import logging
 import re
 from datetime import datetime
-from typing import TypedDict, Unpack
+from typing import NamedTuple, TypedDict, Unpack
 
 from psycopg2 import sql
 
 from scripts.shared.database import Connection
 
 from ..pagination import JobCursor
+from .company_categories import resolve_company_category_members
 from .enrichment_writer import SUBCATEGORY_FILTER_EXPANSION, SUBCATEGORY_PARENT
 from .database import (
     _CURSOR_PREDICATE,
@@ -718,6 +719,104 @@ _COUNTRY_TIER_PREDICATE = sql.SQL(
     " )"
     ")"
 )
+
+
+# ---------------------------------------------------------------------------
+# Filter resolution (shared by the endpoint and the email digest)
+# ---------------------------------------------------------------------------
+
+
+class ResolvedSearchFilters(NamedTuple):
+    """A request's filter set after its catalog lookups, ready for the WHERE clause.
+
+    ``filters`` is what :func:`search_jobs` / :func:`build_search_where` take.
+    The other two fields are the location resolution's intermediate results,
+    which only the endpoint needs: it folds them into the cursor fingerprint so a
+    catalog change mid-walk is a 409 rather than a silently different filter.
+    """
+
+    filters: SearchFilters
+    location_descriptors: dict[str, LocationDescriptor]
+    all_location_ids: list[int]
+
+
+def resolve_search_filters(
+    conn: Connection,
+    *,
+    status: str,
+    since: datetime | None,
+    categories: list[str] | None,
+    subcategories: list[str] | None,
+    levels: list[str] | None,
+    companies: list[str] | None,
+    company_categories: list[str] | None,
+    locations: list[str] | None,
+    include: list[str] | None,
+    exclude: list[str] | None,
+    owned_source_ids: list[str] | None,
+) -> ResolvedSearchFilters:
+    """Resolve a validated filter set into :class:`SearchFilters`.
+
+    ONE implementation for every caller that has to match what the Recent Jobs
+    page shows: ``GET /api/jobs/search`` (from the query string) and the email
+    digest (from a user's saved filters, ``services/email_digest_selection.py``).
+    A second copy of this mapping is exactly how the email would drift from the
+    page it promises to match.
+
+    Takes already-validated, de-duplicated values; validation belongs to each
+    caller's boundary. ``owned_source_ids`` is an authorization input the caller
+    resolves server-side for the reader (never from the request); it is carried
+    through untouched.
+
+    Two catalog lookups happen here, both only when their filter is active:
+
+    * Locations: the selections resolve to their descriptors (which carry the
+      live duplicate-name ranking), then to the ``locations.id`` set the WHERE
+      clause actually probes (owner decision ③: one integer-set test on
+      ``job_locations`` instead of a per-row ``locations`` join + ``upper()``),
+      split into the country-tier fast paths and everything else (Perf Wave 2,
+      C2). An active filter therefore costs two small catalog reads here rather
+      than a cross-table join on every candidate job row.
+    * Company type: the slugs resolve to their member company ids, so the SQL is
+      the same ``company = ANY(...)`` shape as the ``company`` filter. ``None``
+      when inactive; ``[]`` when active but nothing matched (match nothing).
+    """
+    location_descriptors = (
+        resolve_location_selections(conn, locations) if locations else {}
+    )
+    country_paths, other_location_ids, all_location_ids = (
+        resolve_location_filter(conn, locations, location_descriptors)
+        if locations
+        else ([], [], [])
+    )
+    company_category_ids = (
+        resolve_company_category_members(conn, company_categories)
+        if company_categories
+        else None
+    )
+    # Annotated, not inferred: a bare dict literal widens to
+    # dict[str, <union of everything>] and the unpack sites stop being
+    # type-checked at all.
+    filters: SearchFilters = {
+        "status": status,
+        "since": since,
+        "categories": categories,
+        "subcategories": subcategories,
+        "levels": levels,
+        "companies": companies,
+        "company_category_ids": company_category_ids,
+        "locations": locations,
+        "location_ids": other_location_ids,
+        "location_country_paths": country_paths,
+        "include": include,
+        "exclude": exclude,
+        "owned_source_ids": owned_source_ids,
+    }
+    return ResolvedSearchFilters(
+        filters=filters,
+        location_descriptors=location_descriptors,
+        all_location_ids=all_location_ids,
+    )
 
 
 # ---------------------------------------------------------------------------

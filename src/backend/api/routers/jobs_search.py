@@ -46,14 +46,11 @@ from ..pagination import (
     encode_search_cursor,
     parse_utc_timestamp,
 )
-from ..services.company_categories import resolve_company_category_members
 from ..services.custom_companies_service import list_owned_source_ids
 from ..services.job_search import (
     LocationDescriptor,
-    SearchFilters,
     get_search_counts,
-    resolve_location_filter,
-    resolve_location_selections,
+    resolve_search_filters,
     search_jobs,
 )
 from ..services.user_service import get_user_by_email
@@ -613,34 +610,13 @@ def search(
             _reject(422, f"Invalid 'since': {exc}")
 
     # The timer starts at the FIRST database work, not at ``search_jobs``.
-    # ``resolve_location_selections`` holds this request's single pooled
+    # ``resolve_location_selections`` (inside ``resolve_search_filters``, after
+    # the owner lookup) holds this request's single pooled
     # connection just like everything below it, so starting after it excluded
     # that hold time from a line that goes on to REPORT ``locations=%d`` — the
     # one number in the message the old placement could not account for.
     started = time.monotonic()
     try:
-        # Resolved BEFORE the fingerprint, and folded into it — see below. The
-        # DESCRIPTORS drive the fingerprint (they carry the live duplicate-name
-        # ranking a walk must 409 on if it flips); the id SET they resolve to is
-        # what the WHERE clause actually probes (owner decision ③ — one integer-set
-        # test on ``job_locations`` instead of a per-row ``locations`` join +
-        # ``upper()``). Both come from the ``locations`` catalog, so an active
-        # filter costs two small catalog reads here rather than a cross-table join
-        # on every candidate job row.
-        location_descriptors = (
-            resolve_location_selections(conn, locations) if locations else {}
-        )
-        # Split resolution (Perf Wave 2, C2): ``country_paths`` seek the
-        # denormalized ``primary_country``; ``other_location_ids`` is the id-set
-        # EXISTS for every non-country tier + every exact-name branch;
-        # ``all_location_ids`` is their union, fingerprinted below so the cursor's
-        # catalog-drift 409 behaviour is byte-identical to the pre-split resolver.
-        country_paths, other_location_ids, all_location_ids = (
-            resolve_location_filter(conn, locations, location_descriptors)
-            if locations
-            else ([], [], [])
-        )
-
         # WHO IS ASKING — resolved here, from the token, and never from the query
         # string. This is what lets a signed-in reader see their OWN private
         # boards in the feed without making them visible to anyone else; see
@@ -651,14 +627,34 @@ def search(
         # is the common case on this endpoint.
         owned_source_ids = _resolve_owned_source_ids(conn, user)
 
-        # Company type -> member company ids, resolved here so the SQL is the
-        # same ``company = ANY(...)`` shape as the ``company`` filter. ``None``
-        # when inactive; ``[]`` when active but nothing matched (match nothing).
-        company_category_ids = (
-            resolve_company_category_members(conn, company_categories)
-            if company_categories
-            else None
+        # The catalog lookups (locations, company type) and the SearchFilters
+        # mapping live in ONE shared function, because the email digest has to
+        # build the identical filter set from a user's saved filters
+        # (``services/email_digest_selection.py``). Resolved BEFORE the
+        # fingerprint, and folded into it — see below. The location DESCRIPTORS
+        # drive the fingerprint (they carry the live duplicate-name ranking a walk
+        # must 409 on if it flips); ``all_location_ids`` is the union of the
+        # country-tier and id-set paths (Perf Wave 2, C2), fingerprinted so the
+        # cursor's catalog-drift 409 behaviour is byte-identical to the pre-split
+        # resolver; the company-type member ids are fingerprinted too.
+        resolved = resolve_search_filters(
+            conn,
+            status=status,
+            since=parsed_since,
+            categories=categories,
+            subcategories=subcategories,
+            levels=levels,
+            companies=companies,
+            company_categories=company_categories,
+            locations=locations,
+            include=include_terms,
+            exclude=exclude_terms,
+            owned_source_ids=owned_source_ids,
         )
+        filters = resolved.filters
+        location_descriptors = resolved.location_descriptors
+        all_location_ids = resolved.all_location_ids
+        company_category_ids = filters["company_category_ids"]
 
         # Fingerprint the EFFECTIVE filter set (post-validation, post-dedupe) so two
         # requests that mean the same thing hash the same way. ``since`` uses the
@@ -746,25 +742,6 @@ def search(
                 _reject(409, f"Stale 'cursor': {exc}")
             except InvalidCursorError as exc:
                 _reject(422, f"Invalid 'cursor': {exc}")
-
-        # Annotated, not inferred: a bare dict literal widens to
-        # dict[str, <union of everything>] and the two unpack sites below stop being
-        # type-checked at all.
-        filters: SearchFilters = {
-            "status": status,
-            "since": parsed_since,
-            "categories": categories,
-            "subcategories": subcategories,
-            "levels": levels,
-            "companies": companies,
-            "company_category_ids": company_category_ids,
-            "locations": locations,
-            "location_ids": other_location_ids,
-            "location_country_paths": country_paths,
-            "include": include_terms,
-            "exclude": exclude_terms,
-            "owned_source_ids": owned_source_ids,
-        }
 
         jobs = search_jobs(conn, limit=limit, cursor=parsed_cursor, **filters)
 

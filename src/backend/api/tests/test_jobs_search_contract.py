@@ -43,6 +43,7 @@ from scripts.shared.constants import SourceId
 
 from api.routers import jobs_search
 from api.routers.jobs_search import _MAX_COMPANIES, _MAX_KEYWORDS
+from api.services import job_search as job_search_service
 
 from .conftest import _insert_job, _make_job
 from .test_response_shapes import EXPECTED_JOB_KEYS
@@ -861,13 +862,18 @@ def test_a_slow_search_logs_one_line_and_the_clock_starts_at_the_LOCATION_RESOLV
     clock = _FakeClock()
     monkeypatch.setattr(jobs_search, "time", clock)
 
-    real_resolve = jobs_search.resolve_location_selections
+    # The resolve runs inside ``services.job_search.resolve_search_filters``,
+    # the filter mapping the router shares with the email digest, so that is
+    # the module whose name is replaced.
+    real_resolve = job_search_service.resolve_location_selections
 
     def slow_resolve(conn, names):
         clock.now += 3.0  # the location query's hold time, and nothing else
         return real_resolve(conn, names)
 
-    monkeypatch.setattr(jobs_search, "resolve_location_selections", slow_resolve)
+    monkeypatch.setattr(
+        job_search_service, "resolve_location_selections", slow_resolve
+    )
 
     with caplog.at_level(logging.WARNING, logger="api.routers.jobs_search"):
         response = client.get(
