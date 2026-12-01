@@ -90,6 +90,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
         Reuse `job_search.build_search_where`. Don't fork the matching logic. Add only:
         - `status = 'OPEN'`;
         - **`created_at > window_start`**. Use `created_at`, not `first_seen_at`, which holds the board's posting date (`src/backend/AGENTS.md:554`);
+        - a job URL starting `http://` or `https://`, the only kind the click redirect signs (a custom-board row can store an empty url, and an unsignable job would fail the user's whole send every day);
         - `NOT EXISTS` a previous `email_digest_send_jobs` row for this user and job.
      3. **Confidence bar:** join `job_enrichment` on `je.source_id = jl.source_id AND je.job_listing_id = jl.id` (`services/enrichment_monitor.py:153`). Keep jobs where `classify_confidence >= MIN_CONFIDENCE`. If the user filters by subcategory, also require `subcategory_confidence >= MIN_CONFIDENCE` (or NULL when the subcategory came from a rule). Count what the bar drops into `dropped_by_confidence`.
      4. **Minimum:** if fewer than `MIN_JOBS` jobs remain, count it as skipped and send nothing.
