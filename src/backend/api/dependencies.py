@@ -5,7 +5,8 @@ import os
 import re
 import threading
 import uuid
-from typing import Generator
+from contextlib import contextmanager
+from typing import Generator, Iterator
 
 import psycopg2.extensions
 from psycopg2.pool import ThreadedConnectionPool
@@ -130,7 +131,10 @@ def get_db() -> Generator[psycopg2.extensions.connection, None, None]:
                 )
             with conn.cursor() as cur:
                 cur.execute(f'SET search_path TO "{pytest_schema}", public')
-            conn.rollback()  # SET search_path opens a transaction; reset it.
+            # SET opens a transaction; COMMIT it. A rollback would close the
+            # transaction too, but it also UNDOES the SET, leaving the
+            # connection on the default search_path.
+            conn.commit()
 
         yield conn
     except Exception:
@@ -141,3 +145,16 @@ def get_db() -> Generator[psycopg2.extensions.connection, None, None]:
         if not conn.closed:
             pool.putconn(conn, key=key)
         semaphore.release()
+
+
+@contextmanager
+def pooled_connection() -> Iterator[psycopg2.extensions.connection]:
+    """:func:`get_db` as a context manager, for work outside a request's dependencies.
+
+    A FastAPI ``BackgroundTask`` runs after the response is sent, by which point
+    the request's own ``get_db`` connection may already be back in the pool, so
+    the task takes its own here (the email click redirect logs this way). Same
+    checkout rules as ``get_db``: it waits up to the pool timeout, then raises
+    ``RuntimeError``; an exception inside the block rolls back and propagates.
+    """
+    yield from get_db()

@@ -580,6 +580,7 @@ def test_app(db_conn):
         admin,
         billing,
         companies,
+        email,
         features,
         feedback,
         jobs,
@@ -608,6 +609,7 @@ def test_app(db_conn):
     app.include_router(feedback.router, prefix="/api/feedback")
     app.include_router(admin.router, prefix="/api/admin")
     app.include_router(billing.router, prefix="/api/billing")
+    app.include_router(email.router, prefix="/api/email")
 
     @app.get("/health")
     def health():

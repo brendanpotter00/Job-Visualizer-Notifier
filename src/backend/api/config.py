@@ -345,6 +345,13 @@ class Settings(BaseSettings):
     email_digest_max_sends_per_run: int = Field(default=90, ge=0)
     # Base URL for every link in the email (no trailing slash; one is stripped).
     public_site_url: str = "https://onesecondswe.dev"
+    # Per-client-IP sliding window on the email's public link endpoints, each
+    # with its own bucket: the click redirect (/c/<token>) and the unsubscribe
+    # POST (/u/<token>). Generous on purpose. An over-limit CLICK still
+    # redirects and only skips logging, so a real reader never sees it; an
+    # over-limit unsubscribe POST gets a 429 page.
+    email_link_rate_limit_max: int = Field(default=120, gt=0)
+    email_link_rate_limit_window_seconds: int = Field(default=60, gt=0)
 
     @field_validator("public_site_url")
     @classmethod

@@ -137,6 +137,20 @@ user_company_rename_rate_limiter = SlidingWindowRateLimiter(
     window_seconds=settings.user_company_rename_rate_limit_window_seconds,
 )
 
+# ...and for the email digest's public link endpoints (routers/email.py), keyed
+# per client IP. Two buckets so a mail scanner opening every link in a batch of
+# digests never 429s an unsubscribe from the same network. They are not called
+# through a raising helper like the ones below: an over-limit CLICK must still
+# redirect (it only skips logging), so the router reads ``check`` itself.
+email_click_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.email_link_rate_limit_max,
+    window_seconds=settings.email_link_rate_limit_window_seconds,
+)
+email_unsubscribe_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.email_link_rate_limit_max,
+    window_seconds=settings.email_link_rate_limit_window_seconds,
+)
+
 
 def client_ip_from_request(request: Request) -> str:
     """Best-effort client IP for rate-limit keying.

@@ -26,8 +26,19 @@ logger = logging.getLogger(__name__)
 # the deploy fails its healthcheck and never goes live. Keep this in sync with
 # railway.toml's healthcheckPath.
 # /api/billing/webhook is called by Stripe, which cannot send the key; its
-# Stripe-Signature is verified in routers/billing.py.
-_EXEMPT_PATHS = frozenset({"/health", "/health/worker", "/api/billing/webhook"})
+# Stripe-Signature is verified in routers/billing.py. /api/email/webhook is the
+# same for Resend; its Svix signature is verified in routers/email.py.
+_EXEMPT_PATHS = frozenset(
+    {"/health", "/health/worker", "/api/billing/webhook", "/api/email/webhook"}
+)
+
+# Path PREFIXES that bypass the gate: the email digest's links. A reader's
+# browser reaches them through vercel.json rewrites (onesecondswe.dev/c/<token>
+# → /api/email/c/<token>), and a rewrite cannot add the key. The signed token
+# in the last path segment is their only auth (routers/email.py). Each prefix
+# ends in "/", so it cannot widen to a sibling such as /api/emailx or
+# /api/email/other.
+_EXEMPT_PREFIXES = ("/api/email/c/", "/api/email/u/")
 
 _HEADER_NAME = "X-Internal-Key"
 
@@ -44,7 +55,8 @@ async def require_internal_key(
       makes the comparison constant-time so an attacker can't probe byte by
       byte via response timing.
     """
-    if request.url.path in _EXEMPT_PATHS:
+    path = request.url.path
+    if path in _EXEMPT_PATHS or path.startswith(_EXEMPT_PREFIXES):
         return await call_next(request)
 
     expected = settings.internal_api_key

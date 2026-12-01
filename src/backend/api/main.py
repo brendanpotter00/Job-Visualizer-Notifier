@@ -23,6 +23,7 @@ from .routers import (
     billing,
     companies,
     dev_reset,
+    email,
     feedback,
     features,
     internal_enrichment,
@@ -645,6 +646,10 @@ app.include_router(feedback.router, prefix="/api/feedback", tags=["feedback"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 # Stripe calls /api/billing/webhook directly; the rest go through api/billing.ts.
 app.include_router(billing.router, prefix="/api/billing", tags=["billing"])
+# The email digest's links (reached through vercel.json rewrites of /c/ and /u/)
+# and Resend's webhook (called on Railway directly). No Vercel function proxies
+# them, and all three are exempt from X-Internal-Key (auth/internal_key.py).
+app.include_router(email.router, prefix="/api/email", tags=["email"])
 app.include_router(
     internal_enrichment.router,
     prefix="/api/internal/enrichment",

@@ -159,6 +159,7 @@ Every PR to `main` needs one completed run of the local no-mistakes pipeline: `g
 - `api/feedback.ts` - User feedback submission proxy (public, optional auth — stores anonymous if token missing/invalid)
 - `api/locations.ts` - Canonical-location search proxy (public, internal-key auth; feeds Location filter dropdowns)
 - `api/billing.ts` - Stripe billing proxy (forwards Authorization): `subscription`, `checkout-session`, `portal-session` only. The Stripe **webhook is deliberately NOT proxied** — Stripe calls `POST /api/billing/webhook` directly on Railway (its signature covers the raw body, which a Vercel hop would re-serialize). Setup + test runbook: `docs/implementations/pricingStripe/SETUP.md`
+- **Not functions:** the email digest's links, `/c/:token` (click) and `/u/:token` (unsubscribe), are external rewrites in `vercel.json` straight to Railway's `/api/email/c/:token` and `/api/email/u/:token`, like the PostHog `/ingest` rewrites, so they use no function slot. They sit before the SPA rewrites. The backend exempts those paths from `X-Internal-Key`, which a rewrite cannot add (`src/backend/AGENTS.md`, Email Router). Resend's webhook is not proxied at all: Resend calls Railway directly, like Stripe
 
 ## See Also
 

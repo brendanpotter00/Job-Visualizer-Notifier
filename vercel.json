@@ -23,6 +23,14 @@
       "destination": "https://us.i.posthog.com/:path"
     },
     {
+      "source": "/c/:token",
+      "destination": "https://job-visualizer-notifier-production.up.railway.app/api/email/c/:token"
+    },
+    {
+      "source": "/u/:token",
+      "destination": "https://job-visualizer-notifier-production.up.railway.app/api/email/u/:token"
+    },
+    {
       "source": "/api/jobs/:path(.*)",
       "destination": "/api/jobs?path=:path"
     },

@@ -21,6 +21,12 @@ posthog>=6.0.0
 # Stripe billing (services/billing_service.py). Pinned to a major: the webhook
 # parser and StripeClient.v1 shapes it relies on change across majors.
 stripe>=17.0.0,<18.0.0
+# Email digest (docs/implementations/emailDigest/PLAN.md). resend sends the
+# digest; svix verifies the Resend webhook's signature (routers/email.py).
+# Pinned to a major, like stripe: the code relies on the shapes of resend's
+# send call and of svix's Webhook.verify / WebhookVerificationError.
+resend>=2.0.0,<3.0.0
+svix>=2.0.0,<3.0.0
 # Playwright: used by the Google/Apple/Microsoft scraper subprocesses (the backend
 # image runs scripts/run_scraper.py in-process-family via subprocess) AND by the two
 # E7 custom-company child processes — api/services/capture/_capture_main.py (discovery:
