@@ -176,11 +176,17 @@ class UserUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=100)
 
 
-# Where a job card was rendered when its Apply button was pressed. Mirrors
-# ``ApplyClickSurface`` in the frontend (src/frontend/src/features/auth/authService.ts):
-# the Recent Jobs list, the company hiring-trend list, that page's graph-bucket
-# modal, a user's own tracked-company trend page, and the landing page cards.
-ApplyClickSurface = Literal["recent", "company", "company_bucket", "my_company", "landing"]
+# Where a job card was rendered when its Apply button was pressed: the Recent
+# Jobs list, the company hiring-trend list, that page's graph-bucket modal, a
+# user's own tracked-company trend page, and the landing page cards. These are
+# the values the SPA may send to ``POST /api/users/apply-click``.
+SpaApplyClickSurface = Literal["recent", "company", "company_bucket", "my_company", "landing"]
+# Every value ``job_apply_clicks.surface`` holds: the SPA's, plus ``email`` — a
+# click on a job link in the email digest, recorded only by the server's click
+# redirect. The apply-click endpoint rejects ``email`` (422), so a client can
+# never post one and inflate the digest's click metrics. Mirrors
+# ``ApplyClickSurface`` in the frontend (src/frontend/src/features/auth/authService.ts).
+ApplyClickSurface = Literal[SpaApplyClickSurface, "email"]
 
 # A PostHog ``$session_id`` (a UUIDv7 string today). Bounded so a junk client
 # value cannot bloat a row.
@@ -207,7 +213,7 @@ class ApplyClickRequest(BaseModel):
 
     source_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     job_id: Annotated[str, StringConstraints(min_length=1, max_length=500)]
-    surface: ApplyClickSurface
+    surface: SpaApplyClickSurface
     session_id: SessionId | None = None
 
 

@@ -25,6 +25,7 @@ from psycopg2 import sql
 from psycopg2.extensions import connection as Connection
 from psycopg2.extras import Json
 
+from ..models import ApplyClickSurface
 from .enrichment_writer import SUBCATEGORY_PARENT
 from .saved_filters_service import (
     SavedFiltersRow,
@@ -76,6 +77,8 @@ class UserRow(TypedDict):
     last_visit_at: datetime | None
     is_internal: bool
     onboarding_completed_at: datetime | None
+    email_verified: bool | None
+    daily_updates_enabled: bool
 
 
 def get_or_create_user(
@@ -85,11 +88,17 @@ def get_or_create_user(
     given_name: str | None = None,
     family_name: str | None = None,
     picture_url: str | None = None,
+    email_verified: bool | None = None,
 ) -> UserRow:
     """Upsert a user via a two-key identity lookup.
 
     Looks up by ``auth0_id OR email``, then UPDATE or INSERT. ``display_name``
     is never overwritten — user customizations persist across provider switches.
+
+    ``email_verified`` is the token's claim (``auth.claims.email_verified_claim``)
+    and is stored on both insert and update. ``None`` means the token did not
+    carry the claim: an insert stores NULL and an update leaves the stored
+    value alone, so a known value is never overwritten with NULL.
 
     Raises ``RuntimeError`` if the lookup matches more than one row (ambiguous
     identity). Retries once on ``UniqueViolation`` to tolerate concurrent
@@ -100,7 +109,14 @@ def get_or_create_user(
     for attempt in range(2):
         try:
             return _lookup_and_upsert(
-                conn, table, auth0_id, email, given_name, family_name, picture_url
+                conn,
+                table,
+                auth0_id,
+                email,
+                given_name,
+                family_name,
+                picture_url,
+                email_verified,
             )
         except psycopg2.errors.UniqueViolation:
             conn.rollback()
@@ -140,6 +156,7 @@ def _lookup_and_upsert(
     given_name: str | None,
     family_name: str | None,
     picture_url: str | None,
+    email_verified: bool | None,
 ) -> UserRow:
     """SELECT by either key, then UPDATE or INSERT. Raises on ambiguous match."""
     now = datetime.now(timezone.utc).isoformat()
@@ -162,18 +179,29 @@ def _lookup_and_upsert(
         cursor.execute(
             sql.SQL(
                 "UPDATE {} SET auth0_id = %s, email = %s, given_name = %s,"
-                " family_name = %s, picture_url = %s, updated_at = %s"
+                " family_name = %s, picture_url = %s, updated_at = %s,"
+                # A token without the claim (None) keeps the stored value.
+                " email_verified = COALESCE(%s, email_verified)"
                 " WHERE id = %s RETURNING *"
             ).format(table),
-            (auth0_id, email, given_name, family_name, picture_url, now, row_id),
+            (
+                auth0_id,
+                email,
+                given_name,
+                family_name,
+                picture_url,
+                now,
+                email_verified,
+                row_id,
+            ),
         )
     else:
         user_id = uuid.uuid4().hex
         cursor.execute(
             sql.SQL(
                 "INSERT INTO {} (id, auth0_id, email, given_name, family_name,"
-                " picture_url, created_at, updated_at)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *"
+                " picture_url, created_at, updated_at, email_verified)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *"
             ).format(table),
             (
                 user_id,
@@ -184,6 +212,7 @@ def _lookup_and_upsert(
                 picture_url,
                 now,
                 now,
+                email_verified,
             ),
         )
 
@@ -297,7 +326,7 @@ def record_apply_click(
     *,
     source_id: str,
     job_id: str,
-    surface: str,
+    surface: ApplyClickSurface,
     session_id: str | None = None,
 ) -> int | None:
     """Log one Apply press (POST /api/users/apply-click). Returns the job's age.

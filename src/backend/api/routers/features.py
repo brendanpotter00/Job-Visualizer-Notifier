@@ -6,6 +6,7 @@ import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, Path
 from psycopg2.extensions import connection as Connection
 
+from ..auth.claims import email_verified_claim
 from ..auth.dependencies import TokenClaims, get_current_user, get_optional_user
 from ..auth.jwt import get_normalized_subject
 from ..dependencies import get_db
@@ -42,6 +43,7 @@ def _resolve_user_id_for_mutation(conn: Connection, user: TokenClaims) -> str:
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
     except psycopg2.Error:
         logger.exception("Failed to get/create user during feature upvote (sub=%s)", auth0_id)

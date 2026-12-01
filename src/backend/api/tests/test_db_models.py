@@ -47,6 +47,12 @@ def test_all_tables_present():
         # Company categories (Recent "Company type" filter), seeded on boot.
         "company_categories",
         "company_category_members",
+        # Email digest (docs/implementations/emailDigest/PLAN.md §1).
+        "email_digest_runs",
+        "email_digest_sends",
+        "email_digest_send_jobs",
+        "email_suppressions",
+        "resend_events",
     }, f"Unexpected metadata.tables: {sorted(names)}"
 
 

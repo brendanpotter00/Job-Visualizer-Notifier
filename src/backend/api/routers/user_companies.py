@@ -37,7 +37,7 @@ from psycopg2.extensions import connection as Connection
 
 from scripts.shared.constants import custom
 
-from ..auth.claims import TokenClaims
+from ..auth.claims import TokenClaims, email_verified_claim
 from ..auth.dependencies import get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..config import settings
@@ -570,6 +570,7 @@ async def add_company(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
     except psycopg2.Error:
         logger.exception("Failed to get/create user for custom-company add")

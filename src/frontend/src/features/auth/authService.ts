@@ -159,8 +159,18 @@ export async function recordVisit(token: string, sessionId?: string): Promise<vo
   }
 }
 
-/** Where a job card was rendered. Mirrors `ApplyClickSurface` in the backend `models.py`. */
-export type ApplyClickSurface = 'recent' | 'company' | 'company_bucket' | 'my_company' | 'landing';
+/**
+ * Where a job card was rendered. Mirrors `ApplyClickSurface` in the backend `models.py`.
+ * `'email'` (a click in the email digest) is recorded by the server's click redirect only;
+ * `POST /api/users/apply-click` rejects it with a 422.
+ */
+export type ApplyClickSurface =
+  | 'recent'
+  | 'company'
+  | 'company_bucket'
+  | 'my_company'
+  | 'landing'
+  | 'email';
 
 export interface ApplyClickPayload {
   sourceId: string;

@@ -362,6 +362,14 @@ def _clear_tables(conn) -> None:
         sql.Identifier("admins"),
         sql.Identifier("user_subscriptions"),
         sql.Identifier("stripe_events"),
+        # Email digest. The sends (and their jobs) CASCADE from users; the run
+        # log, the suppression list and the webhook dedupe log have no FK to
+        # anything truncated here, so they must be listed.
+        sql.Identifier("email_digest_send_jobs"),
+        sql.Identifier("email_digest_sends"),
+        sql.Identifier("email_digest_runs"),
+        sql.Identifier("email_suppressions"),
+        sql.Identifier("resend_events"),
         sql.Identifier("users"),
         sql.Identifier("companies"),
         sql.Identifier("worker_heartbeats"),

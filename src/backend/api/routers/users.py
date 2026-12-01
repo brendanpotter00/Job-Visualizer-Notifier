@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from posthog import identify_context, new_context
 from psycopg2.extensions import connection as Connection
 
+from ..auth.claims import email_verified_claim
 from ..auth.dependencies import TokenClaims, get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..dependencies import get_db
@@ -133,6 +134,7 @@ async def get_current_user_profile(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
     except psycopg2.Error:
         logger.exception("Failed to get/create user profile for sub=%s", auth0_id)
@@ -181,6 +183,7 @@ async def record_user_visit(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         record_visit(conn, result["id"], session_id)
     except psycopg2.Error:
@@ -223,6 +226,7 @@ async def record_user_apply_click(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         job_age_seconds = record_apply_click(
             conn,
@@ -286,6 +290,7 @@ async def complete_user_onboarding(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         result = complete_onboarding(
             conn,

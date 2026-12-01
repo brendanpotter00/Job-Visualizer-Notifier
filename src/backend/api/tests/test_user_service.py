@@ -257,6 +257,60 @@ class TestGetOrCreateUser:
         mock_conn.rollback.assert_called_once()
 
 
+class TestEmailVerified:
+    """get_or_create_user stores the token's ``email_verified`` claim (PLAN §4).
+
+    ``email_verified=None`` is "the token has no claim": an insert stores NULL
+    and an update keeps whatever was stored.
+    """
+
+    def test_insert_stores_the_claim(self, db_conn):
+        row = get_or_create_user(
+            db_conn, auth0_id="auth0|ev_ins", email="ev-ins@example.com", email_verified=True
+        )
+        assert row["email_verified"] is True
+
+    def test_insert_without_the_claim_stores_null(self, db_conn):
+        row = get_or_create_user(db_conn, auth0_id="auth0|ev_null", email="ev-null@example.com")
+        assert row["email_verified"] is None
+
+    def test_a_new_account_has_daily_updates_on(self, db_conn):
+        row = get_or_create_user(db_conn, auth0_id="auth0|ev_du", email="ev-du@example.com")
+        assert row["daily_updates_enabled"] is True
+
+    def test_update_stores_the_latest_claim(self, db_conn):
+        get_or_create_user(
+            db_conn, auth0_id="auth0|ev_upd", email="ev-upd@example.com", email_verified=False
+        )
+        verified = get_or_create_user(
+            db_conn, auth0_id="auth0|ev_upd", email="ev-upd@example.com", email_verified=True
+        )
+        assert verified["email_verified"] is True
+        unverified = get_or_create_user(
+            db_conn, auth0_id="auth0|ev_upd", email="ev-upd@example.com", email_verified=False
+        )
+        assert unverified["email_verified"] is False
+
+    @pytest.mark.parametrize("known", [True, False])
+    def test_update_without_the_claim_keeps_the_known_value(self, db_conn, known):
+        get_or_create_user(
+            db_conn, auth0_id="auth0|ev_keep", email="ev-keep@example.com", email_verified=known
+        )
+        row = get_or_create_user(db_conn, auth0_id="auth0|ev_keep", email="ev-keep@example.com")
+        assert row["email_verified"] is known
+
+    def test_cross_provider_merge_takes_the_new_providers_claim(self, db_conn):
+        """An unverified password account later signs in with Google (same email)."""
+        first = get_or_create_user(
+            db_conn, auth0_id="auth0|ev_merge", email="ev-merge@example.com", email_verified=False
+        )
+        merged = get_or_create_user(
+            db_conn, auth0_id="google|ev_merge", email="ev-merge@example.com", email_verified=True
+        )
+        assert merged["id"] == first["id"]
+        assert merged["email_verified"] is True
+
+
 class TestUpdateUser:
     def test_updates_display_name(self, db_conn):
         """update_user sets the display_name field, keyed by email."""
@@ -438,3 +492,17 @@ class TestRecordApplyClick:
         cursor = db_conn.cursor()
         cursor.execute("SELECT count(*) AS n FROM job_apply_clicks")
         assert cursor.fetchone()["n"] == 0
+
+    def test_email_surface_is_stored_and_new_columns_default(self, db_conn):
+        """The server's email click redirect logs ``surface='email'``. A click
+        written without the email columns is a human, on-site-shaped row."""
+        from api.services.user_service import record_apply_click
+
+        user = _make_user({"auth0_id": "auth0|clicker", "email": "clicker@example.com"})
+        _insert_user(db_conn, user)
+        record_apply_click(db_conn, user["id"], source_id="s", job_id="j", surface="email")
+        cursor = db_conn.cursor()
+        cursor.execute("SELECT surface, email_send_id, suspected_bot FROM job_apply_clicks")
+        assert cursor.fetchall() == [
+            {"surface": "email", "email_send_id": None, "suspected_bot": False}
+        ]

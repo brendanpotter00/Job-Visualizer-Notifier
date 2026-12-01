@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from posthog import identify_context, new_context
 from psycopg2.extensions import connection as Connection
 
+from ..auth.claims import email_verified_claim
 from ..auth.dependencies import TokenClaims, get_optional_user_lenient
 from ..auth.jwt import get_normalized_subject
 from ..dependencies import get_db
@@ -56,6 +57,7 @@ def _resolve_optional_submitter(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
     except (psycopg2.Error, RuntimeError):
         # get_or_create_user raises RuntimeError on ambiguous identity and
