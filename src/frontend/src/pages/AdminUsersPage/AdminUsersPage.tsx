@@ -6,7 +6,11 @@ import Paper from '@mui/material/Paper';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
-import { useGetAdminUsersStatsQuery, useListAdminUsersQuery } from '../../features/admin/adminApi';
+import {
+  useGetAdminUsersStatsQuery,
+  useGetEmailDigestStatsQuery,
+  useListAdminUsersQuery,
+} from '../../features/admin/adminApi';
 import { RESPONSIVE } from '../../config/responsive';
 import { ChartSkeleton } from '../../components/shared/LoadingIndicator';
 import {
@@ -24,6 +28,11 @@ import { ProviderBars } from './components/ProviderBars';
 import { SignupTrendChart } from './components/SignupTrendChart';
 import { SignupsPerDayChart } from './components/SignupsPerDayChart';
 import { UserRosterTable } from './components/UserRosterTable';
+import {
+  EMAIL_CLICKS_DAYS,
+  EmailClicksSection,
+  EmailClicksSkeleton,
+} from './components/EmailClicksSection';
 
 type SignupChartTab = 'over-time' | 'per-day';
 
@@ -63,6 +72,8 @@ function RosterSlotSkeleton() {
 export function AdminUsersPage() {
   const usersQuery = useListAdminUsersQuery();
   const statsQuery = useGetAdminUsersStatsQuery();
+  // Its own slot: loads, fails and retries without touching the other two.
+  const emailQuery = useGetEmailDigestStatsQuery({ days: EMAIL_CLICKS_DAYS });
   const [signupChartTab, setSignupChartTab] = useState<SignupChartTab>('over-time');
 
   // Memoize the empty-array fallback so downstream useMemo identities stay
@@ -93,6 +104,7 @@ export function AdminUsersPage() {
         <SkeletonRegion label="Loading admin data…">
           <PageHeaderSkeleton title="Admin · Users" />
           <StatsSlotSkeleton />
+          <EmailClicksSkeleton />
           <RosterSlotSkeleton />
         </SkeletonRegion>
       </Container>
@@ -113,6 +125,7 @@ export function AdminUsersPage() {
           onRetry={() => {
             usersQuery.refetch();
             statsQuery.refetch();
+            emailQuery.refetch();
           }}
         />
       </Container>
@@ -207,6 +220,13 @@ export function AdminUsersPage() {
           </Paper>
         </>
       )}
+
+      <EmailClicksSection
+        stats={emailQuery.data}
+        isLoading={emailQuery.isLoading}
+        error={emailQuery.error}
+        onRetry={() => emailQuery.refetch()}
+      />
 
       {usersError ? (
         // Roster failed in isolation — render an inline error in the

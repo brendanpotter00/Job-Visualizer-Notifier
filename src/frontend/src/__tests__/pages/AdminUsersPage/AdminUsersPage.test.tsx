@@ -61,12 +61,26 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** The Email clicks section's own request; its states are covered in AdminUsersPageEmailClicks.test.tsx. */
+const EMPTY_EMAIL_DIGEST_STATS = {
+  days: 30,
+  daily: [],
+  topUsers: [],
+  totals: { sends: 0, clicks: 0, uniqueClickers: 0, clicksAll: 0 },
+};
+
 describe('AdminUsersPage', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     fetchMock = vi.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
+    // `fetchMock` sees only the users and stats requests these tests are about.
+    global.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return url.includes('/api/admin/email-digest/')
+        ? Promise.resolve(jsonResponse(EMPTY_EMAIL_DIGEST_STATS))
+        : (fetchMock as unknown as typeof fetch)(input, init);
+    }) as typeof fetch;
   });
 
   it('renders the page skeleton on initial mount while both queries are pending', async () => {
@@ -79,6 +93,7 @@ describe('AdminUsersPage', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(screen.getByText('Signup providers')).toBeInTheDocument();
+    expect(screen.getByText('Email clicks')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Last active' })).toBeInTheDocument();
     // The page's h1 only arrives with the data — tests below wait on it.
     expect(screen.queryByRole('heading', { name: /admin · users/i })).not.toBeInTheDocument();
