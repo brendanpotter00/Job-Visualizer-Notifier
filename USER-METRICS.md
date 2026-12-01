@@ -48,7 +48,7 @@ A visit the same day or the next two days does not count toward 3-day+, so a sin
 - **Signup conversion** is the "Conversion rate %" tile on the PostHog [Signup Conversion](https://us.posthog.com/project/483508/dashboard/1768649) dashboard.
 - **Apply clicks per session**: the ~0.05 baseline is a rough estimate from before click logging, autocapture clicks on apply or ATS links (51) over sessions (1,128) in the last 30 days.
   It is now exact, for signed-in users only: each Apply press writes a `job_apply_clicks` row (with the job's age at click time) and a PostHog `job_apply_clicked` event, read by `metrics.apply_clicks_weekly`. There is no backfill.
-  A click on a job link in the email digest is an apply click too (`surface = 'email'`), except one flagged `suspected_bot` (a mail scanner's user agent, or a click within 10 seconds of the send): the view leaves those out of both clicks and sessions. Those PostHog `job_apply_clicked` events carry `suspected_bot`, so the PostHog tile matches the view only with a `suspected_bot != true` filter (a rollout step in `docs/implementations/emailDigest/PLAN.md` §11).
+  A click on a job link in the email digest is an apply click too (`surface = 'email'`), except one flagged `suspected_bot` (a mail scanner's user agent, or a click within 10 seconds of the send): the view leaves those out of both clicks and sessions. Those PostHog `job_apply_clicked` events carry `suspected_bot`, and the PostHog North Star tile filters them out the same way (since 2026-12-01).
 
 7-day+ return, per cohort:
 
