@@ -29,6 +29,7 @@ import {
   useGetSavedFiltersQuery,
 } from '../../features/savedFilters/savedFiltersApi';
 import { VISUALLY_HIDDEN_SX } from '../../lib/visuallyHidden';
+import { ButtonSkeleton } from './ButtonSkeleton';
 
 const SIGN_IN_ERROR = "Couldn't open sign-in. Try again.";
 
@@ -171,8 +172,9 @@ export function DefaultSearchButtons({ sx }: { sx?: SxProps<Theme> }) {
   const ready = !isLoading && defaultKey !== null && (!signedIn || (hydrated && !failed));
   // Auth or the saved default is still loading: the label would be a guess
   // ("Save" before auth knows the reader, "Update" before the default arrives,
-  // then "Default search saved"). The button keeps its space but stays
-  // invisible until it can say the right thing. A failed load shows it grayed out.
+  // then "Default search saved"). The button keeps its space, drawn as a
+  // skeleton of its own size, until it can say the right thing. A failed load
+  // shows it grayed out.
   const settling = !ready && !failed;
   const onDefault = ready && liveKey === defaultKey;
   // Signed in the second button never leaves the row; otherwise it is Reset,
@@ -219,40 +221,44 @@ export function DefaultSearchButtons({ sx }: { sx?: SxProps<Theme> }) {
   return (
     <>
       {isEnabled && (
-        <Button
-          // Solid: the page's one save action. Reset beside it stays outlined.
-          variant="contained"
-          disableElevation
-          size="small"
-          disabled={saving || !ready || onDefault}
-          onClick={() => void handleSave()}
-          sx={[
-            ...(Array.isArray(sx) ? sx : [sx]),
-            label === 'saved' && SAVED_SX,
-            settling && { visibility: 'hidden' },
-          ]}
-        >
-          <StackedLabels labels={labels} text={SAVE_LABELS} shown={settling ? null : label} />
-        </Button>
+        <ButtonSkeleton loading={settling}>
+          <Button
+            // Solid: the page's one save action. Reset beside it stays outlined.
+            variant="contained"
+            disableElevation
+            size="small"
+            disabled={saving || !ready || onDefault}
+            onClick={() => void handleSave()}
+            sx={[
+              ...(Array.isArray(sx) ? sx : [sx]),
+              label === 'saved' && SAVED_SX,
+              settling && { visibility: 'hidden' },
+            ]}
+          >
+            <StackedLabels labels={labels} text={SAVE_LABELS} shown={settling ? null : label} />
+          </Button>
+        </ButtonSkeleton>
       )}
       {showReset && (
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={resetDisabled}
-          onClick={handleReset}
-          sx={[...(Array.isArray(sx) ? sx : [sx]), settling && { visibility: 'hidden' }]}
-        >
-          {signedIn ? (
-            <StackedLabels
-              labels={['reset', 'clear'] as ResetLabel[]}
-              text={RESET_LABELS}
-              shown={settling ? null : resetLabel}
-            />
-          ) : (
-            RESET_LABELS.reset
-          )}
-        </Button>
+        <ButtonSkeleton loading={settling}>
+          <Button
+            variant="outlined"
+            size="small"
+            disabled={resetDisabled}
+            onClick={handleReset}
+            sx={[...(Array.isArray(sx) ? sx : [sx]), settling && { visibility: 'hidden' }]}
+          >
+            {signedIn ? (
+              <StackedLabels
+                labels={['reset', 'clear'] as ResetLabel[]}
+                text={RESET_LABELS}
+                shown={settling ? null : resetLabel}
+              />
+            ) : (
+              RESET_LABELS.reset
+            )}
+          </Button>
+        </ButtonSkeleton>
       )}
       {/* Screen readers only. A save disables the button (solid green),
           which drops its keyboard focus, so a sighted reader sees it turn green

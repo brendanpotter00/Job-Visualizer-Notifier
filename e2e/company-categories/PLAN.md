@@ -28,7 +28,7 @@ and has a decoy.
 ## Tiers
 
 - API (`api/`, pytest, anonymous): CC-00 to CC-05. `--fast` runs only these.
-- UI (`ui/`, Playwright): CC-U1 to CC-U5.
+- UI (`ui/`, Playwright): CC-U1 to CC-U8.
 
 ## Non-coverage
 

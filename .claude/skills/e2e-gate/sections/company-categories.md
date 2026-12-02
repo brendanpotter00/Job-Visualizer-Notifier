@@ -26,7 +26,7 @@ Before "ready to test" on anything touching:
 - `src/backend/api/data/company_categories.json` or `services/company_categories.py` (the boot seed)
 - `routers/jobs_search.py` / `services/job_search.py` (the `company_category` param, the cursor fingerprint)
 - `routers/jobs.py` facets (`companyCategories`), `routers/saved_filters.py`, `saved_filters_service.py`
-- `RecentJobsFilters.tsx`, `config/companyCategories.ts`, `urlFilters.ts`, `searchJobsArgs.ts`,
+- `RecentJobsFilters.tsx`, its skeletons (`RecentJobsFiltersSkeleton.tsx`, `ButtonSkeleton.tsx`, `useRecentJobsFiltersReady.ts`, `RecentJobsList/LoadingSkeletons.tsx`), `config/companyCategories.ts`, `urlFilters.ts`, `searchJobsArgs.ts`,
   the landing `CompanyCategoriesSection.tsx`, `CompanyTypeDefaults.tsx`
 
 Also run `onboarding` (question 4 lives there) and `subcategories` (same search code).
@@ -46,6 +46,8 @@ Also run `onboarding` (question 4 lives there) and `subcategories` (same search 
 | CC-U3 | The section is missing = the saved-filters GET lacks `companyCategory`; the PUT lacks it = `handleSave` |
 | CC-U4 | The field still reads a type = `companyCategory` missing from the Recent slice's `initialFilters` |
 | CC-U5 | No options = `companyCategoryOptions` no longer falls back to the bundled list |
+| CC-U6 / CC-U7 | Controls show while a request is held = `useRecentJobsFiltersReady` stopped waiting on it. The list moved = a skeleton's size no longer matches its control (`RecentJobsFiltersSkeleton` widths/heights, `LoadingSkeletons` vs `JobListingCard`, `ButtonSkeleton`) |
+| CC-U8 | Skeletons pulse under reduced motion = a skeleton lost `useSkeletonAnimation()` |
 
 ## Files this suite does not own
 
