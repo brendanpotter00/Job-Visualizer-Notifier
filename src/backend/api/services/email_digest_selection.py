@@ -19,12 +19,6 @@ contract's ``eligibleReason`` order, and a verdict lists every rule that fails:
 5. ``suppressed``: ``lower(users.email)`` is in ``email_suppressions`` (a hard
    bounce or a complaint).
 
-The D7 feature flag is a separate gate, kept OUT of the reasons on purpose:
-with ``EMAIL_DIGEST_ENABLED`` off only ``EMAIL_DIGEST_TEST_RECIPIENTS`` may be
-emailed (an empty list means nobody), but that says nothing about the user, so
-the settings toggle must not show it as their problem. :class:`EligibilityVerdict`
-carries it as ``may_send``.
-
 CANDIDATES (D2)
 ---------------
 The email has to match what the Recent Jobs page shows the same user, so the
@@ -141,12 +135,10 @@ ELIGIBILITY_REASONS: tuple[EligibilityReason, ...] = tuple(code for code, _ in _
 
 @dataclass(frozen=True)
 class EligibilityVerdict:
-    """One user's D1 verdict, plus the D7 send gate.
+    """One user's D1 verdict.
 
     ``reasons`` holds every failing rule in contract order; ``eligible_reason``
     is the first (what ``GET /api/users/email-preferences`` returns).
-    ``may_send`` is the feature-flag gate alone: flag on, or the address is a
-    test recipient. The digest goes out only when both agree (``eligible``).
     """
 
     user_id: str
@@ -155,7 +147,6 @@ class EligibilityVerdict:
     daily_updates_enabled: bool
     verified: bool
     reasons: tuple[EligibilityReason, ...]
-    may_send: bool
 
     @property
     def eligible_reason(self) -> EligibilityReason | None:
@@ -163,13 +154,13 @@ class EligibilityVerdict:
 
     @property
     def meets_rules(self) -> bool:
-        """Every D1 rule holds (the flag gate aside)."""
+        """Every D1 rule holds."""
         return not self.reasons
 
     @property
     def eligible(self) -> bool:
-        """The digest may go to this user: every rule holds AND the flag allows it."""
-        return self.meets_rules and self.may_send
+        """The digest may go to this user: every D1 rule holds."""
+        return self.meets_rules
 
 
 def _now(now: datetime | None) -> datetime:
@@ -187,7 +178,7 @@ def _verdict_query(where: sql.Composable) -> sql.Composed:
     ).format(passes=passes, where=where)
 
 
-def _row_to_verdict(row: dict[str, Any], config: Settings) -> EligibilityVerdict:
+def _row_to_verdict(row: dict[str, Any]) -> EligibilityVerdict:
     reasons = tuple(code for code, _ in _RULES if not row[f"pass_{code}"])
     return EligibilityVerdict(
         user_id=row["id"],
@@ -196,7 +187,6 @@ def _row_to_verdict(row: dict[str, Any], config: Settings) -> EligibilityVerdict
         daily_updates_enabled=bool(row["daily_updates_enabled"]),
         verified=bool(row["pass_email_not_verified"]),
         reasons=reasons,
-        may_send=config.email_digest_may_send_to(row["email"]),
     )
 
 
@@ -205,48 +195,36 @@ def get_eligibility(
     user_id: str,
     *,
     now: datetime | None = None,
-    config: Settings | None = None,
 ) -> EligibilityVerdict | None:
     """One user's verdict, or ``None`` when there is no such user.
 
     For the settings toggle (``eligibleReason``) and the admin preview. Read-only.
     """
-    cfg = config if config is not None else settings
     with conn.cursor() as cur:
         cur.execute(
             _verdict_query(sql.SQL("u.id = %(user_id)s")),
             {"user_id": user_id, "active_since": _now(now) - ACTIVE_WINDOW},
         )
         row = cur.fetchone()
-    return _row_to_verdict(dict(row), cfg) if row else None
+    return _row_to_verdict(dict(row)) if row else None
 
 
 def list_eligible_users(
     conn: Connection,
     *,
     now: datetime | None = None,
-    config: Settings | None = None,
 ) -> list[EligibilityVerdict]:
-    """Everyone the digest may go to today: every D1 rule AND the D7 gate.
+    """Everyone the digest may go to today: every D1 rule.
 
-    With ``EMAIL_DIGEST_ENABLED`` off, only test recipients (compared
-    lower-cased), and an empty list returns nobody without a query. Ordered by
-    user id so a run is deterministic. Read-only.
+    Ordered by user id so a run is deterministic. Read-only.
     """
-    cfg = config if config is not None else settings
     params: dict[str, Any] = {"active_since": _now(now) - ACTIVE_WINDOW}
     conditions: list[sql.Composable] = [sql.SQL(expr) for _, expr in _RULES]
-    if not cfg.email_digest_enabled:
-        recipients = sorted(cfg.email_digest_test_recipient_set)
-        if not recipients:
-            return []
-        conditions.append(sql.SQL("lower(u.email) = ANY(%(recipients)s::text[])"))
-        params["recipients"] = recipients
     with conn.cursor() as cur:
         cur.execute(_verdict_query(sql.SQL(" AND ").join(conditions)), params)
         rows = cur.fetchall()
-    verdicts = [_row_to_verdict(dict(row), cfg) for row in rows]
-    # The SQL already applied both gates; this is the belt to its braces, so a
+    verdicts = [_row_to_verdict(dict(row)) for row in rows]
+    # The SQL already applied the rules; this is the belt to its braces, so a
     # drift between the SQL rules and the verdict can only drop a user.
     return [verdict for verdict in verdicts if verdict.eligible]
 
@@ -649,7 +627,7 @@ def select_digest_candidates(
 class DigestPreview:
     """Everything the admin dry run shows for one user. Computing it writes nothing.
 
-    ``would_send`` is this function's view only: eligible (rules and flag) and
+    ``would_send`` is this function's view only: eligible (every D1 rule) and
     enough jobs clear the bar. Whether today's run already sent this user, and
     the run's send cap, are the run's business.
     """
@@ -678,7 +656,7 @@ def preview_user_digest(
     """
     cfg = config if config is not None else settings
     at = _now(now)
-    verdict = get_eligibility(conn, user_id, now=at, config=cfg)
+    verdict = get_eligibility(conn, user_id, now=at)
     if verdict is None:
         return None
     filters = build_user_search_filters(conn, user_id, config=cfg)

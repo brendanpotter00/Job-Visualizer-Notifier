@@ -25,16 +25,6 @@ CALLER_EMAIL = "test@example.com"  # conftest test_app's default claims
 CALLER_SUB = "auth0|test_user_123"  # ...and its subject: the PostHog distinct_id
 
 
-@pytest.fixture(autouse=True)
-def _flag_off_no_test_recipients(monkeypatch):
-    """Every test starts with EMAIL_DIGEST_ENABLED off and no test recipients,
-    whatever a local .env says, so ``available`` is False unless a test opts in."""
-    from api.config import settings
-
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
-    monkeypatch.setattr(settings, "email_digest_test_recipients", "")
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -119,7 +109,6 @@ class TestGetEmailPreferences:
             "dailyUpdatesEnabled": True,
             "verified": True,
             "eligibleReason": None,
-            "available": False,
         }
 
     def test_a_new_account_starts_with_daily_updates_on(self, test_app, client, db_conn):
@@ -139,7 +128,6 @@ class TestGetEmailPreferences:
             "dailyUpdatesEnabled": True,
             "verified": True,
             "eligibleReason": "no_saved_filters",
-            "available": False,
         }
 
     def test_reads_change_nothing(self, client, db_conn):
@@ -239,73 +227,6 @@ class TestEligibleReason:
             "suppressed",
         )
 
-    def test_flag_off_does_not_show_as_the_readers_problem(self, client, db_conn, monkeypatch):
-        """EMAIL_DIGEST_ENABLED off with an empty test list reaches nobody, but
-        that is not a reason the reader can fix, so it is not one."""
-        from api.config import settings
-
-        monkeypatch.setattr(settings, "email_digest_enabled", False)
-        monkeypatch.setattr(settings, "email_digest_test_recipients", "")
-        _seed_caller(db_conn)
-
-        assert client.get(URL).json()["eligibleReason"] is None
-
-
-class TestAvailable:
-    """``available`` is the D7 gate the Recent Jobs button hides behind: the
-    flag on, or the caller is a test recipient."""
-
-    def test_flag_off_hides_it_from_a_reader_who_is_not_a_test_recipient(
-        self, client, db_conn, monkeypatch
-    ):
-        from api.config import settings
-
-        monkeypatch.setattr(settings, "email_digest_test_recipients", "owner@example.com")
-        _seed_caller(db_conn)
-
-        assert client.get(URL).json()["available"] is False
-
-    def test_flag_off_shows_it_to_a_test_recipient_whatever_the_case(
-        self, client, db_conn, monkeypatch
-    ):
-        from api.config import settings
-
-        monkeypatch.setattr(
-            settings, "email_digest_test_recipients", "owner@example.com, TEST@Example.com"
-        )
-        _seed_caller(db_conn)
-
-        assert client.get(URL).json()["available"] is True
-
-    def test_flag_on_shows_it_to_everyone(self, client, db_conn, monkeypatch):
-        from api.config import settings
-
-        monkeypatch.setattr(settings, "email_digest_enabled", True)
-        _seed_caller(db_conn)
-
-        assert client.get(URL).json()["available"] is True
-
-    def test_it_does_not_depend_on_the_readers_own_setting(self, client, db_conn, monkeypatch):
-        """Off or unsubscribed, a test recipient still sees the button, to turn it back on."""
-        from api.config import settings
-
-        monkeypatch.setattr(settings, "email_digest_test_recipients", CALLER_EMAIL)
-        _seed_caller(db_conn, daily_updates_enabled=False, saved_filters=False)
-
-        body = client.get(URL).json()
-        assert (body["available"], body["eligibleReason"]) == (True, "daily_updates_off")
-
-    def test_the_put_answers_with_it_too(self, client, db_conn, monkeypatch):
-        from api.config import settings
-
-        monkeypatch.setattr(settings, "email_digest_test_recipients", CALLER_EMAIL)
-        _seed_caller(db_conn)
-
-        resp = client.put(URL, json={"dailyUpdatesEnabled": False})
-
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["available"] is True
-
 
 class TestPutEmailPreferences:
     def test_turn_off_then_back_on(self, client, db_conn):
@@ -318,7 +239,6 @@ class TestPutEmailPreferences:
             "dailyUpdatesEnabled": False,
             "verified": True,
             "eligibleReason": "daily_updates_off",
-            "available": False,
         }
         assert client.get(URL).json() == off.json()
         assert _user_row(db_conn, user_id)["daily_updates_enabled"] is False
@@ -326,12 +246,7 @@ class TestPutEmailPreferences:
         on = client.put(URL, json={"dailyUpdatesEnabled": True})
 
         assert on.status_code == 200, on.text
-        assert on.json() == {
-            "dailyUpdatesEnabled": True,
-            "verified": True,
-            "eligibleReason": None,
-            "available": False,
-        }
+        assert on.json() == {"dailyUpdatesEnabled": True, "verified": True, "eligibleReason": None}
         assert _user_row(db_conn, user_id)["daily_updates_enabled"] is True
 
     def test_turning_it_on_re_subscribes_after_the_unsubscribe_link(self, client, db_conn):
@@ -546,7 +461,6 @@ class TestToggleChangeTracking:
             "dailyUpdatesEnabled": False,
             "verified": True,
             "eligibleReason": "daily_updates_off",
-            "available": False,
         }
         row = _user_row(db_conn, user_id)
         assert row["daily_updates_enabled"] is False

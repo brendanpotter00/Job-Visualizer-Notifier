@@ -28,9 +28,8 @@ same code and the same window, both ends, so it sends what the dry run showed
 THE RECIPIENT GATE
 ------------------
 Every command works only on accounts whose stored address, the one the email
-goes to, is in ``EMAIL_DIGEST_TEST_RECIPIENTS``, whatever
-``EMAIL_DIGEST_ENABLED`` says (stricter than the D7 gate, which lets everyone
-through once the flag is on). ``--email`` is checked as typed and then as
+goes to, is in ``EMAIL_DIGEST_TEST_RECIPIENTS``, though the daily run itself goes to
+everyone eligible. ``--email`` is checked as typed and then as
 stored on the account it finds: SQL ``lower()`` follows the database's locale
 and can match an address that Python's lower-casing keeps apart. A refusal
 about a stored address prints the ``user_id``, never that address. A
@@ -189,7 +188,8 @@ def _is_test_recipient(config: Settings, address: str) -> bool:
 
 
 _NOT_A_TEST_RECIPIENT = (
-    "only addresses in EMAIL_DIGEST_TEST_RECIPIENTS, whatever EMAIL_DIGEST_ENABLED says"
+    "only addresses in EMAIL_DIGEST_TEST_RECIPIENTS (the daily run reaches everyone eligible;"
+    " this CLI never does)"
 )
 
 
@@ -406,7 +406,7 @@ def _simulate_one(
     now: datetime,
 ) -> CliResult:
     payload = dict(base, user_id=recipient.user_id, to=recipient.email)
-    verdict = get_eligibility(conn, recipient.user_id, now=now, config=config)
+    verdict = get_eligibility(conn, recipient.user_id, now=now)
     conn.rollback()
     if verdict is None:
         return _refused(payload, Refusal("unknown_user", "the account no longer exists"))
@@ -490,8 +490,6 @@ def _simulate_one(
         # Jobs went away between the two selections.
         payload.update(status="below_min", job_count=0, jobs=[])
         return CliResult(payload, EXIT_NOT_SENT)
-    if outcome.status == "refused":
-        return _refused(payload, Refusal("not_allowed", "the D7 gate refused this address"))
     payload.update(status="failed", message=f"deliver_digest said {outcome.status}")
     return CliResult(payload, EXIT_FAILED)
 
@@ -599,9 +597,7 @@ def resubscribe(
             (target.user_id,),
         )
         row = cur.fetchone()
-    verdict = get_eligibility(
-        conn, target.user_id, now=now if now is not None else _utcnow(), config=config
-    )
+    verdict = get_eligibility(conn, target.user_id, now=now if now is not None else _utcnow())
     conn.rollback()
     payload.update(
         status="resubscribed" if outcome == "changed" else "already_subscribed",

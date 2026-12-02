@@ -24,7 +24,7 @@ import pytest
 from psycopg2 import sql
 
 from api.auth.dependencies import get_optional_user_lenient
-from api.config import Settings
+from api.config import Settings, settings
 from api.services.company_categories import CompanyCategoryDef, seed_company_categories
 from api.services.email_digest_selection import (
     DEFAULT_WINDOW,
@@ -52,15 +52,7 @@ NOW = datetime(2026, 12, 1, 23, 0, 0, tzinfo=timezone.utc)
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 EPOCH_ISO = "1970-01-01T00:00:00.000Z"  # searchJobsArgs.ts EPOCH_ISO ("all time")
 
-FLAG_ON = Settings(_env_file=None, email_digest_enabled=True)
-
-
-def _flag_off(recipients: str) -> Settings:
-    return Settings(
-        _env_file=None,
-        email_digest_enabled=False,
-        email_digest_test_recipients=recipients,
-    )
+CONFIG = Settings(_env_file=None)
 
 
 @pytest.fixture(autouse=True)
@@ -299,13 +291,13 @@ def _ids(jobs) -> list[str]:
 def test_a_user_who_meets_every_rule_is_eligible(db_conn, seed_taxonomy):
     user_id = _user(db_conn)
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None
     assert verdict.reasons == ()
     assert verdict.eligible_reason is None
     assert verdict.eligible is True
-    assert [v.user_id for v in list_eligible_users(db_conn, now=NOW, config=FLAG_ON)] == [
+    assert [v.user_id for v in list_eligible_users(db_conn, now=NOW)] == [
         user_id
     ]
 
@@ -324,20 +316,20 @@ def test_each_rule_on_its_own_makes_a_user_ineligible(db_conn, reason, overrides
     eligible_id = _user(db_conn)
     user_id = _user(db_conn, **overrides)
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None
     assert verdict.reasons == (reason,)
     assert verdict.eligible_reason == reason
     assert verdict.eligible is False
-    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW, config=FLAG_ON)}
+    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW)}
     assert listed == {eligible_id}
 
 
 def test_a_visit_inside_the_60_days_counts_as_active(db_conn):
     user_id = _user(db_conn, last_visit_at=NOW - timedelta(days=59, hours=23))
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None and verdict.reasons == ()
 
@@ -347,10 +339,10 @@ def test_a_suppressed_address_is_matched_case_insensitively(db_conn):
     user_id = _user(db_conn, email="Bounced.Reader@Example.com")
     _suppress(db_conn, "bounced.reader@example.com")
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None and verdict.reasons == ("suppressed",)
-    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW, config=FLAG_ON)}
+    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW)}
     assert listed == {eligible_id}
 
 
@@ -358,7 +350,7 @@ def test_a_complaint_suppresses_too(db_conn):
     user_id = _user(db_conn, email="complainer@example.com")
     _suppress(db_conn, "complainer@example.com", reason="complaint")
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None and verdict.reasons == ("suppressed",)
 
@@ -377,8 +369,8 @@ def test_reasons_list_every_failing_rule_in_contract_order(db_conn):
     late_id = _user(db_conn, email="late@example.com", last_visit_at=None)
     _suppress(db_conn, "late@example.com")
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
-    late = get_eligibility(db_conn, late_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
+    late = get_eligibility(db_conn, late_id, now=NOW)
 
     assert ELIGIBILITY_REASONS == (
         "daily_updates_off",
@@ -394,8 +386,8 @@ def test_reasons_list_every_failing_rule_in_contract_order(db_conn):
 
 
 def test_an_unknown_user_has_no_verdict(db_conn):
-    assert get_eligibility(db_conn, "no-such-user", now=NOW, config=FLAG_ON) is None
-    assert preview_user_digest(db_conn, "no-such-user", now=NOW, config=FLAG_ON) is None
+    assert get_eligibility(db_conn, "no-such-user", now=NOW) is None
+    assert preview_user_digest(db_conn, "no-such-user", now=NOW) is None
 
 
 # --- eligibility: verified email (§4) -----------------------------------------
@@ -417,56 +409,41 @@ def test_an_unknown_user_has_no_verdict(db_conn):
 def test_verified_email_rule(db_conn, auth0_id, email_verified, verified):
     user_id = _user(db_conn, auth0_id=auth0_id, email_verified=email_verified)
 
-    verdict = get_eligibility(db_conn, user_id, now=NOW, config=FLAG_ON)
+    verdict = get_eligibility(db_conn, user_id, now=NOW)
 
     assert verdict is not None
     assert verdict.verified is verified
     assert verdict.reasons == (() if verified else ("email_not_verified",))
-    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW, config=FLAG_ON)}
+    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW)}
     assert (user_id in listed) is verified
 
 
-# --- eligibility: the D7 flag -------------------------------------------------
+# --- eligibility: who is listed --------------------------------------------
 
 
-def test_flag_off_reaches_only_the_test_recipients_case_insensitively(db_conn):
-    owner = _user(db_conn, email="Owner@Example.com")
-    second = _user(db_conn, email="second@example.com")
-    stranger = _user(db_conn, email="stranger@example.com")
-    config = _flag_off(" owner@EXAMPLE.com , second@example.com ,")
-
-    listed = [v.user_id for v in list_eligible_users(db_conn, now=NOW, config=config)]
-
-    assert sorted(listed) == sorted([owner, second])
-    stranger_verdict = get_eligibility(db_conn, stranger, now=NOW, config=config)
-    assert stranger_verdict is not None
-    # The flag is not the user's problem: no reason, but no send either.
-    assert stranger_verdict.reasons == ()
-    assert stranger_verdict.may_send is False
-    assert stranger_verdict.eligible is False
-
-
-def test_flag_off_with_an_empty_list_reaches_nobody(db_conn):
-    _user(db_conn, email="owner@example.com")
-
-    assert list_eligible_users(db_conn, now=NOW, config=_flag_off("")) == []
-    assert list_eligible_users(db_conn, now=NOW, config=_flag_off(" , ")) == []
-
-
-def test_flag_off_still_applies_every_rule_to_a_test_recipient(db_conn):
-    _user(db_conn, email="owner@example.com", last_visit_at=None)
-
-    assert list_eligible_users(db_conn, now=NOW, config=_flag_off("owner@example.com")) == []
-
-
-def test_flag_on_reaches_everyone_eligible(db_conn):
+def test_everyone_who_meets_the_rules_is_listed(db_conn):
     first = _user(db_conn, email="first@example.com")
     second = _user(db_conn, email="second@example.com", auth0_id="google|42")
     _user(db_conn, email="off@example.com", daily_updates_enabled=False)
 
-    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW, config=FLAG_ON)}
+    listed = {v.user_id for v in list_eligible_users(db_conn, now=NOW)}
 
     assert listed == {first, second}
+
+
+def test_a_reader_who_is_not_a_test_recipient_is_listed(db_conn, monkeypatch):
+    # EMAIL_DIGEST_TEST_RECIPIENTS only gates the owner's prod CLI now; the
+    # daily run's list ignores it.
+    monkeypatch.setattr(settings, "email_digest_test_recipients", "owner@example.com")
+    stranger = _user(db_conn, email="stranger@example.com")
+
+    listed = [v.user_id for v in list_eligible_users(db_conn, now=NOW)]
+    verdict = get_eligibility(db_conn, stranger, now=NOW)
+
+    assert listed == [stranger]
+    assert verdict is not None
+    assert verdict.reasons == ()
+    assert verdict.eligible is True
 
 
 # --- candidates: the window ---------------------------------------------------
@@ -724,7 +701,7 @@ def test_a_job_carries_what_the_email_shows(db_conn, seed_taxonomy):
          created_at=NOW - timedelta(hours=1))
     _job(db_conn, "custom-job", company="u-renamed0001",
          source_id=custom("u-renamed0001"), created_at=NOW - timedelta(hours=2))
-    search = build_user_search_filters(db_conn, user_id, config=FLAG_ON)
+    search = build_user_search_filters(db_conn, user_id)
 
     result = _candidates(db_conn, user_id, search)
 
@@ -829,8 +806,8 @@ def test_the_builtin_keyword_list_and_a_missing_list(db_conn):
     _save_filters(db_conn, builtin_user, keyword_list_id=BUILTIN_SWE_LIST_ID)
     no_list_user = _user(db_conn)
 
-    builtin = build_user_search_filters(db_conn, builtin_user, config=FLAG_ON)
-    none = build_user_search_filters(db_conn, no_list_user, config=FLAG_ON)
+    builtin = build_user_search_filters(db_conn, builtin_user)
+    none = build_user_search_filters(db_conn, no_list_user)
 
     assert builtin.include == sorted(
         ["software engineer", "developer", "engineer", "data engineer", "backend", "frontend"]
@@ -848,7 +825,7 @@ def test_preview_shows_the_verdict_the_jobs_before_and_after_the_bar(db_conn, se
     _job(db_conn, "b", created_at=NOW - timedelta(hours=2))
     _job(db_conn, "low", classify_confidence=0.3, created_at=NOW - timedelta(hours=3))
     _job(db_conn, "too-old", created_at=NOW - timedelta(days=2))
-    config = Settings(_env_file=None, email_digest_enabled=True, email_digest_max_jobs=10)
+    config = Settings(_env_file=None, email_digest_max_jobs=10)
 
     preview = preview_user_digest(db_conn, user_id, now=NOW, config=config)
 
@@ -863,18 +840,15 @@ def test_preview_shows_the_verdict_the_jobs_before_and_after_the_bar(db_conn, se
 
 
 def test_preview_would_send_only_with_more_than_one_job(db_conn, seed_taxonomy):
-    user_id = _user(db_conn, email="owner@example.com")
+    user_id = _user(db_conn, email="reader@example.com")
     _job(db_conn, "only-one", created_at=NOW - timedelta(hours=1))
-    flag_off = _flag_off("owner@example.com")
 
-    one = preview_user_digest(db_conn, user_id, now=NOW, config=flag_off)
+    one = preview_user_digest(db_conn, user_id, now=NOW, config=CONFIG)
     _job(db_conn, "second", created_at=NOW - timedelta(hours=2))
-    two = preview_user_digest(db_conn, user_id, now=NOW, config=flag_off)
-    not_a_recipient = preview_user_digest(db_conn, user_id, now=NOW, config=_flag_off(""))
+    two = preview_user_digest(db_conn, user_id, now=NOW, config=CONFIG)
 
     assert one is not None and one.would_send is False
     assert two is not None and two.would_send is True
-    assert not_a_recipient is not None and not_a_recipient.would_send is False
 
 
 def test_preview_writes_nothing(db_conn, seed_taxonomy):
@@ -882,7 +856,7 @@ def test_preview_writes_nothing(db_conn, seed_taxonomy):
     _job(db_conn, "a")
     _job(db_conn, "b")
 
-    preview_user_digest(db_conn, user_id, now=NOW, config=FLAG_ON)
+    preview_user_digest(db_conn, user_id, now=NOW)
     db_conn.commit()
 
     with db_conn.cursor() as cur:

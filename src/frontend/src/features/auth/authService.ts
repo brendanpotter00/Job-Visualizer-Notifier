@@ -236,17 +236,11 @@ export async function updateCurrentUser(
  * `daily_updates_off`, `email_not_verified`, `no_saved_filters`, `inactive`,
  * `suppressed`. It is a plain string so a code added on the backend later reads
  * as "some other reason" rather than failing the whole response.
- *
- * `available` is the feature flag for this reader: `EMAIL_DIGEST_ENABLED` is on,
- * or their address is one of `EMAIL_DIGEST_TEST_RECIPIENTS`. The daily email
- * button shows only when it is `true`. Anything but `true` (an older backend
- * leaves it out) reads as `false`, so the button fails closed.
  */
 export interface EmailPreferences {
   dailyUpdatesEnabled: boolean;
   verified: boolean;
   eligibleReason: string | null;
-  available: boolean;
 }
 
 function parseEmailPreferences(raw: unknown): EmailPreferences {
@@ -268,7 +262,6 @@ function parseEmailPreferences(raw: unknown): EmailPreferences {
     dailyUpdatesEnabled: obj.dailyUpdatesEnabled,
     verified: obj.verified,
     eligibleReason: obj.eligibleReason,
-    available: obj.available === true,
   };
 }
 
