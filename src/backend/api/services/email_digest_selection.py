@@ -46,7 +46,9 @@ only:
   stamped just before the last send but committed after that send's selection
   was invisible then and would be "too old" ever after. The never-resend rule
   below makes the overlap safe (a job the last digest listed is not listed
-  again);
+  again). The daily run gives the window no end: it selects at 5pm, so "now"
+  is its end. A caller replaying a window that has already closed (the
+  production check CLI) passes ``window_end`` for ``created_at <= window_end``;
 * a job URL starting ``http://`` or ``https://`` (the only kind the click
   redirect signs; a custom-board row can store an empty url);
 * never a job an earlier digest already sent this user (a failed send or an
@@ -385,7 +387,9 @@ class DigestCandidates:
     """The jobs that would go in one user's digest.
 
     ``window_start`` is the window as the email states it ("new since …"); the
-    query itself reaches :data:`WINDOW_OVERLAP` before it. ``jobs`` is the
+    query itself reaches :data:`WINDOW_OVERLAP` before it. ``window_end`` is
+    the last ``created_at`` the query took, or ``None`` for no end (the daily
+    run, whose end is the moment it selects). ``jobs`` is the
     newest ``limit`` jobs that clear the confidence bar, which is what the
     email lists. ``matched`` (only when asked for, for the admin
     preview) is the newest ``limit`` jobs before the bar, each marked with
@@ -393,6 +397,7 @@ class DigestCandidates:
     """
 
     window_start: datetime
+    window_end: datetime | None
     min_confidence: float
     matched_count: int
     cleared_count: int
@@ -531,6 +536,7 @@ def select_digest_candidates(
     min_confidence: float,
     limit: int,
     include_matched: bool = False,
+    window_end: datetime | None = None,
 ) -> DigestCandidates:
     """The jobs for one user's digest: their Recent Jobs search, new and unsent.
 
@@ -542,7 +548,10 @@ def select_digest_candidates(
 
     The caller passes ``window_start`` (:func:`digest_window_start` for the
     daily run; the admin send-test uses its own 24 hours) and ``min_confidence``
-    (``EMAIL_DIGEST_MIN_CONFIDENCE``). ``limit`` caps each returned list, never
+    (``EMAIL_DIGEST_MIN_CONFIDENCE``). ``window_end``, when given, keeps only
+    jobs with ``created_at <= window_end``, the lists and the counts alike: for
+    a window that has already closed. The daily run leaves it out, as it
+    selects at the window's end. ``limit`` caps each returned list, never
     the counts. Read-only; disables JIT for the rest of the caller's
     transaction, as the endpoint does (a keyword set compiles to dozens of JIT
     functions that cost more than the query).
@@ -564,14 +573,20 @@ def select_digest_candidates(
         owned_source_ids=search.owned_source_ids,
     )
     search_where, search_params = build_search_where(**resolved.filters)
+    where_params: list[Any] = [*search_params, window_start - WINDOW_OVERLAP]
+    window: sql.Composable = sql.SQL(" AND job_listings.created_at > %s")
+    if window_end is not None:
+        window += sql.SQL(" AND job_listings.created_at <= %s")
+        where_params.append(window_end)
     where = (
         search_where
-        + sql.SQL(" AND job_listings.created_at > %s AND ")
+        + window
+        + sql.SQL(" AND ")
         + _SIGNABLE_URL
         + sql.SQL(" AND ")
         + _NOT_SENT_BEFORE
     )
-    where_params: list[Any] = [*search_params, window_start - WINDOW_OVERLAP, user_id]
+    where_params.append(user_id)
     bar, bar_params = _confidence_bar(search, min_confidence)
 
     with conn.cursor() as cur:
@@ -616,6 +631,7 @@ def select_digest_candidates(
 
     return DigestCandidates(
         window_start=window_start,
+        window_end=window_end,
         min_confidence=min_confidence,
         matched_count=int(counts["matched"]) if counts else 0,
         cleared_count=int(counts["cleared"]) if counts else 0,

@@ -506,6 +506,36 @@ def test_the_window_is_on_created_at_not_first_seen_at(db_conn, seed_taxonomy):
     assert result.window_start == NOW - DEFAULT_WINDOW
 
 
+def test_a_window_end_bounds_the_jobs_and_the_counts(db_conn, seed_taxonomy):
+    # A window that closed six hours ago (a simulated 5pm that has passed).
+    user_id = _user(db_conn)
+    end = NOW - timedelta(hours=6)
+    _job(db_conn, "inside", created_at=end - timedelta(hours=1))
+    # The real run at 5pm sees every job stamped up to that moment: IN.
+    _job(db_conn, "on-the-end", created_at=end)
+    _job(db_conn, "after-the-end", created_at=end + timedelta(seconds=1))
+    _job(db_conn, "after-and-unsure", created_at=end + timedelta(hours=1), classify_confidence=0.5)
+
+    bounded = _candidates(
+        db_conn,
+        user_id,
+        window_start=end - DEFAULT_WINDOW,
+        window_end=end,
+        include_matched=True,
+    )
+
+    assert sorted(_ids(bounded.jobs)) == ["inside", "on-the-end"]
+    assert sorted(_ids(bounded.matched)) == ["inside", "on-the-end"]
+    assert (bounded.matched_count, bounded.cleared_count) == (2, 2)
+    assert bounded.dropped_by_confidence == 0
+
+    # Without an end (the daily run: it selects at 5pm, so now is its end).
+    unbounded = _candidates(db_conn, user_id, window_start=end - DEFAULT_WINDOW)
+
+    assert sorted(_ids(unbounded.jobs)) == ["after-the-end", "inside", "on-the-end"]
+    assert (unbounded.matched_count, unbounded.cleared_count) == (4, 3)
+
+
 def test_window_starts_24h_back_without_a_delivered_digest(db_conn):
     user_id = _user(db_conn)
 

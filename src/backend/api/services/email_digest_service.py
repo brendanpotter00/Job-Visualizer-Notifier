@@ -212,6 +212,7 @@ def deliver_digest(
     labels: TaxonomyLabels,
     config: Settings | None = None,
     clock: Callable[[], datetime] | None = None,
+    window_end: datetime | None = None,
 ) -> DeliveryOutcome:
     """Select, record, render and send one user's digest. Blocking; sync.
 
@@ -219,6 +220,11 @@ def deliver_digest(
     ``users`` row. It must also pass the D7 gate (flag on, or a test
     recipient), checked here as well as by the eligibility query, so no path
     can email anyone the flag does not allow.
+
+    The window runs from ``window_start`` to now, or to ``window_end`` when
+    given (``select_digest_candidates``): the daily run and the admin
+    send-test select at the window's end and leave it out; the production
+    check CLI replays a 5pm that may have passed and passes that 5pm.
 
     ORDER, AND WHY. The send row and its jobs are written in one transaction
     BEFORE the email goes out, with status ``failed`` and :data:`PENDING_ERROR`,
@@ -260,6 +266,7 @@ def deliver_digest(
         user_id,
         filters,
         window_start=window_start,
+        window_end=window_end,
         min_confidence=cfg.email_digest_min_confidence,
         limit=cfg.email_digest_max_jobs,
     )
