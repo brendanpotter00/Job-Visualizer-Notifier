@@ -251,6 +251,12 @@ class EmailPreferencesResponse(BaseModel):
     today: neither is something the reader can act on. A plain string, not a
     Literal, so a reason added later reaches the SPA as "some other reason"
     instead of failing the response.
+
+    ``available`` IS that gate: ``EMAIL_DIGEST_ENABLED`` is on, or the caller's
+    address is in ``EMAIL_DIGEST_TEST_RECIPIENTS``. The Recent Jobs button shows
+    only when it is true, so while the flag is off only the test recipients see
+    it. It hides the button; it does not refuse the PUT (a saved ``true`` sends
+    nothing until the flag lets it).
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -258,6 +264,7 @@ class EmailPreferencesResponse(BaseModel):
     daily_updates_enabled: bool
     verified: bool
     eligible_reason: str | None
+    available: bool
 
 
 class EmailPreferencesUpdateRequest(BaseModel):
