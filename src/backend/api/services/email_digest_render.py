@@ -56,8 +56,8 @@ DIGEST_TZ = ZoneInfo("America/Chicago")
 UTM = "utm_source=email&utm_medium=digest"
 TEST_SUBJECT_PREFIX = "[TEST] "
 
-# Header chips past this many collapse into "+N more".
-_MAX_CHIPS = 8
+# At most this many header chips, "+N more" included (the owner's call, 2026-12-02).
+_MAX_CHIPS = 4
 # A board's raw location string can list a dozen offices.
 _MAX_LOCATION_CHARS = 60
 # Subcategory labels shown on one job's meta line.
@@ -420,7 +420,6 @@ def render_digest(
         f"{_plural(total_count, 'new job')} "
         f"{'matches' if total_count == 1 else 'match'} your filters"
     )
-    window_line = f"New since {since}."
     chips = filter_chips(filters, labels)
     more = total_count - len(jobs)
 
@@ -442,7 +441,6 @@ def render_digest(
         title=_e(subject),
         preheader=_e(preheader),
         headline=_e(headline),
-        window_line=_e(window_line),
         chips="".join(f'<span style="{_CHIP_STYLE}">{_e(chip)}</span>' for chip in chips),
         job_rows="".join(rows),
         more_line=(
@@ -456,7 +454,7 @@ def render_digest(
         unsubscribe_url=_e(unsubscribe_url),
     )
 
-    text_lines = [headline, window_line]
+    text_lines = [headline]
     if chips:
         text_lines.append("Your filters: " + " · ".join(chips))
     text_lines.append("")
