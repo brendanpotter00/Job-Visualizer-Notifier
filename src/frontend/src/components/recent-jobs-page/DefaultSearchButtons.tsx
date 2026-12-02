@@ -34,6 +34,7 @@ const SIGN_IN_ERROR = "Couldn't open sign-in. Try again.";
 
 /** The site defaults: the default search of a reader with nothing saved (signed out). */
 const SITE_DEFAULT_SEARCH = defaultSearchFromFilters(recentJobsInitialFilters);
+const SITE_DEFAULT_KEY = defaultSearchKey(SITE_DEFAULT_SEARCH);
 
 /** The error beside the buttons, in the buttons' type size. */
 const ERROR_SX = {
@@ -63,6 +64,49 @@ const SAVE_LABELS: Record<SaveLabel, ReactNode> = {
   saving: 'Saving…',
 };
 
+type ResetLabel = 'reset' | 'clear';
+
+const RESET_LABELS: Record<ResetLabel, string> = {
+  reset: 'Reset to default search',
+  clear: 'Clear filters',
+};
+
+/**
+ * Every label in `labels` stacked in one grid cell, only `shown` visible, so the
+ * button keeps the width of the longest and nothing beside it jumps when the
+ * label changes. `shown` null hides them all (a button that is still settling).
+ */
+function StackedLabels<K extends string>({
+  labels,
+  text,
+  shown,
+}: {
+  labels: K[];
+  text: Record<K, ReactNode>;
+  shown: K | null;
+}) {
+  return (
+    <Box component="span" sx={{ display: 'inline-grid', justifyItems: 'center' }}>
+      {labels.map((key) => (
+        <Box
+          component="span"
+          key={key}
+          sx={{
+            gridArea: '1 / 1',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.5,
+            // A visible child would show through a hidden button.
+            visibility: key === shown ? 'visible' : 'hidden',
+          }}
+        >
+          {text[key]}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 /**
  * The default-search buttons on Recent Jobs, left to right:
  *
@@ -79,10 +123,17 @@ const SAVE_LABELS: Record<SaveLabel, ReactNode> = {
  *    - Invisible (its space kept) while auth or the saved filters are loading,
  *      grayed out if they failed, and "Saving…" while a save is in flight. Not
  *      rendered when auth is not configured.
- * 2. Reset to default search. Shown only while the filters differ from the
- *    default (signed in: the saved default; otherwise the site defaults), and
- *    puts it back on screen. It sits on the right, so nothing moves when it
- *    appears.
+ * 2. Reset to default search / Clear filters, outlined.
+ *    - Signed in, it is always there, so the row (with the daily-email button
+ *      after it) never changes shape: "Reset to default search" while the
+ *      filters differ from the saved default (puts it back), "Clear filters" on
+ *      it (back to the site defaults: all time, nothing selected; grayed out
+ *      when that is already the screen). Invisible (its space kept) while the
+ *      save button is, and grayed out while a save is in flight or the saved
+ *      filters failed to load.
+ *    - Signed out, or auth not configured: "Reset to default search" only
+ *      while the filters differ from the site defaults, and it puts those back.
+ *      It sits on the right, so nothing moves when it appears.
  *
  * Renders a fragment so each piece lands as its own item in the parent's
  * wrapping row.
@@ -124,7 +175,12 @@ export function DefaultSearchButtons({ sx }: { sx?: SxProps<Theme> }) {
   // invisible until it can say the right thing. A failed load shows it grayed out.
   const settling = !ready && !failed;
   const onDefault = ready && liveKey === defaultKey;
-  const showReset = ready && !saving && !onDefault;
+  // Signed in the second button never leaves the row; otherwise it is Reset,
+  // shown only off the site defaults.
+  const showReset = signedIn || (ready && !saving && !onDefault);
+  const resetLabel: ResetLabel = signedIn && onDefault ? 'clear' : 'reset';
+  const resetDisabled =
+    saving || !ready || (resetLabel === 'clear' && liveKey === SITE_DEFAULT_KEY);
 
   const label: SaveLabel = saving ? 'saving' : !signedIn ? 'save' : onDefault ? 'saved' : 'update';
   // Every label this reader can see shares one grid cell, so the button keeps
@@ -156,7 +212,8 @@ export function DefaultSearchButtons({ sx }: { sx?: SxProps<Theme> }) {
   };
 
   const handleReset = () => {
-    if (defaultSearch) dispatch(resetRecentJobsFilters(toRecentFiltersPatch(defaultSearch)));
+    const target = resetLabel === 'clear' ? SITE_DEFAULT_SEARCH : defaultSearch;
+    if (target) dispatch(resetRecentJobsFilters(toRecentFiltersPatch(target)));
   };
 
   return (
@@ -175,29 +232,26 @@ export function DefaultSearchButtons({ sx }: { sx?: SxProps<Theme> }) {
             settling && { visibility: 'hidden' },
           ]}
         >
-          <Box component="span" sx={{ display: 'inline-grid', justifyItems: 'center' }}>
-            {labels.map((key) => (
-              <Box
-                component="span"
-                key={key}
-                sx={{
-                  gridArea: '1 / 1',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  // A visible child would show through a hidden button.
-                  visibility: !settling && key === label ? 'visible' : 'hidden',
-                }}
-              >
-                {SAVE_LABELS[key]}
-              </Box>
-            ))}
-          </Box>
+          <StackedLabels labels={labels} text={SAVE_LABELS} shown={settling ? null : label} />
         </Button>
       )}
       {showReset && (
-        <Button variant="outlined" size="small" onClick={handleReset} sx={sx}>
-          Reset to default search
+        <Button
+          variant="outlined"
+          size="small"
+          disabled={resetDisabled}
+          onClick={handleReset}
+          sx={[...(Array.isArray(sx) ? sx : [sx]), settling && { visibility: 'hidden' }]}
+        >
+          {signedIn ? (
+            <StackedLabels
+              labels={['reset', 'clear'] as ResetLabel[]}
+              text={RESET_LABELS}
+              shown={settling ? null : resetLabel}
+            />
+          ) : (
+            RESET_LABELS.reset
+          )}
         </Button>
       )}
       {/* Screen readers only. A save disables the button (solid green),

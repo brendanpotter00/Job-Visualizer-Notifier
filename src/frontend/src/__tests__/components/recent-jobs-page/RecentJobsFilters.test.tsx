@@ -16,7 +16,7 @@ const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 // companies existed) and the signed-in case.
 const { authState } = vi.hoisted(() => ({ authState: { isAuthenticated: false } }));
 // One function for every render, as the real `useAuth().getToken` is: the
-// daily-updates switch reads its setting with it, keyed on its identity.
+// Daily matched jobs button reads its setting with it, keyed on its identity.
 const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn(async () => 'token') }));
 
 // The custom-companies feature flag, read once at module load — a getter keeps
@@ -123,7 +123,7 @@ describe('RecentJobsFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the Daily job updates switch in the default-search row only when signed in', async () => {
+  it('signed in, the default-search row has three buttons, Daily matched jobs last', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) =>
       input === '/api/users/email-preferences'
         ? Promise.resolve(
@@ -137,7 +137,7 @@ describe('RecentJobsFilters', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const signedOut = renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
-      expect(screen.queryByRole('switch', { name: 'Daily job updates' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Daily matched jobs' })).not.toBeInTheDocument();
       signedOut.unmount();
 
       authState.isAuthenticated = true;
@@ -164,10 +164,15 @@ describe('RecentJobsFilters', () => {
       await store.dispatch(savedFiltersApi.util.upsertQueryData('getKeywordLists', undefined, []));
       renderWithProviders(<RecentJobsFilters />, { store });
 
-      const toggle = await screen.findByRole('switch', { name: 'Daily job updates' });
-      expect(toggle).toBeChecked();
+      const daily = await screen.findByRole('button', { name: 'Daily matched jobs' });
+      expect(daily).toHaveAttribute('aria-pressed', 'true');
       const save = screen.getByRole('button', { name: 'Update default search' });
-      expect(save.parentElement?.contains(toggle)).toBe(true);
+      const reset = screen.getByRole('button', { name: 'Reset to default search' });
+      // One row, in order: save, reset, daily.
+      expect(daily.parentElement).toBe(save.parentElement);
+      expect(reset.parentElement).toBe(save.parentElement);
+      expect(save.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(reset.compareDocumentPosition(daily) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }

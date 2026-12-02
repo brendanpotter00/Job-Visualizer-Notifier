@@ -21,7 +21,7 @@ All backend paths below are under `src/backend/api/` unless they start with `src
 | D5 | **Consent:** daily updates are **on by default**, with one-click unsubscribe. The owner accepted the EU, UK and Canada consent risk. |
 | D6 | **Click tracking:** our own signed redirect, `onesecondswe.dev/c/<token>`. It records the click, then 302-redirects straight to the job posting, **even if the job has closed** (a 404 at the employer is fine). No open-tracking pixel. |
 | D7 | **Feature flag in Railway:** `EMAIL_DIGEST_ENABLED`, default **false**. When false, the digest goes **only** to the addresses in `EMAIL_DIGEST_TEST_RECIPIENTS` (set in Railway to the owner's address). When true, it goes to everyone eligible. **Never commit the owner's address**; tests use `@example.com`. |
-| D8 | **"Daily job updates" toggle** on the Recent Jobs page: shown only when signed in, on by default, can be turned off. It's the same setting the unsubscribe link turns off, and turning it back on re-subscribes. |
+| D8 | **"Daily job updates" toggle** on the Recent Jobs page (built as the **"Daily matched jobs"** button on 2026-12-01: black off, green on, the third button after the default-search buttons): shown only when signed in, on by default, can be turned off. It's the same setting the unsubscribe link turns off, and turning it back on re-subscribes. |
 | D9 | **Click metrics:** a line chart of email clicks per day plus the top users, on the admin **Users** page; a line tile on PostHog's **North Star** dashboard; and a new, very simple PostHog dashboard, **"Email digest"**. |
 | D10 | **Design:** use the `frontend-design` skill for the toggle and the admin section, in the existing black-and-white style. |
 

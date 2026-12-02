@@ -148,7 +148,7 @@ SIM resubscribe --user-id <user_id>
 
 Expect `"status": "resubscribed"` and exit 0. (`already_subscribed` means step 5 never turned updates off; report that as a step 5 failure.) Re-run the step 6 SQL: `daily_updates_enabled = true`, and `changed_seconds_ago` reset to a few seconds. Re-run the HogQL: a new `email_resubscribed` with `source` `cli`.
 
-If `railway ssh` itself fails here, tell the owner right away to turn "Daily job updates" back on from the Recent Jobs page.
+If `railway ssh` itself fails here, tell the owner right away to turn daily emails back on from the Recent Jobs page (the "Daily matched jobs" button: green is on).
 
 ## Step 8: report
 
