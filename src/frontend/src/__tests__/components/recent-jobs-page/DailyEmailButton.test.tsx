@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from '@mui/material/styles';
 import { theme } from '../../../config/theme';
 import { renderWithProviders } from '../../../test/testUtils';
-import { DailyMatchedJobsButton } from '../../../components/recent-jobs-page/DailyMatchedJobsButton';
+import {
+  DailyEmailButton,
+  DAILY_EMAIL_OFF_LABEL,
+  DAILY_EMAIL_ON_LABEL,
+} from '../../../components/recent-jobs-page/DailyEmailButton';
 import { saveSucceeded } from '../../../features/defaultSearch/defaultSearchSlice';
 
 /**
@@ -86,8 +90,13 @@ const prefsCalls = (method: 'GET' | 'PUT') =>
       url === PREFS_URL && ((init as RequestInit | undefined)?.method ?? 'GET') === method
   );
 
-// Found only once it is visible: while the setting loads it is hidden.
-const findButton = () => screen.findByRole('button', { name: 'Daily matched jobs' });
+// Found only once it is visible: while the setting loads it is hidden. Its name
+// is its visible label, which is the state.
+const findButton = () =>
+  screen.findByRole('button', { name: /^(Email me new matches|Emailing you daily)$/ });
+const expectOn = (button: HTMLElement) => expect(button).toHaveAccessibleName(DAILY_EMAIL_ON_LABEL);
+const expectOff = (button: HTMLElement) =>
+  expect(button).toHaveAccessibleName(DAILY_EMAIL_OFF_LABEL);
 
 beforeEach(() => {
   authState.isEnabled = true;
@@ -101,24 +110,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('DailyMatchedJobsButton', () => {
+describe('DailyEmailButton', () => {
   it('renders nothing and asks for nothing when signed out', () => {
     authState.isAuthenticated = false;
     serve();
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
     expect(screen.queryByRole('button', { hidden: true })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows the saved setting from the server: off is not pressed', async () => {
+  it('shows the saved setting from the server: off says what a click does', async () => {
     serve({ get: () => Promise.resolve(json(OFF)) });
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
     const toggle = await findButton();
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expectOff(toggle);
     expect(toggle).toBeEnabled();
     const [, init] = prefsCalls('GET')[0];
     expect(new Headers((init as RequestInit).headers).get('Authorization')).toBe(
@@ -126,41 +135,61 @@ describe('DailyMatchedJobsButton', () => {
     );
   });
 
-  it('shows the button pressed when the server says it is on', async () => {
+  it('says it is emailing you when the server says it is on', async () => {
     serve();
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
-    expect(await findButton()).toHaveAttribute('aria-pressed', 'true');
+    expectOn(await findButton());
   });
 
-  it("keeps one label; on is the save button's solid green, off its solid black", async () => {
+  it('is outlined; on, its text and outline turn green, never a solid fill', async () => {
     serve();
     renderWithProviders(
       <ThemeProvider theme={theme}>
-        <DailyMatchedJobsButton />
+        <DailyEmailButton />
       </ThemeProvider>
     );
     const button = await findButton();
 
-    expect(button).toHaveClass('MuiButton-contained');
-    // `success.dark`, the "Default search saved" green (white text on it passes AA).
-    expect(getComputedStyle(button).backgroundColor).toBe('rgb(46, 125, 50)');
+    expect(button).toHaveClass('MuiButton-outlined');
+    // `success.dark` (#2e7d32) text and outline on a light wash: not the solid
+    // green of "Default search saved" beside it.
+    const onStyle = getComputedStyle(button);
+    expect(onStyle.color).toBe('rgb(46, 125, 50)');
+    expect(onStyle.borderColor).toBe('rgb(46, 125, 50)');
+    expect(onStyle.backgroundColor).not.toBe('rgb(46, 125, 50)');
 
     await userEvent.click(button);
 
-    await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'));
-    expect(button).toHaveAccessibleName('Daily matched jobs');
-    expect(getComputedStyle(button).backgroundColor).not.toBe('rgb(46, 125, 50)');
+    await waitFor(() => expectOff(button));
+    expect(button).toHaveClass('MuiButton-outlined');
+    expect(getComputedStyle(button).color).not.toBe('rgb(46, 125, 50)');
+  });
+
+  it('tells a screen reader the new state after a click', async () => {
+    serve();
+    renderWithProviders(<DailyEmailButton />);
+    const button = await findButton();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    await userEvent.click(button);
+    await waitFor(() => expectOff(button));
+    expect(screen.getByRole('status')).toHaveTextContent('Daily email off');
+
+    await userEvent.click(button);
+    await waitFor(() => expectOn(button));
+    expect(screen.getByRole('status')).toHaveTextContent('Daily email on');
   });
 
   it('is invisible (its space kept) until the setting loads', async () => {
     let answer: (r: Response) => void = () => {};
     serve({ get: () => new Promise<Response>((resolve) => (answer = resolve)) });
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
     const hidden = screen.getByRole('button', { hidden: true });
+    expect(hidden).toHaveAccessibleName('');
     expect(hidden).not.toBeVisible();
     expect(hidden).toBeDisabled();
     await waitFor(() => expect(prefsCalls('GET')).toHaveLength(1));
@@ -171,19 +200,19 @@ describe('DailyMatchedJobsButton', () => {
   it('flips at once, before the save answers, and keeps the saved value', async () => {
     let answer: (r: Response) => void = () => {};
     serve({ put: () => new Promise<Response>((resolve) => (answer = resolve)) });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
 
     await userEvent.click(toggle);
 
     // Still in flight, already off.
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expectOff(toggle);
     const [, init] = prefsCalls('PUT')[0];
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ dailyUpdatesEnabled: false });
 
     await act(async () => answer(json(OFF)));
 
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expectOff(toggle);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(prefsCalls('PUT')).toHaveLength(1);
   });
@@ -191,28 +220,28 @@ describe('DailyMatchedJobsButton', () => {
   it('ignores a second click while a save is in flight', async () => {
     let answer: (r: Response) => void = () => {};
     serve({ put: () => new Promise<Response>((resolve) => (answer = resolve)) });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
 
     await userEvent.click(toggle);
     await userEvent.click(toggle);
 
     expect(prefsCalls('PUT')).toHaveLength(1);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expectOff(toggle);
     await act(async () => answer(json(OFF)));
   });
 
   it('puts the button back and says so when the save fails', async () => {
     serve({ put: () => Promise.resolve(json({ detail: 'boom' }, 500)) });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
 
     await userEvent.click(toggle);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't turn daily matched jobs off. Try again."
+      "Couldn't turn the daily email off. Try again."
     );
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expectOn(toggle);
   });
 
   it('turning it back on re-subscribes and clears an earlier error', async () => {
@@ -230,19 +259,19 @@ describe('DailyMatchedJobsButton', () => {
               })
         ),
     });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
 
     await userEvent.click(toggle);
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't turn daily matched jobs on. Try again."
+      "Couldn't turn the daily email on. Try again."
     );
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expectOff(toggle);
 
     fail = false;
     await userEvent.click(toggle);
 
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expectOn(toggle));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(JSON.parse(String((prefsCalls('PUT')[1][1] as RequestInit).body))).toEqual({
       dailyUpdatesEnabled: true,
@@ -255,7 +284,7 @@ describe('DailyMatchedJobsButton', () => {
   ])('names what is missing when the reason is %s', async (reason, line) => {
     serve({ get: () => Promise.resolve(json({ ...ON, eligibleReason: reason })) });
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
     await findButton();
     expect(screen.getByText(line)).toBeInTheDocument();
@@ -264,7 +293,7 @@ describe('DailyMatchedJobsButton', () => {
   it('says nothing more for a reason the reader cannot fix here', async () => {
     serve({ get: () => Promise.resolve(json({ ...ON, eligibleReason: 'inactive' })) });
 
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
     await findButton();
     expect(screen.queryByText(/to get it\./)).not.toBeInTheDocument();
@@ -278,7 +307,7 @@ describe('DailyMatchedJobsButton', () => {
           json({ dailyUpdatesEnabled: false, verified: true, eligibleReason: 'daily_updates_off' })
         ),
     });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
     expect(screen.getByText('Save a default search to get it.')).toBeInTheDocument();
 
@@ -290,7 +319,7 @@ describe('DailyMatchedJobsButton', () => {
   it('reads the setting again after a default search is saved', async () => {
     let reason: string | null = 'no_saved_filters';
     serve({ get: () => Promise.resolve(json({ ...ON, eligibleReason: reason })) });
-    const { store } = renderWithProviders(<DailyMatchedJobsButton />);
+    const { store } = renderWithProviders(<DailyEmailButton />);
     await findButton();
     expect(screen.getByText('Save a default search to get it.')).toBeInTheDocument();
 
@@ -310,15 +339,19 @@ describe('DailyMatchedJobsButton', () => {
     serve({
       get: () => Promise.resolve(fail ? json({ detail: 'down' }, 503) : json(ON)),
     });
-    renderWithProviders(<DailyMatchedJobsButton />);
+    renderWithProviders(<DailyEmailButton />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load daily matched jobs.");
-    expect(screen.queryByRole('button', { name: 'Daily matched jobs' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load your daily email setting."
+    );
+    expect(
+      screen.queryByRole('button', { name: /Email me new matches|Emailing you daily/ })
+    ).not.toBeInTheDocument();
 
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await findButton()).toHaveAttribute('aria-pressed', 'true');
+    expectOn(await findButton());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

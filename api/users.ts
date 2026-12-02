@@ -31,7 +31,7 @@ const PROXIED_ROUTES = [
   'apply-click', // POST
   'onboarding', // POST (first-sign-in answers + stamp)
   'enabled-companies', // GET/PUT
-  'email-preferences', // GET/PUT (the Recent Jobs "Daily matched jobs" button)
+  'email-preferences', // GET/PUT (the Recent Jobs daily email button)
   'saved-filters', // GET/PUT
   'saved-filters/keyword-lists', // GET/POST
   'saved-filters/keyword-lists/:id', // PATCH/DELETE

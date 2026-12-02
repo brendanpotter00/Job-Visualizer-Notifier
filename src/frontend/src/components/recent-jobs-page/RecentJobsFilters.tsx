@@ -26,7 +26,7 @@ import { KeywordFilterInput } from '../shared/filters/KeywordFilterInput.tsx';
 import { TimeWindowSelect } from '../shared/filters/TimeWindowSelect.tsx';
 import { AsyncMultiSelectAutocomplete } from '../shared/filters/AsyncMultiSelectAutocomplete.tsx';
 import { DefaultSearchButtons } from './DefaultSearchButtons.tsx';
-import { DailyMatchedJobsButton } from './DailyMatchedJobsButton.tsx';
+import { DailyEmailButton } from './DailyEmailButton.tsx';
 
 /**
  * The two default-search buttons share one size: small, and shrunk on mobile
@@ -49,8 +49,9 @@ const FILTER_ACTION_BUTTON_SX = {
  * What is actually rendered: keywords (free text + saved keyword lists), time
  * window, job category, level, company type, location, the default-search
  * buttons (Save / Update default search, then Reset to default search or, on
- * the saved default, Clear filters) and, signed in, the "Daily matched jobs"
- * button that turns the email digest on and off. The slice
+ * the saved default, Clear filters) and, signed in, the daily email button
+ * ("Email me new matches" / "Emailing you daily") that turns the email digest
+ * on and off. The slice
  * also generates `toggle/setRecentJobsSoftwareOnly`, but
  * NOTHING dispatches them — there is no software-only control on this page; the
  * built-in "Software Engineering" keyword list in the keywords input is how a
@@ -166,13 +167,13 @@ export function RecentJobsFilters() {
           />
         </Stack>
 
-        {/* Signed in, always three buttons: save, reset / clear, and "Daily
-            matched jobs" (it emails the default search the first one saves).
+        {/* Signed in, always three buttons: save, reset / clear, and the daily
+            email (it emails the default search the first one saves).
             Wraps on a phone: an error beside the buttons drops to the next line
             instead of squeezing them. */}
         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <DefaultSearchButtons sx={FILTER_ACTION_BUTTON_SX} />
-          <DailyMatchedJobsButton sx={FILTER_ACTION_BUTTON_SX} />
+          <DailyEmailButton sx={FILTER_ACTION_BUTTON_SX} />
         </Stack>
       </Stack>
     </Box>

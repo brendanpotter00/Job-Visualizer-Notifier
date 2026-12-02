@@ -34,7 +34,7 @@ The steps after merge are in [PLAN.md §11](PLAN.md#11-rollout-after-merge): the
 - **Locally, end to end:** `src/backend/tools/email_digest_e2e.sh` from the repo root seeds users and jobs, runs the real 5pm task with a fake Resend that saves each email, then clicks, unsubscribes (link and one-click), re-subscribes, posts a signed bounce and runs again, all over real HTTP, and prints PASS or FAIL. See [E2E.md](E2E.md).
 - **In CI:** `src/backend/api/tests/test_email_digest_e2e.py` covers the same journey against real Postgres and the real app, with only Resend and PostHog faked.
 - **In production, after merge:** `python -m api.cli.email_digest_simulate` (run through `railway ssh`) sends the owner a `[TEST]` digest for any date's 5pm window and can turn daily updates back on. It refuses anyone not in `EMAIL_DIGEST_TEST_RECIPIENTS`, whatever the flag says. See [PROD-CHECK.md](PROD-CHECK.md); the step-by-step runbook is the `email-digest-prod-check` skill.
-- **Screenshots** of the Recent Jobs "Daily matched jobs" button, on (green) and off (black), are in [screenshots/](screenshots/).
+- **Screenshots** of the Recent Jobs daily email button, off ("Email me new matches") and on ("Emailing you daily"), are in [screenshots/](screenshots/).
 
 ## Numbers on 2026-11-28
 

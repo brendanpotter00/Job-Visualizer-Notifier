@@ -16,7 +16,7 @@ const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 // companies existed) and the signed-in case.
 const { authState } = vi.hoisted(() => ({ authState: { isAuthenticated: false } }));
 // One function for every render, as the real `useAuth().getToken` is: the
-// Daily matched jobs button reads its setting with it, keyed on its identity.
+// daily email button reads its setting with it, keyed on its identity.
 const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn(async () => 'token') }));
 
 // The custom-companies feature flag, read once at module load — a getter keeps
@@ -123,7 +123,7 @@ describe('RecentJobsFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('signed in, the default-search row has three buttons, Daily matched jobs last', async () => {
+  it('signed in, the default-search row has three buttons, the daily email last', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) =>
       input === '/api/users/email-preferences'
         ? Promise.resolve(
@@ -137,7 +137,10 @@ describe('RecentJobsFilters', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const signedOut = renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
-      expect(screen.queryByRole('button', { name: 'Daily matched jobs' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Email me new matches' })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Emailing you daily' })).not.toBeInTheDocument();
       signedOut.unmount();
 
       authState.isAuthenticated = true;
@@ -164,8 +167,8 @@ describe('RecentJobsFilters', () => {
       await store.dispatch(savedFiltersApi.util.upsertQueryData('getKeywordLists', undefined, []));
       renderWithProviders(<RecentJobsFilters />, { store });
 
-      const daily = await screen.findByRole('button', { name: 'Daily matched jobs' });
-      expect(daily).toHaveAttribute('aria-pressed', 'true');
+      // The server says the email is on.
+      const daily = await screen.findByRole('button', { name: 'Emailing you daily' });
       const save = screen.getByRole('button', { name: 'Update default search' });
       const reset = screen.getByRole('button', { name: 'Reset to default search' });
       // One row, in order: save, reset, daily.
