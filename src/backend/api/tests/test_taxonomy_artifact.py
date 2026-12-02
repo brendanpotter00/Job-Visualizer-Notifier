@@ -93,15 +93,18 @@ class TestArtifactMatchesCode:
 
 
 class TestArtifactMatchesMigrations:
-    """Arm 2: taxonomy.json == the migration seeds (minus REMOVED_CATEGORIES)."""
+    """Arm 2: taxonomy.json == the migration seeds (minus REMOVED_CATEGORIES,
+    plus ADDED_CATEGORIES)."""
 
-    def test_categories_match_the_seed_minus_removals(self, artifact):
+    def test_categories_match_the_seed_minus_removals_plus_additions(self, artifact):
         from .test_internal_enrichment import _load_enrichment_migration
 
         seed = _load_enrichment_migration()
         retire = _load_enrichment_migration("*retire_project_manager_category*.py")
+        design = _load_enrichment_migration("*add_design_category*.py")
         expected = {slug for slug, _label, _order in seed.CATEGORY_SEED}
         expected -= set(retire.REMOVED_CATEGORIES)
+        expected |= {slug for slug, _label, _order in design.ADDED_CATEGORIES}
         assert _slugs(artifact["categories"]) == expected
 
     def test_levels_match_the_seed_plus_additions(self, artifact):
@@ -117,9 +120,18 @@ class TestArtifactMatchesMigrations:
         from .test_internal_enrichment import _load_enrichment_migration
 
         seed = _load_enrichment_migration()
-        seeded = {slug: (label, order) for slug, label, order in seed.CATEGORY_SEED}
+        design = _load_enrichment_migration("*add_design_category*.py")
+        seeded = {
+            slug: (label, order)
+            for slug, label, order in list(seed.CATEGORY_SEED) + list(design.ADDED_CATEGORIES)
+        }
         for row in artifact["categories"]:
             assert (row["label"], row["sort_order"]) == seeded[row["slug"]]
+        # In display order, Design right after Product Manager.
+        assert [row["slug"] for row in artifact["categories"]] == [
+            "software_engineering", "hardware_engineer", "product_manager", "design",
+            "data_scientist", "growth", "business_ops",
+        ]
 
 
 class TestArtifactMatchesTheApi:
@@ -154,7 +166,7 @@ class TestArtifactShape:
     def test_every_subcategory_parent_is_a_category(self, artifact):
         parents = {row["parent_slug"] for row in artifact["subcategories"]}
         assert parents == {
-            "software_engineering", "hardware_engineer", "growth", "business_ops"
+            "software_engineering", "hardware_engineer", "design", "growth", "business_ops"
         }
         assert parents <= _slugs(artifact["categories"])
 
@@ -165,7 +177,7 @@ class TestArtifactShape:
         """One dense order: category order, then alphabetical within it."""
         category_order = {r["slug"]: r["sort_order"] for r in artifact["categories"]}
         rows = sorted(artifact["subcategories"], key=lambda r: r["sort_order"])
-        assert [r["sort_order"] for r in rows] == list(range(40))
+        assert [r["sort_order"] for r in rows] == list(range(42))
         assert rows == sorted(
             rows, key=lambda r: (category_order[r["parent_slug"]], r["slug"])
         )

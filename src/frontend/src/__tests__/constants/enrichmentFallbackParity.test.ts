@@ -111,10 +111,11 @@ describe('frontend fallback constants ↔ backend taxonomy.json', () => {
     // Named explicitly rather than left to the deep-equal above, because this is
     // the drift the subcategory epic shipped into once already (fifteen ->
     // seventeen). A count typed out on BOTH sides is what makes a half-applied
-    // widening fail loudly instead of quietly dropping options: forty now,
-    // across four categories, with Business Ops' finance and accounting split.
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(40);
-    expect(artifact.subcategories).toHaveLength(40);
+    // widening fail loudly instead of quietly dropping options: forty-two now,
+    // across five categories, with Business Ops' finance and accounting split
+    // and Design's two.
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(42);
+    expect(artifact.subcategories).toHaveLength(42);
     expect(FALLBACK_SUBCATEGORIES.map((s) => s.slug)).toEqual(
       expect.arrayContaining([
         'ai_research',
@@ -123,19 +124,24 @@ describe('frontend fallback constants ↔ backend taxonomy.json', () => {
         'silicon_design',
         'finance',
         'accounting',
+        'product_design',
+        'ux_research',
       ])
     );
     expect(FALLBACK_SUBCATEGORIES.map((s) => s.slug)).not.toContain('finance_accounting');
     expect(new Set(FALLBACK_SUBCATEGORIES.map((s) => s.parentSlug))).toEqual(
-      new Set(['software_engineering', 'hardware_engineer', 'growth', 'business_ops'])
+      new Set(['software_engineering', 'hardware_engineer', 'design', 'growth', 'business_ops'])
     );
   });
 
-  it('the sort_order GAP at 3 survives — the seed is not renumbered', () => {
-    // conftest's `_CATEGORY_SEED` and the migration both leave 3 empty on
-    // purpose. If the frontend renumbers to close the gap, the dropdown order
-    // still looks right and the parity test above is the only thing that says
-    // the two lists have stopped being the same list.
-    expect(FALLBACK_CATEGORIES.map((c) => c.sortOrder)).toEqual([0, 1, 2, 4, 5, 6]);
+  it('Design fills the retired sort_order 3; nothing is renumbered', () => {
+    // `project_manager`'s retirement left 3 empty, and `add_design_category`
+    // INSERTs `design` there without touching any other row. If the frontend
+    // renumbered instead, the dropdown order would still look right and the
+    // parity test above would be the only thing saying the two lists have
+    // stopped being the same list.
+    expect(FALLBACK_CATEGORIES.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(FALLBACK_CATEGORIES.find((c) => c.sortOrder === 3)?.slug).toBe('design');
+    expect(artifact.categories.find((c) => c.sort_order === 3)?.slug).toBe('design');
   });
 });

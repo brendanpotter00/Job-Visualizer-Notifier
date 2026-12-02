@@ -1196,13 +1196,16 @@ class TestJobFacets:
         assert resp.status_code == 200, resp.text
         body = resp.json()
         cats = [c["slug"] for c in body["categories"]]
-        # SIX, not seven: `project_manager` was retired by
+        # No `project_manager`: it was retired by
         # `retire_project_manager_category` — it had been seeded here and listed
         # in CATEGORY_SLUGS while being ABSENT from the enricher's own taxonomy.
+        # `design` (added by `add_design_category`) sits in its old slot, 3.
         assert cats == [
             "software_engineering", "hardware_engineer", "product_manager",
-            "data_scientist", "growth", "business_ops",
+            "design", "data_scientist", "growth", "business_ops",
         ]
+        labels = {c["slug"]: c["label"] for c in body["categories"]}
+        assert labels["design"] == "Design"
         levels = {l["slug"]: l for l in body["levels"]}
         assert levels["new_grad"]["parentSlug"] == "entry"
         assert levels["entry"]["parentSlug"] is None
@@ -1217,26 +1220,28 @@ class TestJobFacets:
 
         The prod equivalent is
         `curl .../api/jobs/facets | jq '[.subcategories|length,(.categories|length)]'`
-        returning `[40, 6]`.
+        returning `[42, 7]`.
         """
         body = client.get("/api/jobs/facets").json()
 
         assert set(body) >= {"categories", "levels", "subcategories"}
         subs = body["subcategories"]
-        assert len(subs) == 40
-        assert len(body["categories"]) == 6
+        assert len(subs) == 42
+        assert len(body["categories"]) == 7
         assert "project_manager" not in [c["slug"] for c in body["categories"]]
 
         # `parentSlug` on THIS dimension is a GROUPING edge — the category each
         # row belongs to — and must never be fed to the client's LEVEL
         # expansion builder, where the same field name means something else.
-        # Ordered by sort_order, contiguous 0..39, grouped by category.
-        assert [s["sortOrder"] for s in subs] == list(range(40))
+        # Ordered by sort_order, contiguous 0..41, grouped by category.
+        assert [s["sortOrder"] for s in subs] == list(range(42))
         parents = [s["parentSlug"] for s in subs]
         assert parents == (
             ["software_engineering"] * 19 + ["hardware_engineer"] * 8
-            + ["growth"] * 4 + ["business_ops"] * 9
+            + ["design"] * 2 + ["growth"] * 4 + ["business_ops"] * 9
         )
+        design = [(s["slug"], s["label"]) for s in subs if s["parentSlug"] == "design"]
+        assert design == [("product_design", "Product & UI Design"), ("ux_research", "UX Research")]
         swe = [s["slug"] for s in subs if s["parentSlug"] == "software_engineering"]
         assert swe == sorted(swe)
         assert subs[2]["slug"] == "backend"

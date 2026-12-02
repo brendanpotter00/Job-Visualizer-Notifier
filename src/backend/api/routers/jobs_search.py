@@ -80,7 +80,7 @@ router = APIRouter()
 _MAX_COMPANIES = 500
 _MAX_FACET_VALUES = 20
 # ``subcategory`` gets the saved-filters model's own facet bound (50, ``models.py``
-# ``_MAX_FACET_VALUES``) instead of 20: the tree offers 40 specialties across four
+# ``_MAX_FACET_VALUES``) instead of 20: the tree offers 42 specialties across five
 # categories, so a reader ticking most of them must not hit a 400 that their own
 # saved filter would have accepted.
 _MAX_SUBCATEGORY_VALUES = 50

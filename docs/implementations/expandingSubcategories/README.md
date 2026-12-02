@@ -89,6 +89,18 @@ Changes from the first draft:
 
 The list covers about 66% of growth.
 
+## Design (decided 2026-12-02): 2 slugs
+
+A 7th category, `design`, for people who design the product without shipping production code. About 220 designer jobs were spread over 5 categories before. See [../designCategory/EXPERIMENT.md](../designCategory/EXPERIMENT.md).
+
+- `product_design`: product, UI, UX, interaction and visual product designers. "UI Designer" and "Product Designer" are the same slug.
+- `ux_research`: user and UX researchers, qualitative or quantitative. Quantitative UX researchers move here from data scientist.
+
+Boundaries:
+- **Design engineers stay software engineering** (`frontend`): they ship production UI code, and the code rule wins.
+- **Brand, marketing and creative designers stay growth** (`brand_content_comms`).
+- **Hardware "design engineers"** (chip, mechanical) stay hardware engineering.
+
 ## Product manager (627)
 
 No subcategories.
@@ -104,7 +116,6 @@ About 276 jobs move, which leaves about 430. Those stay a `data_scientist` categ
 ## Not decided
 
 - **Existing tags:** delete them, or stop writing new ones and keep the old ones for keyword search. Deleting them changes which jobs a keyword finds.
-- **A design category:** about 220 designer jobs are spread across 5 categories today.
 - **Trades, technicians and facilities fit no category:** about 370 in hardware and about 580 in business ops.
 - **ML-titled data scientists:** 132 of the remaining data scientist jobs have titles like "ML Scientist" or "AI Scientist". They could move to software engineering too.
 - **Merge `growth_engineering` into `product_engineering`?** The Opus review suggests it. They have 33 and 28 labels (about 0.5% of software engineering jobs each), and both describe engineers who own a user-facing outcome. You chose to keep `growth_engineering` with a tighter definition, so I left it.

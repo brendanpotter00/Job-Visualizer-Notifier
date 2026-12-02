@@ -1,6 +1,6 @@
 {
   "n": 57,
-  "category_correct": 51,
+  "category_correct": 52,
   "level_correct_filter_consistent": 48,
   "level_correct_exact": 48,
   "pass_category": true,
@@ -70,13 +70,24 @@
       ]
     },
     {
+      "title": "General Application",
+      "gold": [
+        "software_engineering",
+        "mid"
+      ],
+      "decider": [
+        "business_ops",
+        "mid"
+      ]
+    },
+    {
       "title": "Facilities Infrastructure Engineer (Data Center Infrastructure)",
       "gold": [
         "hardware_engineer",
         "entry"
       ],
       "decider": [
-        "business_ops",
+        "hardware_engineer",
         "mid"
       ]
     },
@@ -144,17 +155,6 @@
       "decider": [
         "software_engineering",
         "mid"
-      ]
-    },
-    {
-      "title": "Forward Deployed Strategist",
-      "gold": [
-        "business_ops",
-        "senior"
-      ],
-      "decider": [
-        "software_engineering",
-        "senior"
       ]
     },
     {

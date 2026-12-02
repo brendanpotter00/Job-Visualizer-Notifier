@@ -1657,13 +1657,13 @@ class JobSubcategory(Base):
     # ordering, and the grouping edge the dropdown renders as a tree.
     #
     # `parent_slug` is a real FK onto job_categories.slug: the category the
-    # row belongs to (SWE, Hardware, Growth or Business Ops; must match
+    # row belongs to (SWE, Hardware, Design, Growth or Business Ops; must match
     # `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`). NOTE the collision of
     # meaning with JobLevel.parent_slug: there it is a FILTER-EXPANSION edge
     # (new_grad expands to entry); here it is purely a GROUPING edge and must
     # never be fed into the level-expansion builder.
     #
-    # Deliberately NOT indexed on parent_slug: 40 rows.
+    # Deliberately NOT indexed on parent_slug: 42 rows.
     #
     # PHASE 1 SHIPS THIS TABLE EMPTY. Its only consumer is get_facets -> the
     # public dropdown, which the SPA caches for an hour, so seeding it IS the

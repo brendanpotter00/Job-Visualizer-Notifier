@@ -500,8 +500,8 @@ def apply_correction(
     "simplify" the branch below into `if subcategories is None`.
 
     "Has subcategories" = the category is a key of
-    `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` (SWE, Hardware, Growth,
-    Business Ops); Product Manager and Data Scientist have none.
+    `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` (SWE, Hardware, Design,
+    Growth, Business Ops); Product Manager and Data Scientist have none.
 
     | resolved category    | key sent?     | what happens to enrichment_subcategories |
     |----------------------|---------------|------------------------------------------|
@@ -964,7 +964,7 @@ def get_facets(conn: Connection) -> dict[str, list[dict[str, Any]]]:
         # process running ahead of the migration must render today's flat
         # dropdown rather than 500 the catalog for every visitor.
         #
-        # The seed migrations publish 40 rows across four categories. Seeding IS
+        # The seed migrations publish 42 rows across five categories. Seeding IS
         # the user-visible publish — the reveal flag is a second, independent
         # gate on the TREE, not on these options.
         #

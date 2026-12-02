@@ -30,6 +30,31 @@ def _fixture(name: str) -> dict:
     return json.loads((FIXTURES / f"{name}.json").read_text())
 
 
+def design_response(sub_probs: dict[str, float] | None = None) -> dict:
+    """A Decider answer for a designer: the recorded ``one_call_generic``
+    response with its category answer moved to ``design`` and a
+    ``sub__design`` answer added.
+
+    SYNTHETIC, unlike the other fixtures: no recorded response carries a
+    ``design`` answer yet (rubric r6 has not been run against the live API), so
+    the shape is the recorded one and only these numbers are typed here."""
+    data = _fixture("one_call_generic")
+    category = data["answers"]["category"]
+    others = [k for k in category["probabilities"] if k != "design"]
+    category["probabilities"] = {k: 0.01 for k in others}
+    category["probabilities"]["design"] = round(1 - 0.01 * len(others), 4)
+    category["choice"] = "design"
+    category["confidence"] = category["probabilities"]["design"]
+    probs = sub_probs or {"none": 0.05, "product_design": 0.85, "ux_research": 0.10}
+    data["answers"]["sub__design"] = {
+        "type": "choice",
+        "choice": max(probs, key=lambda k: probs[k]),
+        "confidence": max(probs.values()),
+        "probabilities": probs,
+    }
+    return data
+
+
 async def _no_sleep(_seconds: float) -> None:
     return None
 
@@ -69,7 +94,7 @@ async def test_client_posts_the_one_call_request_with_a_bearer_key():
     # One call asks category, level and every subcategory question.
     assert set(body["questions"]) == {
         "category", "level", "sub__software_engineering", "sub__hardware_engineer",
-        "sub__business_ops", "sub__growth",
+        "sub__business_ops", "sub__growth", "sub__design",
     }
     assert label.input_tokens == 2215
 
@@ -217,6 +242,41 @@ async def test_label_job_and_result_from_recorded_responses(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("sub_probs, shipped", [
+    ({"none": 0.05, "product_design": 0.85, "ux_research": 0.10}, ["product_design"]),
+    ({"none": 0.05, "ux_research": 0.65, "product_design": 0.30}, ["ux_research", "product_design"]),
+    # A design leader over both: evaluated, no subcategory (TERMINAL `[]`).
+    ({"none": 0.70, "product_design": 0.20, "ux_research": 0.10}, []),
+])
+async def test_a_design_answer_ships_the_design_subcategories(sub_probs, shipped):
+    """The 7th category through the labeller: the r6 rubric asks `sub__design`,
+    `label_job` keeps that answer because the call picked `design`, and the
+    result ships the design slugs, primary first."""
+    client, http = _client(lambda _r: httpx.Response(200, json=design_response(sub_probs)))
+    rubric = L.Rubric.load()
+    async with http:
+        label = await L.label_job(client, _state(), rubric)
+    assert label.category == "design"
+    assert label.subcategories == shipped
+
+    result = L.enrichment_result(
+        job_listing_id="j1", source_id="s1", clean_description="Design the app.",
+        label=label, rubric=rubric,
+    )
+    assert result["category"] == "design"
+    assert result["subcategories"] == shipped
+    assert result["subcategory_source"] == "classify"
+    assert result["subcategory_confidence"] == (sub_probs[shipped[0]] if shipped else None)
+
+
+def test_the_request_asks_the_design_question():
+    """One call still: the design sub-question rides along with the others."""
+    questions = L.first_call_questions(L.Rubric.load())
+    assert "design" in questions["category"]["criteria"]
+    assert set(questions["sub__design"]["criteria"]) == {"none", "product_design", "ux_research"}
+
+
+@pytest.mark.asyncio
 async def test_unknown_category_answer_is_a_decider_error():
     data = _fixture("one_call_backend")
     data["answers"]["category"]["choice"] = "astronaut"
@@ -268,6 +328,14 @@ def test_pick_subcategories_rules(probs, expected):
     ("business_ops", ["sales"], ["sales"]),
     ("business_ops", ["program_project_mgmt", "sales"], ["program_project_mgmt", "sales"]),
     ("business_ops", [], []),
+    ("design", ["product_design"], ["product_design"]),
+    ("design", ["ux_research", "product_design"], ["ux_research", "product_design"]),
+    ("design", [], []),
+    # A design slug is never shipped for another category, nor another's for design.
+    ("growth", ["product_design"], None),
+    ("software_engineering", ["ux_research"], None),
+    ("design", ["brand_content_comms"], None),
+    ("design", ["product_design", "frontend"], ["product_design"]),
     # Categories without subcategories: [] for "none", NULL for anything else.
     ("product_manager", [], []),
     ("product_manager", ["sales"], None),
@@ -280,7 +348,7 @@ def test_deployable_subcategories_follow_the_backend_taxonomy(category, subs, ex
 
 def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_every_slug():
     rubric = L.Rubric.load()
-    assert rubric.version == "r5"
+    assert rubric.version == "r6"
     assert rubric.model == "pplx-decider-v1.3"
     # The rubric asks EXACTLY what the backend ships, per category: a shipped
     # slug the rubric does not offer could never be labelled, and an offered
@@ -289,7 +357,18 @@ def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_ever
     assert asked == {c: set(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()}
     # The stamp prod writes into job_enrichment.taxonomy_version. A rubric edit
     # changes it, and must re-run the eval (test_the_baseline_is_the_rubric_in_prod).
-    assert rubric.provenance == "pplx-decider-v1.3+r5.6bb5cf2092"
+    assert rubric.provenance == "pplx-decider-v1.3+r6.a3bb61426d"
+
+
+def test_a_rubric_without_the_design_category_is_rejected(tmp_path):
+    """`Rubric.validate` keys off `CATEGORY_SLUGS`: an r5-shaped category
+    question (no `design`) no longer matches the backend's taxonomy."""
+    raw = json.loads(L.RUBRIC_PATH.read_text())
+    del raw["shared"]["category"]["criteria"]["design"]
+    path = tmp_path / "rubric.json"
+    path.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="rubric category options"):
+        L.Rubric.load(path)
 
 
 def test_a_rubric_with_a_missing_level_is_rejected(tmp_path):

@@ -1,4 +1,4 @@
-"""SCHEMA-3a: freeze the subcategory taxonomy constants (all four categories).
+"""SCHEMA-3a: freeze the subcategory taxonomy constants (all five categories).
 
 `services/enrichment_writer.py` is the CODE ARBITER for the three facet
 dimensions — the migration seed, the frontend fallback constant and the
@@ -26,11 +26,12 @@ from api.services.enrichment_writer import (
     subcategories_for,
 )
 
-# The canonical 40, per category, sorted. Duplicated here ON PURPOSE — a test
+# The canonical 42, per category, sorted. Duplicated here ON PURPOSE — a test
 # that derives its expectation from the code under test asserts nothing. The
-# slugs added with the Decider rubrics r3 and r4 (r4 split Business Ops'
-# `finance_accounting` into `finance` and `accounting`) are typed out by hand,
-# NOT read from the map, because the independence is the whole assertion.
+# slugs added with the Decider rubrics r3, r4 (r4 split Business Ops'
+# `finance_accounting` into `finance` and `accounting`) and r6 (the `design`
+# category) are typed out by hand, NOT read from the map, because the
+# independence is the whole assertion.
 EXPECTED_SUBCATEGORIES = {
     "software_engineering": [
         "ai_engineering",
@@ -63,6 +64,10 @@ EXPECTED_SUBCATEGORIES = {
         "silicon_verification",
         "systems_engineering",
     ],
+    "design": [
+        "product_design",
+        "ux_research",
+    ],
     "growth": [
         "brand_content_comms",
         "demand_gen_field",
@@ -83,11 +88,12 @@ EXPECTED_SUBCATEGORIES = {
 }
 
 
-def test_there_are_exactly_forty_subcategories() -> None:
-    assert len(SUBCATEGORY_SLUGS) == 40
+def test_there_are_exactly_forty_two_subcategories() -> None:
+    assert len(SUBCATEGORY_SLUGS) == 42
     assert {c: len(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()} == {
         "software_engineering": 19,
         "hardware_engineer": 8,
+        "design": 2,
         "growth": 4,
         "business_ops": 9,
     }
@@ -126,6 +132,7 @@ def test_subcategories_for_is_empty_for_a_category_without_any() -> None:
     assert subcategories_for(None) == frozenset()
     assert subcategories_for("not_a_category") == frozenset()
     assert subcategories_for("business_ops") == SUBCATEGORIES_BY_CATEGORY["business_ops"]
+    assert subcategories_for("design") == frozenset({"product_design", "ux_research"})
 
 
 def test_max_subcategories_is_two() -> None:

@@ -51,6 +51,7 @@ const CANONICAL_BY_PARENT: Record<string, string[]> = {
     'silicon_verification',
     'systems_engineering',
   ],
+  design: ['product_design', 'ux_research'],
   growth: ['brand_content_comms', 'demand_gen_field', 'performance_lifecycle', 'product_marketing'],
   business_ops: [
     'accounting',
@@ -67,8 +68,8 @@ const CANONICAL_BY_PARENT: Record<string, string[]> = {
 const CANONICAL_SLUGS = Object.values(CANONICAL_BY_PARENT).flat();
 
 describe('FALLBACK_SUBCATEGORIES', () => {
-  it('has exactly forty entries', () => {
-    expect(FALLBACK_SUBCATEGORIES).toHaveLength(40);
+  it('has exactly forty-two entries', () => {
+    expect(FALLBACK_SUBCATEGORIES).toHaveLength(42);
   });
 
   it('matches the canonical slug list IN ORDER', () => {
@@ -85,12 +86,14 @@ describe('FALLBACK_SUBCATEGORIES', () => {
     }
     expect(SUBCATEGORY_PARENT_BY_SLUG['sales']).toBe('business_ops');
     expect(SUBCATEGORY_PARENT_BY_SLUG['backend']).toBe('software_engineering');
+    expect(SUBCATEGORY_PARENT_BY_SLUG['product_design']).toBe('design');
+    expect(SUBCATEGORY_PARENT_BY_SLUG['ux_research']).toBe('design');
     expect(SUBCATEGORY_PARENT_BY_SLUG['not_a_slug']).toBeUndefined();
   });
 
-  it('carries sortOrder 0..39 with no gaps', () => {
+  it('carries sortOrder 0..41 with no gaps', () => {
     expect(FALLBACK_SUBCATEGORIES.map((o) => o.sortOrder)).toEqual(
-      Array.from({ length: 40 }, (_, i) => i)
+      Array.from({ length: 42 }, (_, i) => i)
     );
   });
 
@@ -127,20 +130,24 @@ describe('FALLBACK_SUBCATEGORIES', () => {
 });
 
 describe('FALLBACK_CATEGORIES', () => {
-  it('has exactly six entries, with a DELIBERATE GAP at sortOrder 3', () => {
-    // SIX, not seven: `project_manager` was retired by SCHEMA-11 as live drift
-    // used by zero listings.
-    //
-    // The gap is not an oversight and must NOT be closed. The retire migration
-    // DELETEs the dimension row and renumbers nothing — verified: no migration
-    // in the chain issues `UPDATE job_categories`. So the database really does
-    // hold 0,1,2,4,5,6, `src/backend/taxonomy.json` records exactly that, and
-    // `enrichmentFallbackParity.test.ts` pins this list to that file. Making
-    // these contiguous would leave the frontend disagreeing with the DB about
-    // every category after the hole — which is the drift this list's parity
-    // check exists to catch.
-    expect(FALLBACK_CATEGORIES).toHaveLength(6);
-    expect(FALLBACK_CATEGORIES.map((o) => o.sortOrder)).toEqual([0, 1, 2, 4, 5, 6]);
+  it('has exactly seven entries, Design in the retired slot 3', () => {
+    // `project_manager` was retired by SCHEMA-11 as live drift used by zero
+    // listings, and its DELETE renumbered nothing, so 3 sat empty. The
+    // `add_design_category` migration INSERTs `design` at 3 (right after
+    // Product Manager) and renumbers nothing either: the database holds
+    // 0..6, `src/backend/taxonomy.json` records exactly that, and
+    // `enrichmentFallbackParity.test.ts` pins this list to that file.
+    expect(FALLBACK_CATEGORIES).toHaveLength(7);
+    expect(FALLBACK_CATEGORIES.map((o) => o.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(FALLBACK_CATEGORIES.map((o) => o.slug)).toEqual([
+      'software_engineering',
+      'hardware_engineer',
+      'product_manager',
+      'design',
+      'data_scientist',
+      'growth',
+      'business_ops',
+    ]);
   });
 
   it('no longer offers project_manager', () => {
@@ -162,6 +169,12 @@ describe('FACET_LABELS', () => {
     expect(FACET_LABELS['ai_engineering']).toBe('AI Engineering');
     expect(FACET_LABELS['ml_engineering']).toBe('Machine Learning');
     expect(FACET_LABELS['program_project_mgmt']).toBe('Program & Project Management');
+  });
+
+  it('labels the design category and its two subcategories', () => {
+    expect(FACET_LABELS['design']).toBe('Design');
+    expect(FACET_LABELS['product_design']).toBe('Product & UI Design');
+    expect(FACET_LABELS['ux_research']).toBe('UX Research');
   });
 
   it('labels the two halves of the old Finance & Accounting', () => {

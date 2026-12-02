@@ -163,7 +163,7 @@ fi
 echo "subcategories: === seed ==="
 # BEFORE pytest as well as before Playwright. The API tier reseeds per test
 # (conftest autouse), but the taxonomy check inside seed.py is a PROVISIONING
-# assertion: a database missing the 40 dimension rows makes the UI tree expand
+# assertion: a database missing the 42 dimension rows makes the UI tree expand
 # into nothing and every UI case fail for a reason that looks like a product
 # regression. Fail here instead, where the message names the fix.
 if ! "$REPO_ROOT/.venv/bin/python" "$SCRIPT_DIR/seed.py" 2>&1 | tee "$E2E_ARTIFACTS_DIR/seed.txt"; then

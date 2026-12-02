@@ -19,6 +19,12 @@
       "parent_slug": null
     },
     {
+      "slug": "design",
+      "label": "Design",
+      "sort_order": 3,
+      "parent_slug": null
+    },
+    {
       "slug": "data_scientist",
       "label": "Data Scientist",
       "sort_order": 4,
@@ -245,81 +251,93 @@
       "parent_slug": "hardware_engineer"
     },
     {
+      "slug": "product_design",
+      "label": "Product & UI Design",
+      "sort_order": 27,
+      "parent_slug": "design"
+    },
+    {
+      "slug": "ux_research",
+      "label": "UX Research",
+      "sort_order": 28,
+      "parent_slug": "design"
+    },
+    {
       "slug": "brand_content_comms",
       "label": "Brand, Content & Comms",
-      "sort_order": 27,
+      "sort_order": 29,
       "parent_slug": "growth"
     },
     {
       "slug": "demand_gen_field",
       "label": "Demand Gen & Field Marketing",
-      "sort_order": 28,
+      "sort_order": 30,
       "parent_slug": "growth"
     },
     {
       "slug": "performance_lifecycle",
       "label": "Performance & Lifecycle Marketing",
-      "sort_order": 29,
+      "sort_order": 31,
       "parent_slug": "growth"
     },
     {
       "slug": "product_marketing",
       "label": "Product Marketing",
-      "sort_order": 30,
+      "sort_order": 32,
       "parent_slug": "growth"
     },
     {
       "slug": "accounting",
       "label": "Accounting",
-      "sort_order": 31,
+      "sort_order": 33,
       "parent_slug": "business_ops"
     },
     {
       "slug": "customer_success_support",
       "label": "Customer Success & Support",
-      "sort_order": 32,
+      "sort_order": 34,
       "parent_slug": "business_ops"
     },
     {
       "slug": "finance",
       "label": "Finance",
-      "sort_order": 33,
+      "sort_order": 35,
       "parent_slug": "business_ops"
     },
     {
       "slug": "legal_compliance",
       "label": "Legal & Compliance",
-      "sort_order": 34,
+      "sort_order": 36,
       "parent_slug": "business_ops"
     },
     {
       "slug": "program_project_mgmt",
       "label": "Program & Project Management",
-      "sort_order": 35,
+      "sort_order": 37,
       "parent_slug": "business_ops"
     },
     {
       "slug": "recruiting",
       "label": "Recruiting",
-      "sort_order": 36,
+      "sort_order": 38,
       "parent_slug": "business_ops"
     },
     {
       "slug": "sales",
       "label": "Sales",
-      "sort_order": 37,
+      "sort_order": 39,
       "parent_slug": "business_ops"
     },
     {
       "slug": "solutions_engineering",
       "label": "Solutions Engineering",
-      "sort_order": 38,
+      "sort_order": 40,
       "parent_slug": "business_ops"
     },
     {
       "slug": "supply_chain_procurement",
       "label": "Supply Chain & Procurement",
-      "sort_order": 39,
+      "sort_order": 41,
       "parent_slug": "business_ops"
     }
   ],
