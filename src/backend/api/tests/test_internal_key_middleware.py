@@ -138,3 +138,86 @@ class TestKeyUnset:
         assert not any(
             "INTERNAL_API_KEY is unset" in record.message for record in caplog.records
         )
+
+
+class TestEmailLinkExemption:
+    """The email digest's links and Resend's webhook pass without the key.
+
+    A browser follows ``onesecondswe.dev/c/<token>`` through a vercel.json
+    rewrite, which cannot add X-Internal-Key, and Resend calls the webhook on
+    Railway directly. The exemption is a PREFIX for the two link families and an
+    exact path for the webhook; nothing else under /api may slip through.
+    """
+
+    @pytest.fixture
+    def gated_app(self, monkeypatch) -> FastAPI:
+        monkeypatch.setattr(settings, "internal_api_key", "expected-secret")
+        app = FastAPI()
+        app.middleware("http")(require_internal_key)
+
+        @app.api_route("/{full_path:path}", methods=["GET", "POST"])
+        def anything(full_path: str):
+            return {"reached": full_path}
+
+        return app
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/api/email/c/eyJ0IjoiYyJ9.c2ln"),
+            ("GET", "/api/email/u/eyJ0IjoidSJ9.c2ln"),
+            ("POST", "/api/email/u/eyJ0IjoidSJ9.c2ln"),
+            ("POST", "/api/email/webhook"),
+        ],
+    )
+    def test_email_links_and_the_webhook_need_no_key(self, gated_app, method, path):
+        with TestClient(gated_app) as client:
+            resp = client.request(method, path)
+        assert resp.status_code == 200
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/api/emailx"),
+            ("GET", "/api/emailx/c/token"),
+            ("GET", "/api/email"),
+            ("GET", "/api/email/"),
+            ("GET", "/api/email/c"),
+            ("GET", "/api/email/u"),
+            ("GET", "/api/email/other"),
+            ("GET", "/api/email/cx/token"),
+            ("POST", "/api/email/webhookx"),
+            ("POST", "/api/email/webhook/"),
+            ("POST", "/api/email/webhook/extra"),
+            ("GET", "/api/jobs"),
+            ("GET", "/api/admin/users"),
+            ("GET", "/api/c/token"),
+            ("GET", "/c/token"),
+        ],
+    )
+    def test_everything_else_stays_gated(self, gated_app, method, path):
+        with TestClient(gated_app) as client:
+            resp = client.request(method, path)
+        assert resp.status_code == 401
+
+    def test_the_real_app_serves_the_email_routes_without_the_key(self, monkeypatch):
+        """Wiring: the router is mounted at /api/email and the gate lets it through.
+
+        Invalid tokens and an unconfigured webhook never touch the database, so no
+        lifespan (pool) is needed to see each route answer for itself.
+        """
+        from api.main import app
+
+        monkeypatch.setattr(settings, "internal_api_key", "expected-secret")
+        monkeypatch.setattr(settings, "email_link_secret", "a-secret")
+        monkeypatch.setattr(settings, "resend_webhook_secret", None)
+        client = TestClient(app)
+
+        click = client.get("/api/email/c/not-a-token", follow_redirects=False)
+        assert click.status_code == 302
+        assert click.headers["location"] == settings.public_site_url
+        assert client.get("/api/email/u/not-a-token").status_code == 400
+        assert client.post("/api/email/u/not-a-token").status_code == 400
+        assert client.post("/api/email/webhook", content=b"{}").status_code == 503
+        # ...while a neighbouring path still demands the key.
+        assert client.get("/api/emailx").status_code == 401

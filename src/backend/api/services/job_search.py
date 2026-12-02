@@ -42,13 +42,14 @@ module.
 import logging
 import re
 from datetime import datetime
-from typing import TypedDict, Unpack
+from typing import NamedTuple, TypedDict, Unpack
 
 from psycopg2 import sql
 
 from scripts.shared.database import Connection
 
 from ..pagination import JobCursor
+from .company_categories import resolve_company_category_members
 from .enrichment_writer import SUBCATEGORY_FILTER_EXPANSION, SUBCATEGORY_PARENT_BY_SLUG
 from .database import (
     _CURSOR_PREDICATE,
@@ -721,6 +722,104 @@ _COUNTRY_TIER_PREDICATE = sql.SQL(
 
 
 # ---------------------------------------------------------------------------
+# Filter resolution (shared by the endpoint and the email digest)
+# ---------------------------------------------------------------------------
+
+
+class ResolvedSearchFilters(NamedTuple):
+    """A request's filter set after its catalog lookups, ready for the WHERE clause.
+
+    ``filters`` is what :func:`search_jobs` / :func:`build_search_where` take.
+    The other two fields are the location resolution's intermediate results,
+    which only the endpoint needs: it folds them into the cursor fingerprint so a
+    catalog change mid-walk is a 409 rather than a silently different filter.
+    """
+
+    filters: SearchFilters
+    location_descriptors: dict[str, LocationDescriptor]
+    all_location_ids: list[int]
+
+
+def resolve_search_filters(
+    conn: Connection,
+    *,
+    status: str,
+    since: datetime | None,
+    categories: list[str] | None,
+    subcategories: list[str] | None,
+    levels: list[str] | None,
+    companies: list[str] | None,
+    company_categories: list[str] | None,
+    locations: list[str] | None,
+    include: list[str] | None,
+    exclude: list[str] | None,
+    owned_source_ids: list[str] | None,
+) -> ResolvedSearchFilters:
+    """Resolve a validated filter set into :class:`SearchFilters`.
+
+    ONE implementation for every caller that has to match what the Recent Jobs
+    page shows: ``GET /api/jobs/search`` (from the query string) and the email
+    digest (from a user's saved filters, ``services/email_digest_selection.py``).
+    A second copy of this mapping is exactly how the email would drift from the
+    page it promises to match.
+
+    Takes already-validated, de-duplicated values; validation belongs to each
+    caller's boundary. ``owned_source_ids`` is an authorization input the caller
+    resolves server-side for the reader (never from the request); it is carried
+    through untouched.
+
+    Two catalog lookups happen here, both only when their filter is active:
+
+    * Locations: the selections resolve to their descriptors (which carry the
+      live duplicate-name ranking), then to the ``locations.id`` set the WHERE
+      clause actually probes (owner decision ③: one integer-set test on
+      ``job_locations`` instead of a per-row ``locations`` join + ``upper()``),
+      split into the country-tier fast paths and everything else (Perf Wave 2,
+      C2). An active filter therefore costs two small catalog reads here rather
+      than a cross-table join on every candidate job row.
+    * Company type: the slugs resolve to their member company ids, so the SQL is
+      the same ``company = ANY(...)`` shape as the ``company`` filter. ``None``
+      when inactive; ``[]`` when active but nothing matched (match nothing).
+    """
+    location_descriptors = (
+        resolve_location_selections(conn, locations) if locations else {}
+    )
+    country_paths, other_location_ids, all_location_ids = (
+        resolve_location_filter(conn, locations, location_descriptors)
+        if locations
+        else ([], [], [])
+    )
+    company_category_ids = (
+        resolve_company_category_members(conn, company_categories)
+        if company_categories
+        else None
+    )
+    # Annotated, not inferred: a bare dict literal widens to
+    # dict[str, <union of everything>] and the unpack sites stop being
+    # type-checked at all.
+    filters: SearchFilters = {
+        "status": status,
+        "since": since,
+        "categories": categories,
+        "subcategories": subcategories,
+        "levels": levels,
+        "companies": companies,
+        "company_category_ids": company_category_ids,
+        "locations": locations,
+        "location_ids": other_location_ids,
+        "location_country_paths": country_paths,
+        "include": include,
+        "exclude": exclude,
+        "owned_source_ids": owned_source_ids,
+    }
+    return ResolvedSearchFilters(
+        filters=filters,
+        location_descriptors=location_descriptors,
+        all_location_ids=all_location_ids,
+    )
+
+
+# ---------------------------------------------------------------------------
 # WHERE composition
 # ---------------------------------------------------------------------------
 
@@ -760,6 +859,32 @@ def expand_subcategories(subcategories: list[str]) -> list[str]:
             if slug not in expanded:
                 expanded.append(slug)
     return expanded
+
+
+def subcategory_whole_categories(
+    categories: list[str] | None, subcategories: list[str] | None
+) -> list[str]:
+    """The selected categories a subcategory filter leaves WHOLE.
+
+    A subcategory is a specialty of ONE category, so it narrows only that
+    category (``SUBCATEGORY_PARENT_BY_SLUG``). A selected category that none of
+    the selected slugs belong to keeps all its jobs, and those rows match on
+    their category rather than on a subcategory. An unknown slug belongs to no
+    category, so it narrows nothing. ``[]`` when no category is selected, no
+    subcategory is selected, or every selected category is narrowed.
+
+    One rule for :func:`build_search_where` and for the email digest's
+    confidence bar (``email_digest_selection``), which must check the
+    subcategory label on exactly the rows this filter narrowed.
+    """
+    if not subcategories:
+        return []
+    narrowed = {
+        SUBCATEGORY_PARENT_BY_SLUG[slug]
+        for slug in subcategories
+        if slug in SUBCATEGORY_PARENT_BY_SLUG
+    }
+    return [c for c in categories or [] if c not in narrowed]
 
 
 def build_search_where(
@@ -852,12 +977,7 @@ def build_search_where(
         # already dropped NULL-category rows. Mirrored by `matchesSubcategory`
         # in the frontend's jobFilteringUtils.ts, and pinned for both by the
         # committed subcategory oracle.
-        narrowed = {
-            SUBCATEGORY_PARENT_BY_SLUG[slug]
-            for slug in subcategories
-            if slug in SUBCATEGORY_PARENT_BY_SLUG
-        }
-        whole = [c for c in categories or [] if c not in narrowed]
+        whole = subcategory_whole_categories(categories, subcategories)
         if whole:
             conditions.append(
                 sql.SQL("(job_listings.enrichment_category = ANY(%s::text[]) OR {})").format(

@@ -30,6 +30,11 @@ erDiagram
     job_listings ||--|| job_freshness : "freshness sidecar (composite FK, CASCADE)"
     company_categories ||--o{ company_category_members : "has members (CASCADE)"
     companies ||..o{ company_category_members : "referenced by id (soft link, no FK)"
+    users ||--o{ job_apply_clicks : "clicks (CASCADE)"
+    users ||--o{ email_digest_sends : "is emailed (CASCADE)"
+    email_digest_sends ||--o{ email_digest_send_jobs : "lists (CASCADE)"
+    email_digest_sends ||--o{ job_apply_clicks : "email_send_id (SET NULL)"
+    job_listings ||..o{ email_digest_send_jobs : "(source_id, job_id) soft link, no FK"
 
     users {
         text id PK
@@ -47,6 +52,9 @@ erDiagram
         timestamptz last_visit_at "nullable"
         boolean is_internal "NOT NULL default false"
         timestamptz onboarding_completed_at "nullable, no default"
+        boolean email_verified "nullable — NULL = not seen yet"
+        boolean daily_updates_enabled "NOT NULL default true"
+        timestamptz daily_updates_changed_at "nullable, no default"
     }
 
     user_enabled_companies {
@@ -147,6 +155,64 @@ erDiagram
         text guard_reason "nullable: NULL | empty_scrape | partial_scrape"
     }
 
+    job_apply_clicks {
+        bigint id PK
+        timestamptz clicked_at "NOT NULL default now()"
+        text user_id FK "-> users.id CASCADE"
+        text session_id "nullable"
+        text source_id "soft link"
+        text job_id "soft link"
+        integer job_age_seconds "nullable"
+        text surface "recent|company|company_bucket|my_company|landing|email"
+        bigint email_send_id FK "-> email_digest_sends.id SET NULL, nullable"
+        boolean suspected_bot "NOT NULL default false"
+    }
+
+    email_digest_runs {
+        date run_date PK "America/Chicago day"
+        timestamptz started_at "NOT NULL default now()"
+        timestamptz finished_at "nullable"
+        text status "CHECK running|done|failed, default running"
+        integer eligible "NOT NULL default 0"
+        integer sent "NOT NULL default 0"
+        integer skipped_below_min "NOT NULL default 0"
+        integer failed "NOT NULL default 0"
+        integer dropped_by_confidence "NOT NULL default 0"
+    }
+
+    email_digest_sends {
+        bigint id PK
+        text user_id FK "-> users.id CASCADE"
+        date run_date "UNIQUE (user_id, run_date) WHERE NOT test_mode"
+        timestamptz sent_at "NOT NULL default now()"
+        text to_email
+        integer job_count
+        text resend_message_id UK "nullable"
+        text status "CHECK sent|failed|bounced|complained|delivered"
+        text error "nullable"
+        boolean test_mode "NOT NULL default false"
+    }
+
+    email_digest_send_jobs {
+        bigint send_id PK "FK -> email_digest_sends.id CASCADE"
+        text source_id PK "indexed with job_id"
+        text job_id PK
+        integer position
+    }
+
+    email_suppressions {
+        text email PK "CHECK email = lower(email)"
+        text reason "CHECK bounce|complaint"
+        timestamptz created_at "NOT NULL default now()"
+        text source_event_id "nullable"
+    }
+
+    resend_events {
+        text svix_id PK
+        text type
+        timestamptz received_at "NOT NULL default now()"
+    }
+
     worker_heartbeats {
         integer id PK "autoincrement"
         timestamptz at "NOT NULL default now(), indexed"
@@ -182,6 +248,9 @@ Authenticated accounts (Auth0 / Google One Tap). One row per person.
 | `last_visit_at` | timestamptz | Most recent page-load time; `NULL` until the user's first visit after this feature shipped. |
 | `is_internal` | boolean | Accounts the `metrics` views skip. Only the owner's account is flagged (rev `bcbc67dbd87e`); the `nonadmin@nonadmin.com` prod test account is deliberately counted. `NOT NULL DEFAULT false`. |
 | `onboarding_completed_at` | timestamptz | When the account answered or skipped the first-sign-in questions. `NULL` = not yet, and the SPA's `OnboardingGate` opens the questions only then. Nullable with **no default** (a `now()` default would stamp every new account at insert). Rev `ef0f7d8c8e11` backfilled every row that existed then; stamped once by `POST /api/users/onboarding` (`WHERE onboarding_completed_at IS NULL`), never cleared. |
+| `email_verified` | boolean | The token's `email_verified` claim, stored by `get_or_create_user` on every sign-in (rev `8ff1b6f1018e`). `NULL` = not seen yet. A token **without** the claim leaves the stored value alone, so a known value is never overwritten with `NULL`. The email digest also counts `google|` / `google-oauth2|` subjects as verified. Nullable, no default. |
+| `daily_updates_enabled` | boolean | The "Daily job updates" setting (email digest). On by default, including for every account that existed when it shipped (D5). The email's unsubscribe link and the Recent Jobs toggle turn it off; the toggle turns it back on. `NOT NULL DEFAULT true`. |
+| `daily_updates_changed_at` | timestamptz | When `daily_updates_enabled` last actually changed, written in the same `UPDATE` by its only two writers (`user_service.set_daily_updates_enabled`, the toggle, and `email_links.unsubscribe_user`, the unsubscribe link), both of which skip a write of the same value. `NULL` = never changed since rev `8ac3f8bf0a74` added it. Nullable with **no default** (a default would stamp every new account as changed). |
 
 ### `user_visits`
 Append-only log, one row per `POST /api/users/visit` (one full page load). `visited_at`
@@ -195,8 +264,40 @@ Append-only log, one row per Apply press by a **signed-in** user
 `ON DELETE CASCADE`; `(source_id, job_id)` is the job key with deliberately NO FK (a click
 outlives its listing); `job_age_seconds` is `now() - job_listings.first_seen_at`, computed
 server-side at insert (NULL when the job is not found); `surface` is where the card was
-(`recent | company | company_bucket | my_company | landing`); `session_id` is the PostHog
+(`recent | company | company_bucket | my_company | landing`), or `email` for a click on a
+job link in the email digest — written only by the server's click redirect, never by the
+SPA (`POST /api/users/apply-click` rejects it); `session_id` is the PostHog
 `$session_id`. Indexed on `clicked_at` and `(user_id, clicked_at)`.
+Rev `8ff1b6f1018e` added `email_send_id` (the digest an `email` click came from; FK ->
+`email_digest_sends.id` `ON DELETE SET NULL`, NULL for on-site clicks) and
+`suspected_bot` (`NOT NULL DEFAULT false`; a link scanner rather than a person, kept so the
+metrics can count clicks with and without them).
+
+### Email digest tables
+A daily email of new jobs matching a user's saved filters, at most once a day at 5pm
+America/Chicago (rev `8ff1b6f1018e`; plan `docs/implementations/emailDigest/PLAN.md`).
+Status and reason enums are CHECK constraints.
+- `email_digest_runs` — one row per Chicago day (`run_date` PK). The run inserts today's
+  row first, so a second trigger the same day is a no-op. `status` `running | done |
+  failed`; counters `eligible`, `sent`, `skipped_below_min`, `failed`,
+  `dropped_by_confidence` (jobs the confidence bar removed, for tuning it).
+- `email_digest_sends` — one email to one user (or one failed attempt). `user_id` FK ->
+  `users.id` `ON DELETE CASCADE`; `run_date`, `sent_at`, `to_email` (as sent), `job_count`,
+  `resend_message_id` (UNIQUE, the webhook's lookup key; NULL if Resend never answered),
+  `status` `sent | failed | bounced | complained | delivered` (the webhook moves `sent`
+  on), `error`, `test_mode` (an admin send-test). **One real digest per user per day**: the
+  partial unique index `uq_email_digest_sends_user_run_date` on `(user_id, run_date)
+  WHERE NOT test_mode`, so test sends are exempt. An upsert against it must repeat the
+  predicate: `ON CONFLICT (user_id, run_date) WHERE NOT test_mode`.
+- `email_digest_send_jobs` — the jobs in a send, PK `(send_id, source_id, job_id)`,
+  `position` (0-based order in the email). FK -> `email_digest_sends.id` `ON DELETE
+  CASCADE`; `(source_id, job_id)` is a soft link to `job_listings` and is indexed
+  (`idx_email_digest_send_jobs_job`) for "never send this user the same job twice".
+- `email_suppressions` — addresses that bounced or complained, never emailed again. `email`
+  PK, held lower-cased by a CHECK; `reason` `bounce | complaint`; `source_event_id` (the
+  webhook event). Keyed by address, not user, so it outlives the account.
+- `resend_events` — dedupe log for the Resend (Svix) webhook, `svix_id` PK; insert with
+  `ON CONFLICT DO NOTHING`, like `stripe_events`.
 
 ### `metrics` schema (views)
 Read-only views holding the USER-METRICS.md definitions, so a read-only SQL client gets each
@@ -209,7 +310,15 @@ are Monday-start UTC.
 - `metrics.north_star_weekly` — one row per `cohort_week`: `signups`, `mature` (whole week is
   31+ days old), `weeks_returned_mature` (week 8 has ended), the fractions, `avg_weeks_returned`.
 - `metrics.apply_clicks_weekly` — one row per week: `clicks`, `sessions` (distinct non-null
-  session ids across `user_visits` and `job_apply_clicks`), `clicks_per_session`.
+  session ids across `user_visits` and `job_apply_clicks`), `clicks_per_session`. Email
+  digest clicks count; since rev `8ac3f8bf0a74`, `suspected_bot` clicks add neither a click
+  nor a session.
+- `metrics.email_clicks_daily` (rev `8ff1b6f1018e`) — one row per **America/Chicago** `day`
+  with an email send or an email click (a day with only one of the two still appears):
+  `sends` (digests that went out, i.e. not `failed`), `clicks` and `unique_clickers`
+  (`surface = 'email'`, suspected bots left out), `clicks_all` (bots kept). Skips internal
+  accounts like the others, and also admin test sends and the clicks on them. Mirrored in
+  `db_models.py` (a DDL hook on `job_apply_clicks`) so create_all-built test schemas have it.
 
 ### `user_enabled_companies`
 Join table — which companies a user has explicitly enabled in their feed. Composite PK

@@ -18,14 +18,16 @@ See ``docs/implementations/auth0/REVIEW_AUDIT.md`` "2026-04-14 — Design revers
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 import psycopg2
 from psycopg2 import sql
 from psycopg2.extensions import connection as Connection
 from psycopg2.extras import Json
 
+from ..models import ApplyClickSurface
 from .enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
+from .posthog_client import capture_user_event
 from .saved_filters_service import (
     SavedFiltersRow,
     default_saved_filters,
@@ -76,6 +78,9 @@ class UserRow(TypedDict):
     last_visit_at: datetime | None
     is_internal: bool
     onboarding_completed_at: datetime | None
+    email_verified: bool | None
+    daily_updates_enabled: bool
+    daily_updates_changed_at: datetime | None
 
 
 def get_or_create_user(
@@ -85,11 +90,17 @@ def get_or_create_user(
     given_name: str | None = None,
     family_name: str | None = None,
     picture_url: str | None = None,
+    email_verified: bool | None = None,
 ) -> UserRow:
     """Upsert a user via a two-key identity lookup.
 
     Looks up by ``auth0_id OR email``, then UPDATE or INSERT. ``display_name``
     is never overwritten — user customizations persist across provider switches.
+
+    ``email_verified`` is the token's claim (``auth.claims.email_verified_claim``)
+    and is stored on both insert and update. ``None`` means the token did not
+    carry the claim: an insert stores NULL and an update leaves the stored
+    value alone, so a known value is never overwritten with NULL.
 
     Raises ``RuntimeError`` if the lookup matches more than one row (ambiguous
     identity). Retries once on ``UniqueViolation`` to tolerate concurrent
@@ -100,7 +111,14 @@ def get_or_create_user(
     for attempt in range(2):
         try:
             return _lookup_and_upsert(
-                conn, table, auth0_id, email, given_name, family_name, picture_url
+                conn,
+                table,
+                auth0_id,
+                email,
+                given_name,
+                family_name,
+                picture_url,
+                email_verified,
             )
         except psycopg2.errors.UniqueViolation:
             conn.rollback()
@@ -140,6 +158,7 @@ def _lookup_and_upsert(
     given_name: str | None,
     family_name: str | None,
     picture_url: str | None,
+    email_verified: bool | None,
 ) -> UserRow:
     """SELECT by either key, then UPDATE or INSERT. Raises on ambiguous match."""
     now = datetime.now(timezone.utc).isoformat()
@@ -162,18 +181,29 @@ def _lookup_and_upsert(
         cursor.execute(
             sql.SQL(
                 "UPDATE {} SET auth0_id = %s, email = %s, given_name = %s,"
-                " family_name = %s, picture_url = %s, updated_at = %s"
+                " family_name = %s, picture_url = %s, updated_at = %s,"
+                # A token without the claim (None) keeps the stored value.
+                " email_verified = COALESCE(%s, email_verified)"
                 " WHERE id = %s RETURNING *"
             ).format(table),
-            (auth0_id, email, given_name, family_name, picture_url, now, row_id),
+            (
+                auth0_id,
+                email,
+                given_name,
+                family_name,
+                picture_url,
+                now,
+                email_verified,
+                row_id,
+            ),
         )
     else:
         user_id = uuid.uuid4().hex
         cursor.execute(
             sql.SQL(
                 "INSERT INTO {} (id, auth0_id, email, given_name, family_name,"
-                " picture_url, created_at, updated_at)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *"
+                " picture_url, created_at, updated_at, email_verified)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *"
             ).format(table),
             (
                 user_id,
@@ -184,6 +214,7 @@ def _lookup_and_upsert(
                 picture_url,
                 now,
                 now,
+                email_verified,
             ),
         )
 
@@ -228,6 +259,96 @@ def update_user(
         raise
     row = cursor.fetchone()
     return cast(UserRow, dict(row)) if row else None
+
+
+# What ``set_daily_updates_enabled`` did: ``"changed"`` (this call flipped the
+# value), ``"unchanged"`` (it already had it) or ``"no_user"`` (no such row).
+DailyUpdatesWrite = Literal["changed", "unchanged", "no_user"]
+
+
+def set_daily_updates_enabled(
+    conn: Connection, user_id: str, enabled: bool
+) -> DailyUpdatesWrite:
+    """Turn the user's daily email digest on or off. Commits.
+
+    The same column the email's unsubscribe link turns off
+    (``email_links.unsubscribe_user``), so turning it on re-subscribes.
+    ``updated_at`` and ``daily_updates_changed_at`` move only when the value
+    changes, so a repeated PUT is a no-op and returns ``"unchanged"``; the
+    router mirrors only a ``"changed"`` write to PostHog. A driver error rolls
+    back and re-raises.
+    """
+    # users.updated_at is legacy TEXT holding Python's ISO-8601 string (see
+    # update_user); now()::text would store another format in the session zone.
+    # daily_updates_changed_at is a real timestamptz: the same instant.
+    changed_at = datetime.now(timezone.utc)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            sql.SQL(
+                "UPDATE {} SET daily_updates_enabled = %s, updated_at = %s,"
+                " daily_updates_changed_at = %s"
+                " WHERE id = %s AND daily_updates_enabled IS DISTINCT FROM %s"
+            ).format(_USERS_TABLE),
+            (enabled, changed_at.isoformat(), changed_at, user_id, enabled),
+        )
+        outcome: DailyUpdatesWrite
+        if cursor.rowcount == 1:
+            outcome = "changed"
+        else:
+            cursor.execute(
+                sql.SQL("SELECT 1 FROM {} WHERE id = %s").format(_USERS_TABLE),
+                (user_id,),
+            )
+            outcome = "unchanged" if cursor.fetchone() is not None else "no_user"
+        conn.commit()
+    except psycopg2.Error as exc:
+        conn.rollback()
+        logger.error(
+            "Database error in set_daily_updates_enabled for user=%s: %s",
+            user_id,
+            exc,
+            exc_info=True,
+        )
+        raise
+    return outcome
+
+
+# Who flipped the setting, as the PostHog event's ``source``: the Recent Jobs
+# switch (``PUT /api/users/email-preferences``) or the owner's CLI
+# (``python -m api.cli.email_digest_simulate resubscribe``). The unsubscribe
+# link's ``link`` / ``one_click`` are captured by ``routers/email.py``.
+DailyUpdatesSource = Literal["toggle", "cli"]
+
+
+def change_daily_updates(
+    conn: Connection,
+    user_id: str,
+    enabled: bool,
+    *,
+    distinct_id: str,
+    source: DailyUpdatesSource,
+) -> DailyUpdatesWrite:
+    """Set the user's daily updates and mirror a real change to PostHog. Commits.
+
+    The one path that turns the digest on or off from a setting, shared by the
+    Recent Jobs toggle and the owner's resubscribe CLI, so both stamp
+    ``daily_updates_changed_at`` (:func:`set_daily_updates_enabled`) and send
+    the same event. Only a ``"changed"`` write is captured, after it has
+    committed: ``email_resubscribed`` when ``enabled``, else
+    ``email_unsubscribed``, with ``{"source": source}``. ``distinct_id`` is
+    the person's provider subject. The capture never raises
+    (:func:`~.posthog_client.capture_user_event`); a driver error from the
+    write rolls back and re-raises, and nothing is captured.
+    """
+    outcome = set_daily_updates_enabled(conn, user_id, enabled)
+    if outcome == "changed":
+        capture_user_event(
+            "email_resubscribed" if enabled else "email_unsubscribed",
+            distinct_id,
+            {"source": source},
+        )
+    return outcome
 
 
 def record_visit(
@@ -297,7 +418,7 @@ def record_apply_click(
     *,
     source_id: str,
     job_id: str,
-    surface: str,
+    surface: ApplyClickSurface,
     session_id: str | None = None,
 ) -> int | None:
     """Log one Apply press (POST /api/users/apply-click). Returns the job's age.

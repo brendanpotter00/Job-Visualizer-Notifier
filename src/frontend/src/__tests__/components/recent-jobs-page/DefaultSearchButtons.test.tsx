@@ -120,6 +120,7 @@ const update = () => byName('Update default search');
 const save = () => byName('Save default search');
 const reset = () => byName('Reset to default search');
 const noReset = () => expect(queryByName('Reset to default search')).not.toBeInTheDocument();
+const clear = () => byName('Clear filters');
 
 beforeEach(() => {
   authState.isEnabled = true;
@@ -141,11 +142,16 @@ afterEach(() => {
 });
 
 describe('DefaultSearchButtons — signed in', () => {
-  it('on the saved default: one disabled "Default search saved" button, no Reset', async () => {
+  it('on the saved default: a disabled "Default search saved", then Clear filters', async () => {
     await renderSignedIn();
     expect(saved()).toBeDisabled();
     expect(queryByName('Update default search')).not.toBeInTheDocument();
     noReset();
+    expect(clear()).toBeEnabled();
+    expect(clear()).toHaveClass('MuiButton-outlined');
+    expect(
+      saved().compareDocumentPosition(clear()) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     // The confirmation is the button: no visible message beside it.
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
@@ -165,7 +171,7 @@ describe('DefaultSearchButtons — signed in', () => {
     expect(reset()).toHaveClass('MuiButton-outlined');
   });
 
-  it('a change offers Update, then Reset to its right; back on the default, both go', async () => {
+  it('a change offers Update, then Reset to its right; back on the default, Clear filters', async () => {
     const store = await renderSignedIn();
     act(() => {
       store.dispatch(setRecentJobsLevel(['entry']));
@@ -182,6 +188,63 @@ describe('DefaultSearchButtons — signed in', () => {
     });
     expect(saved()).toBeDisabled();
     noReset();
+    expect(clear()).toBeEnabled();
+  });
+
+  it('Clear filters goes to the site defaults, then Reset brings the saved default back', async () => {
+    const user = userEvent.setup();
+    const store = await renderSignedIn({ ...SAVED, locations: ['San Francisco, CA, US'] }, [], {
+      ...ON_SAVED,
+      location: ['San Francisco, CA, US'],
+    });
+    await user.click(clear());
+
+    // The site defaults (recentJobsFiltersSlice): all time, nothing selected.
+    expect(store.getState().recentJobsFilters.filters).toMatchObject({
+      timeWindow: 'all',
+      level: undefined,
+      location: undefined,
+      searchTags: undefined,
+    });
+    expect(update()).toBeEnabled();
+    await user.click(reset());
+
+    expect(store.getState().recentJobsFilters.filters).toMatchObject({
+      timeWindow: '7d',
+      level: ['entry', 'senior'],
+      location: ['San Francisco, CA, US'],
+    });
+    expect(saved()).toBeDisabled();
+    expect(putMock).not.toHaveBeenCalled();
+  });
+
+  it('Clear filters clears the keywords too', async () => {
+    const user = userEvent.setup();
+    const list: KeywordList = {
+      id: 'kw1',
+      name: 'Default search',
+      tags: [rust],
+      isBuiltin: false,
+      position: 0,
+    };
+    const store = await renderSignedIn(
+      { ...SAVED, recentActiveKeywordListId: 'kw1', trendActiveKeywordListId: 'kw1' },
+      [list],
+      { ...ON_SAVED, searchTags: [rust] }
+    );
+    await user.click(clear());
+
+    expect(store.getState().recentJobsFilters.filters.searchTags).toBeUndefined();
+    expect(update()).toBeEnabled();
+  });
+
+  it('Clear filters is grayed out when the saved default is the site defaults', async () => {
+    await renderSignedIn({ ...SAVED, recentTimeWindow: 'all', level: [] }, [], {
+      timeWindow: 'all',
+      softwareOnly: false,
+    });
+    expect(saved()).toBeDisabled();
+    expect(clear()).toBeDisabled();
   });
 
   it('Reset puts the SAVED default back, not the site defaults', async () => {
@@ -201,6 +264,7 @@ describe('DefaultSearchButtons — signed in', () => {
     });
     expect(saved()).toBeDisabled();
     noReset();
+    expect(clear()).toBeEnabled();
     expect(putMock).not.toHaveBeenCalled();
   });
 
@@ -249,7 +313,7 @@ describe('DefaultSearchButtons — signed in', () => {
     expect(reset()).toBeEnabled();
   });
 
-  it('while saving: "Saving…", grayed out, and no Reset', async () => {
+  it('while saving: "Saving…" and Reset, both grayed out', async () => {
     let finish: (body: SavedFilters) => void = () => {};
     putMock.mockImplementation(() => ({
       unwrap: () => new Promise<SavedFilters>((resolve) => (finish = resolve)),
@@ -262,7 +326,7 @@ describe('DefaultSearchButtons — signed in', () => {
     await user.click(update());
 
     expect(byName('Saving…')).toBeDisabled();
-    noReset();
+    expect(reset()).toBeDisabled();
     await act(async () => finish(putMock.mock.calls[0][0]));
     expect(await screen.findByRole('button', { name: 'Default search saved' })).toBeDisabled();
   });
@@ -283,10 +347,10 @@ describe('DefaultSearchButtons — signed in', () => {
     expect(reset()).toBeEnabled();
   });
 
-  /** The save button, found even while it is invisible. */
-  const anySaveButton = () => screen.getByRole('button', { hidden: true });
+  /** Both buttons, found even while they are invisible. */
+  const allButtons = () => screen.getAllByRole('button', { hidden: true });
 
-  it('until the saved filters load: invisible (its space kept), disabled, no Reset', () => {
+  it('until the saved filters load: both invisible (their space kept) and disabled', () => {
     const store = createTestStore({
       recentJobsFilters: {
         filters: { timeWindow: '24h', softwareOnly: false },
@@ -297,28 +361,32 @@ describe('DefaultSearchButtons — signed in', () => {
     renderWithProviders(<DefaultSearchButtons />, { store });
     // No label is a guess: nothing is on screen yet, but the slot is.
     expect(screen.queryAllByRole('button')).toHaveLength(0);
-    expect(anySaveButton()).toBeInTheDocument();
-    expect(anySaveButton()).toBeDisabled();
-    expect(anySaveButton()).not.toBeVisible();
+    expect(allButtons()).toHaveLength(2);
+    for (const button of allButtons()) {
+      expect(button).toBeDisabled();
+      expect(button).not.toBeVisible();
+    }
   });
 
-  it('a failed saved-filters load: a visible, grayed-out Update, no Reset', async () => {
+  it('a failed saved-filters load: Update and Reset, visible and grayed out', async () => {
     queryState.savedFailed = true;
     await renderSignedIn();
     expect(update()).toBeDisabled();
     expect(update()).toBeVisible();
-    noReset();
+    expect(reset()).toBeDisabled();
   });
 
-  it('while auth is loading: invisible, disabled, no Reset', async () => {
+  it('while auth is loading: both invisible and disabled', async () => {
     authState.isLoading = true;
     const store = await renderSignedIn();
     act(() => {
       store.dispatch(setRecentJobsTimeWindow('24h'));
     });
     expect(screen.queryAllByRole('button')).toHaveLength(0);
-    expect(anySaveButton()).toBeDisabled();
-    expect(anySaveButton()).not.toBeVisible();
+    for (const button of allButtons()) {
+      expect(button).toBeDisabled();
+      expect(button).not.toBeVisible();
+    }
   });
 });
 

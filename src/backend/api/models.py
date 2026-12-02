@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
     field_validator,
     model_validator,
@@ -174,11 +175,17 @@ class UserUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=100)
 
 
-# Where a job card was rendered when its Apply button was pressed. Mirrors
-# ``ApplyClickSurface`` in the frontend (src/frontend/src/features/auth/authService.ts):
-# the Recent Jobs list, the company hiring-trend list, that page's graph-bucket
-# modal, a user's own tracked-company trend page, and the landing page cards.
-ApplyClickSurface = Literal["recent", "company", "company_bucket", "my_company", "landing"]
+# Where a job card was rendered when its Apply button was pressed: the Recent
+# Jobs list, the company hiring-trend list, that page's graph-bucket modal, a
+# user's own tracked-company trend page, and the landing page cards. These are
+# the values the SPA may send to ``POST /api/users/apply-click``.
+SpaApplyClickSurface = Literal["recent", "company", "company_bucket", "my_company", "landing"]
+# Every value ``job_apply_clicks.surface`` holds: the SPA's, plus ``email`` — a
+# click on a job link in the email digest, recorded only by the server's click
+# redirect. The apply-click endpoint rejects ``email`` (422), so a client can
+# never post one and inflate the digest's click metrics. Mirrors
+# ``ApplyClickSurface`` in the frontend (src/frontend/src/features/auth/authService.ts).
+ApplyClickSurface = Literal[SpaApplyClickSurface, "email"]
 
 # A PostHog ``$session_id`` (a UUIDv7 string today). Bounded so a junk client
 # value cannot bloat a row.
@@ -205,7 +212,7 @@ class ApplyClickRequest(BaseModel):
 
     source_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     job_id: Annotated[str, StringConstraints(min_length=1, max_length=500)]
-    surface: ApplyClickSurface
+    surface: SpaApplyClickSurface
     session_id: SessionId | None = None
 
 
@@ -227,6 +234,42 @@ class EnabledCompaniesUpdateRequest(BaseModel):
     # catalogue passed ~119 and keeps growing.
     company_ids: list[CompanyId] = Field(max_length=1000)
     auto_enroll_new_companies: bool = True
+
+
+class EmailPreferencesResponse(BaseModel):
+    """GET / PUT /api/users/email-preferences: the daily email digest setting.
+
+    ``daily_updates_enabled`` is the one setting the Recent Jobs "Daily job
+    updates" switch and the email's unsubscribe link both write.
+    ``verified`` is the digest's verified-email rule (the stored
+    ``email_verified`` claim, or a Google subject). ``eligible_reason`` is
+    ``None`` when the account meets every D1 rule, otherwise the FIRST failing
+    one, in this order: ``daily_updates_off``, ``email_not_verified``,
+    ``no_saved_filters``, ``inactive``, ``suppressed``
+    (``email_digest_selection.ELIGIBILITY_REASONS``). It ignores the
+    ``EMAIL_DIGEST_ENABLED`` / test-recipient gate and whether any job matches
+    today: neither is something the reader can act on. A plain string, not a
+    Literal, so a reason added later reaches the SPA as "some other reason"
+    instead of failing the response.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    daily_updates_enabled: bool
+    verified: bool
+    eligible_reason: str | None
+
+
+class EmailPreferencesUpdateRequest(BaseModel):
+    """Body of PUT /api/users/email-preferences.
+
+    Strict bool: ``"false"`` or ``0`` is a 422, never a guess. Turning it on
+    re-subscribes someone who used the email's unsubscribe link.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    daily_updates_enabled: StrictBool
 
 
 class FeatureResponse(BaseModel):
@@ -2258,3 +2301,189 @@ class BillingRedirectResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     url: str
+
+
+# ---------------------------------------------------------------------------
+# Email digest admin helpers (/api/admin/email-digest/*, PLAN §3)
+# ---------------------------------------------------------------------------
+
+
+class AdminEmailDigestJob(BaseModel):
+    """One candidate job in the admin digest preview (``DigestJob``)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    source_id: str
+    job_id: str
+    title: str
+    company_id: str
+    company_name: str
+    location: str | None = None
+    url: str
+    posted_at: datetime
+    created_at: datetime
+    category: str | None = None
+    level: str | None = None
+    subcategories: list[str] | None = None
+    classify_confidence: float | None = None
+    subcategory_confidence: float | None = None
+    clears_bar: bool
+
+
+class AdminEmailDigestFilters(BaseModel):
+    """The Recent Jobs search the digest runs for the user (``UserSearchFilters``)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    categories: list[str] | None = None
+    subcategories: list[str] | None = None
+    levels: list[str] | None = None
+    companies: list[str] | None = None
+    company_categories: list[str] | None = None
+    locations: list[str] | None = None
+    include: list[str] | None = None
+    exclude: list[str] | None = None
+    owned_source_ids: list[str] | None = None
+
+
+class AdminEmailDigestPreviewResponse(BaseModel):
+    """GET /api/admin/email-digest/preview: one user's digest, dry run.
+
+    ``eligible`` is every D1 rule AND the D7 flag gate (``may_send``);
+    ``reasons`` lists every failing D1 rule in contract order. ``matched`` is
+    the newest jobs before the confidence bar, ``cleared`` the ones the email
+    would list; both counts cover the whole window. ``would_send`` also needs
+    no real digest for this user today (``already_sent_today``). ``run_date``
+    is today's America/Chicago date, ``YYYY-MM-DD``.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    user_id: str
+    email: str
+    eligible: bool
+    meets_rules: bool
+    may_send: bool
+    reasons: list[str]
+    eligible_reason: str | None = None
+    verified: bool
+    daily_updates_enabled: bool
+    run_date: str
+    already_sent_today: bool
+    would_send: bool
+    window_start: datetime
+    min_confidence: float
+    min_jobs: int
+    max_jobs: int
+    matched_count: int
+    cleared_count: int
+    dropped_by_confidence: int
+    subject: str | None = None
+    preheader: str | None = None
+    filters: AdminEmailDigestFilters
+    matched: list[AdminEmailDigestJob]
+    cleared: list[AdminEmailDigestJob]
+
+
+class AdminEmailDigestSendTestResponse(BaseModel):
+    """POST /api/admin/email-digest/send-test: what the test send did.
+
+    ``status``: ``sent``; ``failed`` (recorded, with ``error``); or
+    ``skipped_below_min`` (no job in the last 24 hours cleared the bar, so
+    nothing was sent or recorded). ``to_email`` is always the caller's own
+    stored address.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    sent: bool
+    status: str
+    to_email: str
+    send_id: int | None = None
+    job_count: int
+    total_count: int
+    subject: str | None = None
+    resend_message_id: str | None = None
+    error: str | None = None
+
+
+class AdminEmailDigestRunResponse(BaseModel):
+    """POST /api/admin/email-digest/run-now: today's run, or why it did nothing.
+
+    ``ran`` is false with ``skip_reason`` ``already_ran`` (the counts are then
+    that run's) or ``kill_switch`` (``EMAIL_DIGEST_MAX_SENDS_PER_RUN=0``).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    run_date: str
+    ran: bool
+    skip_reason: str | None = None
+    status: str | None = None
+    eligible: int
+    sent: int
+    skipped_below_min: int
+    failed: int
+    dropped_by_confidence: int
+    stopped_at_cap: bool
+
+
+class AdminEmailDigestStatsDay(BaseModel):
+    """One America/Chicago day of ``metrics.email_clicks_daily``, zero-filled.
+
+    ``date`` is ``YYYY-MM-DD``. ``clicks`` / ``unique_clickers`` leave out
+    suspected bots (link scanners).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    date: str
+    sends: int = Field(ge=0)
+    clicks: int = Field(ge=0)
+    unique_clickers: int = Field(ge=0)
+
+
+class AdminEmailDigestTopUser(BaseModel):
+    """One of the users with the most non-bot email clicks in the window."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    user_id: str
+    email: str
+    display_name: str | None = None
+    clicks: int = Field(ge=0)
+    # Digests sent to this user in the window (not failed, not admin tests).
+    sends: int = Field(ge=0)
+    last_click_at: datetime | None = None
+
+
+class AdminEmailDigestStatsTotals(BaseModel):
+    """The window's totals. ``clicks_all - clicks`` is what link scanners clicked.
+
+    ``unique_clickers`` is distinct people over the WHOLE window, not the sum of
+    the daily counts (one person clicking on three days is one clicker).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    sends: int = Field(ge=0)
+    clicks: int = Field(ge=0)
+    unique_clickers: int = Field(ge=0)
+    clicks_all: int = Field(ge=0)
+
+
+class AdminEmailDigestStatsResponse(BaseModel):
+    """GET /api/admin/email-digest/stats: email clicks for the admin Users page.
+
+    ``daily`` has one row per America/Chicago date in the window, oldest first,
+    zero-filled; ``top_users`` is the top 10 by non-bot clicks in the window.
+    Internal accounts, admin test sends and the clicks on them are left out
+    everywhere, as in ``metrics.email_clicks_daily``.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    days: int
+    daily: list[AdminEmailDigestStatsDay]
+    top_users: list[AdminEmailDigestTopUser]
+    totals: AdminEmailDigestStatsTotals

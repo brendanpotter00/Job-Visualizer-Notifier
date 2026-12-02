@@ -1,6 +1,6 @@
 """Application configuration via environment variables."""
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -310,6 +310,81 @@ class Settings(BaseSettings):
     # Frontend origin Stripe returns the browser to. No default, so a missing one
     # disables billing rather than sending paying users to localhost.
     public_app_url: str | None = None
+
+    # Email digest (docs/implementations/emailDigest/PLAN.md §2). A daily email
+    # of new jobs that match a user's saved filters.
+    #
+    # The feature flag (D7). OFF (default) means the digest goes ONLY to the
+    # addresses in email_digest_test_recipients; an empty list then reaches
+    # nobody. ON means everyone eligible. A typo'd env var NAME is dropped by
+    # ``extra="ignore"`` and this stays False, so the mistake fails closed.
+    email_digest_enabled: bool = False
+    # Comma-separated addresses that get the digest while the flag is off.
+    # Compared lower-cased; read it through ``email_digest_test_recipient_set``.
+    # Never commit a real address here; it is set in Railway.
+    email_digest_test_recipients: str = ""
+    # Resend. With the API key unset the digest sends nothing (the
+    # ``billing_configured()`` pattern); with the webhook secret unset the
+    # Resend webhook answers 503.
+    resend_api_key: str | None = None
+    resend_webhook_secret: str | None = None
+    email_from: str = "onesecondswe <jobs@onesecondswe.dev>"
+    # HMAC key for the click (/c/<token>) and unsubscribe (/u/<token>) tokens.
+    # Unset means sending refuses to run: a link we cannot sign is a link we
+    # cannot honour.
+    email_link_secret: str | None = None
+    # D2: a job is listed only if its labels' confidence is at least this.
+    email_digest_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    # D3: send only when at least this many jobs clear the bar ("more than one").
+    email_digest_min_jobs: int = Field(default=2, ge=1)
+    # Jobs listed per email; the rest are behind "See all your matches".
+    email_digest_max_jobs: int = Field(default=10, ge=1)
+    # THE NAMED COST CAP: emails one run may send. 90 keeps a run under
+    # Resend's free 100 a day. 0 sends nothing (a kill switch).
+    email_digest_max_sends_per_run: int = Field(default=90, ge=0)
+    # Base URL for every link in the email (no trailing slash; one is stripped).
+    public_site_url: str = "https://onesecondswe.dev"
+    # Per-client-IP sliding window on the email's public link endpoints, each
+    # with its own bucket: the click redirect (/c/<token>) and the unsubscribe
+    # POST (/u/<token>). Generous on purpose. An over-limit CLICK still
+    # redirects and only skips logging, so a real reader never sees it; an
+    # over-limit unsubscribe POST gets a 429 page.
+    email_link_rate_limit_max: int = Field(default=120, gt=0)
+    email_link_rate_limit_window_seconds: int = Field(default=60, gt=0)
+
+    @field_validator("public_site_url")
+    @classmethod
+    def _strip_trailing_slash(cls, value: str) -> str:
+        return value.rstrip("/")
+
+    @property
+    def email_digest_test_recipient_set(self) -> frozenset[str]:
+        """The test recipients, trimmed and lower-cased. Empty when unset."""
+        return frozenset(
+            address.strip().lower()
+            for address in self.email_digest_test_recipients.split(",")
+            if address.strip()
+        )
+
+    def email_digest_may_send_to(self, email: str) -> bool:
+        """The D7 gate: may the digest go to ``email`` at all?
+
+        With the flag on, yes (every other rule is the caller's). With it off,
+        only a test recipient, compared case-insensitively.
+        """
+        if self.email_digest_enabled:
+            return True
+        return email.strip().lower() in self.email_digest_test_recipient_set
+
+    @property
+    def email_sending_configured(self) -> bool:
+        """True iff a digest can be sent: the Resend key and the link secret."""
+        return bool(self.resend_api_key and self.email_link_secret)
+
+    @property
+    def email_webhook_configured(self) -> bool:
+        """True iff the Resend webhook can verify signatures."""
+        return bool(self.resend_webhook_secret)
 
     # Server
     port: int = 8080

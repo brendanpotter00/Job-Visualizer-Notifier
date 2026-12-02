@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, createTestStore } from '../../../test/testUtils';
 import { RecentJobsFilters } from '../../../components/recent-jobs-page/RecentJobsFilters';
 import { jobsApi } from '../../../features/jobs/jobsApi';
+import { savedFiltersApi } from '../../../features/savedFilters/savedFiltersApi';
+import { recentJobsInitialFilters } from '../../../features/filters/slices/recentJobsFiltersSlice';
 import { SubcategoryRevealProvider } from '../../../features/settings/subcategoryReveal';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
 
@@ -13,6 +15,9 @@ const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 // serve both the anonymous default (what every test below assumed before custom
 // companies existed) and the signed-in case.
 const { authState } = vi.hoisted(() => ({ authState: { isAuthenticated: false } }));
+// One function for every render, as the real `useAuth().getToken` is: the
+// daily email button reads its setting with it, keyed on its identity.
+const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn(async () => 'token') }));
 
 // The custom-companies feature flag, read once at module load — a getter keeps
 // it flippable per test.
@@ -39,7 +44,7 @@ vi.mock('../../../features/auth/useAuth', async (importActual) => {
       user: null,
       login: vi.fn(),
       logout: vi.fn(),
-      getToken: vi.fn(),
+      getToken: getTokenMock,
     }),
   };
 });
@@ -116,6 +121,64 @@ describe('RecentJobsFilters', () => {
     expect(
       screen.queryByRole('button', { name: 'Reset to default search' })
     ).not.toBeInTheDocument();
+  });
+
+  it('signed in, the default-search row has three buttons, the daily email last', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      input === '/api/users/email-preferences'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ dailyUpdatesEnabled: true, verified: true, eligibleReason: null }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          )
+        : new Promise<Response>(() => {})
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const signedOut = renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+      expect(
+        screen.queryByRole('button', { name: 'Email me new matches' })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Emailing you daily' })).not.toBeInTheDocument();
+      signedOut.unmount();
+
+      authState.isAuthenticated = true;
+      // The save buttons read the saved default from the cache, not the network.
+      const store = createTestStore({
+        recentJobsFilters: {
+          filters: recentJobsInitialFilters,
+          hydrated: true,
+          userModified: false,
+        },
+      });
+      await store.dispatch(
+        savedFiltersApi.util.upsertQueryData('getSavedFilters', undefined, {
+          recentTimeWindow: '7d',
+          trendTimeWindow: '90d',
+          locations: [],
+          category: [],
+          level: [],
+          subcategory: [],
+          recentActiveKeywordListId: null,
+          trendActiveKeywordListId: null,
+        })
+      );
+      await store.dispatch(savedFiltersApi.util.upsertQueryData('getKeywordLists', undefined, []));
+      renderWithProviders(<RecentJobsFilters />, { store });
+
+      // The server says the email is on.
+      const daily = await screen.findByRole('button', { name: 'Emailing you daily' });
+      const save = screen.getByRole('button', { name: 'Update default search' });
+      const reset = screen.getByRole('button', { name: 'Reset to default search' });
+      // One row, in order: save, reset, daily.
+      expect(daily.parentElement).toBe(save.parentElement);
+      expect(reset.parentElement).toBe(save.parentElement);
+      expect(save.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(reset.compareDocumentPosition(daily) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders no Company control', async () => {

@@ -22,6 +22,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DDL,
+    Date,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -575,6 +576,26 @@ class User(Base):
     # NULL. Stamped once by POST /api/users/onboarding (guarded by
     # ``IS NULL``), never cleared. Real timestamptz, like last_visit_at.
     onboarding_completed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    # Whether the identity provider vouches for ``email``: the token's
+    # ``email_verified`` claim, written by ``user_service.get_or_create_user``
+    # on every sign-in. NULL = not seen yet (a row from before this column, or
+    # only tokens without the claim). A token WITHOUT the claim leaves the
+    # stored value alone; it never overwrites a known value with NULL. The
+    # email digest also treats ``google|`` / ``google-oauth2|`` subjects as
+    # verified (docs/implementations/emailDigest/PLAN.md §4).
+    email_verified = Column(Boolean, nullable=True)
+    # The "Daily job updates" setting (the email digest). On by default (D5).
+    # The email's unsubscribe link and the Recent Jobs toggle turn it off; the
+    # toggle turns it back on. One setting, not two.
+    daily_updates_enabled = Column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    # When ``daily_updates_enabled`` last actually changed (toggle or
+    # unsubscribe link; a write of the same value leaves it alone). NULL =
+    # never changed since this column was added, so an account that is still
+    # on its D5 default reads NULL. Deliberately NO server_default: a default
+    # would stamp every new account at INSERT as if it had changed.
+    daily_updates_changed_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("email", name="users_email_key"),
@@ -653,13 +674,261 @@ class JobApplyClick(Base):
     # found.
     job_age_seconds = Column(Integer, nullable=True)
     # Where the card was rendered: recent | company | company_bucket |
-    # my_company | landing (see ApplyClickSurface in models.py).
+    # my_company | landing (see ApplyClickSurface in models.py), or ``email``
+    # for a click on a job link in the email digest. ``email`` rows are written
+    # only by the server's click redirect (GET /c/<token>), never by the SPA.
     surface = Column(Text, nullable=False)
+    # The digest the click came from (``surface='email'`` only; NULL for every
+    # on-site click). SET NULL, not CASCADE: a click is a historical fact.
+    email_send_id = Column(
+        BigInteger,
+        ForeignKey("email_digest_sends.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # A link scanner rather than a person (a known scanner user agent, or a
+    # click within seconds of the send). Kept, not dropped, so
+    # ``metrics.email_clicks_daily`` can report clicks with and without them.
+    suspected_bot = Column(Boolean, nullable=False, server_default=text("false"))
 
     __table_args__ = (
         Index("idx_job_apply_clicks_clicked_at", "clicked_at"),
         Index("idx_job_apply_clicks_user_id_clicked_at", "user_id", "clicked_at"),
     )
+
+
+# ---------------------------------------------------------------------------
+# Email digest (docs/implementations/emailDigest/PLAN.md §1). A daily email of
+# new jobs matching a user's saved filters, sent at most once a day at 5pm
+# America/Chicago. Status/reason enums are CHECK constraints, house style.
+# ---------------------------------------------------------------------------
+
+
+class EmailDigestRun(Base):
+    """One row per America/Chicago day the digest ran.
+
+    The PK is what makes a run idempotent: the run INSERTs today's row first,
+    and a second trigger on the same day finds it and does nothing. The
+    counters are written when the run finishes.
+    """
+
+    __tablename__ = "email_digest_runs"
+
+    run_date = Column(Date, primary_key=True)
+    started_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+    finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    status = Column(Text, nullable=False, server_default=text("'running'"))
+    # Users who met every eligibility rule (D1) this run.
+    eligible = Column(Integer, nullable=False, server_default=text("0"))
+    sent = Column(Integer, nullable=False, server_default=text("0"))
+    # Eligible users with fewer than EMAIL_DIGEST_MIN_JOBS jobs: no email.
+    skipped_below_min = Column(Integer, nullable=False, server_default=text("0"))
+    failed = Column(Integer, nullable=False, server_default=text("0"))
+    # Candidate jobs the confidence bar removed, summed over users. For tuning
+    # EMAIL_DIGEST_MIN_CONFIDENCE.
+    dropped_by_confidence = Column(
+        Integer, nullable=False, server_default=text("0")
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'done', 'failed')",
+            name="ck_email_digest_runs_status",
+        ),
+    )
+
+
+class EmailDigestSend(Base):
+    """One digest email to one user (or one failed attempt at it).
+
+    ``status`` starts as ``sent`` or ``failed``; the Resend webhook moves a
+    sent row to ``delivered``, ``bounced`` or ``complained``.
+    """
+
+    __tablename__ = "email_digest_sends"
+
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(
+        Text,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # The America/Chicago day of the run this send belongs to.
+    run_date = Column(Date, nullable=False)
+    sent_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+    # The address it went to, as sent (a user can change theirs later).
+    to_email = Column(Text, nullable=False)
+    job_count = Column(Integer, nullable=False)
+    # Resend's email id. The webhook finds the send by it, so it is UNIQUE
+    # (which also indexes it). NULL when the send failed before Resend answered.
+    resend_message_id = Column(Text, nullable=True, unique=True)
+    status = Column(Text, nullable=False)
+    error = Column(Text, nullable=True)
+    # An admin "send-test" email. Not one of the daily digests, so it is left
+    # out of the one-per-day rule below and out of metrics.email_clicks_daily.
+    test_mode = Column(Boolean, nullable=False, server_default=text("false"))
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('sent', 'failed', 'bounced', 'complained', 'delivered')",
+            name="ck_email_digest_sends_status",
+        ),
+        # At most one real digest per user per day (D4). Partial so an admin
+        # can send themselves several test emails on a day the real digest
+        # also reaches them. An ON CONFLICT against it must repeat the
+        # predicate: ``ON CONFLICT (user_id, run_date) WHERE NOT test_mode``.
+        Index(
+            "uq_email_digest_sends_user_run_date",
+            "user_id",
+            "run_date",
+            unique=True,
+            postgresql_where=text("NOT test_mode"),
+        ),
+    )
+
+
+class EmailDigestSendJob(Base):
+    """The jobs listed in one send, in the order they were shown.
+
+    Backs "never send this user the same job twice" (via the
+    ``(source_id, job_id)`` index) and attributes clicks to a job.
+    ``(source_id, job_id)`` is a soft link to job_listings (no FK, like
+    job_apply_clicks): the record outlives the listing.
+    """
+
+    __tablename__ = "email_digest_send_jobs"
+
+    send_id = Column(
+        BigInteger,
+        ForeignKey("email_digest_sends.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source_id = Column(Text, nullable=False)
+    job_id = Column(Text, nullable=False)
+    # 0-based position in the email.
+    position = Column(Integer, nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("send_id", "source_id", "job_id"),
+        Index("idx_email_digest_send_jobs_job", "source_id", "job_id"),
+    )
+
+
+class EmailSuppression(Base):
+    """Addresses that bounced or complained. Never emailed again.
+
+    Keyed by the lower-cased address (a CHECK holds it to that), not by user,
+    so a suppression survives the account being deleted and re-created.
+    """
+
+    __tablename__ = "email_suppressions"
+
+    email = Column(Text, primary_key=True)
+    reason = Column(Text, nullable=False)
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+    # The Resend webhook event (svix id) that caused it.
+    source_event_id = Column(Text, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "reason IN ('bounce', 'complaint')",
+            name="ck_email_suppressions_reason",
+        ),
+        CheckConstraint(
+            "email = lower(email)", name="ck_email_suppressions_email_lower"
+        ),
+    )
+
+
+class ResendEvent(Base):
+    """Append-only dedupe log of processed Resend webhook deliveries.
+
+    Keyed by the ``svix-id`` header, which Svix repeats on every retry of the
+    same event; ``INSERT … ON CONFLICT DO NOTHING`` makes a replay a no-op,
+    like ``stripe_events``.
+    """
+
+    __tablename__ = "resend_events"
+
+    svix_id = Column(Text, primary_key=True)
+    type = Column(Text, nullable=False)
+    received_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+# ``metrics.email_clicks_daily`` — hand-added in the migration that made the
+# email tables (Alembic does not autogenerate views) and mirrored here so a
+# create_all-built schema (every test bootstrap) has it too. Keep the two
+# copies identical; api/tests/test_email_digest_schema.py runs the same
+# fixture through both.
+#
+# One row per America/Chicago day with a send or a click. ``sends`` counts
+# digests that went out (not ``failed``); ``clicks`` / ``unique_clickers``
+# leave out suspected bots, ``clicks_all`` keeps them. Internal accounts and
+# admin test sends (and clicks on them) are skipped. ``metrics`` is
+# database-wide, hence IF NOT EXISTS / OR REPLACE. Hung on job_apply_clicks:
+# its FKs mean users and email_digest_sends always exist by the time it is
+# created, and it is dropped before either of them.
+_EMAIL_CLICKS_DAILY_VIEW = DDL(
+    """
+    CREATE OR REPLACE VIEW metrics.email_clicks_daily AS
+    WITH sends AS (
+        SELECT (s.sent_at AT TIME ZONE 'America/Chicago')::date AS day,
+               count(*) AS sends
+        FROM email_digest_sends s
+        JOIN users u ON u.id = s.user_id
+        WHERE NOT u.is_internal
+          AND NOT s.test_mode
+          AND s.status <> 'failed'
+        GROUP BY 1
+    ),
+    clicks AS (
+        SELECT (c.clicked_at AT TIME ZONE 'America/Chicago')::date AS day,
+               count(*) FILTER (WHERE NOT c.suspected_bot) AS clicks,
+               count(DISTINCT c.user_id) FILTER (WHERE NOT c.suspected_bot)
+                   AS unique_clickers,
+               count(*) AS clicks_all
+        FROM job_apply_clicks c
+        JOIN users u ON u.id = c.user_id
+        LEFT JOIN email_digest_sends s ON s.id = c.email_send_id
+        WHERE c.surface = 'email'
+          AND NOT u.is_internal
+          AND NOT COALESCE(s.test_mode, false)
+        GROUP BY 1
+    )
+    SELECT day,
+           COALESCE(s.sends, 0) AS sends,
+           COALESCE(c.clicks, 0) AS clicks,
+           COALESCE(c.unique_clickers, 0) AS unique_clickers,
+           COALESCE(c.clicks_all, 0) AS clicks_all
+    FROM sends s
+    FULL OUTER JOIN clicks c USING (day)
+    """
+)
+
+event.listen(
+    JobApplyClick.__table__,
+    "after_create",
+    DDL("CREATE SCHEMA IF NOT EXISTS metrics").execute_if(dialect="postgresql"),
+)
+event.listen(
+    JobApplyClick.__table__,
+    "after_create",
+    _EMAIL_CLICKS_DAILY_VIEW.execute_if(dialect="postgresql"),
+)
+event.listen(
+    JobApplyClick.__table__,
+    "before_drop",
+    DDL("DROP VIEW IF EXISTS metrics.email_clicks_daily").execute_if(
+        dialect="postgresql"
+    ),
+)
 
 
 class Admin(Base):

@@ -1,18 +1,19 @@
 """User profile endpoints."""
 
 import logging
-from typing import Any
 
 import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, Response
-from posthog import identify_context, new_context
 from psycopg2.extensions import connection as Connection
 
+from ..auth.claims import email_verified_claim
 from ..auth.dependencies import TokenClaims, get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..dependencies import get_db
 from ..models import (
     ApplyClickRequest,
+    EmailPreferencesResponse,
+    EmailPreferencesUpdateRequest,
     EnabledCompaniesResponse,
     EnabledCompaniesUpdateRequest,
     OnboardingRequest,
@@ -23,13 +24,15 @@ from ..models import (
     VisitRequest,
 )
 from ..services.admin_service import is_admin_by_email
-from ..services.posthog_client import get_posthog
+from ..services.email_digest_selection import EligibilityVerdict, get_eligibility
+from ..services.posthog_client import capture_user_event
 from ..services.user_preferences_service import (
     list_enabled_companies,
     set_enabled_companies,
 )
 from ..services.user_service import (
     UserRow,
+    change_daily_updates,
     complete_onboarding,
     get_or_create_user,
     get_user_by_email,
@@ -41,34 +44,6 @@ from ..services.user_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-def _capture_event(
-    event: str,
-    auth0_id: str,
-    properties: dict[str, Any],
-    session_id: str | None,
-) -> None:
-    """Mirror one server-side event to PostHog. Never raises.
-
-    Same pattern as ``user_signed_up``: ``distinct_id`` is the provider subject
-    the SPA ``identify()``s with, so the event joins the person. ``$session_id``
-    ties it to the browser session when the SPA sent one. Analytics must never
-    fail the request, so any error is logged and dropped; with PostHog unset
-    (``get_posthog() is None``) this is a no-op.
-    """
-    ph = get_posthog()
-    if ph is None:
-        return
-    props = dict(properties)
-    if session_id:
-        props["$session_id"] = session_id
-    try:
-        with new_context():
-            identify_context(auth0_id)
-            ph.capture(event, distinct_id=auth0_id, properties=props)
-    except Exception:
-        logger.warning("PostHog capture failed for %s", event, exc_info=True)
 
 
 def _row_to_user_response(row: UserRow, *, is_admin: bool) -> UserResponse:
@@ -133,13 +108,14 @@ async def get_current_user_profile(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
     except psycopg2.Error:
         logger.exception("Failed to get/create user profile for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to load user profile")
     is_new_user = result["created_at"] == result["updated_at"]
     if is_new_user:
-        _capture_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
+        capture_user_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
     is_admin = is_admin_by_email(conn, email)
     return _row_to_user_response(result, is_admin=is_admin)
 
@@ -181,12 +157,13 @@ async def record_user_visit(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         record_visit(conn, result["id"], session_id)
     except psycopg2.Error:
         logger.exception("Failed to record visit for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to record visit")
-    _capture_event("user_visited", auth0_id, {}, session_id)
+    capture_user_event("user_visited", auth0_id, {}, session_id)
     return Response(status_code=204)
 
 
@@ -223,6 +200,7 @@ async def record_user_apply_click(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         job_age_seconds = record_apply_click(
             conn,
@@ -235,7 +213,7 @@ async def record_user_apply_click(
     except psycopg2.Error:
         logger.exception("Failed to record apply click for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to record apply click")
-    _capture_event(
+    capture_user_event(
         "job_apply_clicked",
         auth0_id,
         {
@@ -286,6 +264,7 @@ async def complete_user_onboarding(
             given_name=user.get("given_name"),
             family_name=user.get("family_name"),
             picture_url=user.get("picture"),
+            email_verified=email_verified_claim(user),
         )
         result = complete_onboarding(
             conn,
@@ -311,14 +290,14 @@ async def complete_user_onboarding(
             "company_category_count": len(saved["company_category"]),
         }
         if body.skipped:
-            _capture_event(
+            capture_user_event(
                 "onboarding_skipped",
                 auth0_id,
                 {"step": body.step, **counts},
                 body.session_id,
             )
         else:
-            _capture_event("onboarding_completed", auth0_id, counts, body.session_id)
+            capture_user_event("onboarding_completed", auth0_id, counts, body.session_id)
     return OnboardingResponse(
         onboarding_completed_at=result["completed_at"],
         saved_filters=SavedFiltersResponse.model_validate(saved),
@@ -417,3 +396,98 @@ async def update_enabled_companies(
         company_ids=saved,
         auto_enroll_new_companies=body.auto_enroll_new_companies,
     )
+
+
+# --- Daily email digest setting (PLAN §8, D8) --------------------------------
+#
+# The Recent Jobs "Daily job updates" switch. Keyed by the token's email claim
+# like ``PUT /api/users`` and ``/enabled-companies``. Neither route creates the
+# caller's row: GET /api/users does that on every page load, and a settings read
+# that upserted would race it and steal its ``user_signed_up`` event.
+
+
+def _email_preferences_response(verdict: EligibilityVerdict) -> EmailPreferencesResponse:
+    return EmailPreferencesResponse(
+        daily_updates_enabled=verdict.daily_updates_enabled,
+        verified=verdict.verified,
+        eligible_reason=verdict.eligible_reason,
+    )
+
+
+def _token_email(user: TokenClaims) -> str:
+    email = user.get("email")
+    if not email:
+        raise HTTPException(status_code=401, detail="Token missing required 'email' claim")
+    return email
+
+
+@router.get("/email-preferences", response_model=EmailPreferencesResponse)
+def get_email_preferences(
+    conn: Connection = Depends(get_db),
+    user: TokenClaims = Depends(get_current_user),
+) -> EmailPreferencesResponse:
+    """The caller's daily-digest setting and the first D1 rule they fail.
+
+    ``eligibleReason`` comes from the same rules the 5pm run applies
+    (``email_digest_selection.get_eligibility``), so the switch can never say
+    "you're set" to someone the run skips, flag gate and job counts aside.
+    Reads only. 404 when the caller has no ``users`` row yet.
+    """
+    email = _token_email(user)
+    try:
+        row = get_user_by_email(conn, email)
+        verdict = get_eligibility(conn, row["id"]) if row is not None else None
+    except psycopg2.Error:
+        logger.exception("Failed to load email preferences")
+        raise HTTPException(status_code=500, detail="Failed to load email preferences")
+    finally:
+        conn.rollback()
+    if verdict is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _email_preferences_response(verdict)
+
+
+@router.put("/email-preferences", response_model=EmailPreferencesResponse)
+def update_email_preferences(
+    body: EmailPreferencesUpdateRequest,
+    conn: Connection = Depends(get_db),
+    user: TokenClaims = Depends(get_current_user),
+) -> EmailPreferencesResponse:
+    """Turn the caller's daily digest on or off; answers like the GET.
+
+    The same setting the email's unsubscribe link turns off, so ``true``
+    re-subscribes. Idempotent. 404 when the caller has no ``users`` row.
+
+    A write that actually flips the value is mirrored to PostHog as
+    ``email_unsubscribed`` / ``email_resubscribed`` with ``source: "toggle"``
+    (best-effort, like the other events here); saving the same value captures
+    nothing. ``distinct_id`` is the token's subject, as for the other events in
+    this router. The write and the event are ``user_service.change_daily_updates``,
+    the path the owner's resubscribe CLI shares.
+    """
+    email = _token_email(user)
+    verdict: EligibilityVerdict | None = None
+    try:
+        row = get_user_by_email(conn, email)
+        if row is not None:
+            # Captures the event once the write has committed, so it is
+            # mirrored even if the read below fails.
+            outcome = change_daily_updates(
+                conn,
+                row["id"],
+                body.daily_updates_enabled,
+                distinct_id=get_normalized_subject(user) or row["auth0_id"],
+                source="toggle",
+            )
+            if outcome != "no_user":
+                verdict = get_eligibility(conn, row["id"])
+    except psycopg2.Error:
+        logger.exception("Failed to save email preferences")
+        raise HTTPException(status_code=500, detail="Failed to save email preferences")
+    finally:
+        # The write committed inside change_daily_updates; this only ends the
+        # read transaction (or the aborted one after an error).
+        conn.rollback()
+    if verdict is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _email_preferences_response(verdict)

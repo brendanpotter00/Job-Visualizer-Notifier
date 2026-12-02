@@ -137,6 +137,55 @@ describe('/api/users serverless function', () => {
       expect(calledOptions.body).toBe('{"category":["growth"],"skipped":false}');
     });
 
+    it('forwards GET /api/users/email-preferences with the bearer token', async () => {
+      mockReq.query = { path: 'email-preferences' };
+      mockReq.headers = { authorization: 'Bearer reader-token' };
+
+      fetchMock.mockResolvedValue(
+        mockJsonResponse(200, {
+          dailyUpdatesEnabled: true,
+          verified: true,
+          eligibleReason: null,
+        })
+      );
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:8000/api/users/email-preferences',
+        expect.any(Object)
+      );
+      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
+      expect((calledOptions.headers as Record<string, string>).Authorization).toBe(
+        'Bearer reader-token'
+      );
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
+
+    it('forwards PUT /api/users/email-preferences with its body', async () => {
+      mockReq.method = 'PUT';
+      mockReq.query = { path: 'email-preferences' };
+      mockReq.body = { dailyUpdatesEnabled: false };
+
+      fetchMock.mockResolvedValue(
+        mockJsonResponse(200, {
+          dailyUpdatesEnabled: false,
+          verified: true,
+          eligibleReason: 'daily_updates_off',
+        })
+      );
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:8000/api/users/email-preferences',
+        expect.any(Object)
+      );
+      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(calledOptions.method).toBe('PUT');
+      expect(calledOptions.body).toBe('{"dailyUpdatesEnabled":false}');
+    });
+
     it('should handle multiple path segments as array', async () => {
       mockReq.query = { path: ['saved-filters', 'keyword-lists'] };
 
@@ -608,7 +657,7 @@ describe('/api/users serverless function', () => {
  *
  * `legitimate` below is the whole of PROXIED_ROUTES in `api/users.ts`, and it
  * is the whole of what the SPA calls: `features/auth/authService.ts` (bare,
- * `visit`, `enabled-companies`), `features/savedFilters/savedFiltersApi.ts`
+ * `visit`, `enabled-companies`, `email-preferences`), `features/savedFilters/savedFiltersApi.ts`
  * (the `saved-filters` family), `features/userCompanies/userCompaniesApi.ts`
  * (the `companies` family) and `features/userCompanies/customJobsClient.ts`
  * (`companies/jobs`). Three backend routers mount under `/api/users`, which is
@@ -622,6 +671,7 @@ runProxyAllowlistGuard({
     ['', '/api/users'],
     ['visit', '/api/users/visit'],
     ['enabled-companies', '/api/users/enabled-companies'],
+    ['email-preferences', '/api/users/email-preferences'],
     ['saved-filters', '/api/users/saved-filters'],
     ['saved-filters/keyword-lists', '/api/users/saved-filters/keyword-lists'],
     [['saved-filters', 'keyword-lists', 'kl-42'], '/api/users/saved-filters/keyword-lists/kl-42'],

@@ -15,7 +15,7 @@ const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * `user_companies` at `/api/users/companies`). The list below is the full
  * `app.openapi()["paths"]` set for that prefix, cross-checked against the
  * callers: `features/auth/authService.ts` (bare, `visit`, `apply-click`,
- * `enabled-companies`),
+ * `enabled-companies`, `email-preferences`),
  * `features/savedFilters/savedFiltersApi.ts` (the `saved-filters` family and
  * `onboarding`),
  * `features/userCompanies/userCompaniesApi.ts` (the `companies` family) and
@@ -31,6 +31,7 @@ const PROXIED_ROUTES = [
   'apply-click', // POST
   'onboarding', // POST (first-sign-in answers + stamp)
   'enabled-companies', // GET/PUT
+  'email-preferences', // GET/PUT (the Recent Jobs daily email button)
   'saved-filters', // GET/PUT
   'saved-filters/keyword-lists', // GET/POST
   'saved-filters/keyword-lists/:id', // PATCH/DELETE

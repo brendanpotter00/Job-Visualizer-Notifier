@@ -23,6 +23,7 @@ from .routers import (
     billing,
     companies,
     dev_reset,
+    email,
     feedback,
     features,
     jobs,
@@ -37,6 +38,7 @@ from .tasks import procrastinate_app
 from .tasks.heartbeat import LANE_BULK as _LANE_BULK
 from .tasks.heartbeat import LANE_INTERACTIVE as _LANE_INTERACTIVE
 from .tasks.procrastinate_app import CUSTOM_ATS_FIRST_FETCH_QUEUE
+from .tasks.procrastinate_app import EMAIL_DIGEST_QUEUE
 from .tasks.procrastinate_app import ENRICHMENT_QUEUE
 from .tasks.procrastinate_app import RECIPE_FETCH_QUEUE
 from .tasks.procrastinate_app import ensure_schema_async
@@ -106,6 +108,12 @@ _BULK_QUEUES: tuple[str, ...] = (
     RECIPE_FETCH_QUEUE,
     "heartbeat",
     "normalize",
+    # The daily email digest (`tasks.send_email_digest`): one job a day at 5pm
+    # America/Chicago that nobody watches, so bulk by definition. It takes one
+    # of this lane's slots for about a minute and adds no lane or concurrency;
+    # the task's Procrastinate `lock` plus the `email_digest_runs` row keep two
+    # digest runs from ever overlapping.
+    EMAIL_DIGEST_QUEUE,
     # Backend Decider labelling (`tasks/enrich_pending.py`): one run a minute,
     # one at a time, a no-op until PERPLEXITY_API_KEY is set.
     ENRICHMENT_QUEUE,
@@ -648,6 +656,10 @@ app.include_router(feedback.router, prefix="/api/feedback", tags=["feedback"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 # Stripe calls /api/billing/webhook directly; the rest go through api/billing.ts.
 app.include_router(billing.router, prefix="/api/billing", tags=["billing"])
+# The email digest's links (reached through vercel.json rewrites of /c/ and /u/)
+# and Resend's webhook (called on Railway directly). No Vercel function proxies
+# them, and all three are exempt from X-Internal-Key (auth/internal_key.py).
+app.include_router(email.router, prefix="/api/email", tags=["email"])
 
 
 @app.exception_handler(Exception)

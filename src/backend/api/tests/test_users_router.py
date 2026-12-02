@@ -356,6 +356,80 @@ class TestGoogleOneTap:
                 test_app.dependency_overrides[get_current_user] = saved_override
 
 
+class TestEmailVerifiedClaim:
+    """Signing in stores the token's ``email_verified`` claim on the users row.
+
+    The digest only emails verified addresses (PLAN §4), and this is where the
+    backend learns it. A token without the claim leaves the stored value alone.
+    """
+
+    @staticmethod
+    def _stored(db_conn, email: str):
+        cursor = db_conn.cursor()
+        cursor.execute("SELECT email_verified FROM users WHERE email = %s", (email,))
+        return cursor.fetchone()["email_verified"]
+
+    @staticmethod
+    def _sign_in_as(test_app, claims: dict):
+        from api.auth.dependencies import get_current_user
+
+        test_app.dependency_overrides[get_current_user] = lambda: claims
+
+    def test_claim_is_stored_and_kept_when_a_later_token_lacks_it(self, test_app, db_conn):
+        from fastapi.testclient import TestClient
+        from api.auth.dependencies import get_current_user
+
+        saved_override = test_app.dependency_overrides.get(get_current_user)
+        email = "verified@example.com"
+        try:
+            client = TestClient(test_app)
+            self._sign_in_as(
+                test_app, {"sub": "auth0|ev_router", "email": email, "email_verified": False}
+            )
+            assert client.get("/api/users").status_code == 200
+            assert self._stored(db_conn, email) is False
+
+            # Verified since: the next page load (POST /visit) records it.
+            self._sign_in_as(
+                test_app, {"sub": "auth0|ev_router", "email": email, "email_verified": True}
+            )
+            assert client.post("/api/users/visit").status_code == 204
+            assert self._stored(db_conn, email) is True
+
+            # An older token without the claim does not erase what we know.
+            self._sign_in_as(test_app, {"sub": "auth0|ev_router", "email": email})
+            assert client.get("/api/users").status_code == 200
+            assert self._stored(db_conn, email) is True
+        finally:
+            if saved_override is not None:
+                test_app.dependency_overrides[get_current_user] = saved_override
+
+    def test_google_one_tap_claim_is_stored(self, test_app, db_conn):
+        from fastapi.testclient import TestClient
+        from api.auth.dependencies import get_current_user
+
+        saved_override = test_app.dependency_overrides.get(get_current_user)
+        try:
+            self._sign_in_as(
+                test_app,
+                {
+                    "sub": "24680",
+                    "iss": "https://accounts.google.com",
+                    "email": "onetap-verified@example.com",
+                    "email_verified": True,
+                },
+            )
+            assert TestClient(test_app).get("/api/users").status_code == 200
+            assert self._stored(db_conn, "onetap-verified@example.com") is True
+        finally:
+            if saved_override is not None:
+                test_app.dependency_overrides[get_current_user] = saved_override
+
+    def test_the_default_test_token_has_no_claim_so_nothing_is_stored(self, client, db_conn):
+        assert client.get("/api/users").status_code == 200
+        assert self._stored(db_conn, "test@example.com") is None
+
+
 class TestEnabledCompanies:
     """GET/PUT /api/users/enabled-companies endpoints."""
 
@@ -781,10 +855,10 @@ class _FakePostHog:
 
 
 def _install_fake_posthog(monkeypatch, *, fail: bool = False) -> _FakePostHog:
-    import api.routers.users as users_router
+    import api.services.posthog_client as posthog_client
 
     fake = _FakePostHog(fail=fail)
-    monkeypatch.setattr(users_router, "get_posthog", lambda: fake)
+    monkeypatch.setattr(posthog_client, "get_posthog", lambda: fake)
     return fake
 
 
@@ -918,6 +992,16 @@ class TestApplyClick:
         resp = client.post(
             "/api/users/apply-click",
             json={"sourceId": "s", "jobId": "j", "surface": "sidebar"},
+        )
+        assert resp.status_code == 422
+        assert self._rows(db_conn) == []
+
+    def test_email_surface_is_rejected(self, client, db_conn):
+        """Email clicks are logged only by the server's click redirect. A client
+        posting one here would inflate the digest's click metrics."""
+        resp = client.post(
+            "/api/users/apply-click",
+            json={"sourceId": "s", "jobId": "j", "surface": "email"},
         )
         assert resp.status_code == 422
         assert self._rows(db_conn) == []

@@ -455,3 +455,52 @@ class TestGetNormalizedSubject:
 
         claims = {"sub": "google-oauth2|xyz", "iss": TEST_ISSUER}
         assert get_normalized_subject(claims) == "google-oauth2|xyz"
+
+
+class TestEmailVerifiedClaim:
+    """``email_verified_claim`` reads the claim off both token kinds.
+
+    Auth0 access tokens carry it from the post-login Action (version 2);
+    Google One Tap ID tokens carry it natively. ``None`` means "this token
+    does not say", which the users row treats differently from ``False``.
+    """
+
+    def test_read_from_a_validated_auth0_token(self):
+        from api.auth.claims import email_verified_claim
+        from api.auth.jwt import validate_token
+
+        claims = validate_token(_encode_token(_valid_payload(email_verified=True)))
+        assert email_verified_claim(claims) is True
+
+    def test_read_from_a_validated_google_token(self):
+        from api.auth.claims import email_verified_claim
+        from api.auth.jwt import validate_token
+
+        claims = validate_token(_encode_token(_google_payload(email_verified=False)))
+        assert email_verified_claim(claims) is False
+
+    def test_absent_on_a_token_without_it(self):
+        from api.auth.claims import email_verified_claim
+        from api.auth.jwt import validate_token
+
+        claims = validate_token(_encode_token(_valid_payload()))
+        assert email_verified_claim(claims) is None
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (True, True),
+            (False, False),
+            ("true", True),
+            ("TRUE", True),
+            ("false", False),
+            (None, None),
+            ("yes", None),
+            (1, None),
+            (0, None),
+        ],
+    )
+    def test_only_a_boolean_or_its_string_counts(self, value, expected):
+        from api.auth.claims import email_verified_claim
+
+        assert email_verified_claim({"email_verified": value}) is expected

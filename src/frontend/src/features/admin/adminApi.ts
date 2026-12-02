@@ -686,6 +686,93 @@ export interface EnrichmentCorrectionResult {
   humanDecision: string | null;
 }
 
+// ─── Email digest stats (GET /api/admin/email-digest/stats) ──────────────────
+
+/** One America/Chicago day. Zero-filled server-side, so every day in the window has a row. */
+export interface EmailDigestDailyRow {
+  /** `YYYY-MM-DD`, a Chicago calendar date (no time, no zone). */
+  date: string;
+  sends: number;
+  /** Clicks with suspected bots (link scanners) left out. */
+  clicks: number;
+  uniqueClickers: number;
+}
+
+/** One of the top 10 users by non-bot clicks in the window. */
+export interface EmailDigestTopUser {
+  userId: string;
+  email: string;
+  displayName: string | null;
+  clicks: number;
+  sends: number;
+  lastClickAt: string | null;
+}
+
+export interface EmailDigestTotals {
+  sends: number;
+  /** Bots left out. */
+  clicks: number;
+  uniqueClickers: number;
+  /** Bots included: `clicksAll - clicks` is what link scanners clicked. */
+  clicksAll: number;
+}
+
+export interface EmailDigestStats {
+  days: number;
+  /** Oldest first. */
+  daily: EmailDigestDailyRow[];
+  topUsers: EmailDigestTopUser[];
+  totals: EmailDigestTotals;
+}
+
+function requireNumbers(obj: Record<string, unknown>, keys: readonly string[], ctx: string): void {
+  for (const key of keys) {
+    if (typeof obj[key] !== 'number') {
+      throw new Error(`Invalid ${ctx}: ${key} must be a number`);
+    }
+  }
+}
+
+/** Throwing guard, mirroring the other admin endpoints: a wrong-shaped 2xx is an error, never a blank chart. */
+function parseEmailDigestStats(res: unknown): EmailDigestStats {
+  const ctx = '/api/admin/email-digest/stats response';
+  if (!isRecord(res)) {
+    throw new Error(`Invalid ${ctx}: body is not an object`);
+  }
+  if (typeof res.days !== 'number') {
+    throw new Error(`Invalid ${ctx}: days must be a number`);
+  }
+  if (!Array.isArray(res.daily)) {
+    throw new Error(`Invalid ${ctx}: daily must be an array`);
+  }
+  for (const row of res.daily) {
+    if (!isRecord(row) || typeof row.date !== 'string') {
+      throw new Error(`Invalid ${ctx}: daily row missing date`);
+    }
+    requireNumbers(row, ['sends', 'clicks', 'uniqueClickers'], ctx);
+  }
+  if (!Array.isArray(res.topUsers)) {
+    throw new Error(`Invalid ${ctx}: topUsers must be an array`);
+  }
+  for (const row of res.topUsers) {
+    if (!isRecord(row) || typeof row.userId !== 'string' || typeof row.email !== 'string') {
+      throw new Error(`Invalid ${ctx}: topUsers row missing userId or email`);
+    }
+    if (row.displayName !== null && typeof row.displayName !== 'string') {
+      throw new Error(`Invalid ${ctx}: displayName must be a string or null`);
+    }
+    if (row.lastClickAt !== null && typeof row.lastClickAt !== 'string') {
+      throw new Error(`Invalid ${ctx}: lastClickAt must be a string or null`);
+    }
+    requireNumbers(row, ['clicks', 'sends'], ctx);
+  }
+  if (!isRecord(res.totals)) {
+    throw new Error(`Invalid ${ctx}: totals must be an object`);
+  }
+  requireNumbers(res.totals, ['sends', 'clicks', 'uniqueClickers', 'clicksAll'], ctx);
+  return res as unknown as EmailDigestStats;
+}
+
 export const adminApi = createApi({
   reducerPath: 'adminApi',
   baseQuery: fetchBaseQuery({
@@ -712,6 +799,7 @@ export const adminApi = createApi({
     'EnrichmentJobs',
     'AdminCustomCompanies',
     'AdminCustomCompanyAttempts',
+    'EmailDigestStats',
 
     'AdminSettings',
   ],
@@ -881,6 +969,11 @@ export const adminApi = createApi({
         method: 'DELETE',
       }),
       invalidatesTags: ['AdminUsers', 'AdminUsersStats'],
+    }),
+    getEmailDigestStats: builder.query<EmailDigestStats, { days: number }>({
+      query: ({ days }) => `/email-digest/stats?days=${days}`,
+      transformResponse: parseEmailDigestStats,
+      providesTags: ['EmailDigestStats'],
     }),
 
     // ─── Location Normalization Monitor ─────────────────────────────────────
@@ -1521,6 +1614,7 @@ export const {
   useGetUserVisitsQuery,
   useGrantAdminMutation,
   useRevokeAdminMutation,
+  useGetEmailDigestStatsQuery,
   useGetLocationHealthQuery,
   useGetLocationIntegrityQuery,
   useListLocationAliasesQuery,
