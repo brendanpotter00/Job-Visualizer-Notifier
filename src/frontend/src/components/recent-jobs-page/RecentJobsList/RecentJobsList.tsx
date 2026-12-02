@@ -1,7 +1,7 @@
 import { Stack, Typography, Box, Button } from '@mui/material';
 import { JobListingCard } from '../../shared/JobCard/JobListingCard.tsx';
 import { VirtualJobRows } from './VirtualJobRows.tsx';
-import { LoadingSkeletons } from './LoadingSkeletons';
+import { LoadingSkeletons, LOADING_JOBS_LABEL, LOADING_MORE_JOBS_LABEL } from './LoadingSkeletons';
 import { BackToTopButton } from './BackToTopButton';
 import { EmptyJobListState } from '../../shared/EmptyJobListState.tsx';
 import { SignInOverlay } from '../../shared/SignInOverlay.tsx';
@@ -140,7 +140,12 @@ export function RecentJobsList({ search }: RecentJobsListProps) {
             <VirtualJobRows jobs={displayedJobs} totalCount={announcedTotal} />
           )}
 
-          {isLoadingMore && <LoadingSkeletons count={INFINITE_SCROLL_CONFIG.SKELETON_COUNT} />}
+          {isLoadingMore && (
+            <LoadingSkeletons
+              count={INFINITE_SCROLL_CONFIG.SKELETON_COUNT}
+              label={displayedJobs.length === 0 ? LOADING_JOBS_LABEL : LOADING_MORE_JOBS_LABEL}
+            />
+          )}
 
           {hasMore && !isLoadingMore && (
             <div ref={sentinelRef} aria-hidden="true" style={{ height: '1px', width: '100%' }} />

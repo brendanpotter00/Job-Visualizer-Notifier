@@ -145,6 +145,8 @@ describe('DefaultSearchButtons — signed in', () => {
   it('on the saved default: a disabled "Default search saved", then Clear filters', async () => {
     await renderSignedIn();
     expect(saved()).toBeDisabled();
+    // Loaded: the real buttons, no skeletons left.
+    expect(screen.queryByTestId('button-skeleton')).not.toBeInTheDocument();
     expect(queryByName('Update default search')).not.toBeInTheDocument();
     noReset();
     expect(clear()).toBeEnabled();
@@ -350,7 +352,7 @@ describe('DefaultSearchButtons — signed in', () => {
   /** Both buttons, found even while they are invisible. */
   const allButtons = () => screen.getAllByRole('button', { hidden: true });
 
-  it('until the saved filters load: both invisible (their space kept) and disabled', () => {
+  it('until the saved filters load: both drawn as skeletons (their space kept) and disabled', () => {
     const store = createTestStore({
       recentJobsFilters: {
         filters: { timeWindow: '24h', softwareOnly: false },
@@ -359,9 +361,11 @@ describe('DefaultSearchButtons — signed in', () => {
       },
     });
     renderWithProviders(<DefaultSearchButtons />, { store });
-    // No label is a guess: nothing is on screen yet, but the slot is.
+    // No label is a guess: nothing is on screen yet, but the slot is, as a
+    // skeleton the size of each button.
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(allButtons()).toHaveLength(2);
+    expect(screen.getAllByTestId('button-skeleton')).toHaveLength(2);
     for (const button of allButtons()) {
       expect(button).toBeDisabled();
       expect(button).not.toBeVisible();
@@ -371,18 +375,20 @@ describe('DefaultSearchButtons — signed in', () => {
   it('a failed saved-filters load: Update and Reset, visible and grayed out', async () => {
     queryState.savedFailed = true;
     await renderSignedIn();
+    expect(screen.queryByTestId('button-skeleton')).not.toBeInTheDocument();
     expect(update()).toBeDisabled();
     expect(update()).toBeVisible();
     expect(reset()).toBeDisabled();
   });
 
-  it('while auth is loading: both invisible and disabled', async () => {
+  it('while auth is loading: both drawn as skeletons and disabled', async () => {
     authState.isLoading = true;
     const store = await renderSignedIn();
     act(() => {
       store.dispatch(setRecentJobsTimeWindow('24h'));
     });
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getAllByTestId('button-skeleton')).toHaveLength(2);
     for (const button of allButtons()) {
       expect(button).toBeDisabled();
       expect(button).not.toBeVisible();

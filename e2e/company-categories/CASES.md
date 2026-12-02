@@ -31,6 +31,9 @@ Netflix, Anthropic, plus a Google product-manager row), two Fintech rows (Stripe
 | **CC-U3** | **Saved default.** `/saved-filters` → "Default company types" → Big Tech → "Save company types": the PUT carries `companyCategory`; a NEW context opening `/jobs` gets the filter applied | New context = no memory, only the server's saved filters | 🟢 1/1 |
 | **CC-U4** | **Reset.** `/jobs?company_type=fintech` (signed out) → Reset to default search → the field reads All, `company_type` leaves the URL, all nine rows are back | | 🟢 1/1 |
 | **CC-U5** | **Older facets.** `GET /api/jobs/facets` routed to drop `companyCategories` → the dropdown still offers the 10 bundled types in order, and picking one filters | The deploy window and the 24h facets edge cache | 🟢 1/1 |
+| **CC-U6** | **Loading skeletons (desktop).** Signed in, `/jobs` with the saved-filters, facets and search requests HELD: a "Loading filters" status and no controls, a "Loading jobs" status and 3 job-card skeletons. Release the saved filters: still skeletons (the facets are out). Release the facets: real controls, Company type reads All. Release the search: the nine rows | The list's top edge (first skeleton card, then first real card) moves ≤ 1px across all three releases, so nothing jumps; screenshots `01-all-held`, `02-filters-in-jobs-held`, `03-loaded` | 🟢 1/1 |
+| **CC-U7** | **Loading skeletons (phone, 375px).** CC-U6 at phone width, where every control is full width and 36px tall | Same ≤ 1px oracle | 🟢 1/1 |
+| **CC-U8** | **Reduced motion.** With `prefers-reduced-motion: reduce` emulated, no skeleton pulses (no `MuiSkeleton-pulse`, computed `animation-name: none`); with no preference, they do | The contrast half proves the check can fail | 🟢 1/1 |
 
 ## Known non-coverage
 

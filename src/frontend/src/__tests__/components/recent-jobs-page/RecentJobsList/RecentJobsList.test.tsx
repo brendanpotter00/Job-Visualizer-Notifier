@@ -302,7 +302,7 @@ describe('RecentJobsList', () => {
       renderList({ jobs: [], isInitialLoading: true });
 
       expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Loading more jobs')).toBeInTheDocument();
+      expect(screen.getByLabelText('Loading jobs')).toBeInTheDocument();
     });
 
     it('is suppressed while a filter change is refetching page one', () => {
@@ -311,14 +311,14 @@ describe('RecentJobsList', () => {
       renderList({ jobs: [], isRefreshing: true });
 
       expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Loading more jobs')).toBeInTheDocument();
+      expect(screen.getByLabelText('Loading jobs')).toBeInTheDocument();
     });
 
     it('is suppressed while a next page is in flight', () => {
       renderList({ jobs: [], isFetchingNextPage: true });
 
       expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Loading more jobs')).toBeInTheDocument();
+      expect(screen.getByLabelText('Loading jobs')).toBeInTheDocument();
     });
 
     it('is suppressed when the search failed — a failure is not an empty result', () => {

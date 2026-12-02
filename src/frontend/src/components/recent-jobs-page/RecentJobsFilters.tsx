@@ -27,6 +27,8 @@ import { TimeWindowSelect } from '../shared/filters/TimeWindowSelect.tsx';
 import { AsyncMultiSelectAutocomplete } from '../shared/filters/AsyncMultiSelectAutocomplete.tsx';
 import { DefaultSearchButtons } from './DefaultSearchButtons.tsx';
 import { DailyEmailButton } from './DailyEmailButton.tsx';
+import { RecentJobsFiltersSkeleton } from './RecentJobsFiltersSkeleton.tsx';
+import { useRecentJobsFiltersReady } from '../../features/filters/useRecentJobsFiltersReady.ts';
 
 /**
  * The two default-search buttons share one size: small, and shrunk on mobile
@@ -75,6 +77,10 @@ export function RecentJobsFilters() {
   // Never empty: the server's list, else the bundled one (an older backend or
   // a stale facets cache omits it). A selected type always keeps its label.
   const companyTypeOptions = companyCategoryOptions(facets);
+  // Until auth, the reader's saved filters and the facets have settled, every
+  // control would show a guess (the site defaults, then a jump to the saved
+  // values), so skeletons hold their places instead.
+  const ready = useRecentJobsFiltersReady();
 
   return (
     <Box sx={{ mb: RESPONSIVE.spacing.sectionMarginB }}>
@@ -99,32 +105,34 @@ export function RecentJobsFilters() {
           '& .MuiInputLabel-root': { fontSize: RESPONSIVE.control.fontSize },
         }}
       >
-        <KeywordFilterInput
-          value={filters.searchTags}
-          onAdd={(tag) => dispatch(addRecentJobsSearchTag(tag))}
-          onRemove={(text) => dispatch(removeRecentJobsSearchTag(text))}
-          onToggleMode={(text) => dispatch(toggleRecentJobsSearchTagMode(text))}
-          onClear={() => dispatch(setRecentJobsSearchTags(undefined))}
-        />
+        {ready ? (
+          <>
+            <KeywordFilterInput
+              value={filters.searchTags}
+              onAdd={(tag) => dispatch(addRecentJobsSearchTag(tag))}
+              onRemove={(text) => dispatch(removeRecentJobsSearchTag(text))}
+              onToggleMode={(text) => dispatch(toggleRecentJobsSearchTagMode(text))}
+              onClear={() => dispatch(setRecentJobsSearchTags(undefined))}
+            />
 
-        {/* Wraps instead of overflowing. Five controls need about 964px in one
+            {/* Wraps instead of overflowing. Five controls need about 964px in one
             row, so from 600px up to about 1280px the row used to run off the
             right edge and scroll the whole page sideways. `useFlexGap` keeps
             the spacing right on a wrapped line. In the xs column, wrap does
             nothing. */}
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={RESPONSIVE.spacing.filterSpacing}
-          useFlexGap
-          flexWrap="wrap"
-          data-testid="recent-jobs-filter-row"
-        >
-          <TimeWindowSelect
-            value={filters.timeWindow}
-            onChange={(tw) => dispatch(setRecentJobsTimeWindow(tw))}
-          />
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={RESPONSIVE.spacing.filterSpacing}
+              useFlexGap
+              flexWrap="wrap"
+              data-testid="recent-jobs-filter-row"
+            >
+              <TimeWindowSelect
+                value={filters.timeWindow}
+                onChange={(tw) => dispatch(setRecentJobsTimeWindow(tw))}
+              />
 
-          {/*
+              {/*
             The label reads "Job Category" and the data model underneath is
             "category" all the way down — the `filters.category` slice field, the
             `setRecentJobsCategory` action, the API param, and the DB column are
@@ -133,46 +141,55 @@ export function RecentJobsFilters() {
             "Software Engineering" → "Frontend" / "Backend"), so they read as
             categories, not titles. Rename the copy only — never the data model.
           */}
-          <FacetTreeMultiSelect
-            label="Job Category"
-            options={categoryOptions}
-            childOptions={subcategoryOptions}
-            value={filters.category}
-            childValue={filters.subcategory}
-            onChange={({ category, subcategory }) => {
-              dispatch(setRecentJobsCategory(category));
-              dispatch(setRecentJobsSubcategory(subcategory));
-            }}
-          />
-          <FacetMultiSelect
-            label="Level"
-            options={levelOptions}
-            value={filters.level}
-            onChange={(slugs) => dispatch(setRecentJobsLevel(slugs))}
-          />
-          {/* Sentence case, unlike its "Job Category" neighbour: house style.
+              <FacetTreeMultiSelect
+                label="Job Category"
+                options={categoryOptions}
+                childOptions={subcategoryOptions}
+                value={filters.category}
+                childValue={filters.subcategory}
+                onChange={({ category, subcategory }) => {
+                  dispatch(setRecentJobsCategory(category));
+                  dispatch(setRecentJobsSubcategory(subcategory));
+                }}
+              />
+              <FacetMultiSelect
+                label="Level"
+                options={levelOptions}
+                value={filters.level}
+                onChange={(slugs) => dispatch(setRecentJobsLevel(slugs))}
+              />
+              {/* Sentence case, unlike its "Job Category" neighbour: house style.
               Renaming that label is out of scope. */}
-          <FacetMultiSelect
-            label="Company type"
-            options={companyTypeOptions}
-            value={filters.companyCategory}
-            onChange={(slugs) => dispatch(setRecentJobsCompanyCategory(slugs))}
-          />
+              <FacetMultiSelect
+                label="Company type"
+                options={companyTypeOptions}
+                value={filters.companyCategory}
+                onChange={(slugs) => dispatch(setRecentJobsCompanyCategory(slugs))}
+              />
 
-          <AsyncMultiSelectAutocomplete
-            label="Location"
-            value={filters.location || []}
-            onAdd={(loc) => dispatch(addRecentJobsLocation(loc))}
-            onRemove={(loc) => dispatch(removeRecentJobsLocation(loc))}
-          />
-        </Stack>
+              <AsyncMultiSelectAutocomplete
+                label="Location"
+                value={filters.location || []}
+                onAdd={(loc) => dispatch(addRecentJobsLocation(loc))}
+                onRemove={(loc) => dispatch(removeRecentJobsLocation(loc))}
+              />
+            </Stack>
+          </>
+        ) : (
+          <RecentJobsFiltersSkeleton />
+        )}
 
         {/* Signed in, three buttons: save, reset / clear, and the daily email
             (it emails the default search the first one saves). The third shows
             only where the email's feature flag lets it; elsewhere there are two.
             Wraps on a phone: an error beside the buttons drops to the next line
             instead of squeezing them. */}
-        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+        >
           <DefaultSearchButtons sx={FILTER_ACTION_BUTTON_SX} />
           <DailyEmailButton sx={FILTER_ACTION_BUTTON_SX} />
         </Stack>

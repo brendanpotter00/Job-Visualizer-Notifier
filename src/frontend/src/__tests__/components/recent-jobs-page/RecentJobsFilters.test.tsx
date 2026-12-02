@@ -1,13 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, createTestStore } from '../../../test/testUtils';
 import { RecentJobsFilters } from '../../../components/recent-jobs-page/RecentJobsFilters';
 import { jobsApi } from '../../../features/jobs/jobsApi';
 import { savedFiltersApi } from '../../../features/savedFilters/savedFiltersApi';
-import { recentJobsInitialFilters } from '../../../features/filters/slices/recentJobsFiltersSlice';
+import {
+  recentJobsInitialFilters,
+  setRecentJobsHydrated,
+} from '../../../features/filters/slices/recentJobsFiltersSlice';
 import { SubcategoryRevealProvider } from '../../../features/settings/subcategoryReveal';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
+import { FALLBACK_CATEGORIES, FALLBACK_LEVELS } from '../../../constants/enrichment';
 
 const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 
@@ -65,6 +69,24 @@ beforeEach(() => {
   flagState.isEnabled = true;
 });
 
+/**
+ * A store whose facets have already loaded. The filters show skeletons until
+ * the facets settle (`useRecentJobsFiltersReady`), so a test that renders and
+ * reaches for a control straight away needs them in the cache first. The
+ * bundled options keep these tests on the options they always saw.
+ */
+async function createFiltersStore(preloaded?: Parameters<typeof createTestStore>[0]) {
+  const store = createTestStore(preloaded);
+  await store.dispatch(
+    jobsApi.util.upsertQueryData('getFacets', undefined, {
+      categories: FALLBACK_CATEGORIES,
+      levels: FALLBACK_LEVELS,
+      subcategories: [],
+    })
+  );
+  return store;
+}
+
 interface PreloadedOverrides {
   searchTags?: { text: string; mode: 'include' | 'exclude' }[];
   location?: string[];
@@ -75,7 +97,7 @@ interface PreloadedOverrides {
 }
 
 async function seedRecentStore(overrides: PreloadedOverrides = {}) {
-  return createTestStore({
+  return createFiltersStore({
     recentJobsFilters: {
       filters: {
         // Pin a non-default window so the reset test proves the slice's own
@@ -114,7 +136,7 @@ describe('RecentJobsFilters', () => {
   });
 
   it('shows no Reset to default search on the site defaults (signed out)', async () => {
-    const store = createTestStore();
+    const store = await createFiltersStore();
     renderWithProviders(<RecentJobsFilters />, { store });
 
     expect(screen.getByRole('button', { name: 'Save default search' })).toBeDisabled();
@@ -141,7 +163,9 @@ describe('RecentJobsFilters', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const signedOut = renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+      const signedOut = renderWithProviders(<RecentJobsFilters />, {
+        store: await createFiltersStore(),
+      });
       expect(
         screen.queryByRole('button', { name: 'Email me new matches' })
       ).not.toBeInTheDocument();
@@ -150,7 +174,7 @@ describe('RecentJobsFilters', () => {
 
       authState.isAuthenticated = true;
       // The save buttons read the saved default from the cache, not the network.
-      const store = createTestStore({
+      const store = await createFiltersStore({
         recentJobsFilters: {
           filters: recentJobsInitialFilters,
           hydrated: true,
@@ -653,5 +677,130 @@ describe('RecentJobsFilters — Company type', () => {
 
     expect(store.getState().recentJobsFilters.filters.companyCategory).toBeUndefined();
     expect(screen.getByRole('combobox', { name: 'Company type' })).toHaveTextContent('All');
+  });
+});
+
+/**
+ * Skeletons while the filters load. Every control would otherwise show a guess:
+ * the bundled facet options before the real ones, and, signed in, the site
+ * defaults before the reader's saved filters land (then a jump).
+ */
+describe('RecentJobsFilters — loading skeletons', () => {
+  const FILTERS_LOADING = 'Loading filters';
+
+  function deferredFacets() {
+    let resolve!: () => void;
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      input === '/api/jobs/facets'
+        ? new Promise<Response>((r) => {
+            resolve = () =>
+              r(
+                new Response(
+                  JSON.stringify({ categories: FALLBACK_CATEGORIES, levels: FALLBACK_LEVELS }),
+                  { status: 200, headers: { 'content-type': 'application/json' } }
+                )
+              );
+          })
+        : new Promise<Response>(() => {})
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return { release: () => resolve() };
+  }
+
+  it('shows the skeleton while the facets are pending, then the real controls', async () => {
+    const facets = deferredFacets();
+    try {
+      renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+
+      expect(screen.getByRole('status', { name: FILTERS_LOADING })).toBeInTheDocument();
+      expect(screen.getByTestId('recent-jobs-filters-skeleton')).toBeInTheDocument();
+      // Nothing to read or click yet: no control is mounted behind it.
+      expect(screen.queryByRole('combobox', { name: 'Keywords' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Job Category' })).not.toBeInTheDocument();
+      // The button row is not part of the skeleton.
+      expect(screen.getByRole('button', { name: 'Save default search' })).toBeInTheDocument();
+
+      act(() => facets.release());
+
+      expect(await screen.findByRole('combobox', { name: 'Keywords' })).toBeInTheDocument();
+      for (const name of ['Job Category', 'Level', 'Company type']) {
+        expect(screen.getByRole('combobox', { name })).toBeInTheDocument();
+      }
+      expect(screen.queryByRole('status', { name: FILTERS_LOADING })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('signed in: keeps the skeleton until the saved filters land, even with facets loaded', async () => {
+    authState.isAuthenticated = true;
+    // The saved-filter requests stay in flight; hydration is dispatched by hand.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {}))
+    );
+    try {
+      const store = await createFiltersStore();
+      renderWithProviders(<RecentJobsFilters />, { store });
+
+      expect(screen.getByRole('status', { name: FILTERS_LOADING })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Level' })).not.toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setRecentJobsHydrated(true));
+      });
+
+      expect(await screen.findByRole('combobox', { name: 'Level' })).toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: FILTERS_LOADING })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a failed facets request still shows the controls, on the bundled options', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('nope', { status: 500 }))
+    );
+    try {
+      renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+      expect(screen.getByRole('status', { name: FILTERS_LOADING })).toBeInTheDocument();
+
+      expect(await screen.findByRole('combobox', { name: 'Company type' })).toHaveTextContent(
+        'All'
+      );
+      expect(screen.queryByRole('status', { name: FILTERS_LOADING })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('reduced motion %s: pulse animation %s', (reduce, pulses) => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: reduce && query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+    );
+    deferredFacets();
+    try {
+      renderWithProviders(<RecentJobsFilters />, { store: createTestStore() });
+      const bones = within(screen.getByTestId('recent-jobs-filters-skeleton')).getAllByText(
+        (_text, el) => el?.classList.contains('MuiSkeleton-root') ?? false
+      );
+      // One keyword input plus the five controls of the filter row.
+      expect(bones).toHaveLength(6);
+      for (const bone of bones) {
+        expect(bone.classList.contains('MuiSkeleton-pulse')).toBe(pulses);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
