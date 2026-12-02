@@ -32,12 +32,12 @@ from ..services.user_preferences_service import (
 )
 from ..services.user_service import (
     UserRow,
+    change_daily_updates,
     complete_onboarding,
     get_or_create_user,
     get_user_by_email,
     record_apply_click,
     record_visit,
-    set_daily_updates_enabled,
     update_user,
 )
 
@@ -462,29 +462,31 @@ def update_email_preferences(
     ``email_unsubscribed`` / ``email_resubscribed`` with ``source: "toggle"``
     (best-effort, like the other events here); saving the same value captures
     nothing. ``distinct_id`` is the token's subject, as for the other events in
-    this router.
+    this router. The write and the event are ``user_service.change_daily_updates``,
+    the path the owner's resubscribe CLI shares.
     """
     email = _token_email(user)
     verdict: EligibilityVerdict | None = None
     try:
         row = get_user_by_email(conn, email)
         if row is not None:
-            outcome = set_daily_updates_enabled(conn, row["id"], body.daily_updates_enabled)
-            if outcome == "changed":
-                # The write has committed: mirror it even if the read below fails.
-                capture_user_event(
-                    "email_resubscribed" if body.daily_updates_enabled else "email_unsubscribed",
-                    get_normalized_subject(user) or row["auth0_id"],
-                    {"source": "toggle"},
-                )
+            # Captures the event once the write has committed, so it is
+            # mirrored even if the read below fails.
+            outcome = change_daily_updates(
+                conn,
+                row["id"],
+                body.daily_updates_enabled,
+                distinct_id=get_normalized_subject(user) or row["auth0_id"],
+                source="toggle",
+            )
             if outcome != "no_user":
                 verdict = get_eligibility(conn, row["id"])
     except psycopg2.Error:
         logger.exception("Failed to save email preferences")
         raise HTTPException(status_code=500, detail="Failed to save email preferences")
     finally:
-        # The write committed inside set_daily_updates_enabled; this only ends
-        # the read transaction (or the aborted one after an error).
+        # The write committed inside change_daily_updates; this only ends the
+        # read transaction (or the aborted one after an error).
         conn.rollback()
     if verdict is None:
         raise HTTPException(status_code=404, detail="User not found")

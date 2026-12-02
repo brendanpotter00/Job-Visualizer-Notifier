@@ -27,6 +27,7 @@ from psycopg2.extras import Json
 
 from ..models import ApplyClickSurface
 from .enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
+from .posthog_client import capture_user_event
 from .saved_filters_service import (
     SavedFiltersRow,
     default_saved_filters,
@@ -310,6 +311,43 @@ def set_daily_updates_enabled(
             exc_info=True,
         )
         raise
+    return outcome
+
+
+# Who flipped the setting, as the PostHog event's ``source``: the Recent Jobs
+# switch (``PUT /api/users/email-preferences``) or the owner's CLI
+# (``python -m api.cli.email_digest_simulate resubscribe``). The unsubscribe
+# link's ``link`` / ``one_click`` are captured by ``routers/email.py``.
+DailyUpdatesSource = Literal["toggle", "cli"]
+
+
+def change_daily_updates(
+    conn: Connection,
+    user_id: str,
+    enabled: bool,
+    *,
+    distinct_id: str,
+    source: DailyUpdatesSource,
+) -> DailyUpdatesWrite:
+    """Set the user's daily updates and mirror a real change to PostHog. Commits.
+
+    The one path that turns the digest on or off from a setting, shared by the
+    Recent Jobs toggle and the owner's resubscribe CLI, so both stamp
+    ``daily_updates_changed_at`` (:func:`set_daily_updates_enabled`) and send
+    the same event. Only a ``"changed"`` write is captured, after it has
+    committed: ``email_resubscribed`` when ``enabled``, else
+    ``email_unsubscribed``, with ``{"source": source}``. ``distinct_id`` is
+    the person's provider subject. The capture never raises
+    (:func:`~.posthog_client.capture_user_event`); a driver error from the
+    write rolls back and re-raises, and nothing is captured.
+    """
+    outcome = set_daily_updates_enabled(conn, user_id, enabled)
+    if outcome == "changed":
+        capture_user_event(
+            "email_resubscribed" if enabled else "email_unsubscribed",
+            distinct_id,
+            {"source": source},
+        )
     return outcome
 
 
