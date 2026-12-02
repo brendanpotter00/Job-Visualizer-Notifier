@@ -73,7 +73,7 @@ describe('CuratedCompaniesPage', () => {
       refetch: vi.fn(),
     };
     renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Curated Companies' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Company List' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Stripe' })).toBeInTheDocument();
   });
 });

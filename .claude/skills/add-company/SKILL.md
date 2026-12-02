@@ -194,7 +194,7 @@ logos; use that skill.
 
 ## Step 4 — Curated blurb + accomplishment
 
-Every public company needs a Curated Companies description. Add the `id` to
+Every public company needs a Company List description. Add the `id` to
 `src/backend/api/data/company_profiles.json`:
 
 ```json

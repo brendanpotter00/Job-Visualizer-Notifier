@@ -263,7 +263,7 @@ export function NavigationDrawer({ open, onClose, drawerWidth, isMobile }: Navig
   };
 
   // Info group: divider + "INFO" caption above the supplementary tabs
-  // (Curated Companies, Give Feedback, Why This Was Built), separating them
+  // (Company List, Feedback, Why This Was Built), separating them
   // from the functional tabs above. Always rendered for every user — this
   // mirrors renderAdminGroup()'s layout but without the admin gating.
   const renderInfoGroup = () => {

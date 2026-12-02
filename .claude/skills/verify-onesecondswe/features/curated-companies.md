@@ -1,4 +1,4 @@
-# Curated Companies — `/curated-companies` (`ROUTES.CURATED_COMPANIES`)
+# Company List — `/curated-companies` (`ROUTES.CURATED_COMPANIES`)
 
 A searchable directory of every tracked company, with brand info. The public
 `GET /api/companies` payload that `list_companies` reads is the same one this page
@@ -16,7 +16,7 @@ Page: `src/frontend/src/pages/CuratedCompaniesPage/CuratedCompaniesPage.tsx`
 
 ## How to get to it (user POV)
 
-Sidebar (INFO group) "Curated Companies", route `/curated-companies`. Public.
+Sidebar (INFO group) "Company List", route `/curated-companies`. Public.
 
 ## Driving it with WebMCP
 
@@ -30,7 +30,7 @@ Sidebar (INFO group) "Curated Companies", route `/curated-companies`. Public.
   const hit = await call(page, 'list_companies', { query: 'apple' });
   // hit.companies.every(c => `${c.id} ${c.displayName}`.toLowerCase().includes('apple'))
   ```
-- **DOM assert:** the page heading is "Curated Companies"; the grid renders one card per
+- **DOM assert:** the page heading is "Company List"; the grid renders one card per
   company. Assert the rendered card count for a `query` matches `list_companies({ query })`'s
   length (this list is NOT virtualized, so a count assertion is fair here — unlike the
   Recent feed).

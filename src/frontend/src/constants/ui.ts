@@ -76,7 +76,7 @@ export const VIRTUAL_LIST_CONFIG = {
 
 /**
  * Configuration for incremental (infinite-scroll) rendering of a grid of large
- * cards whose data is already in memory (the Curated Companies grid).
+ * cards whose data is already in memory (the Company List grid).
  *
  * The data is fully loaded, so this is purely about how many cards we render at
  * once — not network loading. Batches are intentionally smaller than

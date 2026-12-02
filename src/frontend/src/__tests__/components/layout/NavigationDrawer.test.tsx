@@ -46,14 +46,14 @@ describe('NavigationDrawer', () => {
       expect(screen.getByText('Recent Job Postings')).toBeInTheDocument();
     });
 
-    it('renders the "Give Feedback" nav item', () => {
+    it('renders the "Feedback" nav item', () => {
       render(
         <MemoryRouter>
           <NavigationDrawer {...mockProps} />
         </MemoryRouter>
       );
 
-      expect(screen.getByText('Give Feedback')).toBeInTheDocument();
+      expect(screen.getByText('Feedback')).toBeInTheDocument();
       // The ThumbUp icon should be rendered alongside the label
       expect(screen.getByTestId('ThumbUpIcon')).toBeInTheDocument();
     });
@@ -80,8 +80,8 @@ describe('NavigationDrawer', () => {
 
       // The INFO caption separates the functional tabs from the info tabs.
       expect(screen.getByText('INFO')).toBeInTheDocument();
-      expect(screen.getByText('Curated Companies')).toBeInTheDocument();
-      expect(screen.getByText('Give Feedback')).toBeInTheDocument();
+      expect(screen.getByText('Company List')).toBeInTheDocument();
+      expect(screen.getByText('Feedback')).toBeInTheDocument();
       expect(screen.getByText('Why This Was Built')).toBeInTheDocument();
     });
 
@@ -159,7 +159,7 @@ describe('NavigationDrawer', () => {
       expect(companiesButton).toBeInTheDocument();
     });
 
-    it('navigates to /vote-features when the Give Feedback item is clicked', async () => {
+    it('navigates to /vote-features when the Feedback item is clicked', async () => {
       const user = userEvent.setup();
 
       render(
@@ -168,7 +168,7 @@ describe('NavigationDrawer', () => {
         </MemoryRouter>
       );
 
-      const voteButton = screen.getByText('Give Feedback').closest('div[role="button"]');
+      const voteButton = screen.getByText('Feedback').closest('div[role="button"]');
       expect(voteButton).toBeInTheDocument();
 
       await user.click(voteButton as Element);

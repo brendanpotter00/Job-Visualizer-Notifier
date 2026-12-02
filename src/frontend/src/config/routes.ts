@@ -148,12 +148,12 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = CUSTOM_COMPANIES_CONFIG.isE
 export const INFO_NAV_ITEMS = [
   {
     path: ROUTES.CURATED_COMPANIES,
-    label: 'Curated Companies',
+    label: 'Company List',
     icon: 'Business',
   },
   {
     path: ROUTES.VOTE_FEATURES,
-    label: 'Give Feedback',
+    label: 'Feedback',
     icon: 'ThumbUp',
   },
   {

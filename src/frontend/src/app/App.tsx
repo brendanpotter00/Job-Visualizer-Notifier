@@ -277,7 +277,7 @@ function AppContent() {
  * - /why - Why This Was Built page (about)
  * - /qa - QA page (scraper triggers, run history, debugging)
  * - /account - Account page (user profile management)
- * - /vote-features - Give Feedback page (feedback box + feature voting)
+ * - /vote-features - Feedback page (feedback box + feature voting)
  * - anything else - redirected to /
  */
 function App() {
