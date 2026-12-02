@@ -128,7 +128,12 @@ describe('RecentJobsFilters', () => {
       input === '/api/users/email-preferences'
         ? Promise.resolve(
             new Response(
-              JSON.stringify({ dailyUpdatesEnabled: true, verified: true, eligibleReason: null }),
+              JSON.stringify({
+                dailyUpdatesEnabled: true,
+                verified: true,
+                eligibleReason: null,
+                available: true,
+              }),
               { status: 200, headers: { 'content-type': 'application/json' } }
             )
           )
@@ -559,7 +564,9 @@ describe('RecentJobsFilters — Company type', () => {
     const level = screen.getByRole('combobox', { name: 'Level' });
     const companyType = screen.getByRole('combobox', { name: 'Company type' });
     const location = screen.getByRole('combobox', { name: 'Location' });
-    expect(level.compareDocumentPosition(companyType) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      level.compareDocumentPosition(companyType) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(
       companyType.compareDocumentPosition(location) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();

@@ -75,8 +75,12 @@ interface SavedPrefs {
  *
  * It is the same setting the digest's unsubscribe link turns off, so turning it
  * back on re-subscribes. While the setting loads the button keeps its space but
- * stays invisible (as the buttons before it do), so it never shows a guess and
- * the row never jumps.
+ * stays invisible (as the buttons before it do), so it never shows a guess.
+ *
+ * Behind the digest's feature flag: it renders only when the backend says the
+ * email is `available` to this reader (`EMAIL_DIGEST_ENABLED` on, or a test
+ * recipient). Anything else, a failed load included, renders nothing: a reader
+ * the flag leaves out never sees the button, an error or a Retry.
  *
  * Renders a fragment so each piece lands as its own item in the parent's
  * wrapping row.
@@ -94,7 +98,7 @@ export function DailyEmailButton({ sx }: { sx?: SxProps<Theme> }) {
     async (signal: AbortSignal) => fetchEmailPreferences(await getToken(), signal),
     [getToken]
   );
-  const { data, error, reload } = useFetchWithStatus<EmailPreferences>({
+  const { data, error } = useFetchWithStatus<EmailPreferences>({
     fetcher,
     deps: [savedSearchKey],
     skip: !signedIn,
@@ -111,18 +115,9 @@ export function DailyEmailButton({ sx }: { sx?: SxProps<Theme> }) {
   const prefs = saved && saved.basis === data ? saved.prefs : data;
   const sxList = Array.isArray(sx) ? sx : [sx];
 
-  if (!prefs && error) {
-    return (
-      <>
-        <Box role="alert" sx={{ ...NOTE_SX, color: 'error.main' }}>
-          Couldn&apos;t load your daily email setting.
-        </Box>
-        <Button variant="outlined" size="small" onClick={reload} sx={sx}>
-          Retry
-        </Button>
-      </>
-    );
-  }
+  // Fails closed: not available to this reader, or the setting would not load
+  // (the flag is unknown, so it might not be).
+  if ((!prefs && error) || (prefs && !prefs.available)) return null;
 
   const on = pending ?? prefs?.dailyUpdatesEnabled ?? false;
   const missing = on && prefs?.eligibleReason ? MISSING_LINE[prefs.eligibleReason] : undefined;

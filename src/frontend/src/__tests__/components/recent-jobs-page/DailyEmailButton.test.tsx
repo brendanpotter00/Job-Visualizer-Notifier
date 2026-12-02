@@ -44,13 +44,21 @@ interface Prefs {
   dailyUpdatesEnabled: boolean;
   verified: boolean;
   eligibleReason: string | null;
+  available?: boolean;
 }
 
-const ON: Prefs = { dailyUpdatesEnabled: true, verified: true, eligibleReason: null };
+/** `available`: the backend's flag gate for this reader (flag on, or a test recipient). */
+const ON: Prefs = {
+  dailyUpdatesEnabled: true,
+  verified: true,
+  eligibleReason: null,
+  available: true,
+};
 const OFF: Prefs = {
   dailyUpdatesEnabled: false,
   verified: true,
   eligibleReason: 'daily_updates_off',
+  available: true,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -71,6 +79,7 @@ function serve({
         dailyUpdatesEnabled: body.dailyUpdatesEnabled,
         verified: true,
         eligibleReason: body.dailyUpdatesEnabled ? null : 'daily_updates_off',
+        available: true,
       })
     ),
 }: {
@@ -256,6 +265,7 @@ describe('DailyEmailButton', () => {
                 dailyUpdatesEnabled: body.dailyUpdatesEnabled,
                 verified: true,
                 eligibleReason: null,
+                available: true,
               })
         ),
     });
@@ -302,10 +312,7 @@ describe('DailyEmailButton', () => {
   it('drops the missing line while the email is off', async () => {
     serve({
       get: () => Promise.resolve(json({ ...ON, eligibleReason: 'no_saved_filters' })),
-      put: () =>
-        Promise.resolve(
-          json({ dailyUpdatesEnabled: false, verified: true, eligibleReason: 'daily_updates_off' })
-        ),
+      put: () => Promise.resolve(json({ ...OFF })),
     });
     renderWithProviders(<DailyEmailButton />);
     const toggle = await findButton();
@@ -334,24 +341,42 @@ describe('DailyEmailButton', () => {
     expect(prefsCalls('GET')).toHaveLength(2);
   });
 
-  it('says so with a retry when the setting cannot be loaded', async () => {
-    let fail = true;
-    serve({
-      get: () => Promise.resolve(fail ? json({ detail: 'down' }, 503) : json(ON)),
-    });
+  it('renders nothing when the setting cannot be loaded (the flag is unknown)', async () => {
+    serve({ get: () => Promise.resolve(json({ detail: 'down' }, 503)) });
     renderWithProviders(<DailyEmailButton />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't load your daily email setting."
+    await waitFor(() => expect(prefsCalls('GET')).toHaveLength(1));
+    await waitFor(() =>
+      // No button at all, not even the invisible one held while it loads.
+      expect(screen.queryByRole('button', { hidden: true })).not.toBeInTheDocument()
     );
-    expect(
-      screen.queryByRole('button', { name: /Email me new matches|Emailing you daily/ })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+});
 
-    fail = false;
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+describe('DailyEmailButton behind the feature flag', () => {
+  it.each([
+    ['the flag leaves this reader out', { ...ON, available: false }],
+    [
+      'an older backend leaves `available` out',
+      { dailyUpdatesEnabled: true, verified: true, eligibleReason: null },
+    ],
+  ])('renders nothing when %s', async (_why, body) => {
+    serve({ get: () => Promise.resolve(json(body)) });
+    renderWithProviders(<DailyEmailButton />);
+
+    await waitFor(() => expect(prefsCalls('GET')).toHaveLength(1));
+    await waitFor(() =>
+      // No button at all, not even the invisible one held while it loads.
+      expect(screen.queryByRole('button', { hidden: true })).not.toBeInTheDocument()
+    );
+  });
+
+  it('shows the button to a reader it is available to', async () => {
+    serve({ get: () => Promise.resolve(json(ON)) });
+    renderWithProviders(<DailyEmailButton />);
 
     expectOn(await findButton());
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
