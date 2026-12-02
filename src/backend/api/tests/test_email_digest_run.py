@@ -520,8 +520,8 @@ def test_a_job_committed_after_the_last_selection_still_arrives_exactly_once(
 
     second = _sends(db_conn)[-1]
     assert _send_jobs(db_conn, second["id"]) == ["day2", "lagged"]
-    # The email still says "new since" yesterday's digest, not the overlap.
-    assert "New since yesterday at 5pm CT." in sender.sent[-1]["text"]
+    # The preview line still says "new since" yesterday's digest, not the overlap.
+    assert "new since yesterday at 5pm CT." in sender.sent[-1]["html"]
 
     # Day 3: the lagged job (inside the overlap again) is never sent twice.
     day3 = tomorrow + timedelta(days=1)

@@ -312,12 +312,48 @@ def test_footer_copy_is_the_approved_text_and_has_no_postal_line():
     assert "CAN-SPAM" not in rendered.html
 
 
+def _chips(rendered) -> list[str]:
+    """The header pills, in order (each is a <span> with the chip style)."""
+    return re.findall(r'<span style="display:inline-block;[^"]*">([^<]*)</span>', rendered.html)
+
+
+def test_no_new_since_line_under_the_headline():
+    """Removed at the owner's request (2026-12-02): the headline stands alone.
+    The window still shows in the inbox preview line."""
+    rendered = _render([_job("1"), _job("2")])
+    assert "New since" not in rendered.html
+    assert "New since" not in rendered.text
+    assert rendered.preheader.endswith("new since yesterday at 5pm CT.")
+
+
+def test_the_header_shows_at_most_four_pills_counting_the_more_pill():
+    filters = _filters(
+        categories=["software_engineering", "product_manager"],
+        subcategories=["backend", "full_stack", "ai_engineering", "devops_sre"],
+        locations=["San Francisco, CA"],
+    )
+    rendered = _render([_job("1"), _job("2")], filters=filters)
+    assert _chips(rendered) == [
+        "Software Engineering",
+        "Product Manager",
+        "Backend",
+        "+4 more",
+    ]
+    assert "+4 more" in rendered.text
+
+
+def test_four_filters_fit_without_a_more_pill():
+    filters = _filters(categories=["software_engineering"], subcategories=["backend", "full_stack", "ai_engineering"])
+    chips = _chips(_render([_job("1"), _job("2")], filters=filters))
+    assert len(chips) == 4
+    assert not any(chip.endswith(" more") for chip in chips)
+
+
 def test_a_job_row_shows_company_location_age_level_and_specialty():
     rendered = _render([_job("1"), _job("2", posted_at=NOW - timedelta(days=2))])
     assert "OpenAI · San Francisco, CA" in rendered.html
     assert "3h ago · Mid · Backend" in rendered.html
     assert "2d ago · Mid · Backend" in rendered.html
-    assert "New since yesterday at 5pm CT." in rendered.html
     # The header chips are the filters the email was built from.
     for chip in ("Software Engineering", "Backend"):
         assert f">{chip}</span>" in rendered.html

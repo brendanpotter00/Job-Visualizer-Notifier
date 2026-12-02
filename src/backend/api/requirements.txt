@@ -20,7 +20,11 @@ soupsieve>=2.8.4
 # ported from the enricher, which pins the same floor.
 html2text>=2024.2.26
 anthropic>=0.107.0,<1.0.0
-posthog>=6.0.0
+# Pinned exactly (2026-12-02): prod ran 8.4.0 and its server events landed in
+# PostHog; the 2026-12-02 deploy resolved 8.9.1 and from then on NO server-side
+# event arrived (user_visited, job_apply_clicked, the digest's events), with no
+# error logged. Bump only after checking a deploy's events reach PostHog.
+posthog==8.4.0
 # Stripe billing (services/billing_service.py). Pinned to a major: the webhook
 # parser and StripeClient.v1 shapes it relies on change across majors.
 stripe>=17.0.0,<18.0.0
