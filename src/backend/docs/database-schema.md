@@ -469,7 +469,7 @@ The three seeded facet dimensions behind `GET /api/jobs/facets`. Tiny, and they 
 labels, ordering and hierarchy stay DATA-driven — a taxonomy change ships as a migration,
 not a frontend redeploy.
 
-- **`job_categories`** — `slug` PK, `label`, `sort_order`. Six rows.
+- **`job_categories`** — `slug` PK, `label`, `sort_order`. Seven rows (`design` added by `3aefc179b7a2`).
   `job_listings.enrichment_category` is a real FK onto it. `project_manager` was retired by
   `retire_project_manager_category`: it had been seeded here and listed in
   `enrichment_writer.CATEGORY_SLUGS` while being ABSENT from the enricher's own
@@ -480,12 +480,12 @@ not a frontend redeploy.
   "entry ⊇ new_grad" derivable from data on both sides.
 - **`job_subcategories`** — `slug` PK, `label`, `parent_slug` (FK → `job_categories.slug`,
   NOT NULL: the category the row belongs to), `sort_order` (one dense order, grouped by
-  category). 40 rows: Software Engineering 19, Hardware 8, Growth 4, Business Ops 9
-  (`0b546c556b05`, which split `finance_accounting` into `finance` and `accounting`;
+  category). 42 rows: Software Engineering 19, Hardware 8, Design 2, Growth 4, Business
+  Ops 9 (`3aefc179b7a2`, which added `design` with `product_design` and `ux_research`;
   must equal `enrichment_writer.SUBCATEGORIES_BY_CATEGORY`).
   ⚠ **`parent_slug` here is a GROUPING edge, not an expansion edge**, and must never be fed
   into the level-expansion builder — doing so would turn one category selection into all
-  of its subcategories. Deliberately unindexed (40 rows). Seeding it is what makes the
+  of its subcategories. Deliberately unindexed (42 rows). Seeding it is what makes the
   public dropdown options appear, so a seed is a user-visible publish.
 
 ### `company_categories` / `company_category_members`
