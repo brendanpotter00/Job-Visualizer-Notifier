@@ -154,7 +154,6 @@ describe('RecentJobsFilters', () => {
                 dailyUpdatesEnabled: true,
                 verified: true,
                 eligibleReason: null,
-                available: true,
               }),
               { status: 200, headers: { 'content-type': 'application/json' } }
             )

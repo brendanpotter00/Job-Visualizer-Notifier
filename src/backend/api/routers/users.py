@@ -411,7 +411,6 @@ def _email_preferences_response(verdict: EligibilityVerdict) -> EmailPreferences
         daily_updates_enabled=verdict.daily_updates_enabled,
         verified=verdict.verified,
         eligible_reason=verdict.eligible_reason,
-        available=verdict.may_send,
     )
 
 

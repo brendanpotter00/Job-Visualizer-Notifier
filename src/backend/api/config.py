@@ -314,12 +314,12 @@ class Settings(BaseSettings):
     # Email digest (docs/implementations/emailDigest/PLAN.md §2). A daily email
     # of new jobs that match a user's saved filters.
     #
-    # The feature flag (D7). OFF (default) means the digest goes ONLY to the
-    # addresses in email_digest_test_recipients; an empty list then reaches
-    # nobody. ON means everyone eligible. A typo'd env var NAME is dropped by
-    # ``extra="ignore"`` and this stays False, so the mistake fails closed.
-    email_digest_enabled: bool = False
-    # Comma-separated addresses that get the digest while the flag is off.
+    # The digest goes to everyone eligible. The launch flag EMAIL_DIGEST_ENABLED
+    # was removed on 2026-12-02 once the digest was live for everyone.
+    #
+    # Comma-separated addresses the owner's prod CLI
+    # (``python -m api.cli.email_digest_simulate``) may act on, and nothing else:
+    # the CLI refuses every other account. It does not limit the daily run.
     # Compared lower-cased; read it through ``email_digest_test_recipient_set``.
     # Never commit a real address here; it is set in Railway.
     email_digest_test_recipients: str = ""
@@ -365,16 +365,6 @@ class Settings(BaseSettings):
             for address in self.email_digest_test_recipients.split(",")
             if address.strip()
         )
-
-    def email_digest_may_send_to(self, email: str) -> bool:
-        """The D7 gate: may the digest go to ``email`` at all?
-
-        With the flag on, yes (every other rule is the caller's). With it off,
-        only a test recipient, compared case-insensitively.
-        """
-        if self.email_digest_enabled:
-            return True
-        return email.strip().lower() in self.email_digest_test_recipient_set
 
     @property
     def email_sending_configured(self) -> bool:

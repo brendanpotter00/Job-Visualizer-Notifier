@@ -179,9 +179,8 @@ export function RecentJobsFilters() {
           <RecentJobsFiltersSkeleton />
         )}
 
-        {/* Signed in, three buttons: save, reset / clear, and the daily email
-            (it emails the default search the first one saves). The third shows
-            only where the email's feature flag lets it; elsewhere there are two.
+        {/* Signed in, always three buttons: save, reset / clear, and the daily
+            email (it emails the default search the first one saves).
             Wraps on a phone: an error beside the buttons drops to the next line
             instead of squeezing them. */}
         <Stack

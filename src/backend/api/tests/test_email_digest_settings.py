@@ -1,4 +1,4 @@
-"""Email digest settings (PLAN §2): env names, defaults, and the D7 gate.
+"""Email digest settings (PLAN §2): env names and defaults.
 
 ``extra="ignore"`` drops an env var whose name is wrong without a word, so the
 names are pinned here by setting each one and reading it back.
@@ -11,7 +11,6 @@ import pytest
 from api.config import Settings
 
 _ENV_NAMES = (
-    "EMAIL_DIGEST_ENABLED",
     "EMAIL_DIGEST_TEST_RECIPIENTS",
     "RESEND_API_KEY",
     "RESEND_WEBHOOK_SECRET",
@@ -32,9 +31,8 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     return monkeypatch
 
 
-def test_defaults_keep_the_digest_off_and_unconfigured(clean_env):
+def test_defaults_leave_the_digest_unconfigured(clean_env):
     s = Settings(_env_file=None)
-    assert s.email_digest_enabled is False
     assert s.email_digest_test_recipients == ""
     assert s.email_digest_test_recipient_set == frozenset()
     assert s.resend_api_key is None
@@ -52,7 +50,6 @@ def test_defaults_keep_the_digest_off_and_unconfigured(clean_env):
 
 def test_every_setting_is_read_from_its_env_var(clean_env):
     values = {
-        "EMAIL_DIGEST_ENABLED": "true",
         "EMAIL_DIGEST_TEST_RECIPIENTS": "a@example.com",
         "RESEND_API_KEY": "re_test_key",
         "RESEND_WEBHOOK_SECRET": "whsec_test",
@@ -67,7 +64,6 @@ def test_every_setting_is_read_from_its_env_var(clean_env):
     for name, value in values.items():
         clean_env.setenv(name, value)
     s = Settings(_env_file=None)
-    assert s.email_digest_enabled is True
     assert s.email_digest_test_recipients == "a@example.com"
     assert s.resend_api_key == "re_test_key"
     assert s.resend_webhook_secret == "whsec_test"
@@ -88,24 +84,9 @@ def test_test_recipients_are_trimmed_lower_cased_and_blank_entries_dropped(clean
     )
 
 
-def test_flag_off_with_no_test_recipients_reaches_nobody(clean_env):
-    s = Settings(_env_file=None)
-    assert s.email_digest_may_send_to("anyone@example.com") is False
-
-
-def test_flag_off_reaches_only_the_test_recipients(clean_env):
-    clean_env.setenv("EMAIL_DIGEST_TEST_RECIPIENTS", "owner@example.com")
-    s = Settings(_env_file=None)
-    assert s.email_digest_may_send_to("owner@example.com") is True
-    assert s.email_digest_may_send_to(" OWNER@example.com ") is True
-    assert s.email_digest_may_send_to("someone-else@example.com") is False
-
-
-def test_flag_on_reaches_everyone(clean_env):
-    clean_env.setenv("EMAIL_DIGEST_ENABLED", "true")
-    clean_env.setenv("EMAIL_DIGEST_TEST_RECIPIENTS", "owner@example.com")
-    s = Settings(_env_file=None)
-    assert s.email_digest_may_send_to("someone-else@example.com") is True
+def test_an_empty_test_recipient_list_is_an_empty_set(clean_env):
+    clean_env.setenv("EMAIL_DIGEST_TEST_RECIPIENTS", "")
+    assert Settings(_env_file=None).email_digest_test_recipient_set == frozenset()
 
 
 @pytest.mark.parametrize(

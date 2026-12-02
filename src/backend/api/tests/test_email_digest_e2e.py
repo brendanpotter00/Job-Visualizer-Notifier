@@ -234,14 +234,13 @@ def webhook_secret() -> str:
 def digest_env(
     monkeypatch: pytest.MonkeyPatch, db_conn, clean_tables, webhook_secret: str
 ) -> Iterator[None]:
-    """Sending configured with throwaway secrets; flag ON unless a test turns it off."""
+    """Sending configured with throwaway secrets."""
     monkeypatch.setattr(settings, "database_url", TEST_DB_URL)
     monkeypatch.setattr(settings, "public_site_url", SITE)
     monkeypatch.setattr(settings, "email_from", FROM)
     monkeypatch.setattr(settings, "email_link_secret", secrets.token_urlsafe(32))
     monkeypatch.setattr(settings, "resend_api_key", "re_e2e_" + secrets.token_hex(12))
     monkeypatch.setattr(settings, "resend_webhook_secret", webhook_secret)
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
     monkeypatch.setattr(settings, "email_digest_test_recipients", "")
     # PLAN §2's numbers, pinned so a developer's .env cannot move the oracle.
     monkeypatch.setattr(settings, "email_digest_min_confidence", 0.9)
@@ -658,7 +657,7 @@ def test_an_eligible_reader_gets_exactly_the_jobs_the_send_rules_allow(
 
 
 # ======================================================================
-# 2. The EMAIL_DIGEST_ENABLED flag (D7)
+# 2. Every eligible reader is mailed
 # ======================================================================
 
 
@@ -670,46 +669,10 @@ def _two_new_jobs(conn, day: date, prefix: str = "job") -> list[str]:
     ]
 
 
-def test_flag_off_mails_only_the_test_recipients(
+def test_every_eligible_reader_is_mailed(
     db_conn, seed_taxonomy, resend_api, monkeypatch
 ):
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
-    # Comma-separated, compared lower-cased (PLAN §2).
-    monkeypatch.setattr(
-        settings, "email_digest_test_recipients", " Owner@Example.com , qa@example.com"
-    )
-    yesterday = _five_pm(DAY1) - timedelta(days=1)
-    _user(db_conn, "owner@example.com", last_visit_at=yesterday)
-    _user(db_conn, "reader@example.com", last_visit_at=yesterday)
-    # A test recipient who fails D1 (inactive): the flag narrows, never widens.
-    _user(db_conn, "qa@example.com", last_visit_at=_five_pm(DAY1) - timedelta(days=90))
-    _two_new_jobs(db_conn, DAY1)
-
-    _run_5pm(DAY1)
-
-    assert resend_api.recipients == ["owner@example.com"]
-    assert [send["to_email"] for send in _sends(db_conn)] == ["owner@example.com"]
-
-
-def test_flag_off_with_no_test_recipients_mails_nobody(
-    db_conn, seed_taxonomy, resend_api, monkeypatch
-):
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
-    monkeypatch.setattr(settings, "email_digest_test_recipients", "")
-    yesterday = _five_pm(DAY1) - timedelta(days=1)
-    _user(db_conn, "owner@example.com", last_visit_at=yesterday)
-    _user(db_conn, "reader@example.com", last_visit_at=yesterday)
-    _two_new_jobs(db_conn, DAY1)
-
-    _run_5pm(DAY1)
-
-    assert resend_api.requests == []
-    assert _sends(db_conn) == []
-
-
-def test_flag_on_mails_every_eligible_reader(db_conn, seed_taxonomy, resend_api, monkeypatch):
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
-    # Ignored while the flag is on.
+    # Only the owner's prod CLI reads the test-recipient list; the run ignores it.
     monkeypatch.setattr(settings, "email_digest_test_recipients", "owner@example.com")
     yesterday = _five_pm(DAY1) - timedelta(days=1)
     _user(db_conn, "owner@example.com", auth0_id="google|1001", last_visit_at=yesterday)

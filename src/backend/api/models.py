@@ -246,17 +246,10 @@ class EmailPreferencesResponse(BaseModel):
     ``None`` when the account meets every D1 rule, otherwise the FIRST failing
     one, in this order: ``daily_updates_off``, ``email_not_verified``,
     ``no_saved_filters``, ``inactive``, ``suppressed``
-    (``email_digest_selection.ELIGIBILITY_REASONS``). It ignores the
-    ``EMAIL_DIGEST_ENABLED`` / test-recipient gate and whether any job matches
-    today: neither is something the reader can act on. A plain string, not a
+    (``email_digest_selection.ELIGIBILITY_REASONS``). It ignores whether any
+    job matches today, which the reader can't act on. A plain string, not a
     Literal, so a reason added later reaches the SPA as "some other reason"
     instead of failing the response.
-
-    ``available`` IS that gate: ``EMAIL_DIGEST_ENABLED`` is on, or the caller's
-    address is in ``EMAIL_DIGEST_TEST_RECIPIENTS``. The Recent Jobs button shows
-    only when it is true, so while the flag is off only the test recipients see
-    it. It hides the button; it does not refuse the PUT (a saved ``true`` sends
-    nothing until the flag lets it).
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -264,7 +257,6 @@ class EmailPreferencesResponse(BaseModel):
     daily_updates_enabled: bool
     verified: bool
     eligible_reason: str | None
-    available: bool
 
 
 class EmailPreferencesUpdateRequest(BaseModel):
@@ -2356,7 +2348,7 @@ class AdminEmailDigestFilters(BaseModel):
 class AdminEmailDigestPreviewResponse(BaseModel):
     """GET /api/admin/email-digest/preview: one user's digest, dry run.
 
-    ``eligible`` is every D1 rule AND the D7 flag gate (``may_send``);
+    ``eligible`` is every D1 rule (``meets_rules``, kept as its own field);
     ``reasons`` lists every failing D1 rule in contract order. ``matched`` is
     the newest jobs before the confidence bar, ``cleared`` the ones the email
     would list; both counts cover the whole window. ``would_send`` also needs
@@ -2370,7 +2362,6 @@ class AdminEmailDigestPreviewResponse(BaseModel):
     email: str
     eligible: bool
     meets_rules: bool
-    may_send: bool
     reasons: list[str]
     eligible_reason: str | None = None
     verified: bool

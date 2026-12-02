@@ -60,7 +60,7 @@ const PROXIED_ROUTES = [
   'settings/:key', // PUT — flip one allowlisted key
   // email digest (PLAN §3, §9). stats feeds the "Email clicks" section of Admin ·
   // Users. send-test only ever emails the stored address of the calling admin;
-  // run-now runs the digest of the day as the 5pm task would (D7 flag included)
+  // run-now runs the digest of the day as the 5pm task would
   // and does nothing once that run exists.
   'email-digest/stats', // GET — days query param (1-365), reads only
   'email-digest/preview', // GET — user_id query param, dry run, writes nothing
