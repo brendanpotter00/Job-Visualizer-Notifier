@@ -11,7 +11,11 @@ import {
 } from '../../../features/filters/slices/recentJobsFiltersSlice';
 import { SubcategoryRevealProvider } from '../../../features/settings/subcategoryReveal';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
-import { FALLBACK_CATEGORIES, FALLBACK_LEVELS } from '../../../constants/enrichment';
+import {
+  FALLBACK_CATEGORIES,
+  FALLBACK_LEVELS,
+  FALLBACK_SUBCATEGORIES,
+} from '../../../constants/enrichment';
 
 const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 
@@ -524,6 +528,50 @@ describe('RecentJobsFilters — the subcategory tree', () => {
     // Ticking SWE reveals nothing: with the flag off there is nothing to reveal.
     await user.click(within(listbox).getByRole('option', { name: 'Software Engineering' }));
     expect(within(listbox).queryByRole('option', { name: /Backend/ })).toBeNull();
+  });
+
+  it('(e) offers Design with its two specialties, right after Product Manager', async () => {
+    // The whole catalog, as the backend serves it (the fallback constants are
+    // pinned to taxonomy.json, which is pinned to get_facets).
+    const store = await seedRecentStore();
+    await store.dispatch(
+      jobsApi.util.upsertQueryData('getFacets', undefined, {
+        categories: FALLBACK_CATEGORIES,
+        levels: FALLBACK_LEVELS,
+        subcategories: FALLBACK_SUBCATEGORIES,
+      })
+    );
+    await store.dispatch(
+      jobsApi.util.upsertQueryData('getPublicSettings', undefined, {
+        sweSubcategoriesEnabled: true,
+      })
+    );
+    const user = userEvent.setup();
+    renderBar(store);
+
+    await user.click(screen.getByRole('combobox', { name: 'Job Category' }));
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).queryByRole('option', { name: 'Product & UI Design' })).toBeNull();
+
+    const design = within(listbox).getByRole('option', { name: 'Design, 2 specialties' });
+    expect(within(design).getByTestId('facet-tree-chevron')).toBeInTheDocument();
+    await user.click(design);
+
+    const rows = within(listbox)
+      .getAllByRole('option')
+      .map((row) => row.textContent ?? '');
+    const at = rows.indexOf('Design, 2 specialties');
+    expect(rows[at - 1]).toBe('Product Manager');
+    expect(rows.slice(at + 1, at + 4)).toEqual([
+      'Product & UI Design',
+      'UX Research',
+      'Data Scientist',
+    ]);
+
+    await user.click(within(listbox).getByRole('option', { name: 'UX Research' }));
+    const filters = store.getState().recentJobsFilters.filters;
+    expect(filters.category).toEqual(['design']);
+    expect(filters.subcategory).toEqual(['ux_research']);
   });
 
   it('shows NO chevron when the flag is ON but the facets catalog is empty', async () => {

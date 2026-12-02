@@ -33,16 +33,18 @@ logger = logging.getLogger(__name__)
 # out-of-enum value is nulled (never fails the row) so a taxonomy drift degrades
 # to "unlabelled", not a dropped write.
 #
-# SIX categories, not seven: `project_manager` was retired by the
-# `retire_project_manager_category` migration. It had been an orphan — seeded in
-# the dimension and listed here, but ABSENT from the enricher's own
+# SEVEN categories. `project_manager` was retired by the
+# `retire_project_manager_category` migration: it had been an orphan, seeded in
+# the dimension and listed here but ABSENT from the enricher's own
 # `taxonomy.CATEGORIES` for months, which nothing caught because every guard was
-# intra-repo. Do not re-add it without re-adding it there too.
+# intra-repo. `design` was added by the `add_design_category` migration (Decider
+# rubric r6): people who design the product without shipping production code.
 CATEGORY_SLUGS = frozenset(
     {
         "software_engineering",
         "hardware_engineer",
         "product_manager",
+        "design",
         "data_scientist",
         "growth",
         "business_ops",
@@ -88,7 +90,7 @@ LEGACY_CATEGORY_SLUGS: frozenset[str] = frozenset()
 # (`api/data/decider_rubric.json`). `TestTaxonomyParity` and
 # `test_taxonomy_artifact.py` assert that.
 #
-# Four categories have subcategories; `product_manager` and `data_scientist`
+# Five categories have subcategories; `product_manager` and `data_scientist`
 # have none, so a job in either may not carry any (the parent constraint an
 # array column has no FK to express — enforced here or nowhere).
 #
@@ -129,6 +131,12 @@ SUBCATEGORIES_BY_CATEGORY: Mapping[str, frozenset[str]] = MappingProxyType(
                 "silicon_design",
                 "silicon_verification",
                 "systems_engineering",
+            }
+        ),
+        "design": frozenset(
+            {
+                "product_design",
+                "ux_research",
             }
         ),
         "growth": frozenset(

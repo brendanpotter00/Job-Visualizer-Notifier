@@ -1,17 +1,18 @@
 {
-  "version": "r5",
+  "version": "r6",
   "model": "pplx-decider-v1.3",
   "design": "one_call",
   "second_subcategory_min_p": 0.25,
   "shared": {
     "category": {
-      "instructions": "Pick the role's primary function: what the person is hired to produce day to day. Read the responsibilities, not just the title or the company's industry. Anyone whose main job is writing production code is software_engineering, whatever team they sit on: firmware and driver engineers, security engineers, forward-deployed engineers, AI research scientists and research engineers, and applied scientists. Program, project and TPM roles are business_ops. Solutions, sales and customer engineers who demo, scope or advise are business_ops. Support roles that troubleshoot tickets are business_ops; support roles that ship code are software_engineering. A manager's category is the discipline they manage. 'Member of Technical Staff' is a house title: decide by its qualifier and body.",
+      "instructions": "Pick the role's primary function: what the person is hired to produce day to day. Read the responsibilities, not just the title or industry. Anyone whose main job is writing production code is software_engineering, whatever team they sit on. Program, project and TPM roles are business_ops. Solutions, sales and customer engineers who demo, scope or advise are business_ops. Support roles that troubleshoot tickets are business_ops; support roles that ship code are software_engineering. A manager's category is the discipline they manage. 'Member of Technical Staff' is a house title: decide by its qualifier and body.",
       "criteria": {
         "software_engineering": "Writes and ships production code: software, backend, frontend, full-stack, mobile, platform, infrastructure, SRE, security, data and ML engineers; firmware, embedded and driver engineers; forward-deployed engineers; AI research scientists and engineers; applied scientists; their managers.",
         "hardware_engineer": "Designs, builds, tests or manufactures physical hardware: electrical, mechanical, silicon design and verification, RF, systems integration, hardware test, manufacturing and process engineering; their managers. Not firmware or software.",
         "product_manager": "Owns product direction, deciding what gets built and why: product managers, product owners, technical and growth PMs.",
         "data_scientist": "Analysis, statistics and modelling that is not AI research: product analytics, experimentation and decision science, quantitative research in finance, domain science, data scientists including ML-titled ones.",
         "growth": "Marketing and communications: demand gen, field and event marketing, product marketing, brand, content, PR, community, social, performance, lifecycle, CRM and SEO.",
+        "design": "Product, UI, UX and interaction designers and UX researchers who don't ship production code. Not brand or marketing designers.",
         "business_ops": "Everything else: sales, customer success and support, solutions and sales engineers, program and project management, legal, compliance, risk, finance, supply chain, procurement, recruiting, HR, operations, analysts who report without production code, technicians and facilities staff."
       }
     },
@@ -91,6 +92,14 @@
         "product_marketing": "Product marketing: positioning, messaging, launches, competitive and customer marketing.",
         "brand_content_comms": "Brand, content, communications, PR, community, social, creative and brand design.",
         "performance_lifecycle": "Performance and paid marketing, lifecycle, CRM, email, SEO, user acquisition, conversion."
+      }
+    },
+    "design": {
+      "instructions": "Assume the role is design. Which kind of design work is it? Product, UI, UX, interaction and visual product designers are product_design; user and UX researchers, qualitative or quantitative, are ux_research. A leader over both is none.",
+      "criteria": {
+        "none": "A design leader over both kinds of work, or a role the posting doesn't place.",
+        "product_design": "Designs the screens, flows and design systems people use: product, UI, UX, interaction and visual product design.",
+        "ux_research": "Studies what users need and do: user and UX research, usability studies, qualitative or quantitative."
       }
     }
   }

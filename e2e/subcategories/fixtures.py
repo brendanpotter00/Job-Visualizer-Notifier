@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-#: The 40 slugs by parent category, exactly as
+#: The 42 slugs by parent category, exactly as
 #: `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` holds them.
 #: Re-declared rather than imported ON PURPOSE: a gate that reads the taxonomy
 #: out of the code it is gating cannot notice the code dropping a slug. The
@@ -70,6 +70,10 @@ EXPECTED_SUBCATEGORIES_BY_CATEGORY = {
         "silicon_design",
         "silicon_verification",
         "systems_engineering",
+    ],
+    "design": [
+        "product_design",
+        "ux_research",
     ],
     "growth": [
         "brand_content_comms",

@@ -17,7 +17,7 @@ import { FacetValueChips } from './FacetValueChips.tsx';
 /**
  * Cap on the open menu's height.
  *
- * With every parent unticked the menu is just the six category rows, the same
+ * With every parent unticked the menu is just the seven category rows, the same
  * as the flat `FacetMultiSelect`, which has no cap because six rows fit
  * anywhere (measured at 316px, 50px a row, on a phone and a laptop alike, so
  * neither cap is reached). The cap only matters once a parent is OPEN: ticking
@@ -55,7 +55,7 @@ export interface FacetTreeMultiSelectProps {
 
 /**
  * Two-level multi-select checkbox dropdown for the enrichment category facet
- * and its subcategory children (four of the six categories have them), fed by
+ * and its subcategory children (five of the seven categories have them), fed by
  * GET /api/jobs/facets.
  *
  * A SIBLING of `FacetMultiSelect`, deliberately not a mode on it.
@@ -72,7 +72,7 @@ export interface FacetTreeMultiSelectProps {
  *   unticked the menu shows just the parent rows. Ticking it shows its children
  *   as indented rows right under it, and opening the menu with it already
  *   ticked (from saved filters, say) shows them straight away. Software
- *   Engineering, Hardware, Growth and Business Ops have children; nothing here
+ *   Engineering, Hardware, Design, Growth and Business Ops have children; nothing here
  *   is specific to any of them.
  * - Unticking a parent unticks it, CLEARS its ticked children and hides them,
  *   all in ONE emit. This replaced a rule where the first click only cleared

@@ -26,7 +26,7 @@ IT IS GENERATED, NOT HAND-TYPED. The inputs are the migration seeds and
 independent copy of the taxonomy — the precise failure it exists to prevent.
 
 Subcategories (slug, label, sort order, parent) come from the newest seed's
-``SUBCATEGORY_ROWS`` (``0b546c556b05``, the whole dimension), and must match
+``SUBCATEGORY_ROWS`` (``3aefc179b7a2``, the whole dimension), and must match
 ``enrichment_writer.SUBCATEGORIES_BY_CATEGORY`` slug-for-slug and
 parent-for-parent; ``build_artifact`` raises otherwise.
 """
@@ -69,13 +69,17 @@ def build_artifact() -> dict[str, Any]:
     seed = _load_migration("*add_enrichment_tables*.py")
     intern = _load_migration("*add_intern_level*.py")
     retire = _load_migration("*retire_project_manager_category*.py")
+    design = _load_migration("*add_design_category*.py")
 
+    # Categories = the base seed, minus REMOVED_CATEGORIES, plus ADDED_CATEGORIES,
+    # in sort order.
     removed = set(retire.REMOVED_CATEGORIES)
     categories = [
         {"slug": slug, "label": label, "sort_order": order, "parent_slug": None}
-        for slug, label, order in seed.CATEGORY_SEED
+        for slug, label, order in list(seed.CATEGORY_SEED) + list(design.ADDED_CATEGORIES)
         if slug not in removed
     ]
+    categories.sort(key=lambda row: row["sort_order"])
 
     reranked = dict(getattr(intern, "_RERANK", {}))
     levels = [
@@ -89,7 +93,7 @@ def build_artifact() -> dict[str, Any]:
     ]
     levels.sort(key=lambda row: row["sort_order"])
 
-    subcategory_seed = _load_migration("*split_finance_accounting*.py")
+    subcategory_seed = design  # the newest seed holds the whole dimension
     subcategories = [
         {"slug": slug, "label": label, "sort_order": order, "parent_slug": parent}
         for slug, label, order, parent in sorted(

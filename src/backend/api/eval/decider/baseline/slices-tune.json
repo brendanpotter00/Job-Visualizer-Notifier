@@ -1,7 +1,7 @@
 {
   "split": "tune",
-  "manager_slice_n": 70,
-  "manager_slice_level_accuracy": 0.9857,
+  "manager_slice_n": 71,
+  "manager_slice_level_accuracy": 0.9859,
   "ic_manager_n": 33,
   "ic_manager_false_manager_rate": 0.0,
   "ic_manager_any_n": 50,
@@ -19,7 +19,7 @@
       "title": "Senior Manager, User Acquisition – Paid Social",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8946266785237977
+      "pred_conf": 0.9007302164824559
     }
   ],
   "ic_manager_any_misses": [
@@ -27,7 +27,7 @@
       "title": "Senior Manager, Product Manager- Risk Management, Compliance and Ethics",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8321233713952388
+      "pred_conf": 0.8495933749625469
     }
   ],
   "mixed_tier_misses": []

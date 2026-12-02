@@ -6,7 +6,7 @@ vacuous if the slug set moves — a filter on a slug nobody publishes any more
 matches nothing, and "matches nothing" is what half of them expect.
 
 This is also the one place the import direction is allowed to close.
-`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 40 rather than importing
+`fixtures.EXPECTED_SUBCATEGORY_SLUGS` re-declares the 42 rather than importing
 them, precisely so a gate cannot read the taxonomy out of the code it is
 gating; here the three copies are made to agree:
 
@@ -81,7 +81,7 @@ def test_sc00_the_seeded_dimension_matches(db_conn, case_dir):
         "migrations"
     )
     assert slugs == fixtures.EXPECTED_SUBCATEGORY_SLUGS, (
-        "the seed's sort_order no longer groups by category (SWE, Hardware, Growth, "
+        "the seed's sort_order no longer groups by category (SWE, Hardware, Design, Growth, "
         "Business Ops) and then sorts alphabetically within each category"
     )
     parents = {r["slug"]: r["parent_slug"] for r in rows}

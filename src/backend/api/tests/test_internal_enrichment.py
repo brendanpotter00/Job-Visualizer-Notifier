@@ -44,6 +44,7 @@ _CATEGORY_SEED = [
     ("software_engineering", "Software Engineering", 0),
     ("hardware_engineer", "Hardware Engineer", 1),
     ("product_manager", "Product Manager", 2),
+    ("design", "Design", 3),
     ("data_scientist", "Data Scientist", 4),
     ("growth", "Growth", 5),
     ("business_ops", "Business Ops", 6),
@@ -60,7 +61,7 @@ _LEVEL_SEED = [
     ("new_grad", "New Grad", 1, "entry"),  # child last (self-FK)
 ]
 # Mirrors the post-migration `job_subcategories` (the full dimension in
-# `*split_finance_accounting*.py`: 40 rows across four
+# `*add_design_category*.py`: 42 rows across five
 # categories, one dense sort order). `parent_slug` is a real FK onto
 # job_categories, so the categories above must exist first. Hand-typed on
 # purpose — `test_seeded_subcategory_rows_equal_code` compares it to the code.
@@ -92,19 +93,21 @@ _SUBCATEGORY_SEED = [
     ("silicon_design", "Silicon Design", "hardware_engineer", 24),
     ("silicon_verification", "Silicon Verification", "hardware_engineer", 25),
     ("systems_engineering", "Systems Engineering", "hardware_engineer", 26),
-    ("brand_content_comms", "Brand, Content & Comms", "growth", 27),
-    ("demand_gen_field", "Demand Gen & Field Marketing", "growth", 28),
-    ("performance_lifecycle", "Performance & Lifecycle Marketing", "growth", 29),
-    ("product_marketing", "Product Marketing", "growth", 30),
-    ("accounting", "Accounting", "business_ops", 31),
-    ("customer_success_support", "Customer Success & Support", "business_ops", 32),
-    ("finance", "Finance", "business_ops", 33),
-    ("legal_compliance", "Legal & Compliance", "business_ops", 34),
-    ("program_project_mgmt", "Program & Project Management", "business_ops", 35),
-    ("recruiting", "Recruiting", "business_ops", 36),
-    ("sales", "Sales", "business_ops", 37),
-    ("solutions_engineering", "Solutions Engineering", "business_ops", 38),
-    ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 39),
+    ("product_design", "Product & UI Design", "design", 27),
+    ("ux_research", "UX Research", "design", 28),
+    ("brand_content_comms", "Brand, Content & Comms", "growth", 29),
+    ("demand_gen_field", "Demand Gen & Field Marketing", "growth", 30),
+    ("performance_lifecycle", "Performance & Lifecycle Marketing", "growth", 31),
+    ("product_marketing", "Product Marketing", "growth", 32),
+    ("accounting", "Accounting", "business_ops", 33),
+    ("customer_success_support", "Customer Success & Support", "business_ops", 34),
+    ("finance", "Finance", "business_ops", 35),
+    ("legal_compliance", "Legal & Compliance", "business_ops", 36),
+    ("program_project_mgmt", "Program & Project Management", "business_ops", 37),
+    ("recruiting", "Recruiting", "business_ops", 38),
+    ("sales", "Sales", "business_ops", 39),
+    ("solutions_engineering", "Solutions Engineering", "business_ops", 40),
+    ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 41),
 ]
 
 # Enrichment-side tables this module truncates itself so writer state never leaks
@@ -937,6 +940,7 @@ class TestApplySubcategories:
         [
             ("software_engineering", ["ai_research", "low_level_systems"]),
             ("hardware_engineer", ["silicon_design", "silicon_verification"]),
+            ("design", ["product_design", "ux_research"]),
             ("growth", ["brand_content_comms"]),
             ("business_ops", ["program_project_mgmt", "sales"]),
         ],
@@ -952,6 +956,73 @@ class TestApplySubcategories:
         db_conn.commit()
         assert _fetch_listing_facets(db_conn, job_id)["enrichment_subcategories"] == subs
         assert not any("subcategor" in w for w in warnings), warnings
+
+    def test_a_design_row_is_written_with_its_product_design_slug(self, db_conn):
+        """The 7th category end to end through the writer: the category column
+        takes `design` (a real FK onto the seeded row) and `product_design`
+        ships as the primary, with its confidence."""
+        self._seed(db_conn, "sub-design")
+        warnings = apply_result(
+            db_conn,
+            self._base(
+                "sub-design", category="design", level="mid",
+                subcategories=["product_design"], subcategory_confidence=0.88,
+            ),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+        facets = _fetch_listing_facets(db_conn, "sub-design")
+        assert facets["enrichment_category"] == "design"
+        assert facets["enrichment_subcategories"] == ["product_design"]
+        assert facets["enrichment_subcategory_source"] == "classify"
+        assert _fetch_job_enrichment(db_conn, "sub-design")["subcategory_confidence"] == 0.88
+        assert warnings == []
+
+    @pytest.mark.parametrize("category", ["growth", "software_engineering", "data_scientist"])
+    def test_a_design_slug_is_refused_on_a_row_that_is_not_design(self, db_conn, category):
+        """`product_design` / `ux_research` belong to `design` only. On a Growth
+        or SWE row they are dropped with a warning naming their real parent; on
+        a category without subcategories the whole array goes."""
+        job_id = f"sub-design-on-{category}"
+        self._seed(db_conn, job_id)
+        warnings = apply_result(
+            db_conn,
+            self._base(job_id, category=category, subcategories=["product_design", "ux_research"]),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+        facets = _fetch_listing_facets(db_conn, job_id)
+        assert facets["enrichment_category"] == category
+        if category == "data_scientist":
+            assert facets["enrichment_subcategories"] is None
+            assert any("has no subcategories" in w for w in warnings), warnings
+        else:
+            assert facets["enrichment_subcategories"] == []
+            assert any(
+                f"'product_design' dropped (belongs to 'design', not '{category}')" in w
+                for w in warnings
+            ), warnings
+            assert any(
+                f"'ux_research' dropped (belongs to 'design', not '{category}')" in w
+                for w in warnings
+            ), warnings
+
+    def test_a_design_row_drops_another_categorys_slug(self, db_conn):
+        """The other direction: a brand designer's Growth slug cannot ride on a
+        `design` row; the row keeps its own slug only."""
+        self._seed(db_conn, "sub-design-growth-slug")
+        warnings = apply_result(
+            db_conn,
+            self._base(
+                "sub-design-growth-slug", category="design",
+                subcategories=["brand_content_comms", "ux_research"],
+            ),
+            require_judge_pass=False,
+        )
+        db_conn.commit()
+        facets = _fetch_listing_facets(db_conn, "sub-design-growth-slug")
+        assert facets["enrichment_subcategories"] == ["ux_research"]
+        assert any("belongs to 'growth', not 'design'" in w for w in warnings), warnings
 
     def test_a_keyless_payload_that_recategorises_clears_the_stale_array(self, db_conn):
         """`_UNSET` may only leave the array alone while it belongs to the new
@@ -2386,12 +2457,15 @@ class TestTaxonomyParity:
         retire_mig = _load_enrichment_migration(
             "*retire_project_manager_category*.py"
         )
+        design_mig = _load_enrichment_migration("*add_design_category*.py")
         # Categories = the base seed MINUS every later migration's
-        # REMOVED_CATEGORIES — the mirror image of the ADDED_LEVELS union below,
-        # so a retired slug stays in lock-step with the code constants instead
-        # of tripping this guard.
+        # REMOVED_CATEGORIES and PLUS every later migration's ADDED_CATEGORIES —
+        # the same shape as the ADDED_LEVELS union below, so a retired or added
+        # slug stays in lock-step with the code constants instead of tripping
+        # this guard.
         seed_categories = {slug for slug, _label, _order in mig.CATEGORY_SEED}
         seed_categories -= set(retire_mig.REMOVED_CATEGORIES)
+        seed_categories |= {slug for slug, _label, _order in design_mig.ADDED_CATEGORIES}
         # Levels = the base seed UNION every later migration's ADDED_LEVELS, so a
         # tier added by a follow-up migration (e.g. `intern`) stays in lock-step
         # with the code constants instead of tripping this parity guard.
@@ -2416,10 +2490,10 @@ class TestTaxonomyParity:
         assert actual == expected  # {'entry': {'entry', 'new_grad'}}
 
     def test_subcategory_slug_set_shape(self):
-        """Forty slugs, lowercase, no whitespace, no duplicates."""
+        """Forty-two slugs, lowercase, no whitespace, no duplicates."""
         from api.services.enrichment_writer import SUBCATEGORY_SLUGS
 
-        assert len(SUBCATEGORY_SLUGS) == 40
+        assert len(SUBCATEGORY_SLUGS) == 42
         for slug in SUBCATEGORY_SLUGS:
             assert slug == slug.strip().lower()
             assert " " not in slug
@@ -2471,7 +2545,7 @@ class TestTaxonomyParity:
         re-typed, and it is exactly what the seeds add and remove in turn."""
         from api.services.enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
 
-        newest = _load_enrichment_migration("*split_finance_accounting*.py")
+        newest = _load_enrichment_migration("*add_design_category*.py")
         assert {
             slug: parent for slug, _label, _order, parent in newest.SUBCATEGORY_ROWS
         } == dict(SUBCATEGORY_PARENT_BY_SLUG)
@@ -2479,12 +2553,16 @@ class TestTaxonomyParity:
         every_category = _load_enrichment_migration(
             "*decider_subcategories_for_every_category*.py"
         )
+        split = _load_enrichment_migration("*split_finance_accounting*.py")
         old_slugs = {slug for slug, _l, _o, _p in old.ADDED_SUBCATEGORIES}
         assert old_slugs.isdisjoint(every_category.ADDED_SLUGS)
         r3_slugs = old_slugs | every_category.ADDED_SLUGS
-        assert newest.REMOVED_SLUGS <= r3_slugs
-        assert r3_slugs.isdisjoint(newest.ADDED_SLUGS)
-        assert (r3_slugs - newest.REMOVED_SLUGS) | newest.ADDED_SLUGS == set(
+        assert split.REMOVED_SLUGS <= r3_slugs
+        assert r3_slugs.isdisjoint(split.ADDED_SLUGS)
+        r5_slugs = (r3_slugs - split.REMOVED_SLUGS) | split.ADDED_SLUGS
+        assert newest.REMOVED_SLUGS <= r5_slugs
+        assert r5_slugs.isdisjoint(newest.ADDED_SLUGS)
+        assert (r5_slugs - newest.REMOVED_SLUGS) | newest.ADDED_SLUGS == set(
             SUBCATEGORY_PARENT_BY_SLUG
         )
 
@@ -2493,8 +2571,11 @@ class TestTaxonomyParity:
         label-alphabetical within the category, which is also slug-alphabetical.
         `ORDER BY sort_order` therefore groups by category."""
         mig = _load_enrichment_migration()
-        sub_mig = _load_enrichment_migration("*split_finance_accounting*.py")
-        category_order = {slug: order for slug, _label, order in mig.CATEGORY_SEED}
+        sub_mig = _load_enrichment_migration("*add_design_category*.py")
+        category_order = {
+            slug: order
+            for slug, _label, order in list(mig.CATEGORY_SEED) + list(sub_mig.ADDED_CATEGORIES)
+        }
         rows = sorted(sub_mig.SUBCATEGORY_ROWS, key=lambda row: row[2])
         assert [row[2] for row in rows] == list(range(len(rows)))
         expected = sorted(rows, key=lambda row: (category_order[row[3]], row[0]))
@@ -2513,10 +2594,11 @@ class TestTaxonomyParity:
 
         mig = _load_enrichment_migration()
         retire_mig = _load_enrichment_migration("*retire_project_manager_category*.py")
-        sub_mig = _load_enrichment_migration("*split_finance_accounting*.py")
+        sub_mig = _load_enrichment_migration("*add_design_category*.py")
 
         live_categories = {slug for slug, _label, _order in mig.CATEGORY_SEED}
         live_categories -= set(retire_mig.REMOVED_CATEGORIES)
+        live_categories |= {slug for slug, _label, _order in sub_mig.ADDED_CATEGORIES}
 
         parents = {parent for _s, _l, _o, parent in sub_mig.SUBCATEGORY_ROWS}
         assert parents == set(SUBCATEGORIES_BY_CATEGORY)

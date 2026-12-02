@@ -17,7 +17,7 @@ const reveal = keyframes`
 const FIELDSET_RESET_SX = { border: 0, m: 0, p: 0, minWidth: 0 } as const;
 
 export interface RoleQuestionProps {
-  /** The six categories, in the app's order (facets, or the fallback set). */
+  /** The seven categories, in the app's order (facets, or the fallback set). */
   categories: FacetOption[];
   /**
    * The SWE specialties. Empty when the reveal flag is off or the catalog is

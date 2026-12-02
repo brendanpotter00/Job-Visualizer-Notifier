@@ -404,7 +404,8 @@ def _clear_tables(conn) -> None:
 
 # Mirrors the post-migration state of the seeded facet dimensions: the
 # CATEGORY_SEED / LEVEL_SEED of ``0fa33aca5bda`` plus the ``intern`` level added
-# by ``0b61e444ea25`` (rank 0, renumbering the rest +1).
+# by ``0b61e444ea25`` (rank 0, renumbering the rest +1) and the ``design``
+# category added by ``3aefc179b7a2``.
 #
 # Needed because ``db_conn`` materializes the schema with ``create_all`` and then
 # *stamps* Alembic — migration ``upgrade()`` bodies never run, so these rows do
@@ -414,9 +415,9 @@ _CATEGORY_SEED = [
     ("software_engineering", "Software Engineering", 0),
     ("hardware_engineer", "Hardware Engineer", 1),
     ("product_manager", "Product Manager", 2),
-    # `project_manager` was retired by `retire_project_manager_category`
-    # (sort_order 3 is deliberately left as a gap — the seed mirrors the
-    # post-migration DB state, not a renumbering).
+    # `project_manager` (3) was retired by `retire_project_manager_category`;
+    # `add_design_category` put `design` in its slot.
+    ("design", "Design", 3),
     ("data_scientist", "Data Scientist", 4),
     ("growth", "Growth", 5),
     ("business_ops", "Business Ops", 6),

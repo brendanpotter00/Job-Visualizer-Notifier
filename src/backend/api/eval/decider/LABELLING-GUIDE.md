@@ -12,11 +12,11 @@ split into `finance` and `accounting`, and management-tier "<function> Manager" 
 are level `manager` (Levels rule 5).
 
 For each job, give:
-- `category`: exactly one of the 6 categories below.
+- `category`: exactly one of the 7 categories below.
 - `level`: exactly one of the 7 levels below.
 - `subcategories`: 0 to 2 slugs from **the chosen category's own list**, most specific
   first. `[]` is a normal answer when nothing fits or the posting doesn't say.
-- `fits_no_category`: `true` only for roles none of the 6 categories cover (see below).
+- `fits_no_category`: `true` only for roles none of the 7 categories cover (see below).
   Still give your closest category and level; the row is left out of scoring.
 - `why`: two sentences naming the decisive signal for the category and the level.
 
@@ -36,6 +36,7 @@ tooling, firmware or a customer's integration.
 | `product_manager` | Owns product direction (roadmap, requirements, what gets built and why): product managers, product owners, technical and growth PMs. |
 | `data_scientist` | Analysis, statistics and modelling that is not model research: product analytics and experimentation scientists, decision scientists, quantitative researchers in finance, domain scientists, and data scientists with ML in the title ("ML Scientist", "AI Scientist", "Data Scientist, ML"). |
 | `growth` | Marketing and communications: demand gen, field and event marketing, product marketing, brand, content, comms, PR, community, social, performance, lifecycle, CRM, SEO. Brand and marketing designers too. |
+| `design` | Designs the product experience without shipping production code: product designers, UI, UX, interaction and visual product designers, UX researchers (qualitative and quantitative), and managers of these teams. Design engineers who ship production UI code are `software_engineering`; brand, marketing and creative designers are `growth`; chip, mechanical and other hardware "design engineers" are `hardware_engineer`. |
 | `business_ops` | Everything else a company hires for: sales, customer success and support, solutions and sales engineers, program/project/TPM roles, legal, compliance, risk, finance, accounting, supply chain, procurement, recruiting, HR, operations, strategy, data and BI analysts who query and report without production code, security analysts who monitor and respond without writing code. |
 
 ### Moves decided on 2026-11-27 (these override today's prod labels)
@@ -50,12 +51,18 @@ tooling, firmware or a customer's integration.
 - **"Member of Technical Staff"** is a house title: `software_engineering` unless its qualifier or body says otherwise (TPM → `business_ops`, foundational research → `software_engineering` + `ai_research`, metric/eval analysis → `data_scientist`).
 - **An engineering manager's category is the discipline they manage.**
 
-### fits_no_category
-Set `fits_no_category: true` for roles none of the 6 categories cover:
-- **trades, technicians and facilities**: technicians of any kind, electricians, HVAC, machinists, welders, assemblers, operators, maintenance, custodial, warehouse and facilities staff, data-center site technicians;
-- **product, UX, UI and visual designers** who don't write production code and aren't brand/marketing designers (a design category isn't decided yet).
+### Moves decided on 2026-12-02 (the design category)
+- **Product, UI, UX, interaction and visual product designers** are `design` + `product_design`. A "UI Designer" and a "Product Designer" are the same subcategory.
+- **UX researchers and user researchers** are `design` + `ux_research`, including quantitative UX researchers (until now `data_scientist`).
+- **Design engineers** who ship production UI code ("Design Engineer" at a software company, "UX Engineer", "Design Technologist") stay `software_engineering` + `frontend`: the code rule above wins. A hardware "design engineer" stays `hardware_engineer`, and so does a "Product Design Engineer" at a company that makes physical products (that title usually means mechanical design): decide by the body, or by what the company makes when there is no body.
+- **Brand, marketing, graphic and creative designers** stay `growth` + `brand_content_comms`.
+- **Design program managers and design operations** are `business_ops` + `program_project_mgmt`. A manager of designers is `design`, with the subcategory of the team they lead.
 
-Never invent a 7th category.
+### fits_no_category
+Set `fits_no_category: true` for roles none of the 7 categories cover:
+- **trades, technicians and facilities**: technicians of any kind, electricians, HVAC, machinists, welders, assemblers, operators, maintenance, custodial, warehouse and facilities staff, data-center site technicians.
+
+Never invent an 8th category.
 
 ## Subcategories, per category
 
@@ -114,6 +121,14 @@ Optics gets no slug.
 | `recruiting` | Recruiters, sourcers, talent acquisition, recruiting coordinators. |
 
 A business ops job that fits none of these (plain operations, strategy, HR, IT, admin, data analysts) gets `[]`.
+
+### design (2)
+| slug | covers |
+|---|---|
+| `product_design` | Product, UI, UX, interaction and visual product design: the screens, flows and systems people use. |
+| `ux_research` | User and UX research, qualitative or quantitative: studies of what users need and do. |
+
+A design job that fits neither (a design leader over both, or a design generalist) gets `[]`.
 
 ### growth (4)
 | slug | covers |

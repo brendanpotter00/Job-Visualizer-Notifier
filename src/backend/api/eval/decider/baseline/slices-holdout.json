@@ -1,11 +1,11 @@
 {
   "split": "holdout",
-  "manager_slice_n": 42,
-  "manager_slice_level_accuracy": 0.9524,
-  "ic_manager_n": 19,
-  "ic_manager_false_manager_rate": 0.1053,
-  "ic_manager_any_n": 31,
-  "ic_manager_any_false_manager_rate": 0.0645,
+  "manager_slice_n": 43,
+  "manager_slice_level_accuracy": 0.9535,
+  "ic_manager_n": 20,
+  "ic_manager_false_manager_rate": 0.1,
+  "ic_manager_any_n": 32,
+  "ic_manager_any_false_manager_rate": 0.0625,
   "mixed_tier_manager_n": 0,
   "mixed_tier_manager_rate": null,
   "thresholds": {
@@ -19,13 +19,13 @@
       "title": "Senior People Project Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8957693344293539
+      "pred_conf": 0.9141231668137256
     },
     {
       "title": "Partner and Vendor Safety Audit Logistics Remediation Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.5276102085769874
+      "pred_conf": 0.550146796592463
     }
   ],
   "ic_manager_any_misses": [
@@ -33,13 +33,13 @@
       "title": "Senior People Project Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8957693344293539
+      "pred_conf": 0.9141231668137256
     },
     {
       "title": "Partner and Vendor Safety Audit Logistics Remediation Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.5276102085769874
+      "pred_conf": 0.550146796592463
     }
   ],
   "mixed_tier_misses": []

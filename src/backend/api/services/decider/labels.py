@@ -4,7 +4,7 @@ Decider (``POST https://api.perplexity.ai/v1/decisions``) answers multiple-choic
 questions about a piece of text and returns a probability for every option. We
 ask it, per job and in ONE call:
 
-  * a ``category`` question (the 6 categories),
+  * a ``category`` question (the 7 categories),
   * a ``level`` question (the 7 levels),
   * one subcategory question per category that has subcategories, each with a
     ``none`` option (``sub__software_engineering`` ...).

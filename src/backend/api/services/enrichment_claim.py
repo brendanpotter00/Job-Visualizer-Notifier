@@ -87,7 +87,12 @@ _CUSTOM_SOURCE_LIKE = CUSTOM_SOURCE_PREFIX + "%"
 # new rubric should replace an old one's labels, add the old prefix here.
 #   r3 -> r5 (2026-11-30): finance_accounting split, management-tier levels.
 #   r4 never reached prod, so it is not listed.
-RELABEL_STALE_DECIDER_PREFIXES: tuple[str, ...] = ("pplx-decider-v1.3+r3.",)
+#   r5 -> r6 (2026-12-02): the design category. The user chose to relabel every
+#   open job (~45k, about $3) so designers and UX researchers move into it.
+RELABEL_STALE_DECIDER_PREFIXES: tuple[str, ...] = (
+    "pplx-decider-v1.3+r3.",
+    "pplx-decider-v1.3+r5.",
+)
 
 # Subcategory slugs a migration retired (0b546c556b05 cleared them to NULL).
 # Rows that carried one go first. Two kinds:

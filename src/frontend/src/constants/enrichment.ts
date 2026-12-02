@@ -78,13 +78,15 @@ export function buildLevelExpansion(
 /**
  * Fallback category options (mirrors the migration seed) until facets load.
  *
- * ⚠ SIX, NOT SEVEN, AND `sort_order` 3 IS A DELIBERATE GAP. `project_manager`
- * was retired by the `retire_project_manager_category` migration (SCHEMA-11):
- * the dimension row and the `enrichment_category` FK target are both gone, so
- * offering it here would put a dead option in every dropdown that falls back —
- * any `/api/jobs/facets` FETCH FAILURE, which `getFacets`'s additive
- * normalization does not cover (that only handles a MISSING `subcategories`
- * key). Selecting it returns nothing, with no error to explain why.
+ * ⚠ NO `project_manager`. It was retired by the
+ * `retire_project_manager_category` migration (SCHEMA-11): the dimension row
+ * and the `enrichment_category` FK target are both gone, so offering it here
+ * would put a dead option in every dropdown that falls back — any
+ * `/api/jobs/facets` FETCH FAILURE, which `getFacets`'s additive normalization
+ * does not cover (that only handles a MISSING `subcategories` key). Selecting
+ * it returns nothing, with no error to explain why. Its `sort_order` 3 was a
+ * gap until the `add_design_category` migration put `design` there, right
+ * after Product Manager.
  *
  * This list is the FIFTH copy of the taxonomy and the only one outside
  * SCHEMA-15's four-way backend check. `enrichmentFallbackParity.test.ts` pins
@@ -94,6 +96,7 @@ export const FALLBACK_CATEGORIES: FacetOption[] = [
   { slug: 'software_engineering', label: 'Software Engineering', sortOrder: 0 },
   { slug: 'hardware_engineer', label: 'Hardware Engineer', sortOrder: 1 },
   { slug: 'product_manager', label: 'Product Manager', sortOrder: 2 },
+  { slug: 'design', label: 'Design', sortOrder: 3 },
   { slug: 'data_scientist', label: 'Data Scientist', sortOrder: 4 },
   { slug: 'growth', label: 'Growth', sortOrder: 5 },
   { slug: 'business_ops', label: 'Business Ops', sortOrder: 6 },
@@ -118,11 +121,11 @@ export const FALLBACK_LEVELS: FacetOption[] = [
 
 /**
  * Fallback subcategory options (mirrors the migration seeds' final state:
- * `0b546c556b05`'s `SUBCATEGORY_ROWS`).
+ * `3aefc179b7a2`'s `SUBCATEGORY_ROWS`).
  *
- * FORTY across four categories: Software Engineering (19), Hardware
- * Engineer (8), Growth (4) and Business Ops (9). Product Manager and Data
- * Scientist have none. ONE dense `sortOrder`: category order, then
+ * FORTY-TWO across five categories: Software Engineering (19), Hardware
+ * Engineer (8), Design (2), Growth (4) and Business Ops (9). Product Manager
+ * and Data Scientist have none. ONE dense `sortOrder`: category order, then
  * label-alphabetical (also slug-alphabetical) within the category.
  * `parentSlug` names the category each one belongs to.
  *
@@ -170,21 +173,24 @@ export const FALLBACK_SUBCATEGORIES: FacetOption[] = [
   { slug: 'silicon_design', label: 'Silicon Design', sortOrder: 24, parentSlug: 'hardware_engineer' },
   { slug: 'silicon_verification', label: 'Silicon Verification', sortOrder: 25, parentSlug: 'hardware_engineer' },
   { slug: 'systems_engineering', label: 'Systems Engineering', sortOrder: 26, parentSlug: 'hardware_engineer' },
+  // Design
+  { slug: 'product_design', label: 'Product & UI Design', sortOrder: 27, parentSlug: 'design' },
+  { slug: 'ux_research', label: 'UX Research', sortOrder: 28, parentSlug: 'design' },
   // Growth
-  { slug: 'brand_content_comms', label: 'Brand, Content & Comms', sortOrder: 27, parentSlug: 'growth' },
-  { slug: 'demand_gen_field', label: 'Demand Gen & Field Marketing', sortOrder: 28, parentSlug: 'growth' },
-  { slug: 'performance_lifecycle', label: 'Performance & Lifecycle Marketing', sortOrder: 29, parentSlug: 'growth' },
-  { slug: 'product_marketing', label: 'Product Marketing', sortOrder: 30, parentSlug: 'growth' },
+  { slug: 'brand_content_comms', label: 'Brand, Content & Comms', sortOrder: 29, parentSlug: 'growth' },
+  { slug: 'demand_gen_field', label: 'Demand Gen & Field Marketing', sortOrder: 30, parentSlug: 'growth' },
+  { slug: 'performance_lifecycle', label: 'Performance & Lifecycle Marketing', sortOrder: 31, parentSlug: 'growth' },
+  { slug: 'product_marketing', label: 'Product Marketing', sortOrder: 32, parentSlug: 'growth' },
   // Business Ops
-  { slug: 'accounting', label: 'Accounting', sortOrder: 31, parentSlug: 'business_ops' },
-  { slug: 'customer_success_support', label: 'Customer Success & Support', sortOrder: 32, parentSlug: 'business_ops' },
-  { slug: 'finance', label: 'Finance', sortOrder: 33, parentSlug: 'business_ops' },
-  { slug: 'legal_compliance', label: 'Legal & Compliance', sortOrder: 34, parentSlug: 'business_ops' },
-  { slug: 'program_project_mgmt', label: 'Program & Project Management', sortOrder: 35, parentSlug: 'business_ops' },
-  { slug: 'recruiting', label: 'Recruiting', sortOrder: 36, parentSlug: 'business_ops' },
-  { slug: 'sales', label: 'Sales', sortOrder: 37, parentSlug: 'business_ops' },
-  { slug: 'solutions_engineering', label: 'Solutions Engineering', sortOrder: 38, parentSlug: 'business_ops' },
-  { slug: 'supply_chain_procurement', label: 'Supply Chain & Procurement', sortOrder: 39, parentSlug: 'business_ops' },
+  { slug: 'accounting', label: 'Accounting', sortOrder: 33, parentSlug: 'business_ops' },
+  { slug: 'customer_success_support', label: 'Customer Success & Support', sortOrder: 34, parentSlug: 'business_ops' },
+  { slug: 'finance', label: 'Finance', sortOrder: 35, parentSlug: 'business_ops' },
+  { slug: 'legal_compliance', label: 'Legal & Compliance', sortOrder: 36, parentSlug: 'business_ops' },
+  { slug: 'program_project_mgmt', label: 'Program & Project Management', sortOrder: 37, parentSlug: 'business_ops' },
+  { slug: 'recruiting', label: 'Recruiting', sortOrder: 38, parentSlug: 'business_ops' },
+  { slug: 'sales', label: 'Sales', sortOrder: 39, parentSlug: 'business_ops' },
+  { slug: 'solutions_engineering', label: 'Solutions Engineering', sortOrder: 40, parentSlug: 'business_ops' },
+  { slug: 'supply_chain_procurement', label: 'Supply Chain & Procurement', sortOrder: 41, parentSlug: 'business_ops' },
 ];
 
 /**

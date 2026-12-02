@@ -161,7 +161,7 @@ export function createFilterSlice<T extends Filters>(
       // `remove${Name}Location` collapses an emptied array. Every filter shape
       // owns all three fields, so no slice-name guard is needed.
       //
-      // `subcategory` carries children of any of the four categories that have
+      // `subcategory` carries children of any of the five categories that have
       // them, and the reducer is deliberately TAXONOMY-AGNOSTIC: validation belongs to
       // the control (`FacetTreeMultiSelect`, which partitions by the child slug
       // set) and to the server (`/api/jobs/search`'s slug validation), not

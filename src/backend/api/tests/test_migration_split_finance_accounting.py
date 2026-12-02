@@ -2,7 +2,7 @@
 
 Two halves:
 
-* PURE (no database): the 40-row dimension against the rubric and the previous
+* PURE (no database): the 40-row dimension against the previous
   seed, and the helpers that rewrite saved filters and parse an r3 line.
 * ROUND TRIP (its own throwaway database, like
   `test_migration_decider_subcategories.py`): stamp the parent, upgrade, check
@@ -67,15 +67,9 @@ def test_the_dimension_is_40_rows_with_nine_for_business_ops():
     }
 
 
-def test_the_rows_are_exactly_what_the_rubric_decides():
-    rubric = json.loads((_SRC_BACKEND / "api" / "data" / "decider_rubric.json").read_text())
-    decided = {
-        (slug, category)
-        for category, q in rubric["subcategories"].items()
-        for slug in q["criteria"]
-        if slug != "none"
-    }
-    assert {(s, p) for s, _l, _o, p in MIG.SUBCATEGORY_ROWS} == decided
+# These rows were rubrics r4 and r5's list. The live rubric is checked against
+# the newest seed (`test_migration_design_category.py`), and that seed against
+# these rows.
 
 
 def test_only_the_split_changes_from_the_previous_seed():

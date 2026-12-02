@@ -22,6 +22,7 @@ from api.services.decider.labels import Rubric
 from api.tasks.enrich_pending import enrich_pending
 
 from .conftest import _insert_job, _make_job
+from .test_decider_labels import design_response
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
@@ -33,16 +34,25 @@ BACKEND = "Senior Backend Engineer"
 GENERIC = "Software Engineer"
 RESEARCH = "Research Scientist, Pretraining"
 SALES = "Senior Account Executive"
+DESIGNER = "Product Designer"
 _FIXTURE_BY_TITLE = {
     BACKEND: "one_call_backend",
     GENERIC: "one_call_generic",
     RESEARCH: "one_call_research",
     SALES: "one_call_sales",
 }
+# No recorded response has a design answer yet; see `design_response`.
+_SYNTHETIC_BY_TITLE = {DESIGNER: design_response}
 
 
 def _fixture(name: str) -> dict:
     return json.loads((FIXTURES / f"{name}.json").read_text())
+
+
+def _response_for(title: str) -> dict:
+    if title in _SYNTHETIC_BY_TITLE:
+        return _SYNTHETIC_BY_TITLE[title]()
+    return _fixture(_FIXTURE_BY_TITLE[title])
 
 
 class FakeDecider:
@@ -60,7 +70,7 @@ class FakeDecider:
         status = self.always if self.always is not None else self.overrides.get(title)
         if status is not None:
             return httpx.Response(status, json={"error": {"message": "nope"}})
-        return httpx.Response(200, json=_fixture(_FIXTURE_BY_TITLE[title]))
+        return httpx.Response(200, json=_response_for(title))
 
     @property
     def bodies(self) -> list[dict]:
@@ -221,6 +231,33 @@ async def test_writes_category_level_subcategories_and_leaves_locations_alone(
     sent = {b["state"]["title"]: b["state"] for b in decider.bodies}
     assert sent[BACKEND]["description"] == audit["clean_description"]
     assert sent[BACKEND]["company"] == "acme"
+
+
+@pytest.mark.asyncio
+async def test_a_designer_is_written_as_design_with_product_design(db_conn, decider):
+    """The 7th category through the whole task: Decider says `design` +
+    `product_design`, and the row lands with both (the category FK accepts the
+    seeded `design` row; the slug passes the writer's per-category check)."""
+    _job(db_conn, "pd-1", DESIGNER)
+    assert await enrich_pending(timestamp=0) == 1
+
+    row = _listing(db_conn, "pd-1")
+    assert row["enrichment_status"] == "done"
+    assert row["enrichment_category"] == "design"
+    assert row["enrichment_level"] == "mid"
+    assert row["enrichment_subcategories"] == ["product_design"]
+    assert row["enrichment_subcategory_source"] == "classify"
+    audit = _audit(db_conn, "pd-1")
+    assert audit["taxonomy_version"] == PROVENANCE
+    assert audit["subcategory_confidence"] == pytest.approx(0.85)
+    assert audit["classify_reasoning"].startswith(
+        f"decider {Rubric.load().version}: category design"
+    )
+    assert "(shipped" not in audit["classify_reasoning"]
+    # The request asked the design question.
+    assert "sub__design" in decider.bodies[0]["questions"]
+    tick = _ticks(db_conn)[-1]
+    assert tick["status"] == "ok" and tick["errors"] == 0
 
 
 @pytest.mark.asyncio
@@ -645,9 +682,11 @@ def test_only_listed_rubrics_are_stale_and_the_current_one_never_is():
     listed prefix that matched the current stamp would relabel forever."""
     from api.services.enrichment_claim import RELABEL_STALE_DECIDER_PREFIXES
 
-    assert RELABEL_STALE_DECIDER_PREFIXES == ("pplx-decider-v1.3+r3.",)
+    assert RELABEL_STALE_DECIDER_PREFIXES == ("pplx-decider-v1.3+r3.", "pplx-decider-v1.3+r5.")
     assert not PROVENANCE.startswith(RELABEL_STALE_DECIDER_PREFIXES)
     assert R3_STAMP.startswith(RELABEL_STALE_DECIDER_PREFIXES)
+    # r5 (the rubric before the design category) is stale too.
+    assert "pplx-decider-v1.3+r5.6bb5cf2092".startswith(RELABEL_STALE_DECIDER_PREFIXES)
 
 
 def test_relabel_patterns_are_literal():
