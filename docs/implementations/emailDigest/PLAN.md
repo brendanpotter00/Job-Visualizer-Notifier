@@ -119,7 +119,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 - **Subject:** `"{n} new {label} jobs"`, where `label` comes from the filters: one subcategory or category label, otherwise just "new jobs". Add `" in {city}"` when there's one location. **Preheader:** the first three companies, then "and N more".
 - **Links:**
   - **View** and the job title use the tracked link `PUBLIC_SITE_URL/c/<token>` (§6).
-  - **"See all your matches"** goes to `PUBLIC_SITE_URL/recent?utm_source=email&utm_medium=digest`.
+  - **"See all your matches"** goes to the Recent Jobs page, `PUBLIC_SITE_URL/jobs?utm_source=email&utm_medium=digest` (`/recent-jobs` redirects there; there is no `/recent` route).
   - **"Edit your filters"** goes to `/saved-filters?utm_source=email&utm_medium=digest`.
   - **Unsubscribe** goes to `PUBLIC_SITE_URL/u/<token>`.
 - **Headers:** `List-Unsubscribe: <https://onesecondswe.dev/u/<token>>`, plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).

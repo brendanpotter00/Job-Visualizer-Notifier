@@ -29,6 +29,13 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
 
 The steps after merge are in [PLAN.md §11](PLAN.md#11-rollout-after-merge): the owner sets `EMAIL_DIGEST_ENABLED=false`, `EMAIL_DIGEST_TEST_RECIPIENTS` (their own address) and `EMAIL_LINK_SECRET` in Railway, creates the Resend webhook and pastes its secret into `RESEND_WEBHOOK_SECRET`, runs admin send-test, lets one 5pm CT run go out with the flag off, then turns the flag on. Addresses and secrets go only in Railway, never in the repo.
 
+## Testing it
+
+- **Locally, end to end:** `src/backend/tools/email_digest_e2e.sh` from the repo root seeds users and jobs, runs the real 5pm task with a fake Resend that saves each email, then clicks, unsubscribes (link and one-click), re-subscribes, posts a signed bounce and runs again, all over real HTTP, and prints PASS or FAIL. See [E2E.md](E2E.md).
+- **In CI:** `src/backend/api/tests/test_email_digest_e2e.py` covers the same journey against real Postgres and the real app, with only Resend and PostHog faked.
+- **In production, after merge:** `python -m api.cli.email_digest_simulate` (run through `railway ssh`) sends the owner a `[TEST]` digest for any date's 5pm window and can turn daily updates back on. It refuses anyone not in `EMAIL_DIGEST_TEST_RECIPIENTS`, whatever the flag says. See [PROD-CHECK.md](PROD-CHECK.md); the step-by-step runbook is the `email-digest-prod-check` skill.
+- **Screenshots** of the Recent Jobs "Daily job updates" switch, on and off, are in [screenshots/](screenshots/).
+
 ## Numbers on 2026-11-28
 
 - 52 people visited in the last 60 days, and 12 of them have saved filters.
