@@ -15,7 +15,7 @@ export interface CuratedCompany {
 }
 
 /**
- * Public, read-only API for the Curated Companies directory. No auth header —
+ * Public, read-only API for the Company List directory. No auth header —
  * the backend endpoint takes no token, so (unlike featuresApi) there is no
  * `prepareHeaders` / `getTokenOrNull` wiring.
  */

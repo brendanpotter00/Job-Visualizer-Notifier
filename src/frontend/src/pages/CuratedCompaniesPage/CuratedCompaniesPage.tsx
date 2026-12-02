@@ -44,7 +44,7 @@ export function CuratedCompaniesPage() {
     <Container maxWidth="xl" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
       <Box sx={{ mb: RESPONSIVE.spacing.sectionMarginB }}>
         <Typography variant="h4" component="h1">
-          Curated Companies
+          Company List
         </Typography>
       </Box>
 

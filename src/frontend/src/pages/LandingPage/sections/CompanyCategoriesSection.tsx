@@ -35,7 +35,7 @@ interface CompanyCategoriesSectionProps {
 }
 
 /**
- * "Curated Companies": one card per company type, each opening Recent Job
+ * "Company List": one card per company type, each opening Recent Job
  * Postings already filtered to it (`/jobs?company_type=<slug>`).
  *
  * The click resets the Recent filters, sets the type, then lets the router

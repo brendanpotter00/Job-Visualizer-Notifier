@@ -10,7 +10,7 @@ import { RESPONSIVE } from '../../config/responsive';
 const FEEDBACK_EMAIL = 'brendanpotter00@gmail.com';
 
 /**
- * Full-width feedback card shown at the top of the Give Feedback page. Writes a
+ * Full-width feedback card shown at the top of the Feedback page. Writes a
  * free-form message to the backend ``feedback`` table via POST /api/feedback.
  * Anonymous submissions are allowed (the token is optional) — signed-out users
  * are recorded with a null user on the backend.

@@ -53,10 +53,10 @@ describe('routes config', () => {
   });
 
   describe('NAV_ITEMS', () => {
-    it('includes a "Give Feedback" item wired to ROUTES.VOTE_FEATURES with the ThumbUp icon', () => {
+    it('includes a "Feedback" item wired to ROUTES.VOTE_FEATURES with the ThumbUp icon', () => {
       const voteItem = NAV_ITEMS.find((item) => item.path === ROUTES.VOTE_FEATURES);
       expect(voteItem).toBeDefined();
-      expect(voteItem?.label).toBe('Give Feedback');
+      expect(voteItem?.label).toBe('Feedback');
       expect(voteItem?.icon).toBe('ThumbUp');
     });
 

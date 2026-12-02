@@ -16,7 +16,7 @@ Page: `src/frontend/src/pages/VoteFeaturesPage/VoteFeaturesPage.tsx`.
 
 ## How to get to it (user POV)
 
-Sidebar (INFO group) "Give Feedback", route `/vote-features`. Feedback is public; upvoting
+Sidebar (INFO group) "Feedback", route `/vote-features`. Feedback is public; upvoting
 requires sign-in.
 
 ## Driving it with WebMCP

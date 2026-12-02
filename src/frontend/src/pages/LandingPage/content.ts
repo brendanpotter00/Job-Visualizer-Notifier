@@ -70,7 +70,7 @@ export interface LandingFaqEntry {
 /**
  * The landing header — the page's only chrome.
  * Deliberately no menu: a wordmark, four quiet nav links (Jobs, Companies,
- * Give Feedback, Pricing), and the two auth actions. A fifth nav link (or a
+ * Feedback, Pricing), and the two auth actions. A fifth nav link (or a
  * dropdown) is a content bug; the content test enforces the cap.
  */
 export interface LandingHeaderContent {
@@ -189,7 +189,7 @@ export const LANDING_CONTENT: LandingContent = {
     'onesecondswe is a free job board for software engineers that shows jobs the day they’re posted.',
   header: {
     wordmark: { label: 'onesecondswe', to: ROUTES.RECENT_JOBS },
-    // "Give Feedback" points at the vote-features page, the same page (and the
+    // "Feedback" points at the vote-features page, the same page (and the
     // same label) as the app's sidebar entry: a feedback box, voting on
     // upcoming features, and a read-only "Shipped — built with the community"
     // section for what has shipped. This slot replaced the "Why" link on
@@ -197,7 +197,7 @@ export const LANDING_CONTENT: LandingContent = {
     nav: [
       { label: 'Jobs', to: ROUTES.RECENT_JOBS },
       { label: 'Companies', to: ROUTES.CURATED_COMPANIES },
-      { label: 'Give Feedback', to: ROUTES.VOTE_FEATURES },
+      { label: 'Feedback', to: ROUTES.VOTE_FEATURES },
       ...(BILLING_CONFIG.showPricingNav ? [{ label: 'Pricing', to: ROUTES.PRICING }] : []),
     ],
     logIn: { label: 'Log in', to: ROUTES.ACCOUNT },
@@ -264,7 +264,7 @@ export const LANDING_CONTENT: LandingContent = {
       'owner-directed 2026-09-10: "a section on why it is better than linkedin, like there are no reposts and the companies are already curated". Overrides brief §6 (LinkedIn by name); recorded there.',
   },
   companies: {
-    heading: 'Curated Companies',
+    heading: 'Company List',
   },
   featureMatrix: {
     heading: 'What You Get',

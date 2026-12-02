@@ -7,7 +7,7 @@ export function VoteFeaturesPage() {
   return (
     <Container maxWidth="lg" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
       <Typography variant="h4" component="h1" gutterBottom>
-        Give Feedback
+        Feedback
       </Typography>
       <GiveFeedbackBox />
       <Box sx={{ mt: RESPONSIVE.spacing.sectionMarginB }}>
