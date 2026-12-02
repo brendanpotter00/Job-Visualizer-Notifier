@@ -5,14 +5,14 @@
   "second_subcategory_min_p": 0.25,
   "shared": {
     "category": {
-      "instructions": "Pick the role's primary function: what the person is hired to produce day to day. Read the responsibilities, not just the title or the company's industry. Anyone whose main job is writing production code is software_engineering, whatever team they sit on. Solutions, sales and customer engineers who demo, scope or advise are business_ops. Support roles that troubleshoot tickets are business_ops; support roles that ship code are software_engineering. A manager's category is the discipline they manage. 'Member of Technical Staff' is a house title: decide by its qualifier and body.",
+      "instructions": "Pick the role's primary function: what the person is hired to produce day to day. Read the responsibilities, not just the title or industry. Anyone whose main job is writing production code is software_engineering, whatever team they sit on. Program, project and TPM roles are business_ops. Solutions, sales and customer engineers who demo, scope or advise are business_ops. Support roles that troubleshoot tickets are business_ops; support roles that ship code are software_engineering. A manager's category is the discipline they manage. 'Member of Technical Staff' is a house title: decide by its qualifier and body.",
       "criteria": {
         "software_engineering": "Writes and ships production code: software, backend, frontend, full-stack, mobile, platform, infrastructure, SRE, security, data and ML engineers; firmware, embedded and driver engineers; forward-deployed engineers; AI research scientists and engineers; applied scientists; their managers.",
         "hardware_engineer": "Designs, builds, tests or manufactures physical hardware: electrical, mechanical, silicon design and verification, RF, systems integration, hardware test, manufacturing and process engineering; their managers. Not firmware or software.",
         "product_manager": "Owns product direction, deciding what gets built and why: product managers, product owners, technical and growth PMs.",
         "data_scientist": "Analysis, statistics and modelling that is not AI research: product analytics, experimentation and decision science, quantitative research in finance, domain science, data scientists including ML-titled ones.",
         "growth": "Marketing and communications: demand gen, field and event marketing, product marketing, brand, content, PR, community, social, performance, lifecycle, CRM and SEO.",
-        "design": "Designs the product without shipping production code: product, UI, UX and interaction designers, UX and user researchers, their managers. Not brand or marketing designers.",
+        "design": "Product, UI, UX and interaction designers and UX researchers who don't ship production code. Not brand or marketing designers.",
         "business_ops": "Everything else: sales, customer success and support, solutions and sales engineers, program and project management, legal, compliance, risk, finance, supply chain, procurement, recruiting, HR, operations, analysts who report without production code, technicians and facilities staff."
       }
     },

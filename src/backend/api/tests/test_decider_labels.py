@@ -357,7 +357,7 @@ def test_committed_rubric_validates_against_the_backend_taxonomy_and_covers_ever
     assert asked == {c: set(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()}
     # The stamp prod writes into job_enrichment.taxonomy_version. A rubric edit
     # changes it, and must re-run the eval (test_the_baseline_is_the_rubric_in_prod).
-    assert rubric.provenance == "pplx-decider-v1.3+r6.a3bb61426d"
+    assert rubric.provenance == "pplx-decider-v1.3+r6.f6e6acdfed"
 
 
 def test_a_rubric_without_the_design_category_is_rejected(tmp_path):

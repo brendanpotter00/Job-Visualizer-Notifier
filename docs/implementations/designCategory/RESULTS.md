@@ -2,6 +2,8 @@
 
 Run as pre-registered in [EXPERIMENT.md](EXPERIMENT.md). Rubric r6 (`src/backend/api/data/decider_rubric.json`) adds the `design` category option and a `design` sub-rubric to r5. Round 0 met every threshold on tune, so the stop rule ended the loop there and holdout was scored once.
 
+One correction came after that, outside the loop (see [Round 1](#round-1-the-tpm-line-restored)). Round 0 fit the 600-word cap by cutting "Program, project and TPM roles are business_ops." from the category instructions. That cut lowered category confidence for TPMs and product and marketing operations managers. Accuracy held, but fewer jobs reached confidence 0.9, the email digest's bar. Round 1 put the line back and found the words elsewhere. Every number below is round 1's, and it is the shipped r6 (`r6.f6e6acdfed`).
+
 ## Thresholds (holdout, 264 scored jobs)
 
 | metric | holdout | threshold | |
@@ -18,15 +20,33 @@ On tune: design 24 of 24 found with 1 false positive, `product_design` 0.96, `ux
 
 | holdout | r5 baseline | r6 | bar |
 |---|---|---|---|
-| Category accuracy | 96.3% | 97.4% | ≥ 93% |
+| Category accuracy | 96.3% | 97.7% | ≥ 93% |
 | Level, filter-consistent | 93.9% | 93.9% | ≥ 88% |
-| Subcategory primary | 93.1% | 93.2% | ≥ 80% |
+| Subcategory primary | 93.1% | 92.8% | ≥ 80% |
 | Category at confidence ≥ 0.9 | 100% | 100% | ≥ 97% |
 
 - The only slug under 0.60 is `data_engineering` (0.55), which was already under it in the baseline.
-- Per-slug drops of one job each on tune or holdout (`brand_content_comms`, `mechanical`, `growth_engineering`, `quantitative`) stay above 0.60.
-- The manager-level slices and the finance split's third holdout score the same as the baseline.
-- The 57 human rows: category 52, level 48. Both pass (bars 48 and 47).
+- Per-slug drops of one or two jobs on tune or holdout (`ai_engineering`, `brand_content_comms`, `legal_compliance`, `mechanical`, `finance`, `growth_engineering`, `performance_lifecycle`, `quantitative`) all stay above 0.60.
+- The manager-level slices match the baseline; they changed only where the new rows added jobs.
+- The third holdout (holdout2, 60 jobs) changes by one job. "Marketing Strategy and Operations Manager" (gold growth) was a near-tie in both rounds (0.44 vs 0.46) and now lands on business_ops: category 98.3% → 96.7%.
+- The 57 human rows: category 54, level 48. Both pass (bars 48 and 47).
+
+## Confidence coverage (the email digest's bar)
+
+The share of jobs whose category confidence is at least 0.9. The email digest lists only those (`EMAIL_DIGEST_MIN_CONFIDENCE`). The tune and holdout splits gained rows, so their r5 column is over fewer jobs; holdout2 is unchanged.
+
+| split | r5 | r6 round 0 | r6 shipped |
+|---|---|---|---|
+| tune | 82.3% (306) | 80.7% (327 of 405) | 81.0% (328 of 405) |
+| holdout | 81.2% (199) | 79.2% (209 of 264) | 80.7% (213 of 264) |
+| holdout2 | 85.0% (51 of 60) | 73.3% (44 of 60) | 83.3% (50 of 60) |
+
+## Round 1: the TPM line restored
+
+- **Hypothesis:** round 0's lower coverage came from cutting "Program, project and TPM roles are business_ops." Of round 0's 16 holdout2 jobs under 0.9, 12 were business_ops: TPMs and product operations managers, with the runner-up mostly product_manager.
+- **Change:** put the sentence back. To stay at 600 words, "the title or the company's industry" became "the title or industry", and the `design` option became "Product, UI, UX and interaction designers and UX researchers who don't ship production code. Not brand or marketing designers."
+- **Result:** holdout2 coverage 73.3% → 83.3%; the design thresholds, the design F1s and the tune numbers stayed the same. One holdout job improved ("Associate Director, Production (Missiles)" now answers business_ops, its gold), and the holdout2 near-tie above went the other way.
+- **Caveat:** this round was made after holdout had been scored, because a review flagged the coverage drop. It changed no design answer on any split, so the design thresholds were not tuned on holdout.
 
 ## Golden set changes
 
@@ -38,7 +58,7 @@ On tune: design 24 of 24 found with 1 false positive, `product_design` 0.96, `ux
 
 ## Cost
 
-$0.05 of Decider for the whole experiment.
+$0.10 of Decider for the whole experiment: $0.05 for round 0 and $0.05 for round 1.
 
 ## Shipping
 

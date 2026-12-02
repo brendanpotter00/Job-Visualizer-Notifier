@@ -19,7 +19,7 @@
       "title": "Senior Manager, User Acquisition – Paid Social",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.90478294631481
+      "pred_conf": 0.9007302164824559
     }
   ],
   "ic_manager_any_misses": [
@@ -27,7 +27,7 @@
       "title": "Senior Manager, Product Manager- Risk Management, Compliance and Ethics",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.825897071642283
+      "pred_conf": 0.8495933749625469
     }
   ],
   "mixed_tier_misses": []

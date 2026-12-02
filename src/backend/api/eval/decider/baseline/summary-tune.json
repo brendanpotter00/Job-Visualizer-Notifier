@@ -4,14 +4,14 @@
   "n_failed_calls": 0,
   "n_excluded_fits_no_category": 3,
   "n_subcategory_denominator": 337,
-  "n_conf_0_9": 327,
+  "n_conf_0_9": 328,
   "metrics": {
     "category_accuracy": 0.9679,
     "level_accuracy_filter_consistent": 0.9654,
     "level_accuracy_exact": 0.9654,
     "subcategory_primary_accuracy": 0.9496,
     "category_accuracy_at_conf_0_9": 1.0,
-    "conf_0_9_coverage": 0.8074,
+    "conf_0_9_coverage": 0.8099,
     "per_slug_f1_min": 0.6667
   },
   "thresholds": {
@@ -42,7 +42,7 @@
         "brand_content_comms": 0.9474,
         "customer_success_support": 0.7059,
         "embedded_systems": 0.7778,
-        "finance": 0.9524,
+        "finance": 0.9302,
         "frontend": 0.9412,
         "full_stack": 0.75,
         "hardware_test": 0.9,
@@ -170,9 +170,9 @@
       "support": 9
     },
     "finance": {
-      "precision": 0.9091,
+      "precision": 0.8696,
       "recall": 1.0,
-      "f1": 0.9524,
+      "f1": 0.9302,
       "support": 20
     },
     "forward_deployed": {
@@ -368,9 +368,9 @@
       "software_engineering -> data_scientist": 1
     },
     "level": {
-      "mid -> senior_plus": 4,
+      "mid -> senior": 4,
+      "mid -> senior_plus": 3,
       "senior -> manager": 3,
-      "mid -> senior": 3,
       "senior -> senior_plus": 2,
       "mid -> manager": 1,
       "senior_plus -> manager": 1
@@ -399,77 +399,77 @@
     "category_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 6,
-        "accuracy": 0.6667
+        "n": 4,
+        "accuracy": 0.25
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 19,
-        "accuracy": 0.5789
+        "n": 20,
+        "accuracy": 0.65
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 13,
-        "accuracy": 0.8462
+        "n": 14,
+        "accuracy": 0.8571
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 38,
-        "accuracy": 0.9737
+        "n": 32,
+        "accuracy": 0.9688
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 80,
+        "n": 85,
         "accuracy": 1.0
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 249,
+        "n": 250,
         "accuracy": 1.0
       }
     ],
     "level_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 4,
-        "accuracy": 0.0
+        "n": 7,
+        "accuracy": 0.2857
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 18,
-        "accuracy": 0.6111
+        "n": 15,
+        "accuracy": 0.6
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 18,
+        "n": 21,
         "accuracy": 1.0
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 49,
-        "accuracy": 0.9796
+        "n": 40,
+        "accuracy": 0.975
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 106,
-        "accuracy": 0.9811
+        "n": 110,
+        "accuracy": 0.9818
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 210,
+        "n": 212,
         "accuracy": 1.0
       }
     ],
     "subcategory_primary_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 13,
-        "accuracy": 0.5385
+        "n": 18,
+        "accuracy": 0.5556
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 38,
-        "accuracy": 0.8158
+        "n": 31,
+        "accuracy": 0.8387
       },
       {
         "bin": "[0.70,0.80)",
@@ -483,12 +483,12 @@
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 96,
-        "accuracy": 0.9792
+        "n": 99,
+        "accuracy": 0.9798
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 101,
+        "n": 100,
         "accuracy": 1.0
       }
     ]

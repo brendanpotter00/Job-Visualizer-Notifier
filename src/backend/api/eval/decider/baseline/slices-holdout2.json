@@ -19,67 +19,67 @@
       "title": "Accounting Partnerships Manager",
       "gold": "mid",
       "pred": "manager",
-      "pred_conf": 0.8113876389780894
+      "pred_conf": 0.8184337805241887
     },
     {
       "title": "People Operations Program Manager – People Systems & Process Design",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.6988885806543438
+      "pred_conf": 0.696039032867553
     },
     {
       "title": "Senior People Experience Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.6416226060682471
+      "pred_conf": 0.6821976393092559
     },
     {
       "title": "Program Manager, Risk Operations ",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.660710293963731
+      "pred_conf": 0.7089593711430416
     },
     {
       "title": "Senior Program Manager, Validation Operations",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.6609248925971775
+      "pred_conf": 0.6728120900570338
     },
     {
       "title": "Security Operations Technical Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.4748540004477428
+      "pred_conf": 0.463391315013321
     },
     {
       "title": "Staff People Program Manager, Production",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.5579057264072601
+      "pred_conf": 0.5891415491275666
     },
     {
       "title": "Senior People Program Manager, Site Expansions",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8864405485820385
+      "pred_conf": 0.8675445162262561
     },
     {
       "title": "Talent Engagement Marketing Manager",
       "gold": "mid",
       "pred": "manager",
-      "pred_conf": 0.47595141664955876
+      "pred_conf": 0.4754675696116945
     },
     {
       "title": "Platform Operations Program Manager",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.802064940174941
+      "pred_conf": 0.8359214191761049
     },
     {
       "title": "Technical Program Manager - Core Autonomy",
       "gold": "mid",
       "pred": "senior",
-      "pred_conf": 0.841196352047542
+      "pred_conf": 0.8620045304690117
     }
   ],
   "ic_manager_any_misses": [
@@ -87,67 +87,67 @@
       "title": "Operations Systems Product Manager",
       "gold": "mid",
       "pred": "manager",
-      "pred_conf": 0.8520317584373592
+      "pred_conf": 0.8557434532191808
     },
     {
       "title": "Accounting Partnerships Manager",
       "gold": "mid",
       "pred": "manager",
-      "pred_conf": 0.8113876389780894
+      "pred_conf": 0.8184337805241887
     },
     {
       "title": "People Operations Program Manager – People Systems & Process Design",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.6988885806543438
+      "pred_conf": 0.696039032867553
     },
     {
       "title": "Senior People Experience Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.6416226060682471
+      "pred_conf": 0.6821976393092559
     },
     {
       "title": "Program Manager, Risk Operations ",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.660710293963731
+      "pred_conf": 0.7089593711430416
     },
     {
       "title": "Senior Program Manager, Validation Operations",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.6609248925971775
+      "pred_conf": 0.6728120900570338
     },
     {
       "title": "Security Operations Technical Program Manager",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.4748540004477428
+      "pred_conf": 0.463391315013321
     },
     {
       "title": "Staff People Program Manager, Production",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.5579057264072601
+      "pred_conf": 0.5891415491275666
     },
     {
       "title": "Senior People Program Manager, Site Expansions",
       "gold": "senior",
       "pred": "manager",
-      "pred_conf": 0.8864405485820385
+      "pred_conf": 0.8675445162262561
     },
     {
       "title": "Talent Engagement Marketing Manager",
       "gold": "mid",
       "pred": "manager",
-      "pred_conf": 0.47595141664955876
+      "pred_conf": 0.4754675696116945
     },
     {
       "title": "Platform Operations Program Manager",
       "gold": "senior_plus",
       "pred": "manager",
-      "pred_conf": 0.802064940174941
+      "pred_conf": 0.8359214191761049
     }
   ],
   "mixed_tier_misses": []

@@ -72,7 +72,7 @@ def test_committed_rubric_is_under_its_word_caps_and_quotes_no_golden_text():
 def test_the_baseline_is_the_rubric_in_prod():
     """The committed baseline was scored on r6, the rubric the task ships."""
     preds_rubric = Rubric.load()
-    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r6.a3bb61426d"
+    assert f"{preds_rubric.version}.{preds_rubric.content_hash()}" == "r6.f6e6acdfed"
     base = json.loads((de.DECIDER_DIR / "baseline" / "summary-tune.json").read_text())
     assert base["split"] == "tune" and base["all_thresholds_pass"] is True
 

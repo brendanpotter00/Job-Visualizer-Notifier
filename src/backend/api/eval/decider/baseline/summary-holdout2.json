@@ -4,19 +4,19 @@
   "n_failed_calls": 0,
   "n_excluded_fits_no_category": 0,
   "n_subcategory_denominator": 35,
-  "n_conf_0_9": 44,
+  "n_conf_0_9": 50,
   "metrics": {
-    "category_accuracy": 0.9833,
+    "category_accuracy": 0.9667,
     "level_accuracy_filter_consistent": 0.8,
     "level_accuracy_exact": 0.8,
     "subcategory_primary_accuracy": 0.9143,
     "category_accuracy_at_conf_0_9": 1.0,
-    "conf_0_9_coverage": 0.7333,
-    "per_slug_f1_min": 0.8475
+    "conf_0_9_coverage": 0.8333,
+    "per_slug_f1_min": 0.8333
   },
   "thresholds": {
     "category_accuracy": {
-      "value": 0.9833,
+      "value": 0.9667,
       "threshold": 0.93,
       "pass": true
     },
@@ -31,11 +31,11 @@
       "pass": true
     },
     "per_slug_f1_min": {
-      "value": 0.8475,
+      "value": 0.8333,
       "threshold": 0.6,
       "pass": true,
       "slugs": {
-        "program_project_mgmt": 0.8475
+        "program_project_mgmt": 0.8333
       }
     },
     "category_accuracy_at_conf_0_9": {
@@ -52,7 +52,7 @@
     },
     "growth": {
       "n": 4,
-      "accuracy": 0.75
+      "accuracy": 0.5
     },
     "product_manager": {
       "n": 13,
@@ -97,9 +97,9 @@
       "support": 0
     },
     "program_project_mgmt": {
-      "precision": 0.7353,
+      "precision": 0.7143,
       "recall": 1.0,
-      "f1": 0.8475,
+      "f1": 0.8333,
       "support": 25
     },
     "sales": {
@@ -109,15 +109,15 @@
       "support": 2
     },
     "supply_chain_procurement": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
       "support": 1
     }
   },
   "confusion": {
     "category": {
-      "growth -> business_ops": 1
+      "growth -> business_ops": 2
     },
     "level": {
       "senior -> manager": 5,
@@ -141,71 +141,7 @@
       {
         "bin": "[0.50,0.70)",
         "n": 1,
-        "accuracy": 1.0
-      },
-      {
-        "bin": "[0.70,0.80)",
-        "n": 4,
-        "accuracy": 0.75
-      },
-      {
-        "bin": "[0.80,0.90)",
-        "n": 5,
-        "accuracy": 1.0
-      },
-      {
-        "bin": "[0.90,0.97)",
-        "n": 29,
-        "accuracy": 1.0
-      },
-      {
-        "bin": "[0.97,1.00)",
-        "n": 21,
-        "accuracy": 1.0
-      }
-    ],
-    "level_top_probability": [
-      {
-        "bin": "[0.00,0.50)",
-        "n": 1,
-        "accuracy": 1.0
-      },
-      {
-        "bin": "[0.50,0.70)",
-        "n": 8,
-        "accuracy": 0.5
-      },
-      {
-        "bin": "[0.70,0.80)",
-        "n": 8,
-        "accuracy": 0.625
-      },
-      {
-        "bin": "[0.80,0.90)",
-        "n": 16,
-        "accuracy": 0.75
-      },
-      {
-        "bin": "[0.90,0.97)",
-        "n": 18,
-        "accuracy": 0.9444
-      },
-      {
-        "bin": "[0.97,1.00)",
-        "n": 9,
-        "accuracy": 1.0
-      }
-    ],
-    "subcategory_primary_probability": [
-      {
-        "bin": "[0.00,0.50)",
-        "n": 4,
-        "accuracy": 0.25
-      },
-      {
-        "bin": "[0.50,0.70)",
-        "n": 2,
-        "accuracy": 1.0
+        "accuracy": 0.0
       },
       {
         "bin": "[0.70,0.80)",
@@ -214,12 +150,76 @@
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 12,
+        "n": 4,
+        "accuracy": 0.75
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 19,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 33,
+        "accuracy": 1.0
+      }
+    ],
+    "level_top_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 0,
+        "accuracy": null
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 9,
+        "accuracy": 0.6667
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 8,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 18,
+        "accuracy": 0.7222
+      },
+      {
+        "bin": "[0.90,0.97)",
+        "n": 15,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.97,1.00)",
+        "n": 10,
+        "accuracy": 1.0
+      }
+    ],
+    "subcategory_primary_probability": [
+      {
+        "bin": "[0.00,0.50)",
+        "n": 3,
+        "accuracy": 0.3333
+      },
+      {
+        "bin": "[0.50,0.70)",
+        "n": 2,
+        "accuracy": 0.5
+      },
+      {
+        "bin": "[0.70,0.80)",
+        "n": 4,
+        "accuracy": 1.0
+      },
+      {
+        "bin": "[0.80,0.90)",
+        "n": 11,
         "accuracy": 1.0
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 13,
+        "n": 14,
         "accuracy": 1.0
       },
       {

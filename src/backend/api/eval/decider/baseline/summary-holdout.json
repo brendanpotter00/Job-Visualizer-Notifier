@@ -3,20 +3,20 @@
   "n_missing": 0,
   "n_failed_calls": 0,
   "n_excluded_fits_no_category": 2,
-  "n_subcategory_denominator": 222,
-  "n_conf_0_9": 209,
+  "n_subcategory_denominator": 223,
+  "n_conf_0_9": 213,
   "metrics": {
-    "category_accuracy": 0.9735,
+    "category_accuracy": 0.9773,
     "level_accuracy_filter_consistent": 0.9394,
     "level_accuracy_exact": 0.9394,
-    "subcategory_primary_accuracy": 0.9324,
+    "subcategory_primary_accuracy": 0.9283,
     "category_accuracy_at_conf_0_9": 1.0,
-    "conf_0_9_coverage": 0.7917,
+    "conf_0_9_coverage": 0.8068,
     "per_slug_f1_min": 0.5455
   },
   "thresholds": {
     "category_accuracy": {
-      "value": 0.9735,
+      "value": 0.9773,
       "threshold": 0.93,
       "pass": true
     },
@@ -26,7 +26,7 @@
       "pass": true
     },
     "subcategory_primary_accuracy": {
-      "value": 0.9324,
+      "value": 0.9283,
       "threshold": 0.8,
       "pass": true
     },
@@ -41,9 +41,9 @@
         "finance": 0.9286,
         "full_stack": 0.8421,
         "infrastructure_platform": 0.6957,
-        "legal_compliance": 0.9412,
+        "legal_compliance": 0.875,
         "product_design": 0.8571,
-        "program_project_mgmt": 0.9
+        "program_project_mgmt": 0.9524
       }
     },
     "category_accuracy_at_conf_0_9": {
@@ -56,7 +56,7 @@
   "per_category_accuracy": {
     "business_ops": {
       "n": 78,
-      "accuracy": 0.9615
+      "accuracy": 0.9744
     },
     "data_scientist": {
       "n": 11,
@@ -91,15 +91,15 @@
       "support": 13
     },
     "ai_engineering": {
-      "precision": 0.8333,
-      "recall": 0.8333,
-      "f1": 0.8333,
+      "precision": 0.8,
+      "recall": 0.6667,
+      "f1": 0.7273,
       "support": 6
     },
     "ai_research": {
-      "precision": 0.8571,
+      "precision": 1.0,
       "recall": 1.0,
-      "f1": 0.9231,
+      "f1": 1.0,
       "support": 6
     },
     "backend": {
@@ -193,9 +193,9 @@
       "support": 12
     },
     "legal_compliance": {
-      "precision": 0.8889,
-      "recall": 1.0,
-      "f1": 0.9412,
+      "precision": 0.875,
+      "recall": 0.875,
+      "f1": 0.875,
       "support": 8
     },
     "low_level_systems": {
@@ -205,9 +205,9 @@
       "support": 6
     },
     "manufacturing_process": {
-      "precision": 0.8333,
+      "precision": 1.0,
       "recall": 1.0,
-      "f1": 0.9091,
+      "f1": 1.0,
       "support": 5
     },
     "mechanical": {
@@ -253,9 +253,9 @@
       "support": 5
     },
     "program_project_mgmt": {
-      "precision": 0.9,
-      "recall": 0.9,
-      "f1": 0.9,
+      "precision": 0.9091,
+      "recall": 1.0,
+      "f1": 0.9524,
       "support": 10
     },
     "qa_testing": {
@@ -296,8 +296,8 @@
     },
     "security": {
       "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
+      "recall": 0.8333,
+      "f1": 0.9091,
       "support": 6
     },
     "silicon_design": {
@@ -340,7 +340,6 @@
   "confusion": {
     "category": {
       "business_ops -> software_engineering": 1,
-      "business_ops -> hardware_engineer": 1,
       "business_ops -> data_scientist": 1,
       "data_scientist -> software_engineering": 1,
       "hardware_engineer -> software_engineering": 1,
@@ -373,7 +372,8 @@
       "ai_research -> robotics_autonomy": 1,
       "frontend -> low_level_systems": 1,
       "data_engineering -> infrastructure_platform": 1,
-      "accounting -> finance": 1
+      "accounting -> finance": 1,
+      "legal_compliance -> none": 1
     }
   },
   "calibration": {
@@ -385,40 +385,40 @@
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 10,
-        "accuracy": 0.8
+        "n": 12,
+        "accuracy": 0.8333
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 13,
-        "accuracy": 0.7692
+        "n": 14,
+        "accuracy": 0.7857
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 25,
-        "accuracy": 0.96
+        "n": 18,
+        "accuracy": 1.0
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 51,
+        "n": 57,
         "accuracy": 1.0
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 164,
+        "n": 162,
         "accuracy": 1.0
       }
     ],
     "level_top_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 1,
-        "accuracy": 0.0
+        "n": 3,
+        "accuracy": 0.3333
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 13,
-        "accuracy": 0.6154
+        "n": 10,
+        "accuracy": 0.6
       },
       {
         "bin": "[0.70,0.80)",
@@ -427,50 +427,50 @@
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 29,
-        "accuracy": 0.931
+        "n": 33,
+        "accuracy": 0.9394
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 73,
-        "accuracy": 0.9315
+        "n": 69,
+        "accuracy": 0.9275
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 134,
-        "accuracy": 0.9851
+        "n": 135,
+        "accuracy": 0.9852
       }
     ],
     "subcategory_primary_probability": [
       {
         "bin": "[0.00,0.50)",
-        "n": 15,
-        "accuracy": 0.6667
+        "n": 12,
+        "accuracy": 0.5
       },
       {
         "bin": "[0.50,0.70)",
-        "n": 37,
-        "accuracy": 0.8108
+        "n": 39,
+        "accuracy": 0.8205
       },
       {
         "bin": "[0.70,0.80)",
-        "n": 15,
-        "accuracy": 0.9333
+        "n": 18,
+        "accuracy": 0.9444
       },
       {
         "bin": "[0.80,0.90)",
-        "n": 32,
+        "n": 28,
         "accuracy": 1.0
       },
       {
         "bin": "[0.90,0.97)",
-        "n": 52,
-        "accuracy": 0.9808
+        "n": 57,
+        "accuracy": 0.9825
       },
       {
         "bin": "[0.97,1.00)",
-        "n": 71,
-        "accuracy": 0.9859
+        "n": 69,
+        "accuracy": 0.9855
       }
     ]
   },
