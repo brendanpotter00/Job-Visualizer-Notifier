@@ -20,7 +20,7 @@ All backend paths below are under `src/backend/api/` unless they start with `src
 | D4 | **Cadence:** at most one email a day, at **5pm America/Chicago**, the same time for everyone. |
 | D5 | **Consent:** daily updates are **on by default**, with one-click unsubscribe. The owner accepted the EU, UK and Canada consent risk. |
 | D6 | **Click tracking:** our own signed redirect, `onesecondswe.dev/c/<token>`. It records the click, then 302-redirects straight to the job posting, **even if the job has closed** (a 404 at the employer is fine). No open-tracking pixel. |
-| D7 | **Feature flag in Railway:** `EMAIL_DIGEST_ENABLED`, default **false**. When false, the digest goes **only** to the addresses in `EMAIL_DIGEST_TEST_RECIPIENTS` (set in Railway to the owner's address). When true, it goes to everyone eligible. **Never commit the owner's address**; tests use `@example.com`. |
+| D7 | **Feature flag in Railway (launch only, removed 2026-12-02):** `EMAIL_DIGEST_ENABLED` kept the digest to `EMAIL_DIGEST_TEST_RECIPIENTS` while it was tested in prod. It was turned on on 2026-12-02 and then removed from the code: the digest now goes to everyone eligible. `EMAIL_DIGEST_TEST_RECIPIENTS` stays, only to limit the owner's prod simulate CLI. **Never commit the owner's address**; tests use `@example.com`. |
 | D8 | **"Daily job updates" toggle** on the Recent Jobs page (built on 2026-12-01 as a button, the third after the default-search buttons: outlined **"Email me new matches"** while off, green **"Emailing you daily"** while on): shown only when signed in and behind the D7 flag (the GET's `available`: `EMAIL_DIGEST_ENABLED` on, or a test recipient; hidden for anyone else and on a failed load, added 2026-12-02), on by default, can be turned off. It's the same setting the unsubscribe link turns off, and turning it back on re-subscribes. |
 | D9 | **Click metrics:** a line chart of email clicks per day plus the top users, on the admin **Users** page; a line tile on PostHog's **North Star** dashboard; and a new, very simple PostHog dashboard, **"Email digest"**. |
 | D10 | **Design:** use the `frontend-design` skill for the toggle and the admin section, in the existing black-and-white style. |
@@ -59,8 +59,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `EMAIL_DIGEST_ENABLED` | `false` | When false, only the test recipients get the digest (D7). |
-| `EMAIL_DIGEST_TEST_RECIPIENTS` | `""` | Comma-separated addresses, lower-cased. Empty plus the flag off means **nobody** gets it. |
+| `EMAIL_DIGEST_TEST_RECIPIENTS` | `""` | Comma-separated addresses, lower-cased: the only accounts the owner's prod simulate CLI may act on. (`EMAIL_DIGEST_ENABLED`, the launch flag, was removed on 2026-12-02.) |
 | `RESEND_API_KEY` | unset | Already in Railway. If unset, the whole feature is disabled (the `billing_configured()` → 503 pattern). |
 | `RESEND_WEBHOOK_SECRET` | unset | The Svix signing secret. If unset, the webhook returns 503. |
 | `EMAIL_FROM` | `onesecondswe <jobs@onesecondswe.dev>` | The sender address. |
@@ -78,7 +77,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 - **Registration:** register it in `tasks/__init__.py`. Give it its own queue, and add that queue to `_BULK_QUEUES` (`main.py:86-110`) so `tests/test_worker_lanes.py` stays green. The connection pool is sized from lane concurrency (`procrastinate_app.py:57`), so keep the lane at concurrency 1.
 - **Flow,** in `services/email_digest_service.py`, with all SQL run through `asyncio.to_thread` like `enqueue_greenhouse_fan_out.py`:
   1. **Guards:** if `RESEND_API_KEY` or `EMAIL_LINK_SECRET` is missing, log it and return. Insert the `email_digest_runs` row for today's Chicago date; if one already exists, return.
-  2. **Eligible users:** `last_visit_at >= now() - 60 days`, `daily_updates_enabled`, verified (§4), a `user_saved_filters` row, and the email not in `email_suppressions`. **If the flag is off,** also keep only users whose lower-cased email is in `EMAIL_DIGEST_TEST_RECIPIENTS`.
+  2. **Eligible users:** `last_visit_at >= now() - 60 days`, `daily_updates_enabled`, verified (§4), a `user_saved_filters` row, and the email not in `email_suppressions`.
   3. **For each user** (`try` per user, so one failure never stops the run):
      1. **Window start:** the user's last `sent` digest's `sent_at`, or `now() - 24h` if there's none. The query reaches 2 hours further back (`WINDOW_OVERLAP`), because `created_at` is stamped before a scrape's upsert commits; the never-resend `NOT EXISTS` dedupes the overlap. The email still names the window start.
      2. **Candidates:** build `SearchFilters` exactly as the Recent Jobs page would for this user, so the email matches what they see:
@@ -199,7 +198,7 @@ Tests must exercise real behaviour through public interfaces. **No tests that gr
 **Backend:**
 - **Tokens:** a round trip; a tampered payload or signature is rejected; constant-time compare.
 - **Eligibility:** each D1 rule; the verified logic for `google|`, `google-oauth2|` and `auth0|`, including NULL.
-- **Flag:** flag off only reaches test recipients; flag off with an empty list sends nothing; flag on reaches everyone eligible.
+- **Who:** the run reaches everyone eligible (the launch flag was removed on 2026-12-02).
 - **Matching:**
   - the `created_at` window;
   - never resending the same job;
@@ -236,7 +235,7 @@ Tests must exercise real behaviour through public interfaces. **No tests that gr
 4. **Done (D9, PostHog, 2026-12-01).** The **North Star** dashboard has a new "Email clicks per day" tile (a daily line of `job_apply_clicked` where `surface = email` and `suspected_bot != true`), and its apply-clicks-per-session tile now leaves out `suspected_bot` clicks, matching `metrics.apply_clicks_weekly` (rev `8ac3f8bf0a74`). A new **"Email digest"** dashboard has four tiles: email clicks per day, `email_digest_sent` per day (by `test_mode`), top clickers (top 10 by person email), and `email_unsubscribed` / `email_resubscribed` per day. Links: North Star https://us.posthog.com/project/483508/dashboard/2397096, Email digest https://us.posthog.com/project/483508/dashboard/2440962. Every tile reads zero until the first digest goes out.
 5. Run admin `send-test`. Check the email arrives, the links redirect, the click shows up on the admin chart and in PostHog, and unsubscribe plus the toggle work.
 6. Let one 5pm CT run happen with the flag off; only the owner should get an email.
-7. The owner flips `EMAIL_DIGEST_ENABLED=true`.
+7. The owner flips `EMAIL_DIGEST_ENABLED=true` (done 2026-12-02), and the flag is then removed from the code (2026-12-02); the Railway variable can be deleted.
 
 ## 12. Out of scope / later
 

@@ -20,7 +20,7 @@ What it does, in order (docs/implementations/emailDigest/E2E.md has the long for
 5. Clicks a job link, opens the unsubscribe page, does the RFC 8058 one-click
    POST, re-subscribes through PUT /api/users/email-preferences, posts a
    Svix-signed Resend bounce, then runs the digest again the same day (a no-op)
-   and on the next day (the bounced address gets nothing).
+   and on the next day (only new jobs; the bounced address gets nothing).
 6. Prints the summary and where the emails are, stops the backend, leaves
    Postgres and the database as they are for inspection.
 
@@ -92,7 +92,6 @@ class SeedUser:
     email: str
     auth0_id: str
     email_verified: bool | None
-    test_recipient: bool
     category: list[str]
     level: list[str]
     subcategory: list[str]
@@ -117,30 +116,29 @@ class SeedJob:
 
 USERS: tuple[SeedUser, ...] = (
     SeedUser(
-        "alice", "alice@example.com", "auth0|e2e-alice", True, True,
+        "alice", "alice@example.com", "auth0|e2e-alice", True,
         ["software_engineering"], ["mid"], ["backend"],
-        "test recipient, verified; filters SWE / backend / mid -> gets a1, a2, a3",
+        "verified; filters SWE / backend / mid -> gets a1, a2, a3",
     ),
     SeedUser(
-        "bob", "bob@example.com", "auth0|e2e-bob", True, True,
+        "bob", "bob@example.com", "auth0|e2e-bob", True,
         ["hardware_engineer"], [], [],
-        "test recipient; only 1 of his 2 jobs clears 0.9 -> skipped (needs 2)",
+        "only 1 of his 2 jobs clears 0.9 -> skipped (needs 2)",
     ),
     SeedUser(
-        "carol", "carol@example.com", "auth0|e2e-carol", True, False,
+        "carol", "carol@example.com", "auth0|e2e-carol", True,
         ["software_engineering"], ["mid"], ["backend"],
-        "same filters as alice and meets every rule, but NOT a test recipient -> nothing (D7)",
+        "same filters as alice and meets every rule -> gets a1, a2, a3 too",
     ),
     SeedUser(
-        "dave", "dave@example.com", "auth0|e2e-dave", None, True,
+        "dave", "dave@example.com", "auth0|e2e-dave", None,
         ["software_engineering"], [], [],
-        "test recipient, but an auth0| user with email_verified NULL -> not eligible",
+        "an auth0| user with email_verified NULL -> not eligible",
     ),
     SeedUser(
-        "erin", "erin@example.com", "google-oauth2|e2e-erin", None, True,
+        "erin", "erin@example.com", "google-oauth2|e2e-erin", None,
         ["software_engineering"], ["senior"], [],
-        "test recipient (listed in UPPER case); Google subject counts as verified;"
-        " filters SWE / senior -> gets e1, e2",
+        "Google subject counts as verified; filters SWE / senior -> gets e1, e2",
     ),
 )
 
@@ -189,15 +187,23 @@ JOBS: tuple[SeedJob, ...] = (
 
 # Hand-worked from README.md "When to send" for the seed above.
 EXPECTED_RUN1: dict[str, Any] = {
-    "recipients": {"alice": ["a1", "a2", "a3"], "erin": ["e1", "e2"]},
-    "subjects": {"alice": "3 new backend jobs", "erin": "2 new software engineering jobs"},
-    # alice, bob, erin. carol fails the flag gate, dave the verified rule.
-    "eligible": 3,
-    "sent": 2,
+    "recipients": {
+        "alice": ["a1", "a2", "a3"],
+        "carol": ["a1", "a2", "a3"],
+        "erin": ["e1", "e2"],
+    },
+    "subjects": {
+        "alice": "3 new backend jobs",
+        "carol": "3 new backend jobs",
+        "erin": "2 new software engineering jobs",
+    },
+    # alice, bob, carol, erin. dave fails the verified rule.
+    "eligible": 4,
+    "sent": 3,
     "skipped_below_min": 1,  # bob
     "failed": 0,
-    # alice: x-low-classify, x-low-subcat. bob: b2. erin: none.
-    "dropped_by_confidence": 3,
+    # alice and carol: x-low-classify, x-low-subcat each. bob: b2. erin: none.
+    "dropped_by_confidence": 5,
 }
 
 
@@ -498,15 +504,8 @@ class Runner:
 
     def configure_environment(self) -> None:
         """Settings are read once at import, so set them before importing ``api``."""
-        recipients = []
-        for user in USERS:
-            if user.test_recipient:
-                # Erin is listed in upper case: the flag gate compares lower-cased.
-                recipients.append(f" {user.email.upper()} " if user.key == "erin" else user.email)
         env = {
             "DATABASE_URL": self.db_url,
-            "EMAIL_DIGEST_ENABLED": "false",
-            "EMAIL_DIGEST_TEST_RECIPIENTS": ",".join(recipients),
             "EMAIL_LINK_SECRET": self.link_secret,
             "RESEND_WEBHOOK_SECRET": self.webhook_secret,
             # A dummy: the fake sender never calls Resend.
@@ -519,7 +518,7 @@ class Runner:
         for name in (
             "INTERNAL_API_KEY", "POSTHOG_PROJECT_TOKEN", "PERPLEXITY_API_KEY",
             "ANTHROPIC_API_KEY", "STRIPE_SECRET_KEY", "BROWSERBASE_API_KEY",
-            "PYTEST_SCHEMA", "EMAIL_DIGEST_MAX_SENDS_PER_RUN",
+            "PYTEST_SCHEMA", "EMAIL_DIGEST_TEST_RECIPIENTS", "EMAIL_DIGEST_MAX_SENDS_PER_RUN",
             "EMAIL_DIGEST_MIN_CONFIDENCE", "EMAIL_DIGEST_MIN_JOBS", "EMAIL_DIGEST_MAX_JOBS",
         ):
             os.environ.pop(name, None)
@@ -849,11 +848,11 @@ class Runner:
                 {k: exp[k] for k in ("eligible", "sent", "skipped_below_min", "failed", "dropped_by_confidence")},
             )
 
-        # Who got mail: only alice and erin, one email each.
+        # Who got mail: only alice, carol and erin, one email each.
         by_to = {m["to"]: m for m in self.sender.sent}
         expected_to = {next(u.email for u in USERS if u.key == k) for k in exp["recipients"]}
-        r.equal("emails went to exactly alice and erin", sorted(by_to), sorted(expected_to))
-        for key in ("bob", "carol", "dave"):
+        r.equal("emails went to exactly alice, carol and erin", sorted(by_to), sorted(expected_to))
+        for key in ("bob", "dave"):
             email = next(u.email for u in USERS if u.key == key)
             r.check(email not in by_to, f"{key} got no email")
         r.equal("email files on disk (html + txt + json each)", len(list(self.email_dir.iterdir())), 3 * len(expected_to))
@@ -1231,7 +1230,7 @@ class Runner:
         r.equal("  ...PostHog email_resubscribed, source toggle", [(e["distinct_id"], e["properties"].get("source")) for e in events], [("auth0|e2e-alice", "toggle")])
 
         # The rest of the seed, as the settings switch reports it.
-        r.equal("carol meets every rule (only the D7 flag kept her out)", get_prefs("carol"), (200, {"dailyUpdatesEnabled": True, "verified": True, "eligibleReason": None}))
+        r.equal("carol meets every rule", get_prefs("carol"), (200, {"dailyUpdatesEnabled": True, "verified": True, "eligibleReason": None}))
         r.equal("dave is not verified (auth0|, email_verified NULL)", get_prefs("dave"), (200, {"dailyUpdatesEnabled": True, "verified": False, "eligibleReason": "email_not_verified"}))
         r.equal("erin counts as verified (google-oauth2| subject)", get_prefs("erin"), (200, {"dailyUpdatesEnabled": True, "verified": True, "eligibleReason": None}))
 
@@ -1284,8 +1283,8 @@ class Runner:
         r = self.report
         assert self.db is not None and self.sender is not None
         # New jobs: n1, n2 match erin, so a run that ignored the day's claim WOULD
-        # email her; n3, n4 match alice, so only her suppression (5d) keeps her
-        # out of tomorrow's run (5f).
+        # email her; n3, n4 match alice and carol, so tomorrow's run (5f) sends
+        # them to carol, and only alice's suppression (5d) keeps her out.
         now = datetime.now(timezone.utc)
         new_jobs = (
             SeedJob("n1", "datadog", "Senior Backend Engineer, Edge (e2e n1)",
@@ -1324,19 +1323,32 @@ class Runner:
         result = self._run_task(send_tick)
         r.note(f"tomorrow's 17:00 Chicago tick -> {result}")
         # alice is suppressed now (without that she would get n3, n4); bob still
-        # has one clearing job; erin has n1, n2.
+        # has one clearing job (b2 dropped again); carol has n3, n4, and her
+        # window reaches 2 h back from her first digest, so x-low-classify is
+        # dropped again (x-low-subcat is older than that); erin has n1, n2.
         r.equal(
             "run summary (eligible, sent, skipped_below_min, failed, dropped_by_confidence)",
             tuple((result or {}).get(k) for k in ("eligible", "sent", "skipped_below_min", "failed", "dropped_by_confidence")),
-            (2, 1, 1, 0, 1),
+            (3, 2, 1, 0, 2),
         )
         new = self.sender.sent[before:]
-        r.equal("only erin got an email; the bounced address got nothing", [m["to"] for m in new], ["erin@example.com"])
-        if new:
-            send = self.db.one("SELECT * FROM email_digest_sends WHERE run_date = %s AND user_id = %s", tomorrow, self.user_ids["erin"])
+        r.equal(
+            "carol and erin got an email; the bounced address got nothing",
+            sorted(m["to"] for m in new),
+            ["carol@example.com", "erin@example.com"],
+        )
+        by_to = {m["to"]: m for m in new}
+        for key, job_keys, subject in (
+            ("carol", ["n3", "n4"], "2 new backend jobs"),
+            ("erin", ["n1", "n2"], "2 new software engineering jobs"),
+        ):
+            message = by_to.get(f"{key}@example.com")
+            if message is None:
+                continue
+            send = self.db.one("SELECT * FROM email_digest_sends WHERE run_date = %s AND user_id = %s", tomorrow, self.user_ids[key])
             listed = [row["job_id"] for row in self.db.all("SELECT job_id FROM email_digest_send_jobs WHERE send_id = %s ORDER BY position", send["id"])] if send else []
-            r.equal("  ...with only the 2 new jobs (e1, e2 are never sent twice)", listed, ["e2e-n1", "e2e-n2"])
-            r.equal("  ...subject", new[0]["subject"], "2 new software engineering jobs")
+            r.equal(f"  ...{key}: only the 2 new jobs (day 1's are never sent twice)", listed, [f"e2e-{k}" for k in job_keys])
+            r.equal(f"  ...{key}: subject", message["subject"], subject)
 
     # 6 -----------------------------------------------------------------------
 

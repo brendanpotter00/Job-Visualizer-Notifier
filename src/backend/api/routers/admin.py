@@ -996,8 +996,8 @@ def admin_custom_company_attempts(
 # The click metrics for the admin Users page (stats), and three admin helpers
 # for the daily digest. None of them takes an email address
 # from the request: preview reads, send-test goes to the caller's own stored
-# address, and run-now runs today's digest exactly as the 5pm task would (D7
-# flag included, idempotent per America/Chicago day).
+# address, and run-now runs today's digest exactly as the 5pm task would
+# (idempotent per America/Chicago day).
 
 
 def _digest_job(job: DigestJob) -> AdminEmailDigestJob:
@@ -1070,7 +1070,6 @@ def admin_email_digest_preview(
         email=verdict.email,
         eligible=verdict.eligible,
         meets_rules=verdict.meets_rules,
-        may_send=verdict.may_send,
         reasons=list(verdict.reasons),
         eligible_reason=verdict.eligible_reason,
         verified=verdict.verified,
@@ -1115,8 +1114,8 @@ def admin_email_digest_send_test(
     email claim (the key their admin grant uses); the request carries no
     address and no user id. Their saved filters, the last 24 hours, one job is
     enough, ``[TEST]`` subject, recorded with ``test_mode = true`` (so it never
-    blocks or moves the real 5pm digest). 503 unconfigured; 409 when the D7
-    flag gate or a suppression refuses the caller's address.
+    blocks or moves the real 5pm digest). 503 unconfigured; 409 when a
+    suppression refuses the caller's address.
     """
     email_sender = _require_email_sender(sender)
     email = admin_claims.get("email")
@@ -1156,8 +1155,7 @@ async def admin_email_digest_run_now(
 ) -> AdminEmailDigestRunResponse:
     """Run today's digest now, exactly as the 5pm task would.
 
-    Respects ``EMAIL_DIGEST_ENABLED`` (flag off: test recipients only) and the
-    send cap, and is idempotent per America/Chicago day: if today's run already
+    Goes to everyone eligible, respects the send cap, and is idempotent per America/Chicago day: if today's run already
     happened (or is happening), this returns its counts with
     ``skipReason = "already_ran"`` and sends nothing. Running it before 5pm
     means the 5pm task finds today done. 503 unconfigured.

@@ -23,7 +23,7 @@ so the real run is untouched. ``--force`` sends even when fewer than
 own code path (PostHog ``email_resubscribed``, ``source: "cli"``).
 
 Only accounts whose stored address is in ``EMAIL_DIGEST_TEST_RECIPIENTS``,
-whatever ``EMAIL_DIGEST_ENABLED`` says. Without ``--email`` / ``--user-id``,
+though the daily run itself goes to everyone eligible. Without ``--email`` / ``--user-id``,
 ``simulate`` prints one line for every address in that list: an address with no
 account gets a ``refused`` (``unknown_user``) line, and its exit 2 wins even when
 another line sent. Pass ``--user-id`` to act on one account only.

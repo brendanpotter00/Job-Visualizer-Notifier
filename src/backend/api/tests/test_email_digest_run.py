@@ -26,7 +26,6 @@ from api.services import posthog_client
 from api.services.email_digest_service import (
     PENDING_ERROR,
     DigestRunResult,
-    SendTestRefused,
     run_daily_digest,
     run_scheduled_digest,
     send_test_digest,
@@ -47,10 +46,9 @@ SITE = "https://onesecondswe.dev"
 
 
 def _config(**overrides: Any) -> Settings:
-    """Sending configured, flag ON (everyone eligible), unless overridden."""
+    """Sending configured, unless overridden."""
     values: dict[str, Any] = {
         "_env_file": None,
-        "email_digest_enabled": True,
         "resend_api_key": "re_test_not_a_real_key",
         "email_link_secret": SECRET,
     }
@@ -589,41 +587,10 @@ def test_a_job_with_no_web_url_is_left_out_and_never_fails_the_send(
     assert _send_jobs(db_conn, send["id"]) == ["y", "x"]
 
 
-# --- the D7 flag, end to end ------------------------------------------------------
+# --- who the run reaches ---------------------------------------------------------
 
 
-def test_flag_off_emails_only_the_test_recipients(db_conn, seed_taxonomy):
-    _reader(db_conn, "a@example.com")
-    _reader(db_conn, "owner@example.com")
-    _job(db_conn, "x")
-    _job(db_conn, "y")
-    sender = FakeSender()
-
-    result = _run(
-        db_conn,
-        sender,
-        config=_config(
-            email_digest_enabled=False, email_digest_test_recipients=" Owner@Example.com "
-        ),
-    )
-
-    assert (result.eligible, result.sent) == (1, 1)
-    assert sender.recipients == ["owner@example.com"]
-
-
-def test_flag_off_with_no_test_recipients_emails_nobody(db_conn, seed_taxonomy):
-    _reader(db_conn, "a@example.com")
-    _job(db_conn, "x")
-    _job(db_conn, "y")
-    sender = FakeSender()
-
-    result = _run(db_conn, sender, config=_config(email_digest_enabled=False))
-
-    assert (result.ran, result.status, result.eligible, result.sent) == (True, "done", 0, 0)
-    assert sender.attempts == 0
-
-
-def test_flag_on_emails_everyone_eligible_and_no_one_else(db_conn, seed_taxonomy):
+def test_the_run_emails_everyone_eligible_and_no_one_else(db_conn, seed_taxonomy):
     _reader(db_conn, "a@example.com")
     _reader(db_conn, "b@example.com")
     _reader(db_conn, "gone@example.com", last_visit_at=NOW - timedelta(days=61))
@@ -749,23 +716,6 @@ def test_send_test_never_blocks_or_empties_the_real_digest(db_conn, seed_taxonom
     assert _send_jobs(db_conn, rows[-1]["id"]) == ["y", "x"]
 
 
-def test_send_test_respects_the_flag_gate(db_conn, seed_taxonomy):
-    caller = _reader(db_conn, "admin@example.com")
-    _job(db_conn, "x")
-    sender = FakeSender()
-
-    with pytest.raises(SendTestRefused) as refused:
-        send_test_digest(
-            db_conn,
-            user_id=caller,
-            sender=sender,
-            config=_config(email_digest_enabled=False),
-            clock=lambda: NOW,
-        )
-    assert refused.value.code == "not_allowed"
-    assert sender.attempts == 0
-
-
 # --- admin endpoints (HTTP) --------------------------------------------------------
 
 
@@ -777,7 +727,6 @@ CALLER_EMAIL = "test@example.com"
 def http_sender(test_app, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeSender]:
     """Configure sending on the global settings and inject the fake sender."""
     monkeypatch.setattr(settings, "resend_api_key", "re_test_not_a_real_key")
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
     fake = FakeSender()
     test_app.dependency_overrides[get_email_sender] = lambda: fake
     yield fake
@@ -824,22 +773,6 @@ def test_http_send_test_with_no_new_jobs_sends_nothing(client, db_conn, seed_tax
     assert response.json()["status"] == "skipped_below_min"
     assert http_sender.attempts == 0
     assert _sends(db_conn) == []
-
-
-def test_http_send_test_flag_off_needs_the_caller_to_be_a_test_recipient(
-    client, db_conn, seed_taxonomy, http_sender, monkeypatch
-):
-    _reader(db_conn, CALLER_EMAIL, last_visit_at=_real_now())
-    _job(db_conn, "fresh", created_at=_real_now() - timedelta(hours=1))
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
-
-    refused = client.post("/api/admin/email-digest/send-test")
-    monkeypatch.setattr(settings, "email_digest_test_recipients", "Test@Example.com")
-    allowed = client.post("/api/admin/email-digest/send-test")
-
-    assert refused.status_code == 409
-    assert allowed.status_code == 200
-    assert http_sender.recipients == [CALLER_EMAIL]
 
 
 def test_http_send_test_refuses_a_suppressed_caller(client, db_conn, seed_taxonomy, http_sender):
@@ -942,21 +875,3 @@ def test_http_run_now_runs_today_once(client, db_conn, seed_taxonomy, http_sende
     # Today's digest is done, so the preview no longer says it would send.
     assert preview.json()["alreadySentToday"] is True
     assert preview.json()["wouldSend"] is False
-
-
-def test_http_run_now_respects_the_flag(client, db_conn, seed_taxonomy, http_sender, monkeypatch):
-    _reader(db_conn, "reader@example.com", last_visit_at=_real_now())
-    _job(db_conn, "a", created_at=_real_now() - timedelta(hours=2))
-    _job(db_conn, "b", created_at=_real_now() - timedelta(hours=1))
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
-    monkeypatch.setattr(settings, "email_digest_test_recipients", "")
-
-    response = client.post("/api/admin/email-digest/run-now")
-
-    assert response.status_code == 200
-    assert (response.json()["ran"], response.json()["eligible"], response.json()["sent"]) == (
-        True,
-        0,
-        0,
-    )
-    assert http_sender.attempts == 0

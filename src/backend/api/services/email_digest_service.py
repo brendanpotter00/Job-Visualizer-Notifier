@@ -18,8 +18,8 @@ THE RUN (:func:`run_daily_digest`)
    Procrastinate retry, admin run-now), so two runs can never work on the same
    day at once, whatever started them. The Procrastinate task also carries a
    ``lock``, which keeps two cron jobs from even starting together.
-3. Everyone eligible (``list_eligible_users``: every D1 rule plus the D7 flag
-   gate), in a per-day rotation (a hash of the date and user id) so that, if
+3. Everyone eligible (``list_eligible_users``: every D1 rule), in a per-day
+   rotation (a hash of the date and user id) so that, if
    the send cap ever bites, the same users are not always the ones left out.
 4. Per user, in its own ``try`` so one failure never stops the run: their Recent
    Jobs search, their window, the candidates and the confidence bar; fewer than
@@ -87,7 +87,7 @@ PENDING_ERROR = "pending: recorded before sending; Resend has not accepted it ye
 _MAX_ERROR_CHARS = 500
 
 RunSkipReason = Literal["not_configured", "kill_switch", "already_ran"]
-DeliveryStatus = Literal["sent", "failed", "skipped_below_min", "already_sent", "refused"]
+DeliveryStatus = Literal["sent", "failed", "skipped_below_min", "already_sent"]
 
 
 def chicago_date(at: datetime) -> date:
@@ -217,9 +217,7 @@ def deliver_digest(
     """Select, record, render and send one user's digest. Blocking; sync.
 
     The address is the one passed in, which callers read from the user's own
-    ``users`` row. It must also pass the D7 gate (flag on, or a test
-    recipient), checked here as well as by the eligibility query, so no path
-    can email anyone the flag does not allow.
+    ``users`` row.
 
     The window runs from ``window_start`` to now, or to ``window_end`` when
     given (``select_digest_candidates``): the daily run and the admin
@@ -253,12 +251,6 @@ def deliver_digest(
     """
     cfg = config if config is not None else settings
     now_fn = clock if clock is not None else _utcnow
-    if not cfg.email_digest_may_send_to(to_email):
-        logger.warning(
-            "email digest: refusing user %s, address not allowed while the flag is off",
-            user_id,
-        )
-        return DeliveryOutcome(status="refused", to_email=to_email)
 
     filters = build_user_search_filters(conn, user_id, config=cfg)
     candidates = select_digest_candidates(
@@ -512,8 +504,8 @@ async def run_daily_digest(
     """Run the digest for ``run_date`` (default: today in Chicago). Idempotent per day.
 
     ``conn`` is used for the whole run, one statement at a time, each in
-    ``asyncio.to_thread``. Respects the D7 flag through ``list_eligible_users``
-    (and again per send). See the module docstring for the steps.
+    ``asyncio.to_thread``. Everyone in ``list_eligible_users`` gets one, up to
+    the send cap. See the module docstring for the steps.
     """
     cfg = config if config is not None else settings
     now_fn = clock if clock is not None else _utcnow
@@ -553,7 +545,7 @@ async def run_daily_digest(
         verdicts = await asyncio.to_thread(
             _read_and_release,
             conn,
-            lambda: list_eligible_users(conn, now=now_fn(), config=cfg),
+            lambda: list_eligible_users(conn, now=now_fn()),
         )
         result.eligible = len(verdicts)
         for verdict in _rotation(verdicts, day):
@@ -593,7 +585,7 @@ async def run_daily_digest(
                 _capture_sent(verdict.auth0_id, outcome, day, test_mode=False)
             elif outcome.status == "skipped_below_min":
                 result.skipped_below_min += 1
-            elif outcome.status in ("failed", "refused"):
+            elif outcome.status == "failed":
                 result.failed += 1
             if outcome.attempted_send:
                 resend_calls += 1
@@ -670,7 +662,7 @@ async def run_scheduled_digest(
 class SendTestRefused(Exception):
     """The admin send-test cannot go out. ``code`` says why."""
 
-    def __init__(self, code: Literal["unknown_user", "suppressed", "not_allowed"], message: str):
+    def __init__(self, code: Literal["unknown_user", "suppressed"], message: str):
         super().__init__(message)
         self.code = code
 
@@ -691,8 +683,7 @@ def send_test_digest(
     the last 24 hours and a single job is enough. The subject starts
     ``[TEST]`` and the row has ``test_mode = true``, so it is exempt from the
     one-real-digest-a-day index, and neither the window nor the never-resend
-    rule counts it: a test never moves or empties the real 5pm digest. The D7
-    gate still applies (with the flag off, only test recipients), and a
+    rule counts it: a test never moves or empties the real 5pm digest. A
     suppressed address is refused (it bounced or complained before).
     """
     cfg = config if config is not None else settings
@@ -715,12 +706,6 @@ def send_test_digest(
     if row["suppressed"]:
         raise SendTestRefused(
             "suppressed", "your address is suppressed (an earlier bounce or complaint)"
-        )
-    if not cfg.email_digest_may_send_to(email):
-        raise SendTestRefused(
-            "not_allowed",
-            "EMAIL_DIGEST_ENABLED is off and your address is not in"
-            " EMAIL_DIGEST_TEST_RECIPIENTS",
         )
     outcome = deliver_digest(
         conn,

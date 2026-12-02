@@ -85,9 +85,8 @@ class FakePostHog:
 
 @pytest.fixture(autouse=True)
 def owner_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The production shape before launch: flag off, the owner the only test recipient."""
+    """The production shape: the owner the only test recipient the CLI may act on."""
     monkeypatch.setattr(settings, "database_url", TEST_DB_URL)
-    monkeypatch.setattr(settings, "email_digest_enabled", False)
     monkeypatch.setattr(settings, "email_digest_test_recipients", OWNER)
     monkeypatch.setattr(settings, "resend_api_key", "re_test_not_a_real_key")
     monkeypatch.setattr(settings, "email_link_secret", SECRET)
@@ -464,12 +463,10 @@ def test_zero_jobs_never_sends_even_with_force(db_conn, capsys, resend_api, post
 # --- refusals --------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("flag", [False, True])
 @pytest.mark.parametrize("by", ["--email", "--user-id"])
-def test_a_reader_who_is_not_a_test_recipient_is_refused_whatever_the_flag(
-    db_conn, capsys, resend_api, monkeypatch, flag, by
+def test_a_reader_who_is_not_a_test_recipient_is_refused(
+    db_conn, capsys, resend_api, by
 ):
-    monkeypatch.setattr(settings, "email_digest_enabled", flag)
     _owner(db_conn)
     reader = _account(db_conn, READER)
     _job(db_conn, "a", WINDOW_END - timedelta(hours=2))
@@ -489,10 +486,10 @@ def test_a_reader_who_is_not_a_test_recipient_is_refused_whatever_the_flag(
     assert _nothing_written(db_conn)
 
 
-def test_flag_on_still_simulates_only_the_test_recipients(
-    db_conn, capsys, resend_api, monkeypatch
+def test_the_cli_simulates_only_the_test_recipients_though_the_run_mails_everyone(
+    db_conn, capsys, resend_api
 ):
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
+    # READER meets every rule, so the daily run would mail them; the CLI must not.
     owner = _owner(db_conn)
     _account(db_conn, READER)
     _job(db_conn, "a", WINDOW_END - timedelta(hours=2))
@@ -506,7 +503,6 @@ def test_flag_on_still_simulates_only_the_test_recipients(
 
 
 def test_no_test_recipients_refuses_everyone(db_conn, capsys, resend_api, monkeypatch):
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
     monkeypatch.setattr(settings, "email_digest_test_recipients", "")
     _owner(db_conn)
     _job(db_conn, "a", WINDOW_END - timedelta(hours=2))
@@ -580,11 +576,10 @@ def lookalike_only(db_conn, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("who", [["--email", TYPED], []], ids=["--email", "no-flag"])
 def test_send_refuses_an_account_whose_stored_address_is_not_a_test_recipient(
-    db_conn, capsys, resend_api, posthog, monkeypatch, lookalike_only, who
+    db_conn, capsys, resend_api, posthog, lookalike_only, who
 ):
-    # Flag on: deliver_digest's own D7 gate lets every address through, so the
-    # CLI's test-recipient rule is the only thing between this account and an email.
-    monkeypatch.setattr(settings, "email_digest_enabled", True)
+    # deliver_digest sends to any address, so the CLI's test-recipient rule is
+    # the only thing between this account and an email.
     _account(db_conn, LOOKALIKE)
     _job(db_conn, "a", WINDOW_END - timedelta(hours=2))
     _job(db_conn, "b", WINDOW_END - timedelta(hours=1))
@@ -600,11 +595,9 @@ def test_send_refuses_an_account_whose_stored_address_is_not_a_test_recipient(
     assert LOOKALIKE not in json.dumps(line, ensure_ascii=False)
 
 
-@pytest.mark.parametrize("flag", [False, True])
 def test_resubscribe_refuses_an_account_whose_stored_address_is_not_a_test_recipient(
-    db_conn, capsys, posthog, monkeypatch, lookalike_only, flag
+    db_conn, capsys, posthog, lookalike_only
 ):
-    monkeypatch.setattr(settings, "email_digest_enabled", flag)
     other = _account(db_conn, LOOKALIKE, daily_updates_enabled=False)
 
     code, [line] = _cli(capsys, "resubscribe", "--email", TYPED)
@@ -673,11 +666,7 @@ def test_resubscribe_restores_daily_updates_like_the_toggle(db_conn, capsys, pos
     assert len(posthog.captures) == 1
 
 
-@pytest.mark.parametrize("flag", [False, True])
-def test_resubscribe_refuses_anyone_but_a_test_recipient(
-    db_conn, capsys, posthog, monkeypatch, flag
-):
-    monkeypatch.setattr(settings, "email_digest_enabled", flag)
+def test_resubscribe_refuses_anyone_but_a_test_recipient(db_conn, capsys, posthog):
     reader = _account(db_conn, READER, daily_updates_enabled=False)
 
     code, [line] = _cli(capsys, "resubscribe", "--user-id", reader)
@@ -726,7 +715,6 @@ def _subprocess_env() -> dict[str, str]:
         "PYTHONPATH": os.pathsep.join([str(backend), str(backend.parents[1])]),
         "DATABASE_URL": TEST_DB_URL,
         "PYTEST_SCHEMA": os.environ["PYTEST_SCHEMA"],
-        "EMAIL_DIGEST_ENABLED": "false",
         "EMAIL_DIGEST_TEST_RECIPIENTS": OWNER,
     }
 

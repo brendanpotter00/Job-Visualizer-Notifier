@@ -76,7 +76,7 @@ One JSON object per line on stdout, one per recipient. Logs go to stderr.
 
 A refused line sends nothing and writes nothing for that recipient. Other lines of the same run (no `--email` / `--user-id`) are separate.
 
-- **`not_a_test_recipient`:** the address the email would go to isn't in `EMAIL_DIGEST_TEST_RECIPIENTS`. That holds whatever `EMAIL_DIGEST_ENABLED` says. The check is on the account's stored address with either flag; `--email` is also checked as typed. The account is found with SQL `lower()`, which follows the database's locale and can match an address that differs from the typed one (`İ` lower-cases to a plain `i` in Postgres but not in Python), and that account is refused. The refusal prints the account's `user_id`, never its address.
+- **`not_a_test_recipient`:** the address the email would go to isn't in `EMAIL_DIGEST_TEST_RECIPIENTS`. The daily run goes to everyone eligible, but the CLI never does. The check is on the account's stored address; `--email` is also checked as typed. The account is found with SQL `lower()`, which follows the database's locale and can match an address that differs from the typed one (`İ` lower-cases to a plain `i` in Postgres but not in Python), and that account is refused. The refusal prints the account's `user_id`, never its address.
 - **`no_test_recipients`:** `EMAIL_DIGEST_TEST_RECIPIENTS` is empty.
 - **`unknown_user`** / **`ambiguous_user`:** no account, or more than one, has that address or id.
 - **`suppressed`:** the address bounced or complained before.
