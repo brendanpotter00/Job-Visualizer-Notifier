@@ -346,8 +346,7 @@ def test_the_run_emails_each_eligible_user_their_new_jobs(db_conn, seed_taxonomy
 
 def test_fewer_than_min_jobs_sends_nothing(db_conn, seed_taxonomy):
     _reader(db_conn, "solo@example.com")
-    _job(db_conn, "only-one")
-    # Matched, but under the confidence bar: dropped, and not enough left.
+    # Matched, but under the confidence bar: dropped, so no job is left.
     _job(db_conn, "unsure", confidence=0.5)
     sender = FakeSender()
 
@@ -358,6 +357,19 @@ def test_fewer_than_min_jobs_sends_nothing(db_conn, seed_taxonomy):
     assert _sends(db_conn) == []
     [run] = _runs(db_conn)
     assert (run["skipped_below_min"], run["dropped_by_confidence"], run["sent"]) == (1, 1, 0)
+
+
+def test_one_job_clearing_the_bar_is_enough(db_conn, seed_taxonomy):
+    # D3 since 2026-12-04: one job is enough (EMAIL_DIGEST_MIN_JOBS defaults to 1).
+    _reader(db_conn, "solo@example.com")
+    _job(db_conn, "only-one")
+    _job(db_conn, "unsure", confidence=0.5)
+    sender = FakeSender()
+
+    result = _run(db_conn, sender)
+
+    assert (result.sent, result.skipped_below_min, result.dropped_by_confidence) == (1, 0, 1)
+    assert len(sender.sent) == 1
 
 
 def test_min_jobs_is_configurable(db_conn, seed_taxonomy):

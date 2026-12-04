@@ -120,7 +120,7 @@ All configuration via environment variables:
 | `EMAIL_FROM` | The digest's From address | `onesecondswe <jobs@onesecondswe.dev>` |
 | `EMAIL_LINK_SECRET` | HMAC key for the click (`/c/<token>`) and unsubscribe (`/u/<token>`) tokens. Unset: sending refuses to run (also part of `email_sending_configured`) | *(optional)* |
 | `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its label confidence is at least this (0-1) | `0.9` |
-| `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar ("more than one") | `2` |
+| `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar (one or more) | `1` |
 | `EMAIL_DIGEST_MAX_JOBS` | Jobs listed per email; the rest are behind "See all your matches" | `10` |
 | `EMAIL_DIGEST_MAX_SENDS_PER_RUN` | **The digest's named cost cap**: emails one run may send, keeping a run under Resend's free 100 a day. `0` sends nothing | `90` |
 | `PUBLIC_SITE_URL` | Base URL for every link in the email (a trailing slash is stripped). Not `PUBLIC_APP_URL`, which is billing's. An invalid click token redirects here, and the unsubscribe pages link to `<PUBLIC_SITE_URL>/jobs` | `https://onesecondswe.dev` |

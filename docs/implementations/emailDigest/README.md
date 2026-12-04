@@ -14,7 +14,7 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
 - **Verified email:** Google sign-ins count as verified. Email/password sign-ups need Auth0's `email_verified` claim to be true.
 - **Which jobs:** jobs that are open in our database, created in our database since that user's last digest (`created_at`, not `first_seen_at`), matching their saved filters (category, level, subcategory, location, keywords), with a web (`http(s)://`) link, and not sent to them before. Open in the database counts as open; there's no re-check.
 - **Quality bar:** a job counts only if the labels it matched on have confidence of at least 0.9.
-- **When to send:** when more than 1 job (2 or more) clears the bar. Otherwise nothing goes out that day.
+- **When to send:** when at least 1 job clears the bar (changed from 2 on 2026-12-04). Otherwise nothing goes out that day.
 - **Cadence:** at most one email a day, at 5pm CT for everyone. We don't store anyone's timezone.
 - **What's in it:** the 10 newest jobs, a "+N more" link to the site, and one-click unsubscribe.
 

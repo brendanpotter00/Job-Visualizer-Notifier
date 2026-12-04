@@ -40,7 +40,7 @@ def test_defaults_leave_the_digest_unconfigured(clean_env):
     assert s.email_link_secret is None
     assert s.email_from == "onesecondswe <jobs@onesecondswe.dev>"
     assert s.email_digest_min_confidence == 0.9
-    assert s.email_digest_min_jobs == 2
+    assert s.email_digest_min_jobs == 1
     assert s.email_digest_max_jobs == 10
     assert s.email_digest_max_sends_per_run == 90
     assert s.public_site_url == "https://onesecondswe.dev"

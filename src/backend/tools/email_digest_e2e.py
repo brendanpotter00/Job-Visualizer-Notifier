@@ -123,7 +123,7 @@ USERS: tuple[SeedUser, ...] = (
     SeedUser(
         "bob", "bob@example.com", "auth0|e2e-bob", True,
         ["hardware_engineer"], [], [],
-        "only 1 of his 2 jobs clears 0.9 -> skipped (needs 2)",
+        "only 1 of his 2 jobs clears 0.9 -> one is enough, gets b1",
     ),
     SeedUser(
         "carol", "carol@example.com", "auth0|e2e-carol", True,
@@ -189,18 +189,21 @@ JOBS: tuple[SeedJob, ...] = (
 EXPECTED_RUN1: dict[str, Any] = {
     "recipients": {
         "alice": ["a1", "a2", "a3"],
+        "bob": ["b1"],
         "carol": ["a1", "a2", "a3"],
         "erin": ["e1", "e2"],
     },
     "subjects": {
         "alice": "3 new backend jobs",
+        "bob": "1 new hardware engineer job",
         "carol": "3 new backend jobs",
         "erin": "2 new software engineering jobs",
     },
     # alice, bob, carol, erin. dave fails the verified rule.
     "eligible": 4,
-    "sent": 3,
-    "skipped_below_min": 1,  # bob
+    "sent": 4,
+    # One clearing job is enough (D3), so bob's b1 goes out.
+    "skipped_below_min": 0,
     "failed": 0,
     # alice and carol: x-low-classify, x-low-subcat each. bob: b2. erin: none.
     "dropped_by_confidence": 5,
@@ -848,11 +851,11 @@ class Runner:
                 {k: exp[k] for k in ("eligible", "sent", "skipped_below_min", "failed", "dropped_by_confidence")},
             )
 
-        # Who got mail: only alice, carol and erin, one email each.
+        # Who got mail: only alice, bob, carol and erin, one email each.
         by_to = {m["to"]: m for m in self.sender.sent}
         expected_to = {next(u.email for u in USERS if u.key == k) for k in exp["recipients"]}
-        r.equal("emails went to exactly alice, carol and erin", sorted(by_to), sorted(expected_to))
-        for key in ("bob", "dave"):
+        r.equal("emails went to exactly alice, bob, carol and erin", sorted(by_to), sorted(expected_to))
+        for key in ("dave",):
             email = next(u.email for u in USERS if u.key == key)
             r.check(email not in by_to, f"{key} got no email")
         r.equal("email files on disk (html + txt + json each)", len(list(self.email_dir.iterdir())), 3 * len(expected_to))
@@ -1322,14 +1325,15 @@ class Runner:
         before = len(self.sender.sent)
         result = self._run_task(send_tick)
         r.note(f"tomorrow's 17:00 Chicago tick -> {result}")
-        # alice is suppressed now (without that she would get n3, n4); bob still
-        # has one clearing job (b2 dropped again); carol has n3, n4, and her
+        # alice is suppressed now (without that she would get n3, n4); bob has
+        # nothing new (b1 went out yesterday, b2 is older than his window), so he
+        # is skipped below the minimum; carol has n3, n4, and her
         # window reaches 2 h back from her first digest, so x-low-classify is
         # dropped again (x-low-subcat is older than that); erin has n1, n2.
         r.equal(
             "run summary (eligible, sent, skipped_below_min, failed, dropped_by_confidence)",
             tuple((result or {}).get(k) for k in ("eligible", "sent", "skipped_below_min", "failed", "dropped_by_confidence")),
-            (3, 2, 1, 0, 2),
+            (3, 2, 1, 0, 1),
         )
         new = self.sender.sent[before:]
         r.equal(
