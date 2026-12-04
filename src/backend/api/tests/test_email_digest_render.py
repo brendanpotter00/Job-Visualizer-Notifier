@@ -31,7 +31,7 @@ YESTERDAY_5PM = NOW - timedelta(days=1)
 SITE = "https://onesecondswe.dev"
 CONFIG = Settings(_env_file=None, public_site_url=SITE + "/")
 FOOTER = (
-    "We only email when more than one new job matches them, and never more than once a day."
+    "We only email when at least one new job matches them, and never more than once a day."
 )
 
 LABELS = TaxonomyLabels(

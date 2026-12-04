@@ -836,19 +836,18 @@ def test_preview_shows_the_verdict_the_jobs_before_and_after_the_bar(db_conn, se
     assert _ids(preview.candidates.jobs) == ["a", "b"]
     assert _ids(preview.candidates.matched) == ["a", "b", "low"]
     assert preview.candidates.dropped_by_confidence == 1
-    assert preview.min_jobs == 2
+    assert preview.min_jobs == 1
 
 
-def test_preview_would_send_only_with_more_than_one_job(db_conn, seed_taxonomy):
+def test_preview_would_send_with_one_job(db_conn, seed_taxonomy):
     user_id = _user(db_conn, email="reader@example.com")
+
+    none = preview_user_digest(db_conn, user_id, now=NOW, config=CONFIG)
     _job(db_conn, "only-one", created_at=NOW - timedelta(hours=1))
-
     one = preview_user_digest(db_conn, user_id, now=NOW, config=CONFIG)
-    _job(db_conn, "second", created_at=NOW - timedelta(hours=2))
-    two = preview_user_digest(db_conn, user_id, now=NOW, config=CONFIG)
 
-    assert one is not None and one.would_send is False
-    assert two is not None and two.would_send is True
+    assert none is not None and none.would_send is False
+    assert one is not None and one.would_send is True
 
 
 def test_preview_writes_nothing(db_conn, seed_taxonomy):

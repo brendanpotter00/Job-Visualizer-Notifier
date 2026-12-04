@@ -466,7 +466,7 @@ def render_digest(
         f"See all your matches on onesecondswe: {see_all_url}",
         "",
         "You're getting this because you saved filters on onesecondswe. We only email "
-        "when more than one new job matches them, and never more than once a day.",
+        "when at least one new job matches them, and never more than once a day.",
         f"Edit your filters: {edit_filters_url}",
         f"Unsubscribe: {unsubscribe_url}",
     ]

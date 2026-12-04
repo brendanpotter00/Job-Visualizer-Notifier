@@ -16,7 +16,7 @@ All backend paths below are under `src/backend/api/` unless they start with `src
 |---|---|
 | D1 | **Who gets it:** visited in the last 60 days, verified email, saved filters, daily updates on, and not suppressed (bounced or complained). |
 | D2 | **Which jobs:** open in our DB, new since this user's last digest, matching their saved filters (the same matching as the Recent Jobs page), with label confidence of at least 0.9, and never sent to this user before. |
-| D3 | **When to send:** only when **more than one** job clears the bar. |
+| D3 | **When to send:** only when **at least one** job clears the bar (was "more than one" until 2026-12-04). |
 | D4 | **Cadence:** at most one email a day, at **5pm America/Chicago**, the same time for everyone. |
 | D5 | **Consent:** daily updates are **on by default**, with one-click unsubscribe. The owner accepted the EU, UK and Canada consent risk. |
 | D6 | **Click tracking:** our own signed redirect, `onesecondswe.dev/c/<token>`. It records the click, then 302-redirects straight to the job posting, **even if the job has closed** (a 404 at the employer is fine). No open-tracking pixel. |
@@ -65,7 +65,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 | `EMAIL_FROM` | `onesecondswe <jobs@onesecondswe.dev>` | The sender address. |
 | `EMAIL_LINK_SECRET` | unset | The HMAC key for click and unsubscribe tokens. If unset, sending refuses to run. |
 | `EMAIL_DIGEST_MIN_CONFIDENCE` | `0.9` | The D2 confidence bar. |
-| `EMAIL_DIGEST_MIN_JOBS` | `2` | The D3 minimum ("more than one"). |
+| `EMAIL_DIGEST_MIN_JOBS` | `1` | The D3 minimum (one or more). |
 | `EMAIL_DIGEST_MAX_JOBS` | `10` | Jobs listed per email; the rest go behind "See all". |
 | `EMAIL_DIGEST_MAX_SENDS_PER_RUN` | `90` | **The named cost cap.** It keeps a run under Resend's free 100 a day. |
 | `PUBLIC_SITE_URL` | `https://onesecondswe.dev` | Base URL for every link in the email. |
@@ -122,7 +122,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
   - **"Edit your filters"** goes to `/saved-filters?utm_source=email&utm_medium=digest`.
   - **Unsubscribe** goes to `PUBLIC_SITE_URL/u/<token>`.
 - **Headers:** `List-Unsubscribe: <https://onesecondswe.dev/u/<token>>`, plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
-- **Footer copy, as approved:** "We only email when more than one new job matches them, and never more than once a day." Leave out the postal-address line for now; it's an open item in the README.
+- **Footer copy, as approved:** "We only email when at least one new job matches them, and never more than once a day." Leave out the postal-address line for now; it's an open item in the README.
 
 ## 6. Click redirect and unsubscribe (public endpoints)
 
@@ -168,7 +168,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 - **Frontend:**
   - Calls go in `features/auth/authService.ts`, next to `fetchCurrentUser` and `updateCurrentUser`.
   - On the **Recent Jobs** page, add a "Daily job updates" switch near the filters, shown only when signed in, built with the `frontend-design` skill.
-  - Helper text: "One email a day at 5pm CT, only when more than one new job matches your filters."
+  - Helper text: "One email a day at 5pm CT, only when a new job matches your filters."
   - The switch updates instantly and rolls back on error.
 
 ## 9. Admin metrics (D9)
@@ -203,7 +203,7 @@ Tests must exercise real behaviour through public interfaces. **No tests that gr
   - the `created_at` window;
   - never resending the same job;
   - the confidence bar, including the subcategory confidence rule;
-  - the minimum of more than one job;
+  - the minimum of one job;
   - the cap of 10 jobs;
   - the same filters return the same jobs as `/api/jobs/search`. This is the key parity test.
 - **Scheduling:** the 5pm Chicago gate across daylight saving (mock the clock); a run is idempotent per day; `MAX_SENDS_PER_RUN`.
