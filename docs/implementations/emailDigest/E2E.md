@@ -21,7 +21,7 @@ No secrets are needed. Each run makes up its own `EMAIL_LINK_SECRET`, `RESEND_WE
 1. **Database.** Drops and recreates its database, `email_digest_e2e` unless `--db` names another. It refuses `postgres`, the template databases and any name starting with `jobscraper` (the shared dev database and the test databases made from it). Any other name is dropped without asking, so give `--db` only a database that belongs to this runner (see Known limits). Alembic can't build an empty database (`relation "users" does not exist`), so it does what LOCAL-SETUP.md step 8 does: `create_all`, then `alembic stamp head`. Then it runs `alembic upgrade head` the way the backend does at boot, and checks there is one head and the database is at it. It also seeds the taxonomy from `src/backend/taxonomy.json`, the companies from `src/backend/seed/companies_seed.sql`, and the boot-time company seeds.
 2. **Seed.** Five `@example.com` users, each with saved Recent Jobs filters written by the real `upsert_saved_filters`:
    - alice: should get 3 jobs.
-   - bob: only 1 job clears the confidence bar, so he's skipped.
+   - bob: only 1 job clears the confidence bar, which is enough, so he gets it; the next day he has nothing new and is skipped.
    - carol: meets every rule, so she gets her digest too (there is no test-recipient gate on the run any more).
    - dave: an `auth0|` user who isn't verified.
    - erin: a `google-oauth2|` user, so verified.
