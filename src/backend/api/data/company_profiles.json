@@ -198,6 +198,10 @@
     "blurb": "Composio builds infrastructure that lets AI agents connect to and act in work tools such as GitHub, Gmail, Slack and Salesforce, with managed authentication.",
     "accomplishment": "Raised a $25M Series A led by Lightspeed in 2025, with Elevation Capital and Together Fund participating, and reports more than 100,000 developers using the platform."
   },
+  "concept": {
+    "blurb": "Concept is an applied AI research lab that builds Operator, an AI agent companies hire for a whole job, which learns their goals and takes on work without being asked.",
+    "accomplishment": "Raised an $18M seed round led by Andreessen Horowitz in December 2026 and launched Operator."
+  },
   "conduct": {
     "blurb": "Conduct is an AI operating system for enterprise software that reads SAP code and configuration to speed up system changes and S/4HANA migrations.",
     "accomplishment": "Raised a 60 million dollar Series A co-led by Index Ventures and ICONIQ in June 2026, with SAP as a strategic investor."
