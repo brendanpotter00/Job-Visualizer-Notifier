@@ -194,10 +194,12 @@ EXPECTED_RUN1: dict[str, Any] = {
         "erin": ["e1", "e2"],
     },
     "subjects": {
-        "alice": "3 new backend jobs",
-        "bob": "1 new hardware engineer job",
-        "carol": "3 new backend jobs",
-        "erin": "2 new software engineering jobs",
+        # The count, then the newest listed job's age: a1, b1 and e1 were posted
+        # 1h, 1h and 1.25h ago.
+        "alice": "3 new jobs · posted 1h ago",
+        "bob": "1 new job · posted 1h ago",
+        "carol": "3 new jobs · posted 1h ago",
+        "erin": "2 new jobs · posted 1h ago",
     },
     # alice, bob, carol, erin. dave fails the verified rule.
     "eligible": 4,
@@ -1343,8 +1345,9 @@ class Runner:
         )
         by_to = {m["to"]: m for m in new}
         for key, job_keys, subject in (
-            ("carol", ["n3", "n4"], "2 new backend jobs"),
-            ("erin", ["n1", "n2"], "2 new software engineering jobs"),
+            # n1 and n3 were posted minutes before this run.
+            ("carol", ["n3", "n4"], "2 new jobs · posted "),
+            ("erin", ["n1", "n2"], "2 new jobs · posted "),
         ):
             message = by_to.get(f"{key}@example.com")
             if message is None:
@@ -1352,7 +1355,11 @@ class Runner:
             send = self.db.one("SELECT * FROM email_digest_sends WHERE run_date = %s AND user_id = %s", tomorrow, self.user_ids[key])
             listed = [row["job_id"] for row in self.db.all("SELECT job_id FROM email_digest_send_jobs WHERE send_id = %s ORDER BY position", send["id"])] if send else []
             r.equal(f"  ...{key}: only the 2 new jobs (day 1's are never sent twice)", listed, [f"e2e-{k}" for k in job_keys])
-            r.equal(f"  ...{key}: subject", message["subject"], subject)
+            r.check(
+                re.fullmatch(re.escape(subject) + r"\d+m ago", message["subject"]) is not None,
+                f"  ...{key}: subject",
+                message["subject"],
+            )
 
     # 6 -----------------------------------------------------------------------
 

@@ -306,7 +306,6 @@ def deliver_digest(
             total_count=candidates.cleared_count,
             filters=filters,
             labels=labels,
-            window_start=window_start,
             now=now_fn(),
             config=cfg,
             test_mode=test_mode,

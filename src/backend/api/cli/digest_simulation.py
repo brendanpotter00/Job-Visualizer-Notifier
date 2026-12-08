@@ -149,9 +149,9 @@ class SimulatedWindow:
     """The window the 5pm run on ``run_date`` would use for a first digest.
 
     ``end`` is that day's 17:00 America/Chicago, the last ``created_at`` the
-    query takes; ``start`` is 24 hours earlier (the email's "new since …"). The
-    query reaches ``WINDOW_OVERLAP`` before ``start``, exactly as the real
-    run's does. All three are UTC.
+    query takes; ``start`` is 24 hours earlier. The query reaches
+    ``WINDOW_OVERLAP`` before ``start``, exactly as the real run's does. All
+    three are UTC.
     """
 
     run_date: date
@@ -430,7 +430,17 @@ def _simulate_one(
         job_count=len(selection.jobs),
         jobs=[_job_payload(job) for job in selection.jobs],
         # What --send would use: the admin send-test's [TEST] subject.
-        subject=digest_subject(count, filters, labels, test_mode=True) if count else None,
+        subject=(
+            digest_subject(
+                count,
+                max(job.posted_at for job in selection.jobs),
+                # The send renders at this same moment, so the two agree.
+                now,
+                test_mode=True,
+            )
+            if selection.jobs
+            else None
+        ),
     )
     # None when enough jobs clear the bar, else why not.
     enough: Status | None = (
@@ -462,6 +472,7 @@ def _simulate_one(
         test_mode=True,
         labels=labels,
         config=config,
+        clock=lambda: now,
     )
     payload.update(
         send_id=outcome.send_id,

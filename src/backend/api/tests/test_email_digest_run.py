@@ -305,7 +305,7 @@ def test_the_run_emails_each_eligible_user_their_new_jobs(db_conn, seed_taxonomy
     message = next(m for m in sender.sent if m["to"] == "alice@example.com")
     alice_row = rows["alice@example.com"]
     assert alice_row["resend_message_id"] == "re_msg_" + str(sender.sent.index(message) + 1)
-    assert message["subject"] == "2 new software engineering jobs"
+    assert message["subject"] == "2 new jobs · posted 1h ago"
     assert message["idempotency_key"] == f"email-digest-{alice_row['id']}"
     assert message["tags"] == {
         "category": "email_digest",
@@ -390,7 +390,7 @@ def test_max_jobs_lists_the_newest_and_the_subject_counts_them_all(db_conn, seed
 
     assert result.sent == 1
     [message] = sender.sent
-    assert message["subject"] == "5 new software engineering jobs"
+    assert message["subject"] == "5 new jobs · posted 1h ago"
     assert "+2 more" in message["html"]
     [row] = _sends(db_conn)
     assert row["job_count"] == 3
@@ -530,8 +530,6 @@ def test_a_job_committed_after_the_last_selection_still_arrives_exactly_once(
 
     second = _sends(db_conn)[-1]
     assert _send_jobs(db_conn, second["id"]) == ["day2", "lagged"]
-    # The preview line still says "new since" yesterday's digest, not the overlap.
-    assert "new since yesterday at 5pm CT." in sender.sent[-1]["html"]
 
     # Day 3: the lagged job (inside the overlap again) is never sent twice.
     day3 = tomorrow + timedelta(days=1)
@@ -702,7 +700,7 @@ def test_send_test_goes_only_to_the_callers_own_address(db_conn, seed_taxonomy):
 
     assert outcome.status == "sent"
     assert sender.recipients == ["admin@example.com"]
-    assert sender.sent[0]["subject"] == "[TEST] 1 new software engineering job"
+    assert sender.sent[0]["subject"] == "[TEST] 1 new job · posted 1h ago"
     assert sender.sent[0]["tags"]["test_mode"] == "true"
     [row] = _sends(db_conn)
     assert (row["user_id"], row["test_mode"], row["status"]) == (caller, True, "sent")
@@ -834,7 +832,7 @@ def test_http_preview_shows_the_dry_run_and_writes_nothing(
     assert [job["jobId"] for job in body["matched"]] == ["unsure", "sure-2", "sure-1"]
     assert [job["jobId"] for job in body["cleared"]] == ["sure-2", "sure-1"]
     assert body["matched"][0]["clearsBar"] is False
-    assert body["subject"] == "2 new software engineering jobs"
+    assert body["subject"].startswith("2 new jobs · posted ")
     assert body["filters"]["categories"] == ["software_engineering"]
     assert {t: _count(db_conn, t) for t in before} == before
     assert http_sender.attempts == 0

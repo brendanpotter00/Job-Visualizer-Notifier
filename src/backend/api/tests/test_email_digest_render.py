@@ -20,7 +20,6 @@ from api.services.email_digest_render import (
     digest_preheader,
     digest_subject,
     render_digest,
-    since_phrase,
 )
 from api.services.email_digest_selection import DigestJob, UserSearchFilters
 from api.services.email_tokens import verify_click_token, verify_unsubscribe_token
@@ -108,7 +107,6 @@ def _render(jobs: list[DigestJob], **overrides: object):
         "total_count": len(jobs),
         "filters": _filters(categories=["software_engineering"], subcategories=["backend"]),
         "labels": LABELS,
-        "window_start": YESTERDAY_5PM,
         "now": NOW,
         "config": CONFIG,
     }
@@ -121,65 +119,45 @@ def _hrefs(page: str) -> list[str]:
 
 
 # --- subject -----------------------------------------------------------------
+# The owner's format (2026-12-07): the count, then how long ago the newest job
+# was posted, said like each job's own "2h ago" in the list. No role or city.
 
 
 @pytest.mark.parametrize(
-    ("count", "filters", "subject"),
+    ("count", "newest", "subject"),
     [
-        (
-            5,
-            _filters(
-                categories=["software_engineering"],
-                subcategories=["backend"],
-                locations=["San Francisco, CA, US"],
-            ),
-            "5 new backend jobs in San Francisco",
-        ),
-        (1, _filters(subcategories=["backend"]), "1 new backend job"),
-        # Two specialties: fall back to the one category.
-        (
-            3,
-            _filters(categories=["software_engineering"], subcategories=["backend", "full_stack"]),
-            "3 new software engineering jobs",
-        ),
-        # A non-SWE category skips the subcategory filter, so "backend" would lie.
-        (
-            4,
-            _filters(categories=["product_manager", "software_engineering"], subcategories=["backend"]),
-            "4 new jobs",
-        ),
-        # A non-SWE specialty narrows its own category, so it names the email.
-        (3, _filters(categories=["business_ops"], subcategories=["sales"]), "3 new sales jobs"),
-        # ...but not once a category it does not belong to rides along whole.
-        (
-            3,
-            _filters(categories=["software_engineering", "business_ops"], subcategories=["sales"]),
-            "3 new jobs",
-        ),
-        (2, _filters(categories=["product_manager"]), "2 new product manager jobs"),
-        (7, _filters(), "7 new jobs"),
-        # Two locations: no city.
-        (7, _filters(locations=["Austin, TX, US", "Dallas, TX, US"]), "7 new jobs"),
-        (2, _filters(locations=["United States"]), "2 new jobs in United States"),
-        # Acronyms and brand casing survive mid-sentence.
-        (2, _filters(subcategories=["ai_engineering"]), "2 new AI engineering jobs"),
-        (2, _filters(subcategories=["devops_sre"]), "2 new DevOps & site reliability jobs"),
+        (3, NOW - timedelta(hours=2), "3 new jobs · posted 2h ago"),
+        (1, NOW - timedelta(hours=2), "1 new job · posted 2h ago"),
+        (5, NOW - timedelta(minutes=40), "5 new jobs · posted 40m ago"),
+        # A job new to us that the board posted days ago says so, as the list does.
+        (2, NOW - timedelta(days=3), "2 new jobs · posted 3d ago"),
     ],
 )
-def test_subject_names_the_one_role_and_the_one_city(count, filters, subject):
-    assert digest_subject(count, filters, LABELS) == subject
+def test_subject_is_the_count_then_the_newest_jobs_age(count, newest, subject):
+    assert digest_subject(count, newest, NOW) == subject
 
 
 def test_a_test_send_subject_is_prefixed():
     assert (
-        digest_subject(2, _filters(subcategories=["backend"]), LABELS, test_mode=True)
-        == "[TEST] 2 new backend jobs"
+        digest_subject(2, NOW - timedelta(hours=1), NOW, test_mode=True)
+        == "[TEST] 2 new jobs · posted 1h ago"
     )
+
+
+def test_the_subject_uses_the_most_recently_posted_listed_job():
+    rendered = _render(
+        [
+            _job("1", posted_at=NOW - timedelta(hours=9)),
+            _job("2", posted_at=NOW - timedelta(hours=2)),
+            _job("3", posted_at=NOW - timedelta(days=1)),
+        ]
+    )
+    assert rendered.subject == "3 new jobs · posted 2h ago"
 
 
 def test_the_subject_counts_every_cleared_job_not_just_the_listed_ones():
     rendered = _render([_job("1"), _job("2")], total_count=14)
-    assert rendered.subject == "14 new backend jobs"
+    assert rendered.subject == "14 new jobs · posted 3h ago"
     assert "14 new jobs match your filters" in rendered.html
     assert "+12 more" in rendered.html
     assert "+12 more." in rendered.text
@@ -197,10 +175,7 @@ def test_preheader_names_three_companies_then_counts_the_rest():
         _job("5", company_name="Stripe"),
         _job("6", company_name="Figma"),
     ]
-    assert (
-        digest_preheader(jobs, since_phrase(YESTERDAY_5PM, NOW))
-        == "OpenAI, Reddit, Slack and 2 more, new since yesterday at 5pm CT."
-    )
+    assert digest_preheader(jobs) == "OpenAI, Reddit, Slack and 2 more"
 
 
 @pytest.mark.parametrize(
@@ -213,7 +188,7 @@ def test_preheader_names_three_companies_then_counts_the_rest():
 )
 def test_preheader_with_three_or_fewer_companies(names, phrase):
     jobs = [_job(str(i), company_name=name) for i, name in enumerate(names)]
-    assert digest_preheader(jobs, "today at 9am CT") == f"{phrase}, new since today at 9am CT."
+    assert digest_preheader(jobs) == phrase
 
 
 def test_the_preheader_is_the_hidden_first_text_of_the_email():
@@ -221,13 +196,18 @@ def test_the_preheader_is_the_hidden_first_text_of_the_email():
     hidden = re.search(r'<div style="display:none;[^"]*">([^<]*)</div>', rendered.html)
     assert hidden is not None
     assert html.unescape(hidden.group(1)) == rendered.preheader
-    assert rendered.preheader == "OpenAI and Reddit, new since yesterday at 5pm CT."
+    assert rendered.preheader == "OpenAI and Reddit"
 
 
-def test_since_phrase_says_the_time_in_chicago():
-    assert since_phrase(NOW - timedelta(hours=1), NOW) == "today at 4pm CT"
-    assert since_phrase(YESTERDAY_5PM + timedelta(minutes=7), NOW) == "yesterday at 5:07pm CT"
-    assert since_phrase(NOW - timedelta(days=6), NOW) == "Nov 25 at 5pm CT"
+def test_invisible_padding_follows_the_preheader_so_the_preview_stops_there():
+    """Inbox apps fill the preview line with the email's first text. Without
+    filler, the preview ran on into the logo, headline and filter chips."""
+    rendered = _render([_job("1")])
+    hidden = re.findall(r'<div style="display:none;[^"]*">([^<]*)</div>', rendered.html)
+    assert len(hidden) >= 2
+    filler = html.unescape(hidden[1])
+    assert len(filler) >= 200
+    assert filler.strip("\u034f\u200c\u00a0") == ""
 
 
 # --- links and headers -------------------------------------------------------
@@ -318,12 +298,10 @@ def _chips(rendered) -> list[str]:
 
 
 def test_no_new_since_line_under_the_headline():
-    """Removed at the owner's request (2026-12-02): the headline stands alone.
-    The window still shows in the inbox preview line."""
+    """Removed at the owner's request (2026-12-02): the headline stands alone."""
     rendered = _render([_job("1"), _job("2")])
     assert "New since" not in rendered.html
     assert "New since" not in rendered.text
-    assert rendered.preheader.endswith("new since yesterday at 5pm CT.")
 
 
 def test_the_header_shows_at_most_four_pills_counting_the_more_pill():

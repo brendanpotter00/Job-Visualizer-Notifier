@@ -274,7 +274,7 @@ def test_the_dry_run_prints_the_digest_and_writes_nothing(db_conn, capsys, resen
     assert (line["user_id"], line["to"]) == (owner, OWNER)
     assert line["run_date"] == "2026-07-15"
     # The send would carry the admin send-test's subject.
-    assert line["subject"] == "[TEST] 2 new software engineering jobs"
+    assert line["subject"].startswith("[TEST] 2 new jobs · posted ")
     assert (line["job_count"], line["cleared_count"], line["min_jobs"]) == (2, 2, 2)
     # Newest first, the confidence bar applied.
     assert [(j["title"], j["company"], j["confidence"], j["url"]) for j in line["jobs"]] == [
@@ -334,7 +334,7 @@ def test_a_closed_window_lists_and_sends_only_jobs_created_inside_it(
     assert line["status"] == "would_send"
     assert [j["job_id"] for j in line["jobs"]] == ["just-inside", "in-the-overlap"]
     assert line["cleared_count"] == 2
-    assert line["subject"] == "[TEST] 2 new software engineering jobs"
+    assert line["subject"].startswith("[TEST] 2 new jobs · posted ")
 
     # The send is what the dry run showed: that 5pm has passed, and the job
     # created after it stays out of the email as it does out of the dry run.
@@ -345,7 +345,7 @@ def test_a_closed_window_lists_and_sends_only_jobs_created_inside_it(
     assert [j["job_id"] for j in line["jobs"]] == ["just-inside", "in-the-overlap"]
     [message] = resend_api.sent
     assert message["params"]["to"] == [OWNER]
-    assert message["params"]["subject"] == "[TEST] 2 new software engineering jobs"
+    assert message["params"]["subject"].startswith("[TEST] 2 new jobs · posted ")
     assert "Backend Engineer just-inside" in message["params"]["text"]
     assert "Backend Engineer in-the-overlap" in message["params"]["text"]
     assert "after-5pm" not in message["params"]["text"]
@@ -371,7 +371,8 @@ def test_send_records_a_test_send_and_the_real_run_still_sends_the_same_jobs(
     assert (line["status"], line["dry_run"]) == ("sent", False)
     [message] = resend_api.sent
     assert message["params"]["to"] == [OWNER]
-    assert message["params"]["subject"] == "[TEST] 2 new software engineering jobs"
+    assert message["params"]["subject"].startswith("[TEST] 2 new jobs · posted ")
+    # The dry-run line names the subject the send actually used.
     assert line["subject"] == message["params"]["subject"]
     assert line["resend_message_id"] == "re_sim_1"
     assert [j["job_id"] for j in line["jobs"]] == ["newer", "older"]
@@ -418,7 +419,7 @@ def test_send_records_a_test_send_and_the_real_run_still_sends_the_same_jobs(
 
     assert (result.ran, result.sent, result.failed) == (True, 1, 0)
     assert resend_api.recipients == [OWNER, OWNER]
-    assert resend_api.sent[1]["params"]["subject"] == "2 new software engineering jobs"
+    assert resend_api.sent[1]["params"]["subject"] == "2 new jobs · posted 1h ago"
     _, real = _sends(db_conn)
     assert (real["user_id"], real["test_mode"], real["status"]) == (owner, False, "sent")
     assert _send_jobs(db_conn, real["id"]) == ["newer", "older"]
@@ -440,9 +441,8 @@ def test_one_job_sends_only_with_force(db_conn, capsys, resend_api):
     assert code == 0
     assert line["status"] == "sent"
     assert [j["job_id"] for j in line["jobs"]] == ["lonely"]
-    assert [m["params"]["subject"] for m in resend_api.sent] == [
-        "[TEST] 1 new software engineering job"
-    ]
+    [only] = [m["params"]["subject"] for m in resend_api.sent]
+    assert only.startswith("[TEST] 1 new job · posted ")
     [row] = _sends(db_conn)
     assert (row["test_mode"], row["job_count"]) == (True, 1)
 
