@@ -34,7 +34,7 @@ simulate --date YYYY-MM-DD [--email ADDR | --user-id ID] [--send] [--force]
 
 The jobs come from the real run's own code: the Recent Jobs search built from the saved filters, the same candidate query, the confidence bar, `EMAIL_DIGEST_MAX_JOBS` and the never-resend rule. The window is a fixed 24 hours, as for a first digest; it doesn't start at the account's last digest.
 
-`--send` goes through `deliver_digest`, the same call the admin send-test makes, with the configured Resend sender. The subject starts with `[TEST]` and the row is `test_mode = true`. PostHog gets `email_digest_sent` with `test_mode: true`, as for a send-test. The email's "posted 3h ago" and "new since …" are worked out from the time it's sent.
+`--send` goes through `deliver_digest`, the same call the admin send-test makes, with the configured Resend sender. The subject starts with `[TEST]` and the row is `test_mode = true`. PostHog gets `email_digest_sent` with `test_mode: true`, as for a send-test. The email's "posted 3h ago" ages, in the subject and on each job, are worked out from the time it's sent, and the dry run's `subject` uses that same moment.
 
 **Any date works.** The window has both ends: a job created after that day's 5pm is never listed, by the dry run or by `--send`, so a send is the jobs the dry run showed. The real run needs no end, because it selects at 5pm and "now" is its end. Whether a job is still open, and whether a real digest has already sent it, are read as of now, so an older date shows fewer jobs. The freshest check is today's date before 5pm CT, or tomorrow's after.
 

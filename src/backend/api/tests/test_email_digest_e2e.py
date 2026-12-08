@@ -620,7 +620,7 @@ def test_an_eligible_reader_gets_exactly_the_jobs_the_send_rules_allow(
     assert _text_links(request.body["text"], "/c/") == _job_links(request)
     # Twelve cleared, ten listed: the subject counts all twelve and the email
     # says how many more there are ("+N more").
-    assert request.body["subject"] == "12 new software engineering jobs"
+    assert request.body["subject"].startswith("12 new jobs · posted ")
     assert "+2 more" in request.body["text"]
     # Following links with HEAD logged nothing (PLAN §6).
     assert _clicks(db_conn) == []

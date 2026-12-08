@@ -74,7 +74,6 @@ from ..services.email_digest_render import (
     digest_preheader,
     digest_subject,
     load_taxonomy_labels,
-    since_phrase,
 )
 from ..services.email_digest_selection import DigestJob, preview_user_digest
 from ..services.email_digest_stats import (
@@ -1062,8 +1061,10 @@ def admin_email_digest_preview(
     cleared = candidates.jobs
     subject = preheader = None
     if cleared:
-        subject = digest_subject(candidates.cleared_count, preview.filters, labels)
-        preheader = digest_preheader(cleared, since_phrase(candidates.window_start, now))
+        subject = digest_subject(
+            candidates.cleared_count, max(job.posted_at for job in cleared), now
+        )
+        preheader = digest_preheader(cleared)
     filters = preview.filters
     return AdminEmailDigestPreviewResponse(
         user_id=verdict.user_id,

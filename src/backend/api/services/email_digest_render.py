@@ -29,10 +29,9 @@ from __future__ import annotations
 
 import html
 import json
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from string import Template
@@ -44,7 +43,6 @@ from psycopg2.extensions import connection as Connection
 from ..config import Settings, settings
 from .email_digest_selection import DigestJob, UserSearchFilters
 from .email_tokens import mint_click_token, mint_unsubscribe_token
-from .job_search import subcategory_whole_categories
 
 _API_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = _API_DIR / "templates"
@@ -55,6 +53,11 @@ DIGEST_TZ = ZoneInfo("America/Chicago")
 
 UTM = "utm_source=email&utm_medium=digest"
 TEST_SUBJECT_PREFIX = "[TEST] "
+# Invisible filler after the preheader. Inbox apps fill the preview line with
+# the email's first text, so without it the preview runs on past the
+# preheader into the logo, headline and filter chips. Each unit is a
+# combining grapheme joiner, a zero-width non-joiner and a no-break space.
+PREHEADER_PADDING = "&#847;&zwnj;&nbsp;" * 90
 
 # At most this many header chips, "+N more" included (the owner's call, 2026-12-02).
 _MAX_CHIPS = 4
@@ -153,22 +156,6 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
-def _lower_label(label: str) -> str:
-    """A label as it reads mid-sentence: "Full Stack" -> "full stack".
-
-    Only plain capitalised words are lowered, so acronyms and brand casing
-    survive ("AI Engineering" -> "AI engineering", "DevOps & Site Reliability"
-    -> "DevOps & site reliability").
-    """
-    return re.sub(
-        r"[A-Za-z]+",
-        lambda m: m.group(0).lower()
-        if m.group(0)[0].isupper() and m.group(0)[1:].islower()
-        else m.group(0),
-        label,
-    )
-
-
 def location_short_name(canonical_name: str) -> str:
     """"San Francisco, CA, US" -> "San Francisco"; "United States" stays."""
     return canonical_name.split(",")[0].strip() or canonical_name
@@ -178,26 +165,6 @@ def _ordered(slugs: Iterable[str], mapping: Mapping[str, str]) -> list[str]:
     """``slugs`` in the taxonomy's display order (unknown slugs last, by name)."""
     order = {slug: index for index, slug in enumerate(mapping)}
     return sorted(slugs, key=lambda slug: (order.get(slug, len(order)), slug))
-
-
-def _clock(at: datetime) -> str:
-    """5pm, 5:07pm, 11am."""
-    hour = at.hour % 12 or 12
-    minutes = f":{at.minute:02d}" if at.minute else ""
-    return f"{hour}{minutes}{'am' if at.hour < 12 else 'pm'}"
-
-
-def since_phrase(window_start: datetime, now: datetime) -> str:
-    """When the window opened, in Chicago time: "yesterday at 5:01pm CT"."""
-    start = window_start.astimezone(DIGEST_TZ)
-    today = now.astimezone(DIGEST_TZ).date()
-    if start.date() == today:
-        day = "today"
-    elif start.date() == today - timedelta(days=1):
-        day = "yesterday"
-    else:
-        day = f"{start.strftime('%b')} {start.day}"
-    return f"{day} at {_clock(start)} CT"
 
 
 def ago(posted_at: datetime, now: datetime) -> str:
@@ -236,50 +203,27 @@ def company_phrase(jobs: Sequence[DigestJob]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _subject_label(filters: UserSearchFilters, labels: TaxonomyLabels) -> str | None:
-    """One subcategory, else one category, else no label.
-
-    A subcategory names the email only while it narrows every listed job: a
-    selected category the slug does not belong to stays whole
-    (``subcategory_whole_categories``), so with Product Manager also selected
-    "backend" would be wrong for the PM jobs.
-    """
-    categories = filters.categories or []
-    subcategories = filters.subcategories or []
-    if len(subcategories) == 1 and not subcategory_whole_categories(
-        categories, subcategories
-    ):
-        return labels.subcategory(subcategories[0])
-    if len(categories) == 1:
-        return labels.category(categories[0])
-    return None
-
-
 def digest_subject(
     count: int,
-    filters: UserSearchFilters,
-    labels: TaxonomyLabels,
+    newest_posted_at: datetime,
+    now: datetime,
     *,
     test_mode: bool = False,
 ) -> str:
-    """"5 new backend jobs in San Francisco" (PLAN §5).
+    """"3 new jobs · posted 2h ago".
 
     ``count`` is every job that cleared the bar, not just the ones listed.
-    The city is added only when the search has exactly one location.
+    ``newest_posted_at`` is the most recent posting date among the listed jobs,
+    said the way each job's own "2h ago" is, so the subject never disagrees with
+    the list.
     """
-    label = _subject_label(filters, labels)
-    noun = "job" if count == 1 else "jobs"
-    subject = f"{count} new {_lower_label(label)} {noun}" if label else f"{count} new {noun}"
-    locations = filters.locations or []
-    if len(locations) == 1:
-        subject += f" in {location_short_name(locations[0])}"
+    subject = f"{_plural(count, 'new job')} · posted {ago(newest_posted_at, now)}"
     return (TEST_SUBJECT_PREFIX + subject) if test_mode else subject
 
 
-def digest_preheader(jobs: Sequence[DigestJob], since: str) -> str:
-    """The inbox preview line: "OpenAI, Reddit, Slack and 2 more, new since …"."""
-    companies = company_phrase(jobs)
-    return f"{companies}, new since {since}." if companies else f"New since {since}."
+def digest_preheader(jobs: Sequence[DigestJob]) -> str:
+    """The inbox preview line: the companies, "OpenAI, Reddit, Slack and 2 more"."""
+    return company_phrase(jobs)
 
 
 def filter_chips(filters: UserSearchFilters, labels: TaxonomyLabels) -> list[str]:
@@ -374,7 +318,6 @@ def render_digest(
     total_count: int,
     filters: UserSearchFilters,
     labels: TaxonomyLabels,
-    window_start: datetime,
     now: datetime,
     config: Settings | None = None,
     test_mode: bool = False,
@@ -390,7 +333,6 @@ def render_digest(
         raise ValueError("a digest lists at least one job")
     cfg = config if config is not None else settings
     site = cfg.public_site_url
-    since = since_phrase(window_start, now)
 
     unsubscribe_url = f"{site}/u/{mint_unsubscribe_token(user_id=user_id)}"
     see_all_url = f"{site}/jobs?{UTM}"
@@ -414,8 +356,9 @@ def render_digest(
             )
         )
 
-    subject = digest_subject(total_count, filters, labels, test_mode=test_mode)
-    preheader = digest_preheader(jobs, since)
+    newest_posted_at = max(job.posted_at for job in jobs)
+    subject = digest_subject(total_count, newest_posted_at, now, test_mode=test_mode)
+    preheader = digest_preheader(jobs)
     headline = (
         f"{_plural(total_count, 'new job')} "
         f"{'matches' if total_count == 1 else 'match'} your filters"
@@ -440,6 +383,7 @@ def render_digest(
     page = _template("email_digest.html").substitute(
         title=_e(subject),
         preheader=_e(preheader),
+        preheader_padding=PREHEADER_PADDING,
         headline=_e(headline),
         chips="".join(f'<span style="{_CHIP_STYLE}">{_e(chip)}</span>' for chip in chips),
         job_rows="".join(rows),

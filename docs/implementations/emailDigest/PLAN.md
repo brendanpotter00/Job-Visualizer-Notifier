@@ -115,7 +115,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 
 - **Template:** `templates/email_digest.html` plus a plain-text alternative. Base it on the approved [email-mockup.html](email-mockup.html): tables, inline styles, 600px. Use Jinja2 if it's already a dependency; otherwise use `string.Template` or small render functions. Don't add a heavy dependency.
 - **Logos:** `https://onesecondswe.dev/logos/icons/<company_id>.png`, with a plain initial-letter box if the file doesn't exist (check against the logo files at build time).
-- **Subject:** `"{n} new {label} jobs"`, where `label` comes from the filters: one subcategory or category label, otherwise just "new jobs". Add `" in {city}"` when there's one location. **Preheader:** the first three companies, then "and N more".
+- **Subject:** `"{n} new jobs · posted {age}"`, where `n` counts every job that cleared the bar and `age` is the most recently posted listed job's "2h ago", the same age its row shows (owner's change, 2026-12-07; it used to name the role and city). **Preheader:** only the companies: the first three, then "and N more". Invisible filler follows it so the inbox preview stops there instead of running on into the logo, headline and filter chips.
 - **Links:**
   - **View** and the job title use the tracked link `PUBLIC_SITE_URL/c/<token>` (§6).
   - **"See all your matches"** goes to the Recent Jobs page, `PUBLIC_SITE_URL/jobs?utm_source=email&utm_medium=digest` (`/recent-jobs` redirects there; there is no `/recent` route).

@@ -240,7 +240,7 @@ class UserSearchFilters:
 
     Every list is sorted and de-duplicated, and ``None`` when empty, exactly as
     ``searchJobsArgs.ts``'s ``normalizeList`` leaves it. The email template can
-    read it too (the subject's "{n} new {label} jobs in {city}").
+    read it too (the filter chips).
     """
 
     categories: list[str] | None
@@ -364,7 +364,7 @@ class DigestJob:
 class DigestCandidates:
     """The jobs that would go in one user's digest.
 
-    ``window_start`` is the window as the email states it ("new since …"); the
+    ``window_start`` is where the window opens (the last digest, or 24h ago); the
     query itself reaches :data:`WINDOW_OVERLAP` before it. ``window_end`` is
     the last ``created_at`` the query took, or ``None`` for no end (the daily
     run, whose end is the moment it selects). ``jobs`` is the
@@ -397,7 +397,6 @@ def digest_window_start(
     ``delivered``. A failed send never reached them, and an admin test send is
     not a digest, so neither moves the window.
 
-    This is the time the email names ("new since …").
     :func:`select_digest_candidates` reaches :data:`WINDOW_OVERLAP` further
     back so a job committed after the last digest's selection is not lost.
     """
