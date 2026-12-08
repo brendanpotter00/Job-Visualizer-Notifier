@@ -149,9 +149,9 @@ class SimulatedWindow:
     """The window the 5pm run on ``run_date`` would use for a first digest.
 
     ``end`` is that day's 17:00 America/Chicago, the last ``created_at`` the
-    query takes; ``start`` is 24 hours earlier (the email's "new since …"). The
-    query reaches ``WINDOW_OVERLAP`` before ``start``, exactly as the real
-    run's does. All three are UTC.
+    query takes; ``start`` is 24 hours earlier. The query reaches
+    ``WINDOW_OVERLAP`` before ``start``, exactly as the real run's does. All
+    three are UTC.
     """
 
     run_date: date
