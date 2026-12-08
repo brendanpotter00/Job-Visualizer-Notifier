@@ -1599,6 +1599,11 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('mecka.ai', 'Mecka AI', 'https://www.mecka.ai/careers', {
     sourceAts: 'ashby',
   }),
+  // Concept (concept.dev), the applied AI lab in San Francisco that makes the Operator
+  // agent. Ashby token `concept`; 4 open roles on the day it was added.
+  createBackendScraperCompany('concept', 'Concept', 'https://concept.dev/careers', {
+    sourceAts: 'ashby',
+  }),
   // The research-automation lab Jeff Dean, Sanjay Ghemawat, Quoc Le and Oriol Vinyals
   // started in 2026 (discoveryloop.com — the board's own publicWebsite). Ashby serves the
   // board as both `Discovery-Loop` (its hosted-page casing) and `discovery-loop`; the
@@ -1710,6 +1715,7 @@ export const enum COMPANY_IDS {
   Coinbase = 'coinbase',
   Como = 'como',
   Composio = 'composio',
+  Concept = 'concept',
   Conduct = 'conduct',
   Corma = 'corma',
   Corridor = 'corridor',
