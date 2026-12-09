@@ -1614,6 +1614,11 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('kernel', 'Kernel', 'https://www.kernel.sh/careers', {
     sourceAts: 'ashby',
   }),
+  // Valkai (valkai.com) — AI agent systems for life sciences. Ashby token `valkai`;
+  // 15 open roles on the day it was added.
+  createBackendScraperCompany('valkai', 'Valkai', 'https://www.valkai.com/careers', {
+    sourceAts: 'ashby',
+  }),
   // The research-automation lab Jeff Dean, Sanjay Ghemawat, Quoc Le and Oriol Vinyals
   // started in 2026 (discoveryloop.com — the board's own publicWebsite). Ashby serves the
   // board as both `Discovery-Loop` (its hosted-page casing) and `discovery-loop`; the
@@ -1906,6 +1911,7 @@ export const enum COMPANY_IDS {
   Turo = 'turo',
   Twitch = 'twitch',
   TypeSafe = 'typesafe-ai',
+  Valkai = 'valkai',
   Vercel = 'vercel',
   Vizcom = 'vizcom',
   Wafer = 'wafer',
