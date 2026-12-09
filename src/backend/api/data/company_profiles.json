@@ -501,6 +501,10 @@
     "blurb": "Kalshi runs a federally regulated exchange where people trade contracts on the outcomes of real-world events, from economics and politics to sports and weather.",
     "accomplishment": "Raised a 1 billion dollar Series F led by Coatue at a 22 billion dollar valuation in May 2026."
   },
+  "kernel": {
+    "blurb": "Kernel runs browser infrastructure for AI agents and web automations, with fast-starting cloud browsers, reusable sessions and managed auth.",
+    "accomplishment": "Raised $22M in seed and Series A funding led by Accel in October 2025, after going through Y Combinator's Summer 2025 batch."
+  },
   "krea": {
     "accomplishment": "It is known for a real-time canvas that renders generated imagery as users type or draw, plus custom-model training and its own Krea image models.",
     "blurb": "Krea is a generative AI creative suite for producing and editing images, video, and 3D from text prompts."
