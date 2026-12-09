@@ -960,6 +960,10 @@
     "blurb": "TypeSafe is an AI lab building models meant to run inside software rather than in a chat window — invoked, inspected and constrained like any other dependency.",
     "accomplishment": "Founded by researchers out of OpenAI, Google Brain and Meta's FAIR to make model calls composable enough to build production systems on."
   },
+  "valkai": {
+    "blurb": "Valkai builds AI agent systems for pharma, biotech and medical device companies that coordinate and automate work across clinical development, regulatory, safety, manufacturing, quality and commercial teams.",
+    "accomplishment": "Launched in December 2026 with more than $250 million raised from Andreessen Horowitz, Index Ventures and Sequoia Capital."
+  },
   "vercel": {
     "accomplishment": "Vercel created and maintains Next.js, one of the most popular React frameworks for building web applications.",
     "blurb": "Vercel operates a frontend cloud platform for deploying, scaling, and hosting modern web applications."
