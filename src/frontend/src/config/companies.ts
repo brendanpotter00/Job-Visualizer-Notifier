@@ -1604,6 +1604,11 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('concept', 'Concept', 'https://concept.dev/careers', {
     sourceAts: 'ashby',
   }),
+  // San Francisco Data (sfdata.com) turns production agent traces into RL training
+  // environments for frontier models. Ashby token `sfdata`; 7 open roles on the day it was added.
+  createBackendScraperCompany('sfdata', 'San Francisco Data', 'https://www.sfdata.com/careers', {
+    sourceAts: 'ashby',
+  }),
   // The research-automation lab Jeff Dean, Sanjay Ghemawat, Quoc Le and Oriol Vinyals
   // started in 2026 (discoveryloop.com — the board's own publicWebsite). Ashby serves the
   // board as both `Discovery-Loop` (its hosted-page casing) and `discovery-loop`; the
@@ -1861,6 +1866,7 @@ export const enum COMPANY_IDS {
   Sesame = 'sesame',
   Sentry = 'sentry',
   Serval = 'serval',
+  Sfdata = 'sfdata',
   ShieldAI = 'shield-ai',
   Sierra = 'sierra',
   Sieve = 'sieve',
