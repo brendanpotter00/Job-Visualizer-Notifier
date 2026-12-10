@@ -1619,6 +1619,11 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('valkai', 'Valkai', 'https://www.valkai.com/careers', {
     sourceAts: 'ashby',
   }),
+  // AfterQuery (afterquery.com) — expert training data for frontier AI labs. Ashby
+  // token `AfterQuery` (its hosted-page casing); 43 open roles on the day it was added.
+  createBackendScraperCompany('afterquery', 'AfterQuery', 'https://www.afterquery.com/careers', {
+    sourceAts: 'ashby',
+  }),
   // The research-automation lab Jeff Dean, Sanjay Ghemawat, Quoc Le and Oriol Vinyals
   // started in 2026 (discoveryloop.com — the board's own publicWebsite). Ashby serves the
   // board as both `Discovery-Loop` (its hosted-page casing) and `discovery-loop`; the
@@ -1685,6 +1690,7 @@ export const COMPANIES: Company[] = [
 export const enum COMPANY_IDS {
   Adobe = 'adobe',
   Affirm = 'affirm',
+  AfterQuery = 'afterquery',
   Airbnb = 'airbnb',
   Airtable = 'airtable',
   Aiuc = 'aiuc',
