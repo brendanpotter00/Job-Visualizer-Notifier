@@ -7,6 +7,10 @@
     "accomplishment": "Affirm is a leading point-of-sale installment lender, partnering with major retailers like Amazon, Walmart, and Shopify and pledging no hidden or late fees.",
     "blurb": "Affirm provides buy-now-pay-later financing that lets shoppers split purchases into installment payments at checkout."
   },
+  "afterquery": {
+    "blurb": "AfterQuery is an applied research lab that turns how expert professionals reason through real work into training data for frontier AI models.",
+    "accomplishment": "Reached a reported $3.2 billion valuation in September 2026, five months after a $30 million Series A at $300 million."
+  },
   "airbnb": {
     "accomplishment": "Airbnb pioneered the home-sharing economy, building a global platform spanning millions of listings across virtually every country.",
     "blurb": "Airbnb operates an online marketplace connecting travelers with hosts offering short-term lodging and local experiences."
