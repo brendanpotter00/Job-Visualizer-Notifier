@@ -28,12 +28,25 @@ STATE_DIR="$HOME/Library/Application Support/jvn-health-watch"
 HEARTBEAT="$STATE_DIR/heartbeat.log"
 LOCK_DIR="$STATE_DIR/.run.lock"
 FAIL_TEXT_STAMP="$STATE_DIR/wrapper-fail-last-text"
+LOGIN_WARN_STAMP="$STATE_DIR/login-expiry-last-text"
+# claude's own output for this run, replayed into the launchd logs after it
+# exits so a failure can be read for its cause (auth vs usage limit).
+RUN_OUT="$STATE_DIR/last-run.out"
+RUN_ERR="$STATE_DIR/last-run.err"
 
 TOTAL_TIMEOUT_SECS="${JVN_HEALTH_TIMEOUT_SECS:-5400}"   # 90 min hard cap
 # A watchdog that can't even RUN is itself a critical, must-not-miss failure, so
 # re-alert every ~6h (2 fires) rather than the old once-per-72h. Matches the
 # skill's re-alert-every-run policy for CRITICAL faults (SKILL.md §4.2).
 FAIL_TEXT_COOLDOWN_SECS=21600                           # 6h between wrapper-failure texts
+# With no Keychain token, warn this far ahead of the claude.ai sign-in ending,
+# once a day. The sign-in ends about every 30 days and nobody reads the .err
+# warnings (they ran ~7 days before each of the 3 past expiries).
+LOGIN_WARN_HOURS=72
+LOGIN_WARN_COOLDOWN_SECS=86400
+
+# load_claude_oauth_token, claude_login_expiring_within, claude_failure_reason
+. "$(dirname "$0")/claude_auth.sh"
 
 log()     { echo "[wrapper] $(date -u +%FT%TZ) $*"; }
 log_err() { echo "[wrapper] $(date -u +%FT%TZ) $*" >&2; }
@@ -124,11 +137,31 @@ cooldown_expired() {
 log "start (timeout=${TOTAL_TIMEOUT_SECS}s)"
 cd "$PROJECT_DIR" || { log_err "cd to project dir failed"; exit 1; }
 
+# Prefer the long-lived setup-token (README "Claude sign-in"). Without one,
+# claude uses the stored claude.ai sign-in: warn before it ends. Best effort
+# only: a failed check never texts and never blocks the run.
+if load_claude_oauth_token; then
+  log "claude auth: long-lived token from the Keychain"
+else
+  log "claude auth: no Keychain token, using the stored claude.ai sign-in"
+  if HOURS_LEFT=$(claude_login_expiring_within "$CLAUDE_BIN" "$LOGIN_WARN_HOURS") \
+     && cooldown_expired "$LOGIN_WARN_STAMP" "$LOGIN_WARN_COOLDOWN_SECS"; then
+    if "$SEND" "JVN health-watch: its Claude sign-in ends in ~${HOURS_LEFT}h, then all checks stop. Run claude setup-token and save the token to the Keychain (scripts/health_watch/README.md, Claude sign-in)."; then
+      touch "$LOGIN_WARN_STAMP"
+    else
+      log_err "sign-in expiry warning: send.sh failed"
+    fi
+  fi
+fi
+
 BEAT_BEFORE=$(stat -f %m "$HEARTBEAT" 2>/dev/null || echo 0)
 
 run_bounded health-watch "$TOTAL_TIMEOUT_SECS" \
-  "$CLAUDE_BIN" -p /health-watch-once --dangerously-skip-permissions
+  "$CLAUDE_BIN" -p /health-watch-once --dangerously-skip-permissions \
+  >"$RUN_OUT" 2>"$RUN_ERR"
 STATUS=$RUN_BOUNDED_STATUS
+cat "$RUN_OUT" 2>/dev/null
+cat "$RUN_ERR" >&2 2>/dev/null
 
 # The skill's LAST step appends a heartbeat line. Exit 0 without the file's
 # mtime advancing means the session ended early/wedged — treat as failure so
@@ -144,8 +177,11 @@ if [ "$STATUS" -ne 0 ]; then
   # Text at most once per 6h about the watchdog itself being broken. If send
   # ALSO fails, the watchdog is fully dark — logs are the only trace, which is
   # exactly why the weekly all-clear text exists (its absence is the signal).
+  # Say why when the output shows it. claude prints these errors on stdout,
+  # so the pointer is the .log, not the .err.
+  REASON=$(claude_failure_reason "$RUN_OUT" "$RUN_ERR") || REASON="exit $STATUS"
   if cooldown_expired "$FAIL_TEXT_STAMP" "$FAIL_TEXT_COOLDOWN_SECS"; then
-    if "$SEND" "JVN health-watch FAILED to run (exit $STATUS). Check ~/Library/Logs/jvn-health-watch.err"; then
+    if "$SEND" "JVN health-watch FAILED to run: $REASON. Log: ~/Library/Logs/jvn-health-watch.log"; then
       touch "$FAIL_TEXT_STAMP"
     else
       log_err "send.sh ALSO failed — watchdog is dark"

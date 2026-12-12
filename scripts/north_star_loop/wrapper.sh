@@ -20,6 +20,11 @@ FAIL_COOLDOWN_SECS=21600                         # 6h
 log() { echo "[north-star] $(date -u +%FT%TZ) $*"; }
 mkdir -p "$STATE_DIR"
 
+# Same Keychain token as the health watchdog (one shared helper, so they can't
+# drift). The sign-in expiry warning lives in the health wrapper only: it runs
+# every 3h on the same sign-in.
+. "$(dirname "$0")/../health_watch/claude_auth.sh"
+
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || echo 0) ))
   if [ "$age" -le "$TIMEOUT_SECS" ]; then log "another run holds the lock; skipping"; exit 0; fi
@@ -41,6 +46,11 @@ if [ "$ACTION" = "none" ]; then
 fi
 
 log "action: $ACTION (timeout=${TIMEOUT_SECS}s)"
+if load_claude_oauth_token; then
+  log "claude auth: long-lived token from the Keychain"
+else
+  log "claude auth: no Keychain token, using the stored claude.ai sign-in"
+fi
 BEAT_BEFORE=$(stat -f %m "$HEARTBEAT" 2>/dev/null || echo 0)
 
 # Run claude in its own process group; a timer kills the whole group at the cap.

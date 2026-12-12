@@ -22,7 +22,8 @@ distinguishable from a healthy system.
 |---|---|
 | `.claude/skills/scraper-health-watch/SKILL.md` | The watchdog procedure (+ `templates/` for the fix migration & PR body) |
 | `.claude/commands/health-watch-once.md` | Headless shim the wrapper invokes (`claude -p /health-watch-once`) |
-| `scripts/health_watch/wrapper.sh` | launchd entry point: 90-min hard timeout, process-group kill, single-flight lock, heartbeat-advance check, 6h-cooldown failure text |
+| `scripts/health_watch/wrapper.sh` | launchd entry point: 90-min hard timeout, process-group kill, single-flight lock, heartbeat-advance check, 6h-cooldown failure text that names the cause, sign-in expiry warning |
+| `scripts/health_watch/claude_auth.sh` | Sourced by this wrapper **and** `scripts/north_star_loop/wrapper.sh`: loads the Keychain token, reads the sign-in expiry, names a failed run's cause |
 | `scripts/health_watch/com.bp.jvn-health-watch.plist.template` | LaunchAgent definition (every 3h — `StartCalendarInterval` array of 8 slots) |
 | `scripts/health_watch/install_launch_agent.sh` | Idempotent install/reinstall |
 
@@ -33,7 +34,45 @@ Runtime state (not in the repo):
 - `~/Library/Application Support/jvn-health-watch/state.json` — last-texted
   timestamps per alert key + `last_allclear` (weekly all-clear gate).
 - `~/Library/Logs/jvn-health-watch.{log,err}` — full run output. **No rotation;
-  grows unbounded** (same caveat as job-watcher).
+  grows unbounded** (same caveat as job-watcher). claude's own errors (expired
+  sign-in, usage limit) land in the `.log`. The wrapper captures claude's output
+  in `last-run.{out,err}` (state dir) and copies it into these logs when claude
+  exits, so `tail -f` shows a run's output at the end, not live.
+- `wrapper-fail-last-text`, `login-expiry-last-text` (state dir) — cooldown
+  stamps for the wrapper's own texts (6h and 24h).
+
+## Claude sign-in (one-time setup)
+
+`claude -p` under launchd needs a sign-in. The interactive claude.ai sign-in
+ends about every 30 days, and each time the watchdog went blind until someone
+signed in again (2026-10-15/16 for ~21h, 2026-11-14, next ~2026-12-13). A
+long-lived token from `claude setup-token` replaces it. Do this once, in a
+terminal on this Mac:
+
+```sh
+claude setup-token        # opens a browser; prints a long-lived token
+security add-generic-password -a "$USER" -s claude-code-oauth-token -w
+                          # paste the token at the prompt (keeps it out of shell history)
+```
+
+Both wrappers (this one and the north-star loop's) then export it as
+`CLAUDE_CODE_OAUTH_TOKEN` before running claude. To replace a token, delete the
+item first (`security delete-generic-password -s claude-code-oauth-token`) and
+add it again. Check it is picked up: the next run's `.log` says
+`claude auth: long-lived token from the Keychain`.
+
+- **No token, or the lookup fails** (item missing, empty, keychain locked after
+  a reboot): nothing is exported and claude falls back to the stored claude.ai
+  sign-in. An empty value is never exported.
+- **Early warning:** while there is no token, the wrapper reads
+  `claude auth status` each run. If the sign-in ends within 3 days it texts once
+  a day telling you to run `claude setup-token`. A failed or unreadable check
+  sends nothing and never blocks the run.
+- **The token is never written to the repo, the plist or the logs.** Don't put
+  it in the plist template: every agent Bash call can see the environment.
+- **Not covered:** usage limits (5-hour and weekly) are shared by every scheduled
+  Claude job; a token does not lift them. job-watcher's wrapper lives in its own
+  repo and does not use this helper.
 
 ## Ops
 
@@ -60,7 +99,13 @@ prefix; 72h cooldown per scenario).
   never re-text. **CRITICAL alerts (worker dead, coverage collapse, mass closure,
   prod unreachable) re-text every run** with an escalating duration — no cooldown
   (SKILL.md §4.2). Only informational, known-needs-human alerts (`notfound:*`,
-  `close_volume_high:global`, drills) cool down 72h via `state.json`.
+  `close_volume_high:global`, drills, ...) cool down 72h via `state.json`. A
+  vendor outage past 3 days carries its day count and current dark-tenant count.
+- **`board_empty` texts on a change, not a timer:** a latched company whose
+  board is alive but empty texts once, then again only if its frozen OPEN row
+  count changes. With 0 OPEN rows (nothing frozen, e.g. corma) it is
+  heartbeat-only. Before this it re-texted every 72h forever (~9 identical
+  corma texts by 2026-12).
 - **Thresholds are fleet-relative, not absolute** (SKILL.md §2 constants). The
   global mass-closure alarm is `greatest(1000, 10 × enabled_companies)` and fires
   only when the OPEN corpus also net-shrank ≥5%; coverage collapse is a fraction
@@ -80,7 +125,10 @@ prefix; 72h cooldown per scenario).
   cap means a wedged run can never block the next slot's fire (see job-watcher's
   2026-07-26 44h-wedge incident for why this is load-bearing).
 - **Failure visibility:** wrapper failures (nonzero exit, or exit 0 without the
-  heartbeat advancing) text Brendan at most once per 6h. If SendBlue itself is
+  heartbeat advancing) text Brendan at most once per 6h. The text names the
+  cause when claude's output shows it: `Claude auth expired - run claude
+  setup-token`, `Claude usage limit hit (<limit and reset time>)`, otherwise the
+  exit code. If SendBlue itself is
   down, the watchdog is dark — which is exactly what the weekly all-clear text
   makes detectable (its absence over ~a week means check the logs).
 - `claude` binary path is hardcoded to `/Users/bpotter/.local/bin/claude` in
