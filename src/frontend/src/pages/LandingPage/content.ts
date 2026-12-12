@@ -176,7 +176,6 @@ export const TOP_COMPANY_IDS: readonly string[] = [
   'roblox',
   'cloudflare',
   'waymo',
-  'xai',
   'doordashusa',
   'instacart',
   'snowflake',

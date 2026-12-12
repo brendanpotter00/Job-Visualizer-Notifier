@@ -210,10 +210,6 @@
     "blurb": "Conduct is an AI operating system for enterprise software that reads SAP code and configuration to speed up system changes and S/4HANA migrations.",
     "accomplishment": "Raised a 60 million dollar Series A co-led by Index Ventures and ICONIQ in June 2026, with SAP as a strategic investor."
   },
-  "corma": {
-    "blurb": "Corma is a frontier AI lab training foundation models and an AI workforce for defensive cybersecurity, with teams in Tel Aviv and San Francisco.",
-    "accomplishment": "Came out of stealth in August 2026 with a 60 million dollar seed round led by Sequoia Capital."
-  },
   "corridor": {
     "blurb": "Corridor is an AI-native benefits brokerage that pairs licensed advisors with AI agents to help small businesses design, buy and manage health benefits.",
     "accomplishment": "Raised a 25 million dollar seed round led by Bain Capital Ventures in September 2026."
@@ -233,10 +229,6 @@
   "ctc": {
     "accomplishment": "CTC is a premier derivatives market maker, providing liquidity across equity index, interest rate, and commodity products on major options exchanges.",
     "blurb": "Chicago Trading Company (CTC) is a proprietary trading firm specializing in options and derivatives market making across global exchanges."
-  },
-  "cursor": {
-    "accomplishment": "Cursor is one of the most widely adopted AI coding tools, used by developers and businesses worldwide to write, refactor, and debug software.",
-    "blurb": "Anysphere develops Cursor, an AI-first code editor that integrates code generation, understanding, and multi-file editing into the development workflow."
   },
   "databricks": {
     "accomplishment": "Databricks pioneered the data lakehouse and was founded by the original creators of Apache Spark, MLflow, and Delta Lake.",
@@ -1007,10 +999,6 @@
   "workweave": {
     "accomplishment": "Workweave gives engineering teams AI-driven visibility into productivity, impact, and collaboration across their development work.",
     "blurb": "Workweave (Weave) builds an AI agent that measures and improves how software engineering teams work and ship."
-  },
-  "xai": {
-    "accomplishment": "xAI develops Grok, an AI assistant integrated with the X platform, and was founded by Elon Musk.",
-    "blurb": "xAI is an artificial intelligence company building advanced AI models and the Grok conversational assistant."
   },
   "xdof": {
     "blurb": "XDOF builds the data-collection pipelines used to train robot foundation models, selling robot-training data to AI labs and robotics companies.",

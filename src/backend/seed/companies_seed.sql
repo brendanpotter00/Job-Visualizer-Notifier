@@ -34,6 +34,8 @@
 --   company end-to-end). The md5 checksums above are regenerated only by a full
 --   prod re-dump via the query above, so they no longer match this file — refresh
 --   them on the next re-dump.
+--   NOTE: 'cursor' and 'xai' were set to enabled=false by hand, matching prod
+--   after the retire_dead_boards migration (7ab151791fcc).
 --
 -- APPLY (from repo root, with the Postgres container running)
 --   docker exec -i jobscraper-postgres psql -U postgres -d jobscraper \
@@ -67,7 +69,7 @@ INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_con
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('cohere', 'Cohere', 'ashby', 'cohere', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('crunchyroll', 'Crunchyroll', 'greenhouse', 'crunchyroll', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('ctc', 'Chicago Trading (CTC)', 'greenhouse', 'chicagotrading', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
-INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('cursor', 'Cursor', 'ashby', 'cursor', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
+INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('cursor', 'Cursor', 'ashby', 'cursor', false, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('databricks', 'Databricks', 'greenhouse', 'databricks', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('datadog', 'Datadog', 'greenhouse', 'datadog', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('decagon', 'Decagon', 'ashby', 'decagon', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
@@ -164,6 +166,6 @@ INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_con
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('waymo', 'Waymo', 'greenhouse', 'waymo', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('wispr-flow', 'Wispr Flow', 'ashby', 'wispr-flow', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('workweave', 'Workweave', 'ashby', 'workweave', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
-INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('xai', 'XAI', 'greenhouse', 'xai', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
+INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('xai', 'XAI', 'greenhouse', 'xai', false, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('zoox', 'Zoox', 'lever', 'zoox', true, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;
 COMMIT;
