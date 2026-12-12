@@ -141,5 +141,14 @@ def test_failure_reason_names_a_rejected_token(helper):
         "Claude auth expired - run claude setup-token\nrc=0")
 
 
-def test_failure_reason_falls_back_to_generic_for_other_failures(helper):
-    assert reason(helper, "Checked OAuth-free prod. Heartbeat skipped.\n", "") == "rc=1"
+@pytest.mark.parametrize("summary", [
+    "Checked Workday OAuth token refresh: fine. Heartbeat skipped.\n",
+    "SendBlue answered: Invalid API key for this vendor.\n",
+])
+def test_failure_reason_does_not_read_an_agent_summary_as_an_auth_failure(helper, summary):
+    assert reason(helper, summary) == "rc=1"
+
+
+def test_failure_reason_names_claudes_invalid_key_error(helper):
+    assert reason(helper, "Invalid API key · Please run /login\n") == (
+        "Claude auth expired - run claude setup-token\nrc=0")

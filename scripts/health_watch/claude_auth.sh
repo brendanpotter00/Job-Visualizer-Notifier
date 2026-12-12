@@ -57,7 +57,9 @@ print(int((ts - time.time()) // 3600))
 # Read a failed run's captured output (file arguments) and print a short
 # reason for the failure text. Returns 1 when no known cause matches.
 claude_failure_reason() {
-  if grep -Eqs 'Failed to authenticate|OAuth (session|token)|Invalid API key' "$@"; then
+  # Only claude's own error shapes, so an agent summary that mentions OAuth or
+  # a vendor's API key is never read as our sign-in failing.
+  if grep -Eqs 'Failed to authenticate|OAuth session expired|OAuth token (has )?(expired|been revoked|revoked)|Invalid API key.*/login|authentication_error' "$@"; then
     echo "Claude auth expired - run claude setup-token"
     return 0
   fi
