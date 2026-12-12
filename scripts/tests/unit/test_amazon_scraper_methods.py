@@ -10,6 +10,7 @@ import asyncio
 import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlparse
 
 import pytest
 
@@ -321,14 +322,16 @@ class TestEstablishSessionStaysOnOrigin:
             asyncio.run(amazon_scraper._establish_session(page))
         page.goto.assert_awaited_once()
 
-    def test_session_page_is_on_amazon_jobs(self, amazon_scraper):
-        """The URL the session opens is on www.amazon.jobs (not a redirect
-        target), so the origin check compares like with like."""
+    def test_session_page_is_the_json_endpoint_not_an_html_page(self, amazon_scraper):
+        """amazon.jobs 301s HTML navigations to atoz.amazon, so the session must
+        open the JSON endpoint on www.amazon.jobs. Reverting to an HTML page
+        such as /en/search would break every run again."""
         page = self._page("https://www.amazon.jobs/")
         with patch("asyncio.sleep", new=AsyncMock()):
             asyncio.run(amazon_scraper._establish_session(page))
-        opened = page.goto.await_args[0][0]
-        assert opened.startswith("https://www.amazon.jobs/")
+        opened = urlparse(page.goto.await_args[0][0])
+        assert opened.netloc == "www.amazon.jobs"
+        assert opened.path == "/en/search.json"
 
     def test_scrape_query_surfaces_the_redirect_and_closes_the_page(
         self, amazon_scraper
