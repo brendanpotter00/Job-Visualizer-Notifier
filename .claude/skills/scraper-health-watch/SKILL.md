@@ -55,14 +55,35 @@ Headless entry point: `.claude/commands/health-watch-once.md` → this file, `da
 6. **Texts go through** `bash /Users/bpotter/.claude/skills/message-brendan/send.sh "<msg>"`
    (call the script directly — do not use the Skill tool for it). Exit 0 = sent.
    If it fails, log `ALERT-SEND FAILED` to stderr and continue — never retry-loop.
+   **send.sh has no dry-run or test mode: every call texts Brendan.** Never call
+   it to test, probe or check that it works (2026-11-20: a `ping-noop-check`
+   call to "probe the script" sent him a junk text).
 7. **No AI-attribution footers** in commits or PR bodies (repo owner's standing rule).
 8. In headless mode, follow the exit discipline in `health-watch-once.md`
    (no backgrounding, no polling loops, no ScheduleWakeup; end turn after the
    final status block).
+9. **Never print the environment.** The wrapper may export a long-lived
+   `CLAUDE_CODE_OAUTH_TOKEN`; never run `env`/`printenv` or echo it into a log,
+   the heartbeat, state.json, a PR or a text.
 
 State lives in `~/Library/Application Support/jvn-health-watch/`:
 `heartbeat.log` (append-only, one line per run), `state.json` (last-texted
 timestamps per alert key + `last_allclear`).
+
+**State rules** (every write to `heartbeat.log` or `state.json`):
+
+- **Timestamps come from the clock, at write time:** run `date -u +%FT%TZ` and use
+  its output. Never the 3h slot time, never a time you worked out or typed (a
+  typed `02:05Z` for a run that ended `02:01Z` pushed a re-text a whole slot late).
+- **Cooldowns allow 10 min of slack:** a key is due again when
+  `now - last_texted >= cooldown - 10 min`, so a few minutes of drift between
+  runs can never push a re-text out by 3h.
+- **Only these keys exist:** `last_allclear`; the alert keys named in §4.2 and
+  §4.3 (`<kind>:<subject>`); a `<alert key>:resolved` record when one clears; and
+  `run_log:<timestamp>`. Put notes in the key's own `note` field, never in a new
+  key. Delete any other key you find (old ad-hoc keys) on your next write.
+- **Prune on every write:** delete `run_log:*` keys older than 7 days. The
+  heartbeat line is the permanent run record.
 
 ## §1 Modes
 
@@ -247,18 +268,35 @@ a posting fetched **by id** returns `null`. Console removed the roles from Ashby
 and never updated their marketing site. The scraper was right the whole time.
 
 **Do not read a careers page to decide whether a board is alive.** A hardcoded
-link is indistinguishable from a live one, and `jobs.ashbyhq.com/<board>/<uuid>`
-answers **HTTP 200 for any path** because it is a JS shell — the same trap that
-makes `_prove_job_link` blind on iCIMS boards. Only the API answers this.
+link is indistinguishable from a live one. Only the API answers this.
+
+Per-posting URLs are different. `jobs.ashbyhq.com/<board>/<uuid>` used to answer
+200 for any path (a JS shell). It no longer does: as of 2026-12-12 a live
+posting answers 200 and a made-up uuid answers 404. So **a 404 on one posting
+URL is valid evidence that posting closed**, as long as the board page
+`jobs.ashbyhq.com/<board>` itself still answers 200. If the board page is 404
+(unpublished), every posting under it 404s too: that is board-level evidence,
+not per-row proof.
 
 **What the informational branch must say**, because suppressing the page has a
 real cost: the guard stays latched, so every OPEN row for that company is frozen
 — never refreshed, never closed — until a human closes them or disables the
-company. Emit key `board_empty:<company>` on the 72h informational cooldown
-(§4.3) carrying the frozen-row count and both facts that produced the verdict:
-the probe result AND the stored token. Phrase it as a decision to make, not an
-outage: *"console: Ashby board alive but empty (200, 0 jobs); 15 OPEN rows
-frozen by the guard — close them or disable the company."*
+company. Emit key `board_empty:<company>` **only when both hold**: the company
+is in Check A3 (actually latched) AND it has frozen OPEN rows
+(`SELECT count(*) FROM job_listings WHERE company = '<id>' AND status = 'OPEN'`
+> 0). The text carries the frozen-row count and both facts that produced the
+verdict: the probe result AND the stored token. Phrase it as a decision to
+make, not an outage: *"console: Ashby board alive but empty (200, 0 jobs); 15
+OPEN rows frozen by the guard — close them or disable the company."*
+
+**A company with nothing frozen is heartbeat-only.** A 200-with-0-jobs board
+with 0 OPEN rows (never scraped a job, e.g. corma; or not latched at all) shows
+users nothing wrong. Note it in the heartbeat (`stale=corma(ashby_200_0,no_rows)`)
+and do not emit `board_empty` or any other key for it.
+
+**`board_empty` texts on a change, not on a timer** (§4.3): once on first
+detection, then again only when the frozen-row count or the latch state
+changes. The same unchanged finding is never re-texted.
 
 Re-probe on every run. A company that comes back (200 with > 0 jobs) while still
 latched flips straight to CRITICAL, which is the case this branch must never
@@ -402,10 +440,11 @@ Severity — highest wins, and it decides the alert cadence (§4):
   (§4.2). A3 is text-only when the board still serves jobs (a scraper code bug a
   human must fix); a 404 probe makes it PR-able board research instead (§6).
 - **INFORMATIONAL — `board_empty:<company>`** — A3 latched AND the board probed
-  200 with 0 jobs. The scraper agrees with the board; the company stopped
-  hiring. Not an outage, so it takes the 72h cooldown (§4.3) rather than paging
-  every run. It still has to be said, because the latch freezes every OPEN row
-  for that company until a human closes them or disables it.
+  200 with 0 jobs AND the company has frozen OPEN rows (> 0). The scraper agrees
+  with the board; the company stopped hiring. Not an outage, so it texts once
+  and then only on a change (§4.3) rather than paging every run. It still has to
+  be said, because the latch freezes every OPEN row for that company until a
+  human closes them or disables it. With 0 OPEN rows it is heartbeat-only.
 - **INFORMATIONAL — `close_volume_high:global`** — Check B's global volume arm
   tripped but the OPEN corpus did not net-shrink (and no per-company row fired).
   High churn on a growing fleet, not an outage, so it takes the 72h cooldown
@@ -442,12 +481,31 @@ Severity — highest wins, and it decides the alert cadence (§4):
    send.
 3. **Informational alerts keep the 72h cooldown** — these are known needs-human
    items, not live outages, so nagging adds nothing: keys `notfound:<company>`,
-   `board_empty:<company>`, `close_volume_high:global`, `drill:<scenario>`. Suppress the text if the same key
-   was texted within 72h; still record the finding in the heartbeat line.
-   `board_empty` sits here rather than under CRITICAL because the scraper is
-   behaving correctly — but note it is the one informational key that can flip:
-   if the board later probes 200 with > 0 jobs while the guard is still latched,
-   it becomes `guard_latched:<company>` and loses the cooldown.
+   `board_move:<company>` (moved, but no repoint PR is possible),
+   `script_error:<company>` (a `script` scraper erroring every run),
+   `upstream_down:<ats>-<cause>` and `vendor_maintenance:<ats>-<scope>` (a
+   vendor-side outage hitting many tenants of one ATS), `close_volume_high:global`,
+   `drill:<scenario>`. Suppress the text if the same key was texted within 72h
+   (with the 10 min slack in the state rules); still record the finding in the
+   heartbeat line.
+   - **`upstream_down` past 3 days:** once the outage has lasted more than 3
+     days, every text for it leads with the day count and the **current**
+     dark-tenant count, re-counted live this run (never copied from the key's
+     note): `Workday 429 day 10: 7 tenants dark, 6412 OPEN rows frozen`. Store
+     `first_seen` on the key when it is first recorded so the day count survives.
+   - **`board_empty:<company>` is change-driven, not on the 72h timer.** Text it
+     on first detection and store `frozen_rows` (and `last_texted`) on the key.
+     On later runs, re-text only if the frozen-row count differs from the stored
+     one; an unchanged finding is never re-texted (heartbeat:
+     `suppressed=board_empty:<id>(unchanged)`). A key written before this rule
+     has no `frozen_rows`: store the current count without texting. When the
+     company is no longer in Check A3 or has 0 OPEN rows (latch released, rows
+     closed, company disabled, or never had rows), delete the key, so a new
+     latch later texts fresh. It sits here rather than under CRITICAL
+     because the scraper is behaving correctly — but note it is the one
+     informational key that can flip: if the board later probes 200 with > 0
+     jobs while the guard is still latched, it becomes `guard_latched:<company>`
+     and re-alerts every run (§4.2).
 4. If everything found is a §4.1/§4.3 suppression (no CRITICAL active): append the
    heartbeat line with `suppressed=<ids/keys>` and end (weekly all-clear still
    applies, §9).
@@ -624,7 +682,7 @@ Fix PR: <url>
   missing or older than **6.5 days**, send
   `JVN health: all clear (<N> sources healthy). Watchdog alive.`
 - After ANY successful send (exit 0), update `state.json`: set `last_texted` for
-  each alert key just sent (ISO timestamp); for a CRITICAL key, set `first_texted`
+  each alert key just sent (`date -u +%FT%TZ`, run after the send); for a CRITICAL key, set `first_texted`
   only if not already present (so escalation can measure how long it's been down);
   and set `last_allclear = now` (every text proves liveness). When a CRITICAL key
   comes back clean on a later run, clear its `first_texted`/`last_texted` so the
@@ -638,7 +696,7 @@ Append exactly one line to `~/Library/Application Support/jvn-health-watch/heart
 (create the directory if needed):
 
 ```
-2026-08-05T16:03Z verdict=DEGRADED severity=degraded checked=133 coverage=131/133 stale=fireworksai,thinkingmachines guard_latched=none mass_closure=none(612/1330) heartbeat_min=3 pr=https://github.com/.../pull/NNN texted=1 suppressed=none
+2026-08-05T16:03:41Z verdict=DEGRADED severity=degraded checked=133 coverage=131/133 stale=fireworksai,thinkingmachines guard_latched=none mass_closure=none(612/1330) heartbeat_min=3 pr=https://github.com/.../pull/NNN texted=1 suppressed=none
 ```
 
 `mass_closure=` always carries the global arm's raw ratio, even when clean:
@@ -677,4 +735,4 @@ then end the turn immediately (headless: no further tool calls).
 | Global closure volume high, but per-company Check B empty AND corpus grew | NOT a mass closure — informational `close_volume_high:global` on the 72h cooldown. Never CRITICAL, never a PR. Recurring for >1–2 weeks means raise `MASS_CLOSE_GLOBAL_PER_COMPANY`, not mute the check |
 | Fleet size changed a lot since the thresholds were last reviewed | Nothing to do — the global closure alarm and Check D are both fleet-relative by construction. Only `MASS_CLOSE_COMPANY_MIN` is absolute, and Check B scales it per company |
 | Branch `fix/board-move-<date>` already exists | Suffix `-2`; if an OPEN PR exists for it, treat as dedupe hit instead |
-| send.sh missing/broken | stderr `ALERT-SEND FAILED`; heartbeat records it; wrapper's own 72h-cooldown failure text is the backstop |
+| send.sh missing/broken | stderr `ALERT-SEND FAILED`; heartbeat records it; wrapper's own 6h-cooldown failure text is the backstop. Never call send.sh to check it (no dry-run, §0.6) |
