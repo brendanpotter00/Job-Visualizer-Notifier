@@ -209,7 +209,7 @@ Return: id, bg_hex, knockout, and notes per variant.
 - **A logo in its own brand color disappears on a same-color tile** — that's why single-color marks get `--knockout white/black`, and multi-color logos go on a neutral bg with `--knockout none`.
 - **Light/white logos are invisible on white backgrounds.** If you keep a logo's own colors, make sure they contrast with the chosen bg (or knockout).
 - **Gap-fill conservatively** — confirm the real brand and only replace a file if clearly better; QA passes produce false positives, so never auto-regress a correct logo.
-- **Ambiguous ids**: `apex-technology-inc`=Apex Space, `poke`=The Interaction Company (board slug `interaction`), `hrt`=Hudson River Trading, `drw`=DRW, `fal`=fal.ai, `xai`=Elon's xAI (x.ai). Resolve identity before fetching.
+- **Ambiguous ids**: `apex-technology-inc`=Apex Space, `poke`=The Interaction Company (board slug `interaction`), `hrt`=Hudson River Trading, `drw`=DRW, `fal`=fal.ai. Resolve identity before fetching.
 - After generating, clean up stray files: every file in each variant dir must map to a real company id (sub-agents occasionally create an extra). `verify_assets.py` reports extras.
 
 ## Wiring (only if you want the app to USE the new variants)
