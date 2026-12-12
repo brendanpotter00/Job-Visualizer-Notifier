@@ -15,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from amazon_jobs_scraper.api_client import JobSearchError
 from amazon_jobs_scraper.config import (
     INCLUDE_TITLE_KEYWORDS,
     REQUEST_DELAY_MAX,
@@ -284,3 +285,61 @@ class TestExtractJobDetailsIsInert:
         assert result == {}
         page.goto.assert_not_called()
         page.evaluate.assert_not_called()
+
+
+class TestEstablishSessionStaysOnOrigin:
+    """Since 2026-12-08 amazon.jobs 301s HTML navigations to atoz.amazon. The
+    in-page fetch of search.json is then cross-origin and CORS-blocked, which
+    surfaces only as "TypeError: Failed to fetch". The session must fail fast
+    with the real cause instead."""
+
+    @pytest.fixture
+    def amazon_scraper(self):
+        # Shadows the conftest fixture, which imports via the `scripts.`
+        # package path: JobSearchError must come from the same module object
+        # as the scraper that raises it, or pytest.raises will not match.
+        return AmazonJobsScraper(headless=True, detail_scrape=False)
+
+    @staticmethod
+    def _page(landed_url):
+        page = MagicMock()
+        page.goto = AsyncMock()
+        page.url = landed_url
+        return page
+
+    def test_redirect_off_origin_raises_with_the_landed_url(self, amazon_scraper):
+        page = self._page("https://atoz.amazon/en-us/jobs/search?q=software%20engineer")
+        with patch("asyncio.sleep", new=AsyncMock()):
+            with pytest.raises(JobSearchError, match="atoz.amazon"):
+                asyncio.run(amazon_scraper._establish_session(page))
+
+    def test_staying_on_amazon_jobs_succeeds(self, amazon_scraper):
+        page = self._page(
+            "https://www.amazon.jobs/en/search.json?offset=0&result_limit=1"
+        )
+        with patch("asyncio.sleep", new=AsyncMock()):
+            asyncio.run(amazon_scraper._establish_session(page))
+        page.goto.assert_awaited_once()
+
+    def test_session_page_is_on_amazon_jobs(self, amazon_scraper):
+        """The URL the session opens is on www.amazon.jobs (not a redirect
+        target), so the origin check compares like with like."""
+        page = self._page("https://www.amazon.jobs/")
+        with patch("asyncio.sleep", new=AsyncMock()):
+            asyncio.run(amazon_scraper._establish_session(page))
+        opened = page.goto.await_args[0][0]
+        assert opened.startswith("https://www.amazon.jobs/")
+
+    def test_scrape_query_surfaces_the_redirect_and_closes_the_page(
+        self, amazon_scraper
+    ):
+        """scrape_query must raise (never return a short list, which the
+        incremental lifecycle would read as closed jobs) and close its page."""
+        page = self._page("https://atoz.amazon/en-us/jobs/search")
+        page.close = AsyncMock()
+        amazon_scraper.context = MagicMock()
+        amazon_scraper.context.new_page = AsyncMock(return_value=page)
+        with patch("asyncio.sleep", new=AsyncMock()):
+            with pytest.raises(JobSearchError, match="off-origin"):
+                asyncio.run(amazon_scraper.scrape_query("software engineer"))
+        page.close.assert_awaited_once()

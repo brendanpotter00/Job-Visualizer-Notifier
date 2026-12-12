@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 from playwright.async_api import Page
 
@@ -194,8 +194,20 @@ class AmazonJobsScraper(BaseScraper):
         Load-bearing, not a nicety: search.json sends no
         Access-Control-Allow-Origin header, so a fetch() issued from any other
         origin (including about:blank) is blocked by CORS.
+
+        Raises:
+            JobSearchError: the session page was redirected off amazon.jobs
+                (e.g. to atoz.amazon, 2026-12-08). Every fetch would then fail
+                as an opaque "TypeError: Failed to fetch", so name the cause.
         """
         await self.navigate_to_page(page, f"{BASE_URL}{SESSION_PATH}", PAGE_LOAD_TIMEOUT)
+        expected_host = urlparse(BASE_URL).netloc
+        landed_host = urlparse(page.url).netloc
+        if landed_host != expected_host:
+            raise JobSearchError(
+                f"amazon session page redirected off-origin to {page.url} "
+                f"(expected {expected_host}); the in-page fetch would be CORS-blocked"
+            )
         await asyncio.sleep(SESSION_ESTABLISH_DELAY)
 
     async def scrape_query(

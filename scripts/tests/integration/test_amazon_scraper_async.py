@@ -22,6 +22,8 @@ from amazon_jobs_scraper.scraper import AmazonJobsScraper
 @pytest.fixture
 def mock_page():
     page = AsyncMock()
+    # Where the session navigation lands; _establish_session checks it.
+    page.url = "https://www.amazon.jobs/en/search.json?offset=0&result_limit=1"
     page.close = AsyncMock()
     return page
 
