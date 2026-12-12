@@ -12,7 +12,7 @@ Companies: {{COMPANY_IDS_CSV}}
 ## Verdict
 
 {{ONE_LINE_PER_COMPANY — id: dark Nd, old board <evidence>, moved to
-<ats>/<token> (<M> live jobs) | soft-disabled (<reason>)}}
+<ats>/<token> (<M> live jobs) | retired (<reason>)}}
 
 ## Evidence
 
@@ -28,7 +28,10 @@ re-verified it.}}
 - Re-points {{N}} `companies` row(s); closes the stale rows
   ({{EXPECTED_ROWCOUNTS}} — logged, not asserted) under the fixed sentinel
   `{{SENTINEL}}` so `downgrade()` is surgical.
-{{IF_DISABLED — soft-disables <ids> (row + history preserved, reversible).}}
+{{IF_RETIRED — DELETES <ids>: the companies row, all <N> job_listings rows
+  (OPEN and CLOSED) plus their tags/enrichment/locations, scrape_runs, users'
+  saved company picks and category membership. **Irreversible** — `downgrade()`
+  does not restore them.}}
 
 ## Checks run
 

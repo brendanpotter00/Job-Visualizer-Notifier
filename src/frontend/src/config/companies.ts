@@ -622,8 +622,7 @@ export const COMPANIES: Company[] = [
   }),
   // `console` was removed here on 2026-09-15 (acquired by Palo Alto Networks,
   // board emptied). The COMPANIES entry and its COMPANY_IDS member go; the
-  // `companies` row stays with enabled=FALSE — the unity3d/poke soft-disable
-  // precedent, see migration 7e2c9a4b51df.
+  // `companies` row was later purged by migration 87e18dac1a0d.
   createBackendScraperCompany('workos', 'WorkOS', 'https://jobs.ashbyhq.com/workos', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1325,8 +1324,7 @@ export const COMPANIES: Company[] = [
   // listed in the PR that added this block, not here.
 
   // `accomplish` was removed here on 2026-11-28 (Ashby board 404s, never had a
-  // job). The `companies` row stays with enabled=FALSE — the soft-disable
-  // precedent, see the retire_accomplish migration.
+  // job). The `companies` row was later purged by migration 87e18dac1a0d.
   // Moved Gem -> Ashby (2026-11-18). The Gem board was not deleted, it was drained:
   // api.gem.com/job_board/v0/boltz/job_posts/ still answers 200 with `[]`, so there
   // was never a 404 to mark the move. All 12 roles are on Ashby under the same token.

@@ -237,8 +237,7 @@ for Procrastinate-managed ATSes (within ~2× scraper-interval for
 `last_completed` with a large `hours_since_nonzero` is the dead-source
 signature, not health. The `lifetime_*` columns are context only — never read
 them as current state. Note this table spans every company with run history,
-including deliberately-disabled ones (e.g. `unity3d` tops it with a stale
-`last_completed`) — cross-check `companies.enabled` before flagging; B.1b
+including deliberately-disabled ones — cross-check `companies.enabled` before flagging; B.1b
 already filters to enabled.
 
 ### B.1b — Silent-zero sources (CRITICAL CHECK)
