@@ -10,11 +10,18 @@ fetch. See ``api_client.py`` for the request shape.
 BASE_URL = "https://www.amazon.jobs"
 SEARCH_PATH = "/en/search.json"
 
-# Navigable HTML page used to establish a same-origin browsing context before
-# the in-page fetch() runs. Load-bearing: the JSON endpoint sends no
-# Access-Control-Allow-Origin header, so a fetch() from about:blank is blocked
-# by CORS. Verified live 2026-08-09.
-SESSION_PATH = "/en/search?base_query=software+engineer&country=USA"
+# Page the browser opens first so the in-page fetch() runs on the
+# www.amazon.jobs origin. Load-bearing: the JSON endpoint sends no
+# Access-Control-Allow-Origin header, so a fetch() from any other origin
+# (about:blank included) is blocked by CORS.
+#
+# This must NOT be an HTML page. Since 2026-12-08, amazon.jobs answers HTML
+# navigations (Accept: text/html) with a 301 to atoz.amazon, which puts the
+# page off-origin. The JSON endpoint is not redirected, and it is the endpoint
+# we depend on anyway. Plain curl does not see the redirect; check with
+# `curl -sI -H 'Accept: text/html' <url>`. See
+# docs/incidents/2026-12-08-amazon-atoz-redirect.md.
+SESSION_PATH = "/en/search.json?offset=0&result_limit=1&country=USA&base_query=software+engineer"
 
 # Server-side search filters (mirrors the sibling job-watcher adapter's scope)
 COUNTRY = "USA"

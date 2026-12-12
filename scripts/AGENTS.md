@@ -264,6 +264,15 @@ The Amazon scraper is **API-only** — no HTML parsing and no detail-fetch phase
 - **Same-origin navigation is required.** search.json sends no
   `Access-Control-Allow-Origin`, so the in-page `fetch()` is blocked unless the
   page is already on an amazon.jobs origin (`_establish_session`).
+- **The session page is search.json, not an HTML page.** Since 2026-12-08,
+  amazon.jobs answers HTML navigations (`Accept: text/html`) with a 301 to
+  atoz.amazon, which is off-origin. `SESSION_PATH` therefore opens search.json
+  itself, which is not redirected. `_establish_session` raises
+  `JobSearchError` if the page still lands off www.amazon.jobs, so a future
+  redirect fails with a clear message instead of 3x "TypeError: Failed to
+  fetch". Plain curl does not see the redirect; check with
+  `curl -sI -H 'Accept: text/html' <url>`. See
+  `docs/incidents/2026-12-08-amazon-atoz-redirect.md`.
 - **Control bytes.** Amazon intermittently embeds raw `\x01` in description
   HTML, which V8's `JSON.parse` rejects. `_FETCH_JS` parses `r.text()` and only
   sanitises on failure, so healthy payloads are never mutated.
