@@ -1164,3 +1164,244 @@ class TestChallengeRetry:
             assert len(await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)) == 20
         assert offsets == [0, 0]
         assert self.slept == [20.0, 10.0, 20.0]
+
+
+_PROXY_SECRET = "s3cr3t-pw"
+_PROXY_URL = f"http://user:{_PROXY_SECRET}@gw.proxy.example:823"
+
+
+class TestWorkdayProxy:
+    """WORKDAY_PROXY_URL sends only the WORKDAY_PROXY_PODS pods (default wd1,
+    wd5) through a residential proxy; every other pod stays direct."""
+
+    @pytest.fixture(autouse=True)
+    def _no_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        slept: list[float] = []
+
+        async def fake_sleep(seconds: float) -> None:
+            slept.append(seconds)
+
+        monkeypatch.setattr(workday_client.asyncio, "sleep", fake_sleep)
+        self.slept = slept
+
+    @staticmethod
+    def _set_proxy(
+        monkeypatch: pytest.MonkeyPatch,
+        url: str | None = _PROXY_URL,
+        pods: str | None = None,
+    ) -> None:
+        from pydantic import SecretStr
+
+        settings = workday_client.settings
+        monkeypatch.setattr(
+            settings, "workday_proxy_url", SecretStr(url) if url is not None else None,
+        )
+        if pods is not None:
+            monkeypatch.setattr(settings, "workday_proxy_pods", pods)
+
+    @staticmethod
+    def _proxied_transport(client: httpx.AsyncClient, url: str) -> bool:
+        import httpcore
+
+        transport = client._transport_for_url(httpx.URL(url))
+        return isinstance(getattr(transport, "_pool", None), httpcore.AsyncHTTPProxy)
+
+    def test_default_pods_are_wd1_and_wd5(self) -> None:
+        assert workday_client._proxy_pods() == (
+            "wd1.myworkdayjobs.com", "wd5.myworkdayjobs.com",
+        )
+
+    async def test_unset_means_everything_direct(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._set_proxy(monkeypatch, url=None)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with workday_http_client() as http:
+                assert not self._proxied_transport(
+                    http, "https://nvidia.wd5.myworkdayjobs.com/x",
+                )
+        assert not workday_client._is_proxied("https://nvidia.wd5.myworkdayjobs.com/x")
+        assert "Workday egress=direct" in caplog.text
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    async def test_blank_url_means_direct(
+        self, monkeypatch: pytest.MonkeyPatch, blank: str,
+    ) -> None:
+        self._set_proxy(monkeypatch, url=blank)
+        assert workday_client._proxy_url() is None
+        assert not workday_client._is_proxied("https://intel.wd1.myworkdayjobs.com/x")
+
+    async def test_only_the_listed_pods_go_through_the_proxy(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        proxied = [
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/x/jobs",
+            "https://intel.wd1.myworkdayjobs.com/wday/cxs/intel/x/jobs",
+            "https://SNAPCHAT.WD1.myworkdayjobs.com/x",
+        ]
+        direct = [
+            "https://capitalone.wd12.myworkdayjobs.com/x",
+            "https://expedia.wd108.myworkdayjobs.com/x",
+            # Look-alikes: not a subdomain of a proxied pod.
+            "https://wd5.myworkdayjobs.com/x",
+            "https://x.wd5.myworkdayjobs.com.attacker.example/x",
+            "https://xwd5.myworkdayjobs.com/x",
+        ]
+        async with workday_http_client() as http:
+            for url in proxied:
+                assert self._proxied_transport(http, url), url
+                assert workday_client._is_proxied(url), url
+            for url in direct:
+                assert not self._proxied_transport(http, url), url
+                assert not workday_client._is_proxied(url), url
+
+    async def test_pods_are_configurable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._set_proxy(monkeypatch, pods=" WD12.myworkdayjobs.com. , ,")
+        assert workday_client._proxy_pods() == ("wd12.myworkdayjobs.com",)
+        async with workday_http_client() as http:
+            assert self._proxied_transport(http, "https://capitalone.wd12.myworkdayjobs.com/x")
+            assert not self._proxied_transport(http, "https://nvidia.wd5.myworkdayjobs.com/x")
+
+    async def test_empty_pod_list_means_direct(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._set_proxy(monkeypatch, pods=" , ")
+        async with workday_http_client() as http:
+            assert not self._proxied_transport(http, "https://nvidia.wd5.myworkdayjobs.com/x")
+        assert not workday_client._is_proxied("https://nvidia.wd5.myworkdayjobs.com/x")
+
+    async def test_proxied_transports_keep_the_tls_context(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Stock ciphers were challenged through a residential proxy too
+        # (2026-11-17), so the tunnelled TLS must use _tls_context.
+        self._set_proxy(monkeypatch)
+        calls: list[dict[str, Any]] = []
+
+        class _Recorder(httpx.AsyncHTTPTransport):
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                calls.append(kwargs)
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(workday_client.httpx, "AsyncHTTPTransport", _Recorder)
+        async with workday_http_client():
+            pass
+        assert len(calls) == 2  # one per proxied pod
+        for kwargs in calls:
+            assert kwargs == {"proxy": _PROXY_URL, "verify": workday_client._tls_context()}
+
+    async def test_logs_proxy_host_never_the_credentials(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with workday_http_client():
+                pass
+        assert (
+            "Workday egress=proxy host=gw.proxy.example "
+            "pods=wd1.myworkdayjobs.com,wd5.myworkdayjobs.com" in caplog.text
+        )
+        assert _PROXY_SECRET not in caplog.text
+
+    @pytest.mark.parametrize(
+        "bad", [f"ftp://user:{_PROXY_SECRET}@h:1", f"http://user:{_PROXY_SECRET}@h:notaport"],
+    )
+    def test_invalid_proxy_url_error_hides_the_credentials(
+        self, monkeypatch: pytest.MonkeyPatch, bad: str,
+    ) -> None:
+        self._set_proxy(monkeypatch, url=bad)
+        with pytest.raises(ValueError) as exc_info:
+            workday_http_client()
+        assert "WORKDAY_PROXY_URL is not a valid proxy URL" in str(exc_info.value)
+        assert _PROXY_SECRET not in str(exc_info.value)
+        assert exc_info.value.__cause__ is None
+        assert exc_info.value.__suppress_context__
+
+    def _fresh_clients(
+        self, monkeypatch: pytest.MonkeyPatch, handler: Any,
+    ) -> list[httpx.AsyncClient]:
+        built: list[httpx.AsyncClient] = []
+
+        def fake_build() -> httpx.AsyncClient:
+            client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+            built.append(client)
+            return client
+
+        monkeypatch.setattr(workday_client, "_build_client", fake_build)
+        return built
+
+    async def test_proxied_challenge_retry_uses_a_fresh_client_each_try(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        import json
+
+        script = {0: ["X", "X"], 20: ["X"]}
+        shared: list[int] = []
+        fresh: list[int] = []
+
+        def respond(offset: int) -> httpx.Response:
+            steps = script.get(offset, [])
+            if steps and steps.pop(0) == "X":
+                return _challenge()
+            return _page(offset, 40)
+
+        def shared_handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            shared.append(offset)
+            return respond(offset)
+
+        def fresh_handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            fresh.append(offset)
+            return respond(offset)
+
+        built = self._fresh_clients(monkeypatch, fresh_handler)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(shared_handler)) as http:
+                result = await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert len(result) == 40
+        # The first try of each page is on the shared client; every retry after
+        # a challenge is on its own new client (a new tunnel, a new exit IP).
+        assert shared == [0, 20]
+        assert fresh == [0, 0, 20]
+        assert len(built) == 3
+        assert all(c.is_closed for c in built)
+        messages = [r.getMessage() for r in caplog.records]
+        retries = [m for m in messages if m.startswith("workday_challenge_retry")]
+        assert len(retries) == 3 and all(m.endswith("egress=proxy") for m in retries)
+        summary = [m for m in messages if m.startswith("workday_challenge_summary")]
+        assert summary and summary[0].endswith("egress=proxy")
+
+    async def test_direct_pod_retries_on_the_shared_client_even_with_a_proxy(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        built = self._fresh_clients(monkeypatch, lambda req: _page(0, 1))
+        calls = {"n": 0}
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            return _challenge() if calls["n"] == 1 else _page(0, 20)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            result = await fetch_jobs(PROVIDER_CONFIG_SLACK, http)  # wd12
+
+        assert len(result) == 20
+        assert calls["n"] == 2
+        assert built == []
+
+    async def test_blocked_error_names_the_egress_not_the_credentials(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        self._fresh_clients(monkeypatch, lambda req: _challenge())
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda req: _challenge()),
+        ) as http:
+            with pytest.raises(WorkdayBlockedError) as exc_info:
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert "egress=proxy" in str(exc_info.value)
+        assert _PROXY_SECRET not in str(exc_info.value)

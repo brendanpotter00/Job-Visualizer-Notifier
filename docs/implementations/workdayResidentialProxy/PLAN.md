@@ -1,5 +1,9 @@
 # Workday via residential proxy, every 2h
 
+> **Revived 2026-12-12, scoped to the wd1/wd5 pods, cadence unchanged at `*/30`.**
+> See `docs/incidents/2026-12-01-workday-cloudflare-recurrence.md` and the Workday
+> egress section of `src/backend/AGENTS.md`. The text below is the November plan.
+>
 > **Superseded 2026-11-17.** The proxy turned out to be unnecessary: the real
 > trigger was Python's TLS fingerprint, fixed by OpenSSL `DEFAULT` ciphers. The
 > proxy code was removed and the cadence went back to `*/30`. See

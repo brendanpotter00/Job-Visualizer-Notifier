@@ -72,6 +72,18 @@ removed during the outage (`closed_on` = recovery time). That is real, not a bug
   It is the fix with direct evidence of working (15/15 on 11-17). It costs money:
   Brendan has to confirm or renew the DataImpulse plan and set `WORKDAY_PROXY_URL`
   in Railway himself.
+  - **12-12: the retry was not enough.** After it shipped, Disney, Zoom, Snap and
+    Adobe passed, but Blue Origin, Cisco, CrowdStrike, GM, Intel, NVIDIA and PayPal
+    still failed on later pages after 3 challenges in a row. The sleep budget was
+    never the limit.
+  - **12-12: the proxy code is back** (PR `fix/workday-residential-proxy`), off
+    until `WORKDAY_PROXY_URL` is set. Only `WORKDAY_PROXY_PODS` (default wd1, wd5)
+    go through it. Checked live against a local CONNECT proxy: a wd5 request
+    tunnelled through it (200) and a wd12 request did not touch it. See the
+    Workday egress section of `src/backend/AGENTS.md`.
+  - **After setting it**, check the next ticks: `workday_challenge_summary ...
+    egress=proxy` lines, and `scrape_runs` for the 7 tenants with `error_count = 0`.
+    Expect a one-time burst of closures for jobs removed during the outage.
 - **Capital One is over the 2,000-job cap.** Its board reports total=2080 against
   our cap of 2,000 (`WORKDAY_MAX_PAGES` x 20), so ~80 jobs are never seen. Whether
   any of its daily closures are false is unverified. (NVIDIA is not over the cap:
