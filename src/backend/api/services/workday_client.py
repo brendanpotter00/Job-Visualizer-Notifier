@@ -134,7 +134,8 @@ WORKDAY_INTER_PAGE_DELAY_SECONDS = 0.25
 # a challenge on wd1/wd5 is per request and random: page 1 passed ~18% of the
 # time, later pages ~80% (Railway logs, 2026-12-11). Failing on the first
 # challenge meant a tenant with 20+ pages almost never finished. So a challenged
-# page is retried in place, on the same client, after a 5-20s jittered sleep:
+# page is retried in place, on the same client (a fresh one on proxied pods, for
+# a new exit IP), after a 5-20s jittered sleep:
 # up to 6 tries for page 1 and 3 for later pages.
 WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS = 6
 WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS = 3
