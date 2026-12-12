@@ -93,6 +93,8 @@ All configuration via environment variables:
 | `AUTH0_DOMAIN` | Auth0 tenant domain (e.g., `myapp.us.auth0.com`) | *(required for auth)* |
 | `AUTH0_AUDIENCE` | Auth0 API audience identifier | *(required for auth)* |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID for One Tap validation | *(optional)* |
+| `WORKDAY_PROXY_URL` | Residential proxy for the Workday pods in `WORKDAY_PROXY_PODS` (`http://user:pass@host:port`, a secret: never logged). Unset = all Workday traffic direct. See Workday egress | *(optional)* |
+| `WORKDAY_PROXY_PODS` | Comma-separated Workday pod hosts that go through `WORKDAY_PROXY_URL`; other pods stay direct | `wd1.myworkdayjobs.com,wd5.myworkdayjobs.com` |
 | `INTERNAL_API_KEY` | Shared secret for X-Internal-Key middleware (server-to-server auth); unset = allow all requests, log warning | *(optional)* |
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude Haiku Tier-2 location normalization and eval runs | *(required for normalization)* |
 | `ENRICHMENT_CLAIM_TTL_MINUTES` | Stale-claim reclaim window in minutes: a claimed row not written in time goes back to the queue (must exceed one Decider run, 5 minutes at most). Also the relabel tier's lease: a stale-label row leased but not relabelled in time is eligible again | `240` |
@@ -618,7 +620,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 
 ### Workday egress
 
-- **Direct from Railway, no proxy.** `workday_client.workday_http_client()` (shared by
+- **Direct from Railway unless the proxy is set.** `workday_client.workday_http_client()` (shared by
   `fetch_workday_company` and the Workday branch of `fetch_custom_company`) is a plain
   httpx client with one change: its TLS context uses OpenSSL's `DEFAULT` cipher list
   (`_tls_context()`). Python's stock cipher string gives httpx a rare TLS fingerprint,
@@ -636,7 +638,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **A challenge gets a bounded in-place retry.** Since 2026-12-01 challenges on the
   wd1/wd5 pods are random per request (page 1 passed ~18% of the time, later pages
   ~80%), so failing on the first one meant big tenants never finished. The same page
-  is retried on the same client after a 5-20s jittered sleep: up to 6 tries for page 1,
+  is retried on the same client (a fresh one on proxied pods, below) after a 5-20s jittered sleep: up to 6 tries for page 1,
   3 for later pages, and at most 240s of sleep per run
   (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
   timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
@@ -648,10 +650,26 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **Cadence is `*/30`**, like the other fan-outs.
 - **Task timeout is 600s** (`_TASK_TIMEOUT_S`): the biggest tenants already took
   111–120s. A timeout is not re-run by Procrastinate; the next tick retries.
-- If challenges come back, test the client and the IP separately before changing
-  anything (see the incident doc's follow-ups). If the retry is not enough for the
-  largest tenants, the next step is #368's residential proxy (`WORKDAY_PROXY_URL`),
-  which costs money and needs Brendan.
+- **Optional residential proxy for wd1/wd5.** The retry rescued the small tenants but
+  not the 7 big ones (12-12). When `WORKDAY_PROXY_URL` is set, tenants on the pods in
+  `WORKDAY_PROXY_PODS` (default `wd1.myworkdayjobs.com,wd5.myworkdayjobs.com`, the
+  pods Cloudflare challenges) go through it; every other pod stays direct. It is one
+  client with httpx `mounts` (`all://*.<pod>`), so callers are unchanged. Unset = all
+  direct, exactly as before.
+  - Every transport keeps `_tls_context()`: stock ciphers were challenged through a
+    proxy too (11-17).
+  - A challenge retry on a proxied pod goes out on a **new client** (new CONNECT
+    tunnel, so a new exit IP from a rotating proxy). Later pages go back to the
+    shared client. Direct pods retry on the shared client.
+  - No fallback to direct: a broken proxy fails the run (an `httpx.HTTPError`).
+  - The URL is a `SecretStr`. Logs and errors carry the proxy host only, and
+    `egress=proxy|direct` on the retry, summary and blocked lines.
+  - Cost: wd1+wd5 hold ~65% of Workday rows, so roughly 5-10 GB/month at `*/30`
+    (the 11-16 plan's 7-15 GB for all tenants). Setting it is Brendan's call; it
+    needs a paid plan (DataImpulse was used in November).
+  - Move a pod in or out by editing `WORKDAY_PROXY_PODS` in Railway; no deploy.
+- If challenges come back elsewhere, test the client and the IP separately before
+  changing anything (see the incident doc's follow-ups).
 
 ### Schema migrations
 

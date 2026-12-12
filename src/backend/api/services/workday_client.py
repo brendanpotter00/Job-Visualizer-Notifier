@@ -93,6 +93,7 @@ from scripts.shared.constants import SourceId
 from scripts.shared.models import JobListing
 from scripts.shared.utils import get_iso_timestamp
 
+from ..config import settings
 from .harvest_meta import HarvestEvidence
 from .job_details import has_description
 from .posted_date import effective_posted_date
@@ -133,7 +134,8 @@ WORKDAY_INTER_PAGE_DELAY_SECONDS = 0.25
 # a challenge on wd1/wd5 is per request and random: page 1 passed ~18% of the
 # time, later pages ~80% (Railway logs, 2026-12-11). Failing on the first
 # challenge meant a tenant with 20+ pages almost never finished. So a challenged
-# page is retried in place, on the same client, after a 5-20s jittered sleep:
+# page is retried in place, on the same client (a fresh one on proxied pods, for
+# a new exit IP), after a 5-20s jittered sleep:
 # up to 6 tries for page 1 and 3 for later pages.
 WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS = 6
 WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS = 3
@@ -187,7 +189,8 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
     ``_tls_context``). Since 2026-12-01 some challenges are random per request,
     so a challenged page is retried in place a few times first (see
     ``WORKDAY_CHALLENGE_*``). This raises only when the page's tries or the
-    run's sleep budget run out.
+    run's sleep budget run out. Through ``WORKDAY_PROXY_URL`` each retry gets a
+    new exit IP (see ``_post_page``).
 
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
@@ -227,14 +230,97 @@ def _tls_context() -> ssl.SSLContext:
     return _TLS_CONTEXT
 
 
+def _proxy_url() -> Optional[str]:
+    """``WORKDAY_PROXY_URL``, or None when unset or blank. Holds credentials."""
+    secret = settings.workday_proxy_url
+    if secret is None:
+        return None
+    return secret.get_secret_value().strip() or None
+
+
+def _proxy_pods() -> tuple[str, ...]:
+    """``WORKDAY_PROXY_PODS`` as sorted lowercase pod hosts, e.g. ``wd5.myworkdayjobs.com``."""
+    pods = {p.strip().strip(".").lower() for p in settings.workday_proxy_pods.split(",")}
+    return tuple(sorted(p for p in pods if p))
+
+
+def _proxy_host(proxy_url: str) -> Optional[str]:
+    """The proxy's host, for logs. Never the userinfo, which is a credential."""
+    try:
+        return urlsplit(proxy_url).hostname
+    except ValueError:
+        return None
+
+
+def _is_proxied(url: str) -> bool:
+    """True when a request to ``url`` goes through the proxy.
+
+    The same rule as the client's mounts (``all://*.<pod>``): the proxy is set
+    and the host is a subdomain of one of the proxied pods.
+    """
+    if _proxy_url() is None:
+        return False
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host.endswith("." + pod) for pod in _proxy_pods())
+
+
+def _egress(url: str) -> str:
+    return "proxy" if _is_proxied(url) else "direct"
+
+
+def _build_client() -> httpx.AsyncClient:
+    """A new Workday client: direct, except the proxied pods. Never logs the URL.
+
+    Every transport uses ``_tls_context``, the proxied ones too: it also sets
+    the TLS to Workday inside the proxy tunnel, and stock ciphers were
+    challenged through a residential proxy as well (2026-11-17).
+    """
+    ctx = _tls_context()
+    proxy_url = _proxy_url()
+    pods = _proxy_pods()
+    if proxy_url is None or not pods:
+        return httpx.AsyncClient(verify=ctx)
+    try:
+        mounts = {
+            f"all://*.{pod}": httpx.AsyncHTTPTransport(proxy=proxy_url, verify=ctx)
+            for pod in pods
+        }
+    except (ValueError, httpx.InvalidURL):
+        # httpx can echo the whole URL, credentials included. Re-raise
+        # without it; `from None` keeps it out of the traceback too.
+        raise ValueError(
+            "WORKDAY_PROXY_URL is not a valid proxy URL "
+            f"(host={_proxy_host(proxy_url)!r})"
+        ) from None
+    return httpx.AsyncClient(verify=ctx, mounts=mounts)
+
+
 def workday_http_client() -> httpx.AsyncClient:
-    """The client every Workday scrape uses: direct, with ``_tls_context``.
+    """The client every Workday scrape uses, with ``_tls_context``.
 
     Shared by ``fetch_workday_company`` and the Workday branch of
     ``fetch_custom_company``. A plain ``httpx.AsyncClient()`` gets challenged
     by Workday's Cloudflare; see ``_tls_context``.
+
+    Direct from Railway, except when ``WORKDAY_PROXY_URL`` is set: then
+    tenants on the ``WORKDAY_PROXY_PODS`` pods (default wd1 and wd5, the ones
+    Cloudflare challenges since 2026-12-01) go through that residential proxy,
+    and every other pod stays direct. A proxied request never falls back to
+    direct: direct is the thing being challenged, and a silent fallback would
+    hide a broken proxy. A proxy failure (ProxyError, 407, connect error) is an
+    ``httpx.HTTPError``, so the run fails cleanly. Logs the egress once per
+    client, proxy host only.
     """
-    return httpx.AsyncClient(verify=_tls_context())
+    client = _build_client()
+    proxy_url = _proxy_url()
+    if proxy_url is None:
+        logger.info("Workday egress=direct")
+    else:
+        logger.info(
+            "Workday egress=proxy host=%s pods=%s (other pods direct)",
+            _proxy_host(proxy_url), ",".join(_proxy_pods()) or "none",
+        )
+    return client
 
 
 def _pod_key(url: str) -> str:
@@ -425,11 +511,19 @@ async def _post_page(
 ) -> httpx.Response:
     """POST one page, retrying 429 and Cloudflare challenges in place.
 
-    Other statuses pass through. A challenge is retried on the same client
-    (``WORKDAY_CHALLENGE_*``), and raises ``WorkdayBlockedError`` once the
-    page's tries or the run's sleep budget (``challenges``) run out. It never
-    trips the pod cooldown (see ``WorkdayBlockedError``).
+    Other statuses pass through. A challenge is retried (``WORKDAY_CHALLENGE_*``),
+    and raises ``WorkdayBlockedError`` once the page's tries or the run's sleep
+    budget (``challenges``) run out. It never trips the pod cooldown (see
+    ``WorkdayBlockedError``).
+
+    Direct, the retry reuses the caller's client. Through the proxy, each retry
+    after a challenge goes out on a brand-new client: Workday is HTTPS, so httpx
+    reaches it through a CONNECT tunnel, a rotating proxy picks the exit IP per
+    tunnel, and httpx pools tunnels by origin. Reusing the shared client would
+    reuse the challenged exit IP. Later pages go back to the shared client.
     """
+    egress = _egress(url)
+    fresh_connection = False
     max_challenge_tries = (
         WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
         if page == 1
@@ -439,7 +533,11 @@ async def _post_page(
     attempt = 0  # 429 retries
     while True:
         _check_cooldown(pod)
-        response = await _post(http, url, body)
+        if fresh_connection:
+            async with _build_client() as retry_http:
+                response = await _post(retry_http, url, body)
+        else:
+            response = await _post(http, url, body)
         if 200 <= response.status_code < 300:
             if challenge_tries:
                 challenges.recovered += 1
@@ -458,24 +556,25 @@ async def _post_page(
                     challenges.sleep_spent += sleep_s
                     logger.warning(
                         "workday_challenge_retry label=%s host=%s page=%d "
-                        "try=%d/%d sleep_s=%.1f budget_left_s=%.1f",
+                        "try=%d/%d sleep_s=%.1f budget_left_s=%.1f egress=%s",
                         label, host, page, challenge_tries, max_challenge_tries,
-                        sleep_s, challenges.budget_left,
+                        sleep_s, challenges.budget_left, egress,
                     )
                     await asyncio.sleep(sleep_s)
+                    fresh_connection = egress == "proxy"
                     continue
                 reason = "budget"
             challenges.exhausted += 1
             # ERROR: Railway @level routing (see _configure_logging in main.py).
             logger.error(
-                "Workday Cloudflare challenge for %s (host=%s, page=%d) after %d "
-                "tries, out of %s; pod %s NOT cooled down",
-                label, host, page, challenge_tries, reason, pod,
+                "Workday Cloudflare challenge for %s (host=%s, page=%d, egress=%s) "
+                "after %d tries, out of %s; pod %s NOT cooled down",
+                label, host, page, egress, challenge_tries, reason, pod,
             )
             raise WorkdayBlockedError(
                 f"Workday blocked by Cloudflare challenge for {label} "
                 f"(host={host}, status={response.status_code}, page={page}, "
-                f"tries={challenge_tries}, out of {reason})"
+                f"egress={egress}, tries={challenge_tries}, out of {reason})"
             )
         if response.status_code != 429:
             return response
@@ -680,10 +779,11 @@ async def fetch_jobs_with_meta(
         if challenges.challenges:
             logger.info(
                 "workday_challenge_summary label=%s pod=%s outcome=%s pages=%d "
-                "challenges=%d retries=%d recovered=%d exhausted=%d sleep_s=%.1f",
+                "challenges=%d retries=%d recovered=%d exhausted=%d sleep_s=%.1f "
+                "egress=%s",
                 label, pod, outcome, page_idx, challenges.challenges,
                 challenges.retries, challenges.recovered, challenges.exhausted,
-                challenges.sleep_spent,
+                challenges.sleep_spent, _egress(url),
             )
 
     cap_hit = page_idx >= WORKDAY_MAX_PAGES and (

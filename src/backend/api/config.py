@@ -1,6 +1,6 @@
 """Application configuration via environment variables."""
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -30,6 +30,18 @@ class Settings(BaseSettings):
     scraper_timeout_minutes: int = Field(default=90, gt=0)
     scraper_scripts_path: str = "../../scripts"
     scraper_python_path: str = "python3"
+
+    # Workday residential proxy. Since 2026-12-01 Workday's Cloudflare challenges
+    # Railway's egress on the wd1 and wd5 pods only
+    # (docs/incidents/2026-12-01-workday-cloudflare-recurrence.md). When
+    # WORKDAY_PROXY_URL is set, requests to tenants on the pods in
+    # WORKDAY_PROXY_PODS go through it; every other pod stays direct (see
+    # workday_client.workday_http_client). The URL carries credentials
+    # (http://user:pass@host:port), hence SecretStr: never logged, never in an
+    # exception message. Unset or blank means everything goes direct.
+    workday_proxy_url: SecretStr | None = None
+    # Comma-separated pod hosts, the part of a Workday host after the tenant.
+    workday_proxy_pods: str = "wd1.myworkdayjobs.com,wd5.myworkdayjobs.com"
 
     # Database pool
     db_pool_min: int = Field(default=1, ge=1, le=20)
