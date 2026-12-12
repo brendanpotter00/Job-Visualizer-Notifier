@@ -1,5 +1,10 @@
 # Incident: Workday dark, Cloudflare challenges Railway's egress IP
 
+> **Update:** challenges came back on 2026-12-01 on the wd1/wd5 pods, this time
+> random per request. "A challenge fails fast" below no longer holds: a challenge
+> now gets a bounded in-place retry. See
+> [2026-12-01-workday-cloudflare-recurrence.md](2026-12-01-workday-cloudflare-recurrence.md).
+
 **Date:** 2026-11-13 20:00Z (first partial loss), 2026-11-16 ~07:00Z (total
 loss), 2026-11-16 20:30Z (root cause confirmed)
 **Severity:** High. Not Urgent: no rows were falsely closed and the guards held.

@@ -623,21 +623,35 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   httpx client with one change: its TLS context uses OpenSSL's `DEFAULT` cipher list
   (`_tls_context()`). Python's stock cipher string gives httpx a rare TLS fingerprint,
   and Workday's Cloudflare challenges it (`429` + `cf-mitigated: challenge`) from
-  Railway's IP. With `DEFAULT` ciphers, all 16 tenants scrape direct
+  Railway's IP. With `DEFAULT` ciphers, all 16 tenants scraped direct until the
+  2026-12-01 recurrence below
   (`docs/incidents/2026-11-16-workday-cloudflare-challenge.md`). Certificate checks are
   unchanged and the User-Agent still names us. **Do not swap it for a plain
   `httpx.AsyncClient()`.**
-- **Challenge is not a rate limit.** A Cloudflare block raises `WorkdayBlockedError`
-  (a `WorkdayRateLimitedError`, so Procrastinate never re-runs it) after one request:
-  a `cf-mitigated` header at any non-2xx status, or a Cloudflare challenge body
-  (`_diag_blocker`) on a 403/429. It never trips the per-pod cooldown. A real 429 — no
-  challenge marker, **including Cloudflare's own 1015 rate limit** — keeps the
-  retry-then-cooldown path. A 52x `cf-error-details` page stays a plain HTTP error.
+- **Challenge is not a rate limit.** A Cloudflare challenge is a `cf-mitigated` header
+  at any non-2xx status, or a Cloudflare challenge body (`_diag_blocker`) on a 403/429.
+  It never trips the per-pod cooldown. A real 429 — no challenge marker, **including
+  Cloudflare's own 1015 rate limit** — keeps the retry-then-cooldown path. A 52x
+  `cf-error-details` page stays a plain HTTP error.
+- **A challenge gets a bounded in-place retry.** Since 2026-12-01 challenges on the
+  wd1/wd5 pods are random per request (page 1 passed ~18% of the time, later pages
+  ~80%), so failing on the first one meant big tenants never finished. The same page
+  is retried on the same client after a 5-20s jittered sleep: up to 6 tries for page 1,
+  3 for later pages, and at most 240s of sleep per run
+  (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
+  timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
+  so Procrastinate never re-runs it); the run fails before any upsert or close, as
+  before. Each retry logs `workday_challenge_retry`, and each challenged run logs one
+  `workday_challenge_summary` line (challenges, retries, recovered, exhausted, sleep).
+  No shared cookie jar and no browser impersonation. See
+  `docs/incidents/2026-12-01-workday-cloudflare-recurrence.md`.
 - **Cadence is `*/30`**, like the other fan-outs.
 - **Task timeout is 600s** (`_TASK_TIMEOUT_S`): the biggest tenants already took
   111–120s. A timeout is not re-run by Procrastinate; the next tick retries.
 - If challenges come back, test the client and the IP separately before changing
-  anything (see the incident doc's follow-ups).
+  anything (see the incident doc's follow-ups). If the retry is not enough for the
+  largest tenants, the next step is #368's residential proxy (`WORKDAY_PROXY_URL`),
+  which costs money and needs Brendan.
 
 ### Schema migrations
 
