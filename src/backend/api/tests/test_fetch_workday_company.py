@@ -826,9 +826,22 @@ def _latest_job_status(db_conn) -> str:
     return row["status"]
 
 
-async def test_cloudflare_challenge_fails_fast_and_does_not_retry(
+def _no_challenge_sleep(monkeypatch) -> None:
+    """The client sleeps 5-20s between challenge retries; not in tests."""
+    from api.services import workday_client
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(workday_client.asyncio, "sleep", no_sleep)
+
+
+async def test_persistent_cloudflare_challenge_fails_and_is_not_rerun(
     procrastinate_open, db_conn, monkeypatch
 ):
+    from api.services import workday_client
+
+    _no_challenge_sleep(monkeypatch)
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -847,7 +860,8 @@ async def test_cloudflare_challenge_fails_fast_and_does_not_retry(
     await _drain()
     db_conn.rollback()
 
-    assert calls["n"] == 1
+    # Page 1's in-place tries, and no Procrastinate re-run on top.
+    assert calls["n"] == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
     runs = _scrape_runs(db_conn, company)
     assert len(runs) == 1
     assert runs[0]["error_count"] == 1
@@ -857,8 +871,9 @@ async def test_cloudflare_challenge_fails_fast_and_does_not_retry(
 async def test_challenge_on_a_later_page_raises_and_writes_nothing(
     procrastinate_open, db_conn, monkeypatch
 ):
-    """Page 3 of 5 challenged: the whole fetch fails, so nothing is upserted,
-    no miss is counted, and nothing closes."""
+    """Page 3 of 5 challenged on every try: the whole fetch fails, so nothing
+    is upserted, no miss is counted, and nothing closes."""
+    _no_challenge_sleep(monkeypatch)
     company = "nvidia"
     _seed_company(db_conn, company, company)
     _seed_job(db_conn, "JR-OLD", company, consecutive_misses=2)
@@ -891,3 +906,41 @@ async def test_challenge_on_a_later_page_raises_and_writes_nothing(
     assert old["status"] == "OPEN"
     assert old["consecutive_misses"] == 2
     assert _latest_job_status(db_conn) == "failed"
+
+
+async def test_challenge_that_clears_on_retry_completes_the_run(
+    procrastinate_open, db_conn, monkeypatch
+):
+    """Page 3 of 5 challenged once, then 200: the run finishes like a clean
+    one, so every job is upserted and the old one gets its miss."""
+    _no_challenge_sleep(monkeypatch)
+    company = "nvidia"
+    _seed_company(db_conn, company, company)
+    _seed_job(db_conn, "JR-OLD", company, consecutive_misses=0)
+    challenged = {"done": False}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        offset = json.loads(request.content)["offset"]
+        if offset == 40 and not challenged["done"]:
+            challenged["done"] = True
+            return httpx.Response(
+                429, headers={"cf-mitigated": "challenge"}, text="Just a moment...",
+            )
+        jobs = [_make_raw_workday_posting(f"JR-{offset + i}") for i in range(20)]
+        return httpx.Response(200, json=_make_workday_response(jobs, total=100))
+
+    _patch_httpx(monkeypatch, handler)
+
+    await fetch_workday_company.defer_async(
+        company_id=company, board_token=company, provider_config=_PROVIDER_CONFIG,
+    )
+    await _drain()
+    db_conn.rollback()
+
+    assert challenged["done"]
+    runs = _scrape_runs(db_conn, company)
+    assert len(runs) == 1
+    assert runs[0]["error_count"] == 0
+    assert runs[0]["jobs_seen"] == 100
+    assert _job_row(db_conn, "JR-40") is not None, "the retried page is upserted"
+    assert _job_row(db_conn, "JR-OLD")["consecutive_misses"] == 1

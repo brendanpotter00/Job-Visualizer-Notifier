@@ -1,0 +1,78 @@
+# Incident: Workday Cloudflare challenges come back (wd1/wd5)
+
+**Date:** 2026-12-01 23:00Z (onset). Still open on 2026-12-11.
+**Severity:** High. Not Urgent: no rows were falsely closed and the guards held.
+**Alert:** health-watch `upstream_down:workday-429`.
+**Earlier incident:** [2026-11-16](2026-11-16-workday-cloudflare-challenge.md)
+(same failure class, fixed then by the TLS cipher change).
+
+## Impact
+
+- **7 tenants dark:** Blue Origin, Cisco, CrowdStrike, GM, Intel, NVIDIA, PayPal.
+  About **6,428 OPEN rows frozen** (stale, not closed).
+- **4 tenants intermittent:** Snap, Adobe, Disney, Zoom (pass in 10-25% of runs).
+- **5 tenants fine:** Capital One, Salesforce, Slack, Expedia, Turo.
+
+## Timeline (UTC)
+
+| When | wd1 / wd5 pods | wd12 / wd108 pods |
+|---|---|---|
+| 12-01 23:00 | Cloudflare starts challenging Railway's egress | Same |
+| 12-02 to 12-04 | Challenged | Intermittent (Slack, Turo 9-18 of 48 runs OK a day) |
+| 12-05 ~06:00 | Still challenged | Recovered on their own, no deploy |
+| 12-11 | Still challenged | Fine (Capital One pages 100 pages at ~2 req/s) |
+
+## Root cause: external, not our code
+
+- Workday's Cloudflare answers `429` + `cf-mitigated: challenge`. The origin never
+  sees the request.
+- **Nothing changed on our side.** The deploy serving at onset had run cleanly for
+  ~42h, and `workday_client.py` had not changed since #375 (11-17). The cipher fix
+  from #374 is still in place.
+- **IP-scoped and per zone.** It hit Railway's egress, one Cloudflare zone (Workday
+  pod) at a time, and two pods recovered by themselves. The same client from a
+  residential IP passes.
+- **Random per request.** On wd1/wd5, page 1 passed ~18% of the time (47/254) and
+  later pages ~80%. A run that passes page 1 is still challenged within 2-11 pages.
+  Holding cookies does not keep a run passing.
+
+## Why it went from "flaky" to "dark"
+
+- Since #375 a challenge raised `WorkdayBlockedError` on the **first** challenged
+  request, with no retry. That rule assumed a challenge never clears from the
+  same IP. It was true on 11-16, not now.
+- At ~80% per page, a 20-page tenant almost never gets through every page in one
+  try, and any failure throws the whole run away (by design: no partial upserts).
+- So per-request flakiness became a total outage for every multi-page tenant.
+
+## This fix: bounded in-place retry (PR `fix/workday-challenge-retry`)
+
+- A challenged page is retried on the same client after a 5-20s jittered sleep.
+- Up to **6 tries for page 1** and **3 for later pages**.
+- At most **240s of retry sleep per run**, so the run stays inside the 600s task
+  timeout.
+- Only then does it raise `WorkdayBlockedError`. Unchanged: no pod cooldown, no
+  Procrastinate re-run, a failed run writes nothing, same User-Agent and TLS
+  context, no shared cookie jar, no browser impersonation.
+- Logs: `workday_challenge_retry` per retry, `workday_challenge_summary` per
+  challenged run. Use them to measure how often a retry clears a challenge.
+
+**Expected limit.** It should bring back the small and mid tenants (~20-27 pages:
+Snap, Adobe, Zoom, Disney, PayPal, CrowdStrike, GM). The largest may still fail:
+Blue Origin ~96 pages, Cisco ~68, Intel ~46, NVIDIA ~43. They need ~8-17 recovered
+challenges per run, and how often a retry passes has never been measured.
+
+When the dark tenants come back, expect a one-time burst of closures for jobs
+removed during the outage (`closed_on` = recovery time). That is real, not a bug.
+
+## Follow-ups
+
+- **Residential proxy, needs Brendan.** If the big tenants stay dark, bring back
+  #368's proxy (88457f44), scoped to the wd1/wd5 pods, keeping `_tls_context()`.
+  It is the fix with direct evidence of working (15/15 on 11-17). It costs money:
+  Brendan has to confirm or renew the DataImpulse plan and set `WORKDAY_PROXY_URL`
+  in Railway himself.
+- **Capital One is over the 2,000-job cap.** Its board reports total=2080 against
+  our cap of 2,000 (`WORKDAY_MAX_PAGES` x 20), so ~80 jobs are never seen. Whether
+  any of its daily closures are false is unverified. (NVIDIA is not over the cap:
+  with its configured facets the board reports 878.)

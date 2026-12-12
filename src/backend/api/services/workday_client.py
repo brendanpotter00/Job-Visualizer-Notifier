@@ -81,6 +81,7 @@ import random
 import re
 import ssl
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Optional
@@ -128,9 +129,44 @@ WORKDAY_MAX_COOLDOWN_SECONDS = 60 * 60
 # back-to-back. 0.25s x 100 pages (the cap) adds at most 25s.
 WORKDAY_INTER_PAGE_DELAY_SECONDS = 0.25
 
+# Cloudflare challenge handling (2026-12-01 recurrence). From Railway's egress
+# a challenge on wd1/wd5 is per request and random: page 1 passed ~18% of the
+# time, later pages ~80% (Railway logs, 2026-12-11). Failing on the first
+# challenge meant a tenant with 20+ pages almost never finished. So a challenged
+# page is retried in place, on the same client, after a 5-20s jittered sleep:
+# up to 6 tries for page 1 and 3 for later pages.
+WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS = 6
+WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS = 3
+WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS = 5.0
+WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS = 20.0
+# Total challenge sleep one run may spend. Sized to fetch_workday_company's
+# 600s _TASK_TIMEOUT_S, which also covers the DB work after the fetch:
+#   ~150s  100 pages (the cap) at ~1.2s each plus the 0.25s inter-page delay
+#   +240s  this budget
+#   + ~50s one extra request per retry (at most 48 retries at the 5s minimum)
+#   = ~440s, leaving ~160s for the upsert/close and slow pages.
+# The custom-company path (900s timeout) uses the same client and budget.
+WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS = 240.0
+
 # pod key -> monotonic deadline. Process-local: one worker process per Railway
 # deploy, and a restart clearing it is fine (worst case is one more 429).
 _cooldown_until: dict[str, float] = {}
+
+
+@dataclass
+class _ChallengeStats:
+    """One run's Cloudflare challenge counters, for the retry budget and logs."""
+
+    budget_seconds: float
+    challenges: int = 0  # challenged responses seen
+    retries: int = 0  # retries sent after a challenge
+    recovered: int = 0  # pages that got a 2xx after at least one challenge
+    exhausted: int = 0  # pages given up on (0 or 1: giving up ends the run)
+    sleep_spent: float = 0.0
+
+    @property
+    def budget_left(self) -> float:
+        return max(self.budget_seconds - self.sleep_spent, 0.0)
 
 
 class WorkdayRateLimitedError(httpx.HTTPError):
@@ -148,8 +184,10 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
 
     Cloudflare answers ``429`` (or 403) + ``cf-mitigated: challenge`` when it
     distrusts the client and IP together (2026-11-16 incident, fixed by
-    ``_tls_context``). A challenge never clears on retry from the same IP, so
-    it raises after one request: no in-place retry, no load added.
+    ``_tls_context``). Since 2026-12-01 some challenges are random per request,
+    so a challenged page is retried in place a few times first (see
+    ``WORKDAY_CHALLENGE_*``). This raises only when the page's tries or the
+    run's sleep budget run out.
 
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
@@ -368,34 +406,76 @@ async def _post(http: httpx.AsyncClient, url: str, body: dict) -> httpx.Response
     )
 
 
+def _challenge_sleep_seconds() -> float:
+    """Jittered sleep before retrying a challenged page."""
+    return random.uniform(
+        WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS, WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS
+    )
+
+
 async def _post_page(
     http: httpx.AsyncClient,
     url: str,
     pod: str,
     body: dict,
     label: str,
+    *,
+    page: int,
+    challenges: _ChallengeStats,
 ) -> httpx.Response:
-    """POST one page, retrying 429 in place. Other statuses pass through.
+    """POST one page, retrying 429 and Cloudflare challenges in place.
 
-    A Cloudflare challenge raises ``WorkdayBlockedError`` instead, after one
-    request and without tripping the pod cooldown (see ``WorkdayBlockedError``).
+    Other statuses pass through. A challenge is retried on the same client
+    (``WORKDAY_CHALLENGE_*``), and raises ``WorkdayBlockedError`` once the
+    page's tries or the run's sleep budget (``challenges``) run out. It never
+    trips the pod cooldown (see ``WorkdayBlockedError``).
     """
-    for attempt in range(WORKDAY_429_MAX_RETRIES + 1):
+    max_challenge_tries = (
+        WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
+        if page == 1
+        else WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
+    )
+    challenge_tries = 0
+    attempt = 0  # 429 retries
+    while True:
         _check_cooldown(pod)
         response = await _post(http, url, body)
         if 200 <= response.status_code < 300:
+            if challenge_tries:
+                challenges.recovered += 1
             return response
         challenged = _is_challenge(response, _log_non_2xx(response, url, label))
         if challenged:
+            challenge_tries += 1
+            challenges.challenges += 1
             host = urlsplit(url).hostname
+            reason = "tries"
+            if challenge_tries < max_challenge_tries:
+                # Never sleep past the run's budget; under the minimum, give up.
+                sleep_s = min(_challenge_sleep_seconds(), challenges.budget_left)
+                if sleep_s >= WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS:
+                    challenges.retries += 1
+                    challenges.sleep_spent += sleep_s
+                    logger.warning(
+                        "workday_challenge_retry label=%s host=%s page=%d "
+                        "try=%d/%d sleep_s=%.1f budget_left_s=%.1f",
+                        label, host, page, challenge_tries, max_challenge_tries,
+                        sleep_s, challenges.budget_left,
+                    )
+                    await asyncio.sleep(sleep_s)
+                    continue
+                reason = "budget"
+            challenges.exhausted += 1
             # ERROR: Railway @level routing (see _configure_logging in main.py).
             logger.error(
-                "Workday Cloudflare challenge for %s (host=%s); pod %s NOT cooled down",
-                label, host, pod,
+                "Workday Cloudflare challenge for %s (host=%s, page=%d) after %d "
+                "tries, out of %s; pod %s NOT cooled down",
+                label, host, page, challenge_tries, reason, pod,
             )
             raise WorkdayBlockedError(
                 f"Workday blocked by Cloudflare challenge for {label} "
-                f"(host={host}, status={response.status_code})"
+                f"(host={host}, status={response.status_code}, page={page}, "
+                f"tries={challenge_tries}, out of {reason})"
             )
         if response.status_code != 429:
             return response
@@ -419,7 +499,7 @@ async def _post_page(
             attempt + 1, WORKDAY_429_MAX_RETRIES, sleep_s,
         )
         await asyncio.sleep(sleep_s)
-    raise AssertionError("unreachable")  # pragma: no cover
+        attempt += 1
 
 # Required keys in `provider_config`. Validated at the call site (the
 # task in Unit 4) and again here for defense in depth.
@@ -521,65 +601,90 @@ async def fetch_jobs_with_meta(
         tenant_slug, career_site_slug,
     )
 
-    while page_idx < WORKDAY_MAX_PAGES:
-        if page_idx > 0:
-            await asyncio.sleep(WORKDAY_INTER_PAGE_DELAY_SECONDS)
-        page_idx += 1
-        body = {
-            "appliedFacets": default_facets,
-            "limit": WORKDAY_PAGE_SIZE,
-            "offset": offset,
-            "searchText": "",
-        }
+    # Read the budget at call time so tests can monkeypatch the constant.
+    challenges = _ChallengeStats(budget_seconds=WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS)
+    outcome = "error"
+    try:
+        while page_idx < WORKDAY_MAX_PAGES:
+            if page_idx > 0:
+                await asyncio.sleep(WORKDAY_INTER_PAGE_DELAY_SECONDS)
+            page_idx += 1
+            body = {
+                "appliedFacets": default_facets,
+                "limit": WORKDAY_PAGE_SIZE,
+                "offset": offset,
+                "searchText": "",
+            }
 
-        response = await _post_page(http, url, pod, body, label)
-        response.raise_for_status()
-        payload = response.json()
-
-        if not isinstance(payload, dict):
-            raise ValueError(
-                f"Workday response root for {tenant_slug}/{career_site_slug} "
-                f"is not a dict: got {type(payload).__name__}"
+            response = await _post_page(
+                http, url, pod, body, label, page=page_idx, challenges=challenges,
             )
-        page = payload.get("jobPostings")
-        if page is None or not isinstance(page, list):
-            raise ValueError(
-                f"Workday response missing or malformed 'jobPostings' for "
-                f"{tenant_slug}/{career_site_slug}: got "
-                f"{type(page).__name__}"
-            )
+            response.raise_for_status()
+            payload = response.json()
 
-        # Capture total on the first iteration only — Workday is documented
-        # to return it on every page, but trusting only the first
-        # eliminates a class of "total shrinks mid-pagination" bugs.
-        if total is None:
-            raw_total = payload.get("total")
-            if not isinstance(raw_total, int) or raw_total < 0:
+            if not isinstance(payload, dict):
                 raise ValueError(
-                    f"Workday response missing or invalid 'total' for "
-                    f"{tenant_slug}/{career_site_slug}: got {raw_total!r}"
+                    f"Workday response root for {tenant_slug}/{career_site_slug} "
+                    f"is not a dict: got {type(payload).__name__}"
                 )
-            total = raw_total
+            page = payload.get("jobPostings")
+            if page is None or not isinstance(page, list):
+                raise ValueError(
+                    f"Workday response missing or malformed 'jobPostings' for "
+                    f"{tenant_slug}/{career_site_slug}: got "
+                    f"{type(page).__name__}"
+                )
 
-        # Check 6 — this page's ids must be disjoint from every prior page.
-        # An offset that wraps past `total` back to page 1 re-serves the same
-        # ids; the intersection is then non-empty and completeness is unproven.
-        page_keys = {k for k in (_posting_key(p) for p in page) if k is not None}
-        if page_keys & seen_page_keys:
-            page_advance_ok = False
-        seen_page_keys |= page_keys
+            # Capture total on the first iteration only — Workday is documented
+            # to return it on every page, but trusting only the first
+            # eliminates a class of "total shrinks mid-pagination" bugs.
+            if total is None:
+                raw_total = payload.get("total")
+                if not isinstance(raw_total, int) or raw_total < 0:
+                    raise ValueError(
+                        f"Workday response missing or invalid 'total' for "
+                        f"{tenant_slug}/{career_site_slug}: got {raw_total!r}"
+                    )
+                total = raw_total
 
-        all_postings.extend(page)
+            # Check 6 — this page's ids must be disjoint from every prior page.
+            # An offset that wraps past `total` back to page 1 re-serves the same
+            # ids; the intersection is then non-empty and completeness is unproven.
+            page_keys = {k for k in (_posting_key(p) for p in page) if k is not None}
+            if page_keys & seen_page_keys:
+                page_advance_ok = False
+            seen_page_keys |= page_keys
 
-        # Stop conditions, in priority order:
-        # 1. Empty page → no more results regardless of `total`.
-        # 2. Reached or exceeded total → done.
-        # 3. Otherwise advance and loop.
-        if len(page) == 0:
-            break
-        if len(all_postings) >= total:
-            break
-        offset += WORKDAY_PAGE_SIZE
+            all_postings.extend(page)
+
+            # Stop conditions, in priority order:
+            # 1. Empty page → no more results regardless of `total`.
+            # 2. Reached or exceeded total → done.
+            # 3. Otherwise advance and loop.
+            if len(page) == 0:
+                break
+            if len(all_postings) >= total:
+                break
+            offset += WORKDAY_PAGE_SIZE
+        outcome = "ok"
+    except WorkdayBlockedError:
+        outcome = "blocked"
+        raise
+    except asyncio.CancelledError:
+        # The task's wait_for timeout cancels us mid-sleep or mid-request.
+        outcome = "cancelled"
+        raise
+    finally:
+        # One line per run, so the challenge retry pass rate can be read from
+        # Railway logs: recovered / (recovered + exhausted) pages.
+        if challenges.challenges:
+            logger.info(
+                "workday_challenge_summary label=%s pod=%s outcome=%s pages=%d "
+                "challenges=%d retries=%d recovered=%d exhausted=%d sleep_s=%.1f",
+                label, pod, outcome, page_idx, challenges.challenges,
+                challenges.retries, challenges.recovered, challenges.exhausted,
+                challenges.sleep_spent,
+            )
 
     cap_hit = page_idx >= WORKDAY_MAX_PAGES and (
         total is None or len(all_postings) < total
@@ -635,7 +740,7 @@ async def fetch_jobs(
       - ``WorkdayRateLimitedError`` for a 429 that survived in-place retries,
         or when the pod is already cooling down from one.
       - ``WorkdayBlockedError`` (a ``WorkdayRateLimitedError``) for a
-        Cloudflare challenge.
+        Cloudflare challenge that survived in-place retries.
     """
     postings, _ = await fetch_jobs_with_meta(provider_config, http)
     return postings

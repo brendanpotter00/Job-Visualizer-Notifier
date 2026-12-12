@@ -787,8 +787,8 @@ class TestNon2xxDiagnostics:
         )
         records = await self._diag_records(caplog, response)
 
-        # A challenge with no proxy is not retried: exactly one request.
-        assert len(records) == 1
+        # Every challenged try is logged: page 1 gets its full set of tries.
+        assert len(records) == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
         msg = records[0].getMessage()
         assert records[0].levelname == "WARNING"
         assert "status=429" in msg
@@ -913,7 +913,7 @@ class TestCloudflareChallenge:
 
         return calls, handler
 
-    async def test_challenge_raises_blocked_after_one_request_without_cooldown(
+    async def test_persistent_challenge_on_page_one_raises_after_its_tries(
         self,
     ) -> None:
         calls, handler = self._counting(_challenge())
@@ -921,12 +921,21 @@ class TestCloudflareChallenge:
             with pytest.raises(WorkdayBlockedError) as exc_info:
                 await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
 
-        assert calls["n"] == 1
-        assert self.slept == []
+        tries = workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
+        assert calls["n"] == tries
+        # One jittered sleep between tries, none after the last.
+        assert len(self.slept) == tries - 1
+        for s in self.slept:
+            assert (
+                workday_client.WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS
+                <= s
+                <= workday_client.WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS
+            )
         assert workday_client._cooldown_until == {}
         msg = str(exc_info.value)
         assert "Cloudflare challenge" in msg
         assert "nvidia.wd5.myworkdayjobs.com" in msg
+        assert "out of tries" in msg
 
         # The pod is not cooled down: another tenant on wd5 still fetches.
         ok_calls = {"n": 0}
@@ -951,7 +960,7 @@ class TestCloudflareChallenge:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             with pytest.raises(WorkdayBlockedError):
                 await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
-        assert calls["n"] == 1
+        assert calls["n"] == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
 
     @pytest.mark.parametrize("status", [503, 520, 400])
     async def test_cf_mitigated_header_is_blocked_at_any_status(self, status: int) -> None:
@@ -962,7 +971,7 @@ class TestCloudflareChallenge:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             with pytest.raises(WorkdayBlockedError):
                 await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
-        assert calls["n"] == 1
+        assert calls["n"] == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
 
     async def test_challenge_body_without_header_counts_only_on_403_429(self) -> None:
         calls, handler = self._counting(httpx.Response(503, text="Just a moment..."))
@@ -1013,3 +1022,145 @@ class TestCloudflareChallenge:
 
     async def test_blocked_error_is_a_rate_limited_error(self) -> None:
         assert issubclass(WorkdayBlockedError, WorkdayRateLimitedError)
+
+
+def _page(offset: int, total: int) -> httpx.Response:
+    jobs = [_job(offset + i) for i in range(min(WORKDAY_PAGE_SIZE, total - offset))]
+    return httpx.Response(200, json={"total": total, "jobPostings": jobs})
+
+
+class TestChallengeRetry:
+    """A Cloudflare challenge is retried in place, within per-page tries and a
+    per-run sleep budget (2026-12-01 recurrence)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        slept: list[float] = []
+
+        async def fake_sleep(seconds: float) -> None:
+            slept.append(seconds)
+
+        monkeypatch.setattr(workday_client.asyncio, "sleep", fake_sleep)
+        self.slept = slept
+
+    @staticmethod
+    def _by_offset(script: dict[int, list[str]], total: int) -> tuple[list[int], Any]:
+        """Handler that answers each offset from its script ("X" = challenge,
+        "." = page) and then with the page once the script runs out."""
+        import json
+
+        offsets: list[int] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            offsets.append(offset)
+            steps = script.get(offset, [])
+            if steps and steps.pop(0) == "X":
+                return _challenge()
+            return _page(offset, total)
+
+        return offsets, handler
+
+    async def test_challenge_then_200_recovers_the_page(
+        self, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        offsets, handler = self._by_offset({0: ["X", "X"], 20: ["X"]}, total=40)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                result = await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert len(result) == 40
+        assert offsets == [0, 0, 0, 20, 20]
+        # Three challenge sleeps; the inter-page delay is 0 under the conftest.
+        challenge_sleeps = [s for s in self.slept if s > 0]
+        assert len(challenge_sleeps) == 3
+        assert workday_client._cooldown_until == {}
+
+        messages = [r.getMessage() for r in caplog.records]
+        retries = [m for m in messages if m.startswith("workday_challenge_retry")]
+        assert len(retries) == 3
+        assert "page=1 try=1/6" in retries[0]
+        assert "page=2 try=1/3" in retries[2]
+        summary = [m for m in messages if m.startswith("workday_challenge_summary")]
+        assert len(summary) == 1
+        assert "outcome=ok" in summary[0]
+        assert "challenges=3 retries=3 recovered=2 exhausted=0" in summary[0]
+
+    async def test_persistent_challenge_on_a_later_page_raises_after_fewer_tries(
+        self, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        tries = workday_client.WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
+        offsets, handler = self._by_offset({20: ["X"] * 100}, total=60)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                with pytest.raises(WorkdayBlockedError, match="out of tries"):
+                    await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert offsets == [0] + [20] * tries
+        assert workday_client._cooldown_until == {}
+        summary = [
+            r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("workday_challenge_summary")
+        ]
+        assert len(summary) == 1
+        assert "outcome=blocked" in summary[0]
+        assert f"challenges={tries} retries={tries - 1} recovered=0 exhausted=1" in summary[0]
+
+    async def test_run_budget_exhausted_raises_even_with_tries_left(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Every page is challenged once, then passes. Each retry sleeps the
+        # maximum, so the 240s budget covers exactly 12 retries.
+        monkeypatch.setattr(
+            workday_client.random, "uniform", lambda a, b: b,
+        )
+        budget = workday_client.WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS
+        max_sleep = workday_client.WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS
+        covered = int(budget // max_sleep)
+        total = (covered + 5) * WORKDAY_PAGE_SIZE
+        script = {o: ["X"] for o in range(0, total, WORKDAY_PAGE_SIZE)}
+        offsets, handler = self._by_offset(script, total=total)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(WorkdayBlockedError, match="out of budget"):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        challenge_sleeps = [s for s in self.slept if s > 0]
+        assert challenge_sleeps == [max_sleep] * covered
+        assert sum(challenge_sleeps) <= budget
+        # `covered` pages recovered (2 requests each), then one challenged try.
+        assert len(offsets) == covered * 2 + 1
+
+    async def test_last_sleep_is_clamped_to_the_budget_left(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(workday_client, "WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS", 30.0)
+        monkeypatch.setattr(workday_client.random, "uniform", lambda a, b: 20.0)
+        script = {0: ["X"], 20: ["X"], 40: ["X"]}
+        offsets, handler = self._by_offset(script, total=60)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(WorkdayBlockedError, match="out of budget"):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        # 20s, then the 10s left, then under the 5s minimum: give up.
+        assert [s for s in self.slept if s > 0] == [20.0, 10.0]
+        assert offsets == [0, 0, 20, 20, 40]
+
+    async def test_budget_is_per_run_not_per_process(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # A run that spent its whole budget does not starve the next run.
+        monkeypatch.setattr(workday_client, "WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS", 30.0)
+        monkeypatch.setattr(workday_client.random, "uniform", lambda a, b: 20.0)
+        offsets, handler = self._by_offset({0: ["X"] * 100}, total=20)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(WorkdayBlockedError, match="out of budget"):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+        assert self.slept == [20.0, 10.0]
+
+        offsets, handler = self._by_offset({0: ["X"]}, total=20)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            assert len(await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)) == 20
+        assert offsets == [0, 0]
+        assert self.slept == [20.0, 10.0, 20.0]

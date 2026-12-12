@@ -114,7 +114,7 @@ class _NoRetryOnRateLimit(RetryStrategy):
     all-16-companies-429 incident. The next 30-min fan-out tick retries.
 
     Covers ``WorkdayBlockedError`` (a Cloudflare challenge) too, as a
-    subclass: a re-run from the same IP is challenged again.
+    subclass: the client already retried it in place within its budget.
 
     A timeout (``_TASK_TIMEOUT_S``) is not re-run either: each re-run is a
     full re-scrape, and one that just ran out of time will likely do so
