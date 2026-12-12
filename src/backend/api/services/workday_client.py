@@ -420,8 +420,8 @@ async def _post_page(
     body: dict,
     label: str,
     *,
-    page: int = 1,
-    challenges: Optional[_ChallengeStats] = None,
+    page: int,
+    challenges: _ChallengeStats,
 ) -> httpx.Response:
     """POST one page, retrying 429 and Cloudflare challenges in place.
 
@@ -430,8 +430,6 @@ async def _post_page(
     page's tries or the run's sleep budget (``challenges``) run out. It never
     trips the pod cooldown (see ``WorkdayBlockedError``).
     """
-    if challenges is None:
-        challenges = _ChallengeStats(budget_seconds=WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS)
     max_challenge_tries = (
         WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
         if page == 1
