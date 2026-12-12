@@ -156,7 +156,7 @@ Every PR to `main` needs one completed run of the local no-mistakes pipeline: `g
 - `api/jobs-qa.ts` - Backend QA endpoints proxy
 - `api/users.ts` - Backend users API proxy (forwards Authorization header). An allowlist (`PROXIED_ROUTES`) of every route under `/api/users`, including `email-preferences` (GET/PUT, the Recent Jobs daily email button, "Email me new matches" / "Emailing you daily"); `dev-reset` is deliberately absent
 - `api/features.ts` - Feature voting API proxy (forwards Authorization header)
-- `api/admin.ts` - Admin API proxy (forwards Authorization header; admin-only endpoints). An allowlist (`PROXIED_ROUTES`) of the `/api/admin` routes, including the email digest's `email-digest/stats` (Admin · Users "Email clicks"), `email-digest/preview`, `email-digest/send-test` and `email-digest/run-now`. `api/tests/test_proxy_path_allowlists.py` fails the backend build when a proxy's list and the backend routes disagree in either direction
+- `api/admin.ts` - Admin API proxy (forwards Authorization header; admin-only endpoints). An allowlist (`PROXIED_ROUTES`) of the `/api/admin` routes, including the email digest's `email-digest/stats` (Admin · Users "Email clicks"), `email-digest/preview`, `email-digest/send-test` and `email-digest/run-now`. `src/backend/api/tests/test_proxy_path_allowlists.py` fails the backend build when a proxy's list and the backend routes disagree in either direction
 - `api/companies.ts` - Curated-companies directory proxy (public, unauthenticated)
 - `api/feedback.ts` - User feedback submission proxy (public, optional auth — stores anonymous if token missing/invalid)
 - `api/locations.ts` - Canonical-location search proxy (public, internal-key auth; feeds Location filter dropdowns)
