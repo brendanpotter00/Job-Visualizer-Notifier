@@ -48,10 +48,8 @@ const DEMO_COMPANY_IDS: readonly string[] = [
   // AI labs
   'openai',
   'anthropic',
-  'xai',
   'cohere',
   'perplexity',
-  'cursor',
   'cognition',
   'scaleai',
   // Startups

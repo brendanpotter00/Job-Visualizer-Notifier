@@ -87,11 +87,9 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%223254263%22%5D',
   }),
-  createBackendScraperCompany('xai', 'XAI', 'https://boards.greenhouse.io/xai', {
-    sourceAts: 'greenhouse',
-    recruiterLinkedInUrl:
-      'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2296151950%22%5D',
-  }),
+  // `xai` was removed here on 2026-12-12 (greenhouse/xai 404s; its roles moved to
+  // greenhouse/spacex). The `companies` row stays with enabled=FALSE: see the
+  // retire_dead_boards migration.
   createBackendScraperCompany('anthropic', 'Anthropic', 'https://boards.greenhouse.io/anthropic', {
     sourceAts: 'greenhouse',
     recruiterLinkedInUrl:
@@ -529,11 +527,8 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22108761911%22%5D',
   }),
-  createBackendScraperCompany('cursor', 'Cursor', 'https://cursor.com/careers', {
-    sourceAts: 'ashby',
-    recruiterLinkedInUrl:
-      'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22105614038%22%5D',
-  }),
+  // `cursor` was removed here on 2026-12-12 (ashby/cursor 404s; Cursor is now Grok
+  // Build, roles on greenhouse/spacex). The `companies` row stays with enabled=FALSE.
   createBackendScraperCompany('modal', 'Modal Labs', 'https://careers.ashbyhq.com/modal', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1371,14 +1366,8 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22103435439%22%5D',
   }),
-  // Corma the AI-for-defensive-security lab at corma.ai — NOT corma.io, the French
-  // access-management SaaS. Tied by the board's own `publicWebsite`. The board is live
-  // but lists no roles yet; corma.ai has no careers page.
-  createBackendScraperCompany('corma', 'Corma', 'https://jobs.ashbyhq.com/corma', {
-    sourceAts: 'ashby',
-    recruiterLinkedInUrl:
-      'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22135663975%22%5D',
-  }),
+  // `corma` was removed here on 2026-12-12 (its Ashby board never listed a job; it
+  // hires on an unsupported ATS). The `companies` row stays with enabled=FALSE.
   // IDENTITY TRAP: Ashby `corridor` is a DIFFERENT Corridor (corridor.dev, an AI
   // security product). This is the benefits brokerage at corridoradvisors.com, whose
   // board is `corridor-advisors` (`corridoradvisors` 404s).
@@ -1738,12 +1727,10 @@ export const enum COMPANY_IDS {
   Composio = 'composio',
   Concept = 'concept',
   Conduct = 'conduct',
-  Corma = 'corma',
   Corridor = 'corridor',
   CrowdStrike = 'crowdstrike',
   Crunchyroll = 'crunchyroll',
   Crusoe = 'crusoe',
-  Cursor = 'cursor',
   Databricks = 'databricks',
   Decagon = 'decagon',
   Datadog = 'datadog',
@@ -1928,7 +1915,6 @@ export const enum COMPANY_IDS {
   WordsmithAI = 'wordsmith-ai',
   WorkOS = 'workos',
   Workweave = 'workweave',
-  Xai = 'xai',
   Xdof = 'xdof',
   Zed = 'zed',
   Zoom = 'zoom',
