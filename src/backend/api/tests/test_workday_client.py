@@ -1147,6 +1147,30 @@ class TestChallengeRetry:
         assert [s for s in self.slept if s > 0] == [20.0, 10.0]
         assert offsets == [0, 0, 20, 20, 40]
 
+    async def test_no_retry_starts_after_the_run_window(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Page 1 recovers; by page 2 the run's retry window has passed, so its
+        # challenge ends the run without another retry.
+        clock = {"now": 1000.0}
+        monkeypatch.setattr(workday_client.time, "monotonic", lambda: clock["now"])
+        window = workday_client.WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS
+        script = {0: ["X"], 20: ["X"]}
+        offsets, inner = self._by_offset(script, total=40)
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            response = inner(req)
+            if len(offsets) == 2:  # page 1 just passed on its retry
+                clock["now"] += window
+            return response
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(WorkdayBlockedError, match="out of time"):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert offsets == [0, 0, 20]
+        assert len([s for s in self.slept if s > 0]) == 1
+
     async def test_budget_is_per_run_not_per_process(
         self, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -1361,10 +1385,11 @@ class TestWorkdayProxy:
                 result = await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
 
         assert len(result) == 40
-        # The first try of each page is on the shared client; every retry after
-        # a challenge is on its own new client (a new tunnel, a new exit IP).
-        assert shared == [0, 20]
-        assert fresh == [0, 0, 20]
+        # Every retry after a challenge is on its own new client (a new tunnel,
+        # a new exit IP). The one that passed page 1 carries page 2, so page 2
+        # never goes back to the challenged shared client.
+        assert shared == [0]
+        assert fresh == [0, 0, 20, 20]
         assert len(built) == 3
         assert all(c.is_closed for c in built)
         messages = [r.getMessage() for r in caplog.records]
@@ -1372,6 +1397,67 @@ class TestWorkdayProxy:
         assert len(retries) == 3 and all(m.endswith("egress=proxy") for m in retries)
         summary = [m for m in messages if m.startswith("workday_challenge_summary")]
         assert summary and summary[0].endswith("egress=proxy")
+
+    async def test_proxied_client_that_passed_carries_the_next_pages(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        import json
+
+        shared: list[int] = []
+        fresh: list[int] = []
+
+        def shared_handler(req: httpx.Request) -> httpx.Response:
+            shared.append(json.loads(req.read())["offset"])
+            return _challenge()
+
+        def fresh_handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            fresh.append(offset)
+            return _page(offset, 60)
+
+        built = self._fresh_clients(monkeypatch, fresh_handler)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(shared_handler)) as http:
+            result = await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+            assert not http.is_closed  # the caller's client is the caller's to close
+
+        assert len(result) == 60
+        assert shared == [0]
+        assert fresh == [0, 20, 40]
+        assert len(built) == 1 and built[0].is_closed
+
+    async def test_proxied_page_gets_more_tries_with_short_sleeps(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        import json
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            return _page(offset, 60) if offset == 0 else _challenge()
+
+        built = self._fresh_clients(monkeypatch, handler)
+        tries = workday_client.WORKDAY_CHALLENGE_PROXY_ATTEMPTS
+        assert tries > workday_client.WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                with pytest.raises(WorkdayBlockedError, match="out of tries"):
+                    await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        challenge_sleeps = [s for s in self.slept if s > 0]
+        assert len(challenge_sleeps) == tries - 1
+        assert all(
+            workday_client.WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS
+            <= s <= workday_client.WORKDAY_CHALLENGE_PROXY_MAX_SLEEP_SECONDS
+            for s in challenge_sleeps
+        )
+        assert len(built) == tries - 1
+        assert all(c.is_closed for c in built)
+        summary = [
+            r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("workday_challenge_summary")
+        ]
+        assert f"challenges={tries} retries={tries - 1} recovered=0 exhausted=1" in summary[0]
 
     async def test_direct_pod_retries_on_the_shared_client_even_with_a_proxy(
         self, monkeypatch: pytest.MonkeyPatch,

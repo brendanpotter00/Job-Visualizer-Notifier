@@ -27,7 +27,7 @@ from shared.constants import SourceId
 from tests.e2e.integrity import SCRAPER_SPECS, assert_job_integrity
 
 
-# Exactly the three scrapers the live E2E suite must always exercise.
+# Exactly the scrapers the live E2E suite must always exercise.
 _EXPECTED_SOURCE_IDS = {
     SourceId.GOOGLE,
     SourceId.APPLE,
@@ -39,7 +39,7 @@ _EXPECTED_SOURCE_IDS = {
 
 @pytest.mark.e2e
 def test_specs_present():
-    """Fail the scheduled ``-m e2e`` job if not all three scrapers are specced.
+    """Fail the scheduled ``-m e2e`` job if not every scraper is specced.
 
     This guard is marked ``e2e`` ON PURPOSE — that is the whole point. The
     scheduled workflow (``.github/workflows/scraper-e2e.yml``) runs only
@@ -58,11 +58,12 @@ def test_specs_present():
     browser-free — it only inspects the in-memory spec table — so it never adds
     flakiness.
     """
-    assert len(SCRAPER_SPECS) == 4, (
-        f"expected exactly 4 scraper specs, found {len(SCRAPER_SPECS)}: "
-        f"{[s.name for s in SCRAPER_SPECS]}. With fewer than 4, `pytest -m e2e` "
+    expected = len(_EXPECTED_SOURCE_IDS)
+    assert len(SCRAPER_SPECS) == expected, (
+        f"expected exactly {expected} scraper specs, found {len(SCRAPER_SPECS)}: "
+        f"{[s.name for s in SCRAPER_SPECS]}. With fewer, `pytest -m e2e` "
         f"runs fewer (or zero) live cases yet still exits 0 — a green scheduled "
-        f"run would NOT prove all four scrapers ran."
+        f"run would NOT prove every scraper ran."
     )
     source_ids = {spec.source_id for spec in SCRAPER_SPECS}
     assert source_ids == _EXPECTED_SOURCE_IDS, (

@@ -134,9 +134,9 @@ WORKDAY_INTER_PAGE_DELAY_SECONDS = 0.25
 # a challenge on wd1/wd5 is per request and random: page 1 passed ~18% of the
 # time, later pages ~80% (Railway logs, 2026-12-11). Failing on the first
 # challenge meant a tenant with 20+ pages almost never finished. So a challenged
-# page is retried in place, on the same client (a fresh one on proxied pods, for
-# a new exit IP), after a 5-20s jittered sleep:
-# up to 6 tries for page 1 and 3 for later pages.
+# page is retried in place, on the same client, after a 5-20s jittered sleep:
+# up to 6 tries for page 1 and 3 for later pages. Proxied pods differ (a fresh
+# client per retry, more tries, short sleeps): see WORKDAY_CHALLENGE_PROXY_*.
 WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS = 6
 WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS = 3
 WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS = 5.0
@@ -147,8 +147,24 @@ WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS = 20.0
 #   +240s  this budget
 #   + ~50s one extra request per retry (at most 48 retries at the 5s minimum)
 #   = ~440s, leaving ~160s for the upsert/close and slow pages.
+# That math is for direct pods. Proxied retries are bounded by
+# WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS instead.
 # The custom-company path (900s timeout) uses the same client and budget.
 WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS = 240.0
+
+# Through the proxy (2026-12-15 Railway logs, 217 runs): a retry on a new exit
+# IP passed only 33% of the time, about the same on every try, so sleeping
+# longer buys nothing and 3 tries lost most big boards. Proxied pages get more
+# tries with short sleeps instead. 12 tries leave a challenged page ~1% odds
+# of failing.
+WORKDAY_CHALLENGE_PROXY_ATTEMPTS = 12
+WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS = 0.5
+WORKDAY_CHALLENGE_PROXY_MAX_SLEEP_SECONDS = 2.0
+# No challenge retry starts later than this into a run, so a run keeps time for
+# its last pages and the DB work inside the 600s _TASK_TIMEOUT_S. A proxied
+# retry costs ~5s (a new tunnel and TLS handshake), so the sleep budget alone
+# no longer bounds the run's length.
+WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS = 420.0
 
 # pod key -> monotonic deadline. Process-local: one worker process per Railway
 # deploy, and a restart clearing it is fine (worst case is one more 429).
@@ -160,6 +176,7 @@ class _ChallengeStats:
     """One run's Cloudflare challenge counters, for the retry budget and logs."""
 
     budget_seconds: float
+    deadline: float  # time.monotonic() after which no retry starts
     challenges: int = 0  # challenged responses seen
     retries: int = 0  # retries sent after a challenge
     recovered: int = 0  # pages that got a 2xx after at least one challenge
@@ -169,6 +186,34 @@ class _ChallengeStats:
     @property
     def budget_left(self) -> float:
         return max(self.budget_seconds - self.sleep_spent, 0.0)
+
+
+class _PageClient:
+    """The client the next page goes out on.
+
+    Starts as the caller's shared client, and stays on it for direct pods.
+    On a proxied pod each challenge retry opens a new client (a new tunnel, so
+    a new exit IP), and the first one that passes is kept for the pages after
+    it. An exit IP that just passed was challenged on the next page 13% of the
+    time; one that was just challenged, 64% (2026-12-15 Railway logs). Clients
+    opened here are closed here; the shared one belongs to the caller.
+    """
+
+    def __init__(self, shared: httpx.AsyncClient) -> None:
+        self.current = shared
+        self._owned: Optional[httpx.AsyncClient] = None
+
+    async def replace(self) -> None:
+        """Switch to a brand-new client, closing the one opened before it."""
+        old = self._owned
+        self._owned = self.current = _build_client()
+        if old is not None:
+            await old.aclose()
+
+    async def aclose(self) -> None:
+        if self._owned is not None:
+            await self._owned.aclose()
+            self._owned = None
 
 
 class WorkdayRateLimitedError(httpx.HTTPError):
@@ -188,9 +233,9 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
     distrusts the client and IP together (2026-11-16 incident, fixed by
     ``_tls_context``). Since 2026-12-01 some challenges are random per request,
     so a challenged page is retried in place a few times first (see
-    ``WORKDAY_CHALLENGE_*``). This raises only when the page's tries or the
-    run's sleep budget run out. Through ``WORKDAY_PROXY_URL`` each retry gets a
-    new exit IP (see ``_post_page``).
+    ``WORKDAY_CHALLENGE_*``). This raises only when the page's tries, the run's
+    sleep budget or its retry window run out. Through ``WORKDAY_PROXY_URL`` each
+    retry gets a new exit IP (see ``_post_page``).
 
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
@@ -492,15 +537,20 @@ async def _post(http: httpx.AsyncClient, url: str, body: dict) -> httpx.Response
     )
 
 
-def _challenge_sleep_seconds() -> float:
+def _challenge_sleep_seconds(proxied: bool) -> float:
     """Jittered sleep before retrying a challenged page."""
+    if proxied:
+        return random.uniform(
+            WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS,
+            WORKDAY_CHALLENGE_PROXY_MAX_SLEEP_SECONDS,
+        )
     return random.uniform(
         WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS, WORKDAY_CHALLENGE_MAX_SLEEP_SECONDS
     )
 
 
 async def _post_page(
-    http: httpx.AsyncClient,
+    clients: _PageClient,
     url: str,
     pod: str,
     body: dict,
@@ -512,32 +562,34 @@ async def _post_page(
     """POST one page, retrying 429 and Cloudflare challenges in place.
 
     Other statuses pass through. A challenge is retried (``WORKDAY_CHALLENGE_*``),
-    and raises ``WorkdayBlockedError`` once the page's tries or the run's sleep
-    budget (``challenges``) run out. It never trips the pod cooldown (see
-    ``WorkdayBlockedError``).
+    and raises ``WorkdayBlockedError`` once the page's tries, the run's sleep
+    budget or the run's retry window (``challenges``) run out. It never trips
+    the pod cooldown (see ``WorkdayBlockedError``).
 
     Direct, the retry reuses the caller's client. Through the proxy, each retry
     after a challenge goes out on a brand-new client: Workday is HTTPS, so httpx
     reaches it through a CONNECT tunnel, a rotating proxy picks the exit IP per
-    tunnel, and httpx pools tunnels by origin. Reusing the shared client would
-    reuse the challenged exit IP. Later pages go back to the shared client.
+    tunnel, and httpx pools tunnels by origin. Reusing the challenged client
+    would reuse the challenged exit IP. The client that passes is kept for the
+    next pages (see ``_PageClient``).
     """
     egress = _egress(url)
-    fresh_connection = False
-    max_challenge_tries = (
-        WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
-        if page == 1
-        else WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
-    )
+    proxied = egress == "proxy"
+    if proxied:
+        max_challenge_tries = WORKDAY_CHALLENGE_PROXY_ATTEMPTS
+        min_sleep = WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS
+    else:
+        max_challenge_tries = (
+            WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
+            if page == 1
+            else WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
+        )
+        min_sleep = WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS
     challenge_tries = 0
     attempt = 0  # 429 retries
     while True:
         _check_cooldown(pod)
-        if fresh_connection:
-            async with _build_client() as retry_http:
-                response = await _post(retry_http, url, body)
-        else:
-            response = await _post(http, url, body)
+        response = await _post(clients.current, url, body)
         if 200 <= response.status_code < 300:
             if challenge_tries:
                 challenges.recovered += 1
@@ -550,8 +602,12 @@ async def _post_page(
             reason = "tries"
             if challenge_tries < max_challenge_tries:
                 # Never sleep past the run's budget; under the minimum, give up.
-                sleep_s = min(_challenge_sleep_seconds(), challenges.budget_left)
-                if sleep_s >= WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS:
+                sleep_s = min(_challenge_sleep_seconds(proxied), challenges.budget_left)
+                if sleep_s < min_sleep:
+                    reason = "budget"
+                elif time.monotonic() + sleep_s > challenges.deadline:
+                    reason = "time"
+                else:
                     challenges.retries += 1
                     challenges.sleep_spent += sleep_s
                     logger.warning(
@@ -561,9 +617,9 @@ async def _post_page(
                         sleep_s, challenges.budget_left, egress,
                     )
                     await asyncio.sleep(sleep_s)
-                    fresh_connection = egress == "proxy"
+                    if proxied:
+                        await clients.replace()
                     continue
-                reason = "budget"
             challenges.exhausted += 1
             # ERROR: Railway @level routing (see _configure_logging in main.py).
             logger.error(
@@ -700,8 +756,12 @@ async def fetch_jobs_with_meta(
         tenant_slug, career_site_slug,
     )
 
-    # Read the budget at call time so tests can monkeypatch the constant.
-    challenges = _ChallengeStats(budget_seconds=WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS)
+    # Read the budget and window at call time so tests can monkeypatch them.
+    challenges = _ChallengeStats(
+        budget_seconds=WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS,
+        deadline=time.monotonic() + WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS,
+    )
+    clients = _PageClient(http)
     outcome = "error"
     try:
         while page_idx < WORKDAY_MAX_PAGES:
@@ -716,7 +776,7 @@ async def fetch_jobs_with_meta(
             }
 
             response = await _post_page(
-                http, url, pod, body, label, page=page_idx, challenges=challenges,
+                clients, url, pod, body, label, page=page_idx, challenges=challenges,
             )
             response.raise_for_status()
             payload = response.json()
@@ -785,6 +845,7 @@ async def fetch_jobs_with_meta(
                 challenges.retries, challenges.recovered, challenges.exhausted,
                 challenges.sleep_spent, _egress(url),
             )
+        await clients.aclose()
 
     cap_hit = page_idx >= WORKDAY_MAX_PAGES and (
         total is None or len(all_postings) < total
