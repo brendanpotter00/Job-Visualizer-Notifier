@@ -638,7 +638,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **A challenge gets a bounded in-place retry.** Since 2026-12-01 challenges on the
   wd1/wd5 pods are random per request (page 1 passed ~18% of the time, later pages
   ~80%), so failing on the first one meant big tenants never finished. The same page
-  is retried on the same client (a fresh one on proxied pods, below) after a 5-20s jittered sleep: up to 6 tries for page 1,
+  is retried on the same client after a 5-20s jittered sleep (proxied pods differ, below): up to 6 tries for page 1,
   3 for later pages, and at most 240s of sleep per run
   (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
   timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
@@ -659,8 +659,15 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   - Every transport keeps `_tls_context()`: stock ciphers were challenged through a
     proxy too (11-17).
   - A challenge retry on a proxied pod goes out on a **new client** (new CONNECT
-    tunnel, so a new exit IP from a rotating proxy). Later pages go back to the
-    shared client. Direct pods retry on the shared client.
+    tunnel, so a new exit IP from a rotating proxy), and the client that passes
+    carries the next pages (`_PageClient`): an exit IP that just passed was
+    challenged on the next page 13% of the time, one just challenged 64%
+    (12-15 logs). Direct pods retry on the shared client.
+  - Proxied pages get 12 tries with 0.5-2s sleeps (`WORKDAY_CHALLENGE_PROXY_*`):
+    a retry on a new IP passed only 33% of the time, so 3 tries lost the big
+    boards and longer sleeps did not help. No retry starts later than 420s into
+    a run (`WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS`), keeping the run inside the
+    600s timeout.
   - No fallback to direct: a broken proxy fails the run (an `httpx.HTTPError`).
   - The URL is a `SecretStr`. Logs and errors carry the proxy host only, and
     `egress=proxy|direct` on the retry, summary and blocked lines.
