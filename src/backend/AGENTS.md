@@ -638,7 +638,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **A challenge gets a bounded in-place retry.** Since 2026-12-01 challenges on the
   wd1/wd5 pods are random per request (page 1 passed ~18% of the time, later pages
   ~80%), so failing on the first one meant big tenants never finished. The same page
-  is retried on the same client (a fresh one on proxied pods, below) after a 5-20s jittered sleep: up to 6 tries for page 1,
+  is retried on the same client after a 5-20s jittered sleep (proxied pods differ, below): up to 6 tries for page 1,
   3 for later pages, and at most 240s of sleep per run
   (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
   timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
