@@ -375,11 +375,107 @@ class TestCountConsecutivePartialSkips:
 
     def test_result_is_capped_by_limit(self, in_memory_db):
         """The caller only asks "are there at least ``limit`` in a row?", so
-        the query must never read more rows than that."""
+        the count stops at ``limit``."""
         for i in range(6):
             self._run(in_memory_db, f"r{i}", "apple", f"2026-07-0{i + 1}T00:00:00Z", True)
 
         assert db.count_consecutive_partial_skips(in_memory_db, "apple", limit=3) == 3
+
+    # -- Failed fetches (2026-12-16: cisco / blueorigin failed about every
+    # other run, so the release never saw 3 skips in a row and ~400 stale OPEN
+    # rows each held the guard shut for over a day).
+
+    @staticmethod
+    def _failed(in_memory_db, run_id, company, started_at):
+        """A run whose fetch raised before the guard: what every leaf task
+        records then (nothing seen, an error, no skip, no guard reason)."""
+        cursor = in_memory_db.cursor()
+        cursor.execute(
+            "INSERT INTO scrape_runs (run_id, company, started_at, mode, "
+            "jobs_seen, error_count, skipped_update, guard_reason) "
+            "VALUES (%s, %s, %s, 'full', 0, 1, false, NULL)",
+            (run_id, company, started_at),
+        )
+        in_memory_db.commit()
+
+    def test_failed_fetches_between_skips_do_not_break_the_streak(self, in_memory_db):
+        # The cisco shape: partial, failed, partial, failed, failed, partial.
+        self._run(in_memory_db, "p1", "cisco", "2026-12-16T19:30:00Z", True)
+        self._failed(in_memory_db, "f1", "cisco", "2026-12-16T19:31:00Z")
+        self._run(in_memory_db, "p2", "cisco", "2026-12-16T20:00:00Z", True)
+        self._failed(in_memory_db, "f2", "cisco", "2026-12-16T20:30:00Z")
+        self._failed(in_memory_db, "f3", "cisco", "2026-12-16T20:35:00Z")
+        self._run(in_memory_db, "p3", "cisco", "2026-12-16T21:00:00Z", True)
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 3
+
+    def test_failed_fetches_alone_are_no_evidence(self, in_memory_db):
+        for i in range(5):
+            self._failed(in_memory_db, f"f{i}", "cisco", f"2026-12-16T1{i}:00:00Z")
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 0
+
+    def test_a_failed_fetch_never_bridges_a_healthy_run(self, in_memory_db):
+        """Newest first: partial, failed, HEALTHY, partial, partial. The
+        healthy run still ends the streak at 1."""
+        self._run(in_memory_db, "p1", "cisco", "2026-12-16T10:00:00Z", True)
+        self._run(in_memory_db, "p2", "cisco", "2026-12-16T11:00:00Z", True)
+        self._run(in_memory_db, "ok", "cisco", "2026-12-16T12:00:00Z", False)
+        self._failed(in_memory_db, "f1", "cisco", "2026-12-16T13:00:00Z")
+        self._run(in_memory_db, "p3", "cisco", "2026-12-16T14:00:00Z", True)
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 1
+
+    def test_a_failed_fetch_never_bridges_an_empty_scrape(self, in_memory_db):
+        self._run(in_memory_db, "p1", "cisco", "2026-12-16T10:00:00Z", True)
+        self._run(
+            in_memory_db, "e1", "cisco", "2026-12-16T11:00:00Z",
+            True, reason="empty_scrape",
+        )
+        self._failed(in_memory_db, "f1", "cisco", "2026-12-16T12:00:00Z")
+        self._run(in_memory_db, "p2", "cisco", "2026-12-16T13:00:00Z", True)
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 1
+
+    def test_an_error_after_the_fetch_is_not_a_failed_fetch(self, in_memory_db):
+        """A run that saw jobs and then errored (say, in the upsert) may have
+        written; it is not "no observation", so it stops the count."""
+        self._run(in_memory_db, "p1", "cisco", "2026-12-16T10:00:00Z", True)
+        cursor = in_memory_db.cursor()
+        cursor.execute(
+            "INSERT INTO scrape_runs (run_id, company, started_at, mode, "
+            "jobs_seen, error_count, skipped_update, guard_reason) "
+            "VALUES ('late', 'cisco', '2026-12-16T11:00:00Z', 'full', 1400, 1, false, NULL)",
+        )
+        in_memory_db.commit()
+        self._run(in_memory_db, "p2", "cisco", "2026-12-16T12:00:00Z", True)
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 1
+
+    def test_a_legacy_null_skip_is_not_a_failed_fetch(self, in_memory_db):
+        """skipped_update NULL is unknown, so even with an error and nothing
+        seen it stops the count rather than being passed over."""
+        self._run(in_memory_db, "p1", "cisco", "2026-12-16T10:00:00Z", True)
+        cursor = in_memory_db.cursor()
+        cursor.execute(
+            "INSERT INTO scrape_runs (run_id, company, started_at, mode, "
+            "jobs_seen, error_count, skipped_update, guard_reason) "
+            "VALUES ('old', 'cisco', '2026-12-16T11:00:00Z', 'full', 0, 1, NULL, NULL)",
+        )
+        in_memory_db.commit()
+        self._run(in_memory_db, "p2", "cisco", "2026-12-16T12:00:00Z", True)
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 1
+
+    def test_the_lookback_past_failures_is_bounded(self, in_memory_db):
+        """Skips older than PARTIAL_SKIP_LOOKBACK_ROWS rows of failures are
+        out of reach: evidence that old does not release the guard."""
+        for i in range(3):
+            self._run(in_memory_db, f"p{i}", "cisco", f"2026-12-01T0{i}:00:00Z", True)
+        for i in range(db.PARTIAL_SKIP_LOOKBACK_ROWS):
+            self._failed(in_memory_db, f"f{i:03d}", "cisco", f"2026-12-16T00:{i:02d}:00Z")
+
+        assert db.count_consecutive_partial_skips(in_memory_db, "cisco", limit=3) == 0
 
     def test_limit_below_one_is_coerced(self, in_memory_db):
         """A zero/negative limit would make Postgres reject the query (or,

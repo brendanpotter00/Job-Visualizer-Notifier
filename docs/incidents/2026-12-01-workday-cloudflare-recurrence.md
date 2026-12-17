@@ -84,6 +84,23 @@ removed during the outage (`closed_on` = recovery time). That is real, not a bug
   - **After setting it**, check the next ticks: `workday_challenge_summary ...
     egress=proxy` lines, and `scrape_runs` for the 7 tenants with `error_count = 0`.
     Expect a one-time burst of closures for jobs removed during the outage.
+- **12-16: Cisco and Blue Origin fetched but still looked dark.** With the proxy
+  and the sticky client (#440), both read the whole board on about half their
+  runs. Every one of those runs tripped the `partial_scrape` guard: the DB held
+  ~400 stale OPEN rows per board from the outage (Cisco 1,847 vs ~1,437 on the
+  board; Blue Origin 2,244 vs ~1,860). The guard's auto-release needs 3 skips in
+  a row, and each failed run in between reset the count, so it never released
+  and nothing was written. Intel, GM and CrowdStrike failed less often and
+  released on their own. Fixed in two parts:
+  - A failed fetch no longer resets the release count
+    (`count_consecutive_partial_skips`, `scripts/shared/database.py`). A healthy
+    run or an `empty_scrape` still does, and a released run still closes only at
+    the stricter 3-miss threshold.
+  - Proxied pods retry transport errors (`ConnectError`, proxy 502s,
+    disconnects, timeouts) and plain 403s on a fresh client, within the same 12
+    tries. 6h of backend logs had ~60 such transport errors, plus a few 403s.
+  - Still the biggest failure: a page challenged 12 times in a row (an estimated ~6%
+    of challenged pages at the 12-16 pass rate). Not changed.
 - **Capital One is over the 2,000-job cap.** Its board reports total=2080 against
   our cap of 2,000 (`WORKDAY_MAX_PAGES` x 20), so ~80 jobs are never seen. Whether
   any of its daily closures are false is unverified. (NVIDIA is not over the cap:

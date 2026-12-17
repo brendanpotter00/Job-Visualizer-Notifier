@@ -1491,3 +1491,175 @@ class TestWorkdayProxy:
 
         assert "egress=proxy" in str(exc_info.value)
         assert _PROXY_SECRET not in str(exc_info.value)
+
+    # -- Bad exits that are not challenges (2026-12-16 logs: ConnectError,
+    # ProxyError 502, "Server disconnected", ReadTimeout and plain 403 pages,
+    # each of which used to fail the whole run on its first occurrence).
+
+    @staticmethod
+    def _plain_403() -> httpx.Response:
+        # No cf-mitigated header and no Cloudflare marker: not a challenge.
+        return httpx.Response(
+            403, text="<html><style>body{font-family:Roboto}</style>Forbidden</html>",
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ConnectError(""),
+            httpx.RemoteProtocolError("Server disconnected without sending a response."),
+            httpx.ProxyError("502 NO_HOST_CONNECTION"),
+            httpx.ReadTimeout(""),
+        ],
+        ids=lambda e: type(e).__name__,
+    )
+    async def test_proxied_transport_error_retries_on_a_fresh_client(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+        error: httpx.TransportError,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        import json
+
+        shared: list[int] = []
+        fresh: list[int] = []
+
+        def shared_handler(req: httpx.Request) -> httpx.Response:
+            shared.append(json.loads(req.read())["offset"])
+            raise error
+
+        def fresh_handler(req: httpx.Request) -> httpx.Response:
+            offset = json.loads(req.read())["offset"]
+            fresh.append(offset)
+            return _page(offset, 40)
+
+        built = self._fresh_clients(monkeypatch, fresh_handler)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(shared_handler)) as http:
+                result = await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert len(result) == 40
+        assert shared == [0]
+        assert fresh == [0, 20]  # the client that passed carries page 2
+        assert len(built) == 1 and built[0].is_closed
+        messages = [r.getMessage() for r in caplog.records]
+        retries = [m for m in messages if m.startswith("workday_challenge_retry")]
+        assert len(retries) == 1
+        assert f"kind={type(error).__name__}" in retries[0]
+        summary = [m for m in messages if m.startswith("workday_challenge_summary")]
+        assert "challenges=0 retries=1 recovered=1 exhausted=0 bad_exits=1" in summary[0]
+
+    async def test_proxied_plain_403_retries_on_a_fresh_client(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        import json
+
+        shared: list[int] = []
+
+        def shared_handler(req: httpx.Request) -> httpx.Response:
+            shared.append(json.loads(req.read())["offset"])
+            return self._plain_403()
+
+        built = self._fresh_clients(
+            monkeypatch, lambda req: _page(json.loads(req.read())["offset"], 20),
+        )
+        async with httpx.AsyncClient(transport=httpx.MockTransport(shared_handler)) as http:
+            assert len(await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)) == 20
+
+        assert shared == [0]
+        assert len(built) == 1
+
+    async def test_challenges_and_bad_exits_share_the_page_tries(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+        tries = workday_client.WORKDAY_CHALLENGE_PROXY_ATTEMPTS
+        calls = {"n": 0}
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            # Cycle through every kind of bad try; the page never passes.
+            calls["n"] += 1
+            kind = calls["n"] % 3
+            if kind == 0:
+                return _challenge()
+            if kind == 1:
+                raise httpx.ConnectError("")
+            return self._plain_403()
+
+        built = self._fresh_clients(monkeypatch, handler)
+        with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                with pytest.raises(httpx.HTTPError):
+                    await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        # One budget of tries for the page, whatever mix of failures used it.
+        assert calls["n"] == tries
+        assert len(built) == tries - 1
+        assert all(c.is_closed for c in built)
+        summary = [
+            r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("workday_challenge_summary")
+        ]
+        assert f"retries={tries - 1} recovered=0 exhausted=1" in summary[0]
+
+    async def test_proxied_transport_error_out_of_tries_is_raised_as_itself(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._set_proxy(monkeypatch)
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+        built = self._fresh_clients(monkeypatch, handler)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(httpx.RemoteProtocolError):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert len(built) == workday_client.WORKDAY_CHALLENGE_PROXY_ATTEMPTS - 1
+        assert all(c.is_closed for c in built)
+
+    async def test_proxied_403_out_of_tries_is_a_plain_http_error(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # A 403 that never clears is still an ordinary HTTPStatusError, so the
+        # task's retry strategy treats it as before (not as a Cloudflare block).
+        self._set_proxy(monkeypatch)
+        self._fresh_clients(monkeypatch, lambda req: self._plain_403())
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda req: self._plain_403()),
+        ) as http:
+            with pytest.raises(httpx.HTTPStatusError) as exc_info:
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+
+        assert not isinstance(exc_info.value, WorkdayRateLimitedError)
+        assert exc_info.value.response.status_code == 403
+
+    async def test_direct_pod_never_retries_a_transport_error_or_a_403(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Only proxied pods have a bad exit to swap; a direct failure is ours.
+        self._set_proxy(monkeypatch, url=None)
+        built = self._fresh_clients(monkeypatch, lambda req: _page(0, 1))
+        calls = {"n": 0}
+
+        def connect_error(req: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            raise httpx.ConnectError("")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(connect_error)) as http:
+            with pytest.raises(httpx.ConnectError):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+        assert calls["n"] == 1
+
+        calls["n"] = 0
+
+        def forbidden(req: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            return self._plain_403()
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(forbidden)) as http:
+            with pytest.raises(httpx.HTTPStatusError):
+                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
+        assert calls["n"] == 1
+        assert built == []

@@ -157,6 +157,12 @@ WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS = 240.0
 # longer buys nothing and 3 tries lost most big boards. Proxied pages get more
 # tries with short sleeps instead. 12 tries leave a challenged page ~1% odds
 # of failing.
+#
+# A proxied page also gets this retry for a bad exit that is not a challenge:
+# a transport error (ConnectError, a 502 from the proxy, "Server disconnected",
+# a timeout) or a plain 403 page. Each is about the exit IP, not the board, and
+# each failed a whole run before (2026-12-16: ~60 transport errors in 6h of
+# backend logs, plus a few plain 403s). They share the page's 12 tries.
 WORKDAY_CHALLENGE_PROXY_ATTEMPTS = 12
 WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS = 0.5
 WORKDAY_CHALLENGE_PROXY_MAX_SLEEP_SECONDS = 2.0
@@ -178,8 +184,9 @@ class _ChallengeStats:
     budget_seconds: float
     deadline: float  # time.monotonic() after which no retry starts
     challenges: int = 0  # challenged responses seen
-    retries: int = 0  # retries sent after a challenge
-    recovered: int = 0  # pages that got a 2xx after at least one challenge
+    bad_exits: int = 0  # proxied only: transport errors and plain 403s seen
+    retries: int = 0  # retries sent after a challenge or a bad exit
+    recovered: int = 0  # pages that got a 2xx after at least one failed try
     exhausted: int = 0  # pages given up on (0 or 1: giving up ends the run)
     sleep_spent: float = 0.0
 
@@ -572,35 +579,68 @@ async def _post_page(
     tunnel, and httpx pools tunnels by origin. Reusing the challenged client
     would reuse the challenged exit IP. The client that passes is kept for the
     next pages (see ``_PageClient``).
+
+    Through the proxy, a transport error or a plain 403 is a bad exit too, and
+    gets the same fresh-client retry within the same tries. Out of tries, the
+    last one surfaces as it did before: the transport error is re-raised, the
+    403 is returned (the caller's ``raise_for_status`` raises it). Direct pods
+    never retry either.
     """
     egress = _egress(url)
     proxied = egress == "proxy"
     if proxied:
-        max_challenge_tries = WORKDAY_CHALLENGE_PROXY_ATTEMPTS
+        max_tries = WORKDAY_CHALLENGE_PROXY_ATTEMPTS
         min_sleep = WORKDAY_CHALLENGE_PROXY_MIN_SLEEP_SECONDS
     else:
-        max_challenge_tries = (
+        max_tries = (
             WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
             if page == 1
             else WORKDAY_CHALLENGE_LATER_PAGE_ATTEMPTS
         )
         min_sleep = WORKDAY_CHALLENGE_MIN_SLEEP_SECONDS
-    challenge_tries = 0
+    host = urlsplit(url).hostname
+    tries = 0  # failed tries on this page: challenges, plus bad exits if proxied
     attempt = 0  # 429 retries
     while True:
         _check_cooldown(pod)
-        response = await _post(clients.current, url, body)
-        if 200 <= response.status_code < 300:
-            if challenge_tries:
-                challenges.recovered += 1
-            return response
-        challenged = _is_challenge(response, _log_non_2xx(response, url, label))
-        if challenged:
-            challenge_tries += 1
-            challenges.challenges += 1
-            host = urlsplit(url).hostname
+        transport_error: Optional[httpx.TransportError] = None
+        response: Optional[httpx.Response] = None
+        try:
+            response = await _post(clients.current, url, body)
+        except httpx.TransportError as e:
+            if not proxied:
+                raise
+            transport_error = e
+
+        if response is not None:
+            if 200 <= response.status_code < 300:
+                if tries:
+                    challenges.recovered += 1
+                return response
+            challenged = _is_challenge(response, _log_non_2xx(response, url, label))
+            if challenged:
+                kind = "challenge"
+                challenges.challenges += 1
+            elif proxied and response.status_code == 403:
+                kind = "403"
+                challenges.bad_exits += 1
+            elif response.status_code != 429:
+                return response
+            else:
+                kind = ""  # a plain 429: the retry-then-cooldown path below
+        else:
+            assert transport_error is not None
+            kind = type(transport_error).__name__
+            challenges.bad_exits += 1
+            logger.warning(
+                "Workday %s for %s (host=%s, page=%d, egress=%s): %s",
+                kind, label, host, page, egress, transport_error,
+            )
+
+        if kind:
+            tries += 1
             reason = "tries"
-            if challenge_tries < max_challenge_tries:
+            if tries < max_tries:
                 # Never sleep past the run's budget; under the minimum, give up.
                 sleep_s = min(_challenge_sleep_seconds(proxied), challenges.budget_left)
                 if sleep_s < min_sleep:
@@ -612,8 +652,9 @@ async def _post_page(
                     challenges.sleep_spent += sleep_s
                     logger.warning(
                         "workday_challenge_retry label=%s host=%s page=%d "
-                        "try=%d/%d sleep_s=%.1f budget_left_s=%.1f egress=%s",
-                        label, host, page, challenge_tries, max_challenge_tries,
+                        "try=%d/%d kind=%s sleep_s=%.1f budget_left_s=%.1f "
+                        "egress=%s",
+                        label, host, page, tries, max_tries, kind,
                         sleep_s, challenges.budget_left, egress,
                     )
                     await asyncio.sleep(sleep_s)
@@ -623,17 +664,23 @@ async def _post_page(
             challenges.exhausted += 1
             # ERROR: Railway @level routing (see _configure_logging in main.py).
             logger.error(
-                "Workday Cloudflare challenge for %s (host=%s, page=%d, egress=%s) "
-                "after %d tries, out of %s; pod %s NOT cooled down",
-                label, host, page, egress, challenge_tries, reason, pod,
+                "Workday %s for %s (host=%s, page=%d, egress=%s) after %d tries, "
+                "out of %s; pod %s NOT cooled down",
+                "Cloudflare challenge" if kind == "challenge" else f"bad exit ({kind})",
+                label, host, page, egress, tries, reason, pod,
             )
+            if transport_error is not None:
+                raise transport_error
+            assert response is not None
+            if kind == "403":
+                return response
             raise WorkdayBlockedError(
                 f"Workday blocked by Cloudflare challenge for {label} "
                 f"(host={host}, status={response.status_code}, page={page}, "
-                f"egress={egress}, tries={challenge_tries}, out of {reason})"
+                f"egress={egress}, tries={tries}, out of {reason})"
             )
-        if response.status_code != 429:
-            return response
+
+        assert response is not None  # only a plain 429 reaches this point
 
         retry_after = _retry_after_seconds(response)
         if attempt == WORKDAY_429_MAX_RETRIES:
@@ -836,14 +883,14 @@ async def fetch_jobs_with_meta(
     finally:
         # One line per run, so the challenge retry pass rate can be read from
         # Railway logs: recovered / (recovered + exhausted) pages.
-        if challenges.challenges:
+        if challenges.challenges or challenges.bad_exits:
             logger.info(
                 "workday_challenge_summary label=%s pod=%s outcome=%s pages=%d "
-                "challenges=%d retries=%d recovered=%d exhausted=%d sleep_s=%.1f "
-                "egress=%s",
+                "challenges=%d retries=%d recovered=%d exhausted=%d bad_exits=%d "
+                "sleep_s=%.1f egress=%s",
                 label, pod, outcome, page_idx, challenges.challenges,
                 challenges.retries, challenges.recovered, challenges.exhausted,
-                challenges.sleep_spent, _egress(url),
+                challenges.bad_exits, challenges.sleep_spent, _egress(url),
             )
         await clients.aclose()
 
