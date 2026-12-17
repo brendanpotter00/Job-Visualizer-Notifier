@@ -668,6 +668,12 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
     boards and longer sleeps did not help. No retry starts later than 420s into
     a run (`WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS`), keeping the run inside the
     600s timeout.
+  - A proxied page also retries a **bad exit** that is not a challenge: a
+    transport error (`ConnectError`, the proxy's 502, "Server disconnected", a
+    timeout) or a plain 403 page. Same fresh client, same 12 tries; the summary
+    line counts them as `bad_exits`. Out of tries, the last one surfaces as
+    before (the transport error, or an `HTTPStatusError` for the 403). Direct pods
+    never retry them (12-16: ~60 transport errors in 6h of backend logs).
   - No fallback to direct: a broken proxy fails the run (an `httpx.HTTPError`).
   - The URL is a `SecretStr`. Logs and errors carry the proxy host only, and
     `egress=proxy|direct` on the retry, summary and blocked lines.

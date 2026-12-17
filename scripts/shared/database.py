@@ -1133,6 +1133,30 @@ def record_scrape_run(conn: Connection, run_data: ScrapeRun) -> None:
     logger.info(f"Recorded scrape run: {run_data.run_id}")
 
 
+# How far back count_consecutive_partial_skips may look past failed fetches.
+# A failed fetch is no evidence either way (see _is_failed_fetch), but each one
+# makes the scan longer, so it stops here: 50 rows is ~10 ticks even when every
+# tick fails and is re-run four times.
+PARTIAL_SKIP_LOOKBACK_ROWS = 50
+
+
+def _is_failed_fetch(row: dict) -> bool:
+    """True for a run whose fetch failed before the safety guard could look.
+
+    Such a run saw nothing, wrote nothing and recorded an error, with no guard
+    reason and no skip. It says nothing about the board's size, so it neither
+    adds to a ``partial_scrape`` streak nor breaks one. Anything else stops the
+    count, including a legacy row whose ``skipped_update`` is NULL (``IS
+    False``, not falsy, on purpose): an unknown is never treated as a failure.
+    """
+    return (
+        row["guard_reason"] is None
+        and row["skipped_update"] is False
+        and (row["error_count"] or 0) > 0
+        and (row["jobs_seen"] or 0) == 0
+    )
+
+
 def count_consecutive_partial_skips(
     conn: Connection, company: str, limit: int = 3
 ) -> int:
@@ -1158,18 +1182,26 @@ def count_consecutive_partial_skips(
     column, so it is *unknown*, and an unknown must never count as
     evidence toward releasing a destructive guard.
 
+    The one row passed over is a **failed fetch** (``_is_failed_fetch``): it
+    errored before the guard looked, so it is neither a healthy run nor a
+    truncation, just no observation. It used to stop the count, and a board
+    that failed every other run could then never collect 3 skips in a row,
+    so a real shrink latched forever (cisco and blueorigin, 2026-12-16: each
+    returned the same count on every completed run while ~400 stale OPEN
+    rows held the guard shut). The repetition rule is unchanged: the skips
+    still have to come with no healthy or ``empty_scrape`` run between them.
+
     Only ever called on a run that already tripped rule (b) — see
     ``resolve_safety_guard`` — so it is off the hot path (33 truncations
     fleet-wide in 7 months vs ~3,100 healthy runs per day).
 
     Cost: with ``idx_scrape_runs_company_started_at`` (migration
-    ``b4e1c9d77a02``) this is an index scan reading at most ``limit`` rows.
-    Before that index it was measured on prod as a Parallel Seq Scan over
-    452,610 rows / ~70 MB of buffers / ~32 ms — the ``LIMIT`` bounded the
-    top-N heapsort but NOT the scan volume, so it did not make the query
-    cheap. An earlier version of this docstring claimed the ``limit``
-    coercion stopped it "degenerating into a full-table read"; it was
-    always a full-table read, and the index is what actually fixed it.
+    ``b4e1c9d77a02``) this is an index scan reading at most
+    ``max(limit, PARTIAL_SKIP_LOOKBACK_ROWS)`` rows. Before that index it was
+    measured on prod as a Parallel Seq Scan over 452,610 rows / ~70 MB of
+    buffers / ~32 ms — the ``LIMIT`` bounded the top-N heapsort but NOT the
+    scan volume, so it did not make the query cheap. The index is what fixed
+    it.
 
     Args:
         conn: Database connection. SELECT-only: this never writes and
@@ -1177,14 +1209,15 @@ def count_consecutive_partial_skips(
             ``finally`` below), matching the contract documented in
             ``api/services/scraper_health.py``.
         company: Company id as written to ``scrape_runs.company``.
-        limit: How many recent rows to inspect. Values < 1 are coerced to
-            1 — Postgres rejects a negative LIMIT outright, and 0 would
-            silently always answer "no streak", disabling the release.
+        limit: The streak length the caller cares about; the count stops
+            there. Values < 1 are coerced to 1 — 0 would silently always
+            answer "no streak", disabling the release.
 
     Returns:
-        Length of the leading all-``partial_scrape`` run, capped at
-        ``limit``.
+        Length of the leading all-``partial_scrape`` run (failed fetches
+        passed over), capped at ``limit``.
     """
+    limit = max(1, limit)
     try:
         cursor = conn.cursor()
 
@@ -1192,12 +1225,13 @@ def count_consecutive_partial_skips(
         # is chronological DESC. (Matches get_scrape_runs' ordering.)
         cursor.execute(
             f"""
-            SELECT guard_reason FROM {_RUNS_TABLE}
+            SELECT guard_reason, skipped_update, error_count, jobs_seen
+            FROM {_RUNS_TABLE}
             WHERE company = %s
             ORDER BY started_at DESC
             LIMIT %s
             """,
-            (company, max(1, limit)),
+            (company, max(limit, PARTIAL_SKIP_LOOKBACK_ROWS)),
         )
         rows = cursor.fetchall()
     finally:
@@ -1209,9 +1243,13 @@ def count_consecutive_partial_skips(
 
     streak = 0
     for row in rows:
+        if _is_failed_fetch(row):
+            continue
         if row["guard_reason"] != "partial_scrape":
             break
         streak += 1
+        if streak == limit:
+            break
 
     return streak
 
