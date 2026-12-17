@@ -1674,6 +1674,17 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%227952659%22%5D',
   }),
+  // Allen Control Systems (allencontrolsystems.com) — Austin defense company behind Bullfrog,
+  // an AI-enabled autonomous counter-drone weapon station. Ashby token
+  // `allen-control-systems` (lowercase, hyphenated); 17 open roles on the day it was added.
+  createBackendScraperCompany(
+    'allen-control-systems',
+    'Allen Control Systems',
+    'https://jobs.ashbyhq.com/allen-control-systems',
+    {
+      sourceAts: 'ashby',
+    }
+  ),
 ];
 
 export const enum COMPANY_IDS {
@@ -1683,6 +1694,7 @@ export const enum COMPANY_IDS {
   Airbnb = 'airbnb',
   Airtable = 'airtable',
   Aiuc = 'aiuc',
+  AllenControlSystems = 'allen-control-systems',
   Amazon = 'amazon',
   Ando = 'ando',
   AndurilIndustries = 'andurilindustries',
