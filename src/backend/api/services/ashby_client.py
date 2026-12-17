@@ -40,6 +40,7 @@ from scripts.shared.utils import get_iso_timestamp
 
 from .job_details import has_description
 from .posted_date import effective_posted_date
+from .location_join import join_locations
 
 logger = logging.getLogger(__name__)
 
@@ -117,15 +118,14 @@ def _transform_one(
 
     title = raw.get("title") or ""
     job_url = raw.get("jobUrl") or ""
-    # Ashby's ``location`` is already a flat string (unlike Greenhouse's
-    # ``{"name": ...}`` object), so it passes through directly.
-    location = raw.get("location")
-
     secondary_locations = [
         s.get("location")
         for s in (raw.get("secondaryLocations") or [])
         if isinstance(s, dict) and s.get("location")
     ]
+    # Ashby's ``location`` is a flat string. Join the secondaries in too:
+    # tagging reads only this column, so a dropped secondary is a lost tag.
+    location = join_locations([raw.get("location"), *secondary_locations])
 
     posted_on_raw = raw.get("publishedAt")
     posted_on = _normalize_iso8601(posted_on_raw) if posted_on_raw else None

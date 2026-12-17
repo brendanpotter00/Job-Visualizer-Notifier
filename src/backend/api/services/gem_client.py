@@ -48,6 +48,7 @@ from scripts.shared.utils import get_iso_timestamp
 
 from .job_details import has_description
 from .posted_date import effective_posted_date
+from .location_join import join_locations
 
 logger = logging.getLogger(__name__)
 
@@ -145,17 +146,17 @@ def _transform_one(
     job_url = raw.get("absolute_url") or ""
 
     offices = raw.get("offices") or []
-    # Mirror the frontend transformer: prefer offices[0].name, fall
-    # back to location.name. Gem responses observed in production
-    # always populate one or the other.
     primary_office_name: Optional[str] = None
     if offices and isinstance(offices[0], dict):
         primary_office_name = offices[0].get("name")
-    location = primary_office_name
-    if location is None:
-        raw_location = raw.get("location")
-        if isinstance(raw_location, dict):
-            location = raw_location.get("name")
+    # location.name plus EVERY office, so no listed place is dropped.
+    raw_location = raw.get("location")
+    location = join_locations(
+        [
+            raw_location.get("name") if isinstance(raw_location, dict) else None,
+            *(o.get("name") for o in offices if isinstance(o, dict)),
+        ]
+    )
 
     secondary_offices = [
         o.get("name")

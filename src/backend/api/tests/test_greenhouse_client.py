@@ -165,7 +165,8 @@ class TestTransformToJobListings:
         job = result[0]
         assert job.title == "Account Executive, AI Sales"
         assert job.company == "stripe"
-        assert job.location == "San Francisco HQ"
+        # location.name and every office, joined.
+        assert job.location == "San Francisco, CA; San Francisco HQ"
         assert job.url == "https://stripe.com/jobs/search?gh_jid=7546284"
         assert job.source_id == SOURCE_ID
         assert job.status == "OPEN"
