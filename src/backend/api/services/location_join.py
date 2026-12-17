@@ -21,20 +21,22 @@ from typing import Iterable, Optional
 SEPARATOR = "; "
 
 
-def _inside(short: str, long: str) -> bool:
-    """True if ``short`` appears in ``long`` as whole words.
+def _starts_with(long: str, short: str) -> bool:
+    """True if ``long`` starts with ``short`` as whole words.
 
-    Whole words so "NY" is not found inside "Sunnyvale".
+    Whole words so "Sun" is not found at the start of "Sunnyvale". Start only
+    so "Mexico" is not lost to "New Mexico".
     """
-    return re.search(rf"(?<!\w){re.escape(short)}(?!\w)", long) is not None
+    return re.match(rf"{re.escape(short)}(?!\w)", long) is not None
 
 
 def join_locations(candidates: Iterable[object]) -> Optional[str]:
     """Join distinct location strings with ``"; "``, first-seen order.
 
     Skips non-strings and blanks. Drops a string that repeats another, or
-    that sits inside a longer one as whole words ("San Francisco" inside
-    "San Francisco, CA"), ignoring case. Returns None when nothing is left.
+    that a longer one starts with as whole words ("San Francisco, CA" starts
+    with "San Francisco"), ignoring case. "Mexico" and "New Mexico" both
+    stay. Returns None when nothing is left.
     """
     names = [c.strip() for c in candidates if isinstance(c, str) and c.strip()]
 
@@ -44,7 +46,7 @@ def join_locations(candidates: Iterable[object]) -> Optional[str]:
         if any(k.casefold() == key for k in kept):
             continue
         if any(
-            other.casefold() != key and _inside(key, other.casefold())
+            other.casefold() != key and _starts_with(other.casefold(), key)
             for j, other in enumerate(names)
             if j != i
         ):

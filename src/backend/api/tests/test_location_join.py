@@ -26,6 +26,10 @@ from api.services.location_join import join_locations
         (["Remote", "Remote, US"], "Remote, US"),
         # Whole words only: "NY" is not inside "Sunnyvale".
         (["Sunnyvale, CA", "NY"], "Sunnyvale, CA; NY"),
+        # Only a prefix absorbs: a different place that ends a longer name stays.
+        (["Mexico", "New Mexico"], "Mexico; New Mexico"),
+        (["London", "New London, CT"], "London; New London, CT"),
+        (["Hybrid - San Francisco", "San Francisco"], "Hybrid - San Francisco; San Francisco"),
         (["SF", None, "", "  ", 3, "NY"], "SF; NY"),
         ([None, ""], None),
         ([], None),
