@@ -9,7 +9,7 @@ Design constraints (locked decisions — do not "simplify" away):
 
 * **NO lat/lng** (Decision #7).
 * **Per-location ``confidence``** (Decision #9) surfaced here; the floor is applied in Unit 5.
-* **No retry library.** Procrastinate owns retries — client built with ``max_retries=0`` + ``timeout=10.0``.
+* **No retry library.** Procrastinate owns retries — client built with ``max_retries=0`` + ``timeout=LLM_TIMEOUT_SECONDS``.
 * **Graceful degradation when ANTHROPIC_API_KEY is unset:** raise ``MissingAnthropicKeyError`` BEFORE
   constructing the client / making any call. Unit 5 catches it and degrades without burning retries.
 
@@ -31,8 +31,12 @@ from ..config import settings
 logger = logging.getLogger(__name__)
 
 HAIKU_MODEL = "claude-haiku-4-5-20251001"
-MAX_TOKENS = 1024
-LLM_TIMEOUT_SECONDS = 10.0
+# Room for a job that lists ~20+ places. Scrapers now join every office into
+# job_listings.location (location_join), and Haiku writes ~50 tokens per place,
+# so 1024 truncated the JSON for a 22-place Databricks job (2026-12-17) and the
+# job ended up with no tags at all. The timeout grows with it (~7 s for 22).
+MAX_TOKENS = 4096
+LLM_TIMEOUT_SECONDS = 30.0
 _VALID_KINDS = {"city", "region", "country", "remote"}
 
 
