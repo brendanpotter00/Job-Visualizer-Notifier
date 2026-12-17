@@ -37,6 +37,7 @@ from scripts.shared.utils import get_iso_timestamp
 from .harvest_meta import HarvestEvidence
 from .job_details import has_description
 from .posted_date import effective_posted_date
+from .location_join import join_locations
 
 logger = logging.getLogger(__name__)
 
@@ -135,9 +136,15 @@ def _transform_one(
     absolute_url = raw.get("absolute_url") or ""
 
     offices = raw.get("offices") or []
-    office_name = offices[0].get("name") if offices and isinstance(offices[0], dict) else None
     top_location = raw.get("location") or {}
-    location_name = office_name or (top_location.get("name") if isinstance(top_location, dict) else None)
+    # location.name plus EVERY office. Not offices[0]: the API sorts offices
+    # by name, so an "SF or NYC" job was stored (and tagged) as NYC only.
+    location_name = join_locations(
+        [
+            top_location.get("name") if isinstance(top_location, dict) else None,
+            *(o.get("name") for o in offices if isinstance(o, dict)),
+        ]
+    )
 
     tags: list[str] = []
     for entry in raw.get("metadata") or []:

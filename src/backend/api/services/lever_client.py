@@ -42,6 +42,7 @@ from scripts.shared.utils import get_iso_timestamp
 
 from .job_details import has_description
 from .posted_date import effective_posted_date
+from .location_join import join_locations
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,11 @@ def _transform_one(
         # batch. Mirrors the .get("offices") or [] pattern in gem_client.
         cats = {}
 
-    location = cats.get("location")
+    # categories.location is one place; allLocations lists them all.
+    all_locations = cats.get("allLocations")
+    location = join_locations(
+        [cats.get("location"), *(all_locations if isinstance(all_locations, list) else [])]
+    )
 
     created_at_ms = raw.get("createdAt")
     posted_on = _ms_to_iso8601(created_at_ms)

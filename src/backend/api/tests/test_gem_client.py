@@ -198,8 +198,9 @@ class TestTransformToJobListings:
         job = result[0]
         assert job.title == "Senior Software Engineer"
         assert job.company == "retool"
-        # First office.name preferred over location.name.
-        assert job.location == "San Francisco"
+        # location.name plus every office; "San Francisco" sits inside
+        # "San Francisco, CA" so it is not repeated.
+        assert job.location == "San Francisco, CA; New York"
         assert job.url == "https://jobs.gem.com/retool/4123456"
         assert job.source_id == SOURCE_ID
         assert job.status == "OPEN"

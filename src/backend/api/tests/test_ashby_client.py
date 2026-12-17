@@ -168,7 +168,7 @@ class TestTransformToJobListings:
         job = result[0]
         assert job.title == "Senior Software Engineer"
         assert job.company == "notion"
-        assert job.location == "San Francisco, CA"
+        assert job.location == "San Francisco, CA; New York, NY; Remote (US)"
         assert job.url == "https://jobs.ashbyhq.com/notion/uuid-1"
         assert job.source_id == SOURCE_ID
         assert job.status == "OPEN"
