@@ -4,10 +4,11 @@ How the backend's job queue schedules, executes, and recovers ATS scrapes.
 Covers the fan-out pattern, the full enqueue (NQ) / dequeue (DQ) lifecycle,
 and what happens when the worker crashes mid-fetch.
 
-All examples use Greenhouse; the other five ATSes (Ashby, Lever, Gem,
-Eightfold, Workday) are identical in shape — each has its own
-`enqueue_<ats>_fan_out.py` + `fetch_<ats>_company.py` pair registered in
-`src/backend/api/tasks/__init__.py`.
+All examples use Greenhouse. Ashby, Lever and Gem run the same code,
+`src/backend/api/tasks/job_board.py`, registered from one small
+`<ats>_board.py` each. Eightfold and Workday have the same shape in their own
+`enqueue_<ats>_fan_out.py` + `fetch_<ats>_company.py` pair. All are registered
+in `src/backend/api/tasks/__init__.py`.
 
 Verified against Procrastinate **2.15.1** (the installed version). Behavior
 notes that are version-specific are called out inline.
@@ -320,7 +321,7 @@ No Python runs, so nothing gets cleaned up:
 
 ## 6. Why partial writes don't corrupt anything
 
-If the kill lands mid-task, the write ordering in `fetch_greenhouse_company`
+If the kill lands mid-task, the write ordering in `job_board._store`
 is deliberately crash-safe:
 
 1. `upsert_jobs_batch` — `INSERT ... ON CONFLICT DO UPDATE`, idempotent.
@@ -354,8 +355,9 @@ Properties that follow from this ordering:
 
 | File | Role |
 |---|---|
-| `src/backend/api/tasks/enqueue_<ats>_fan_out.py` (×6) | Periodic fan-out tasks (cron → per-company defers) |
-| `src/backend/api/tasks/fetch_<ats>_company.py` (×6) | Leaf tasks (fetch → upsert → close → record run) |
+| `src/backend/api/tasks/job_board.py` | The shared fan-out and leaf code for Greenhouse, Ashby, Lever and Gem |
+| `src/backend/api/tasks/<ats>_board.py` (×4) | One board's record and its two registered tasks |
+| `src/backend/api/tasks/enqueue_<ats>_fan_out.py`, `fetch_<ats>_company.py` | The same two tasks for Eightfold and Workday |
 | `src/backend/api/tasks/procrastinate_app.py` | Procrastinate app instance + schema setup |
 | `src/backend/api/tasks/heartbeat.py` | Worker liveness heartbeat (feeds `/health/worker`) |
 | `src/backend/api/main.py` | Lifespan: worker supervision, `/health/worker` probe |

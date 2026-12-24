@@ -45,6 +45,7 @@ attempts this itself but a pre-set `PATH` wins.
 | `billing` | `sections/billing.md` — $0, Stripe sandbox; needs `stripe login`, local-only |
 | `onboarding` | `sections/onboarding.md` — $0, unconditionally; first-sign-in questions |
 | `company-categories` | `sections/company-categories.md` — $0, unconditionally; the Company type filter |
+| `board-fetch` | `sections/board-fetch.md` — $0, unconditionally; the Greenhouse/Ashby/Lever/Gem fetch tasks |
 
 Adding a section: create `e2e/<section>/` (its own `PLAN.md`, `CASES.md`, `api/`, `ui/`),
 add a row here and to `e2e/README.md`, and write `sections/<section>.md`. Never grow
@@ -63,7 +64,8 @@ with a line saying so.
 **The lock is per-STACK, not global.** `subcategories` owns a different stack (`:8203`/`:3203`,
 its own database) and takes a lock keyed on its own section name, so it can run **alongside**
 the add-companies gate — it will only refuse a second copy of itself. `billing` (`:8204`/`:3204`),
-`onboarding` (`:8205`/`:3205`) and `company-categories` (`:8208`/`:3208`) work the same way.
+`onboarding` (`:8205`/`:3205`), `company-categories` (`:8208`/`:3208`) and `board-fetch`
+(`:8209`/`:8210`) work the same way.
 
 ## What green means
 

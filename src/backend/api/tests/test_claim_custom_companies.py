@@ -250,11 +250,11 @@ def _published_fan_out_interval_minutes() -> int:
     share one cron; if that ever stops being true the assert below fails, which is the
     correct outcome — "what a published company gets" would no longer be one number.
     """
-    import api.tasks.enqueue_ashby_fan_out  # noqa: F401
+    import api.tasks.ashby_board  # noqa: F401
     import api.tasks.enqueue_eightfold_fan_out  # noqa: F401
-    import api.tasks.enqueue_gem_fan_out  # noqa: F401
-    import api.tasks.enqueue_greenhouse_fan_out  # noqa: F401
-    import api.tasks.enqueue_lever_fan_out  # noqa: F401
+    import api.tasks.gem_board  # noqa: F401
+    import api.tasks.greenhouse_board  # noqa: F401
+    import api.tasks.lever_board  # noqa: F401
     import api.tasks.enqueue_workday_fan_out  # noqa: F401
     from api.tasks.procrastinate_app import procrastinate_app
 

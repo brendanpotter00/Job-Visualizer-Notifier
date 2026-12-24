@@ -9,7 +9,7 @@ import pytest_asyncio
 from psycopg2 import sql
 
 from api.tasks import procrastinate_app as task_module_pkg  # noqa: F401
-from api.tasks.enqueue_gem_fan_out import enqueue_gem_fan_out
+from api.tasks.gem_board import enqueue_gem_fan_out
 from api.tasks.procrastinate_app import (
     ensure_schema_async,
     procrastinate_app,
@@ -154,7 +154,7 @@ class TestEnqueueGemFanOut:
         """
         import psycopg2 as _psycopg2
 
-        import api.tasks.enqueue_gem_fan_out as fan_out_mod
+        import api.tasks.gem_board as fan_out_mod
 
         ids = [f"co{i}" for i in range(5)]
         for cid in ids:
@@ -205,7 +205,7 @@ class TestEnqueueGemFanOut:
         """A programmer error (AttributeError) inside the per-company defer
         path must propagate out of the fan-out — NOT be swallowed by the
         narrow `(ConnectorException, psycopg2.Error)` catch."""
-        import api.tasks.enqueue_gem_fan_out as fan_out_mod
+        import api.tasks.gem_board as fan_out_mod
 
         for cid in ("a", "b", "c"):
             _seed_company(db_conn, cid)

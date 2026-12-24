@@ -570,7 +570,7 @@ async def test_trigger_ashby_fetch_after_fan_out_defer_collapses_via_lock(
     Asserts: the manual trigger returns 202 with already_enqueued=True
     and exactly 1 fetch_ashby_company row exists for the company.
     """
-    from api.tasks.enqueue_ashby_fan_out import enqueue_ashby_fan_out
+    from api.tasks.ashby_board import enqueue_ashby_fan_out
 
     _seed_company(db_conn, "notion", ats="ashby")
     db_conn.rollback()
@@ -1064,7 +1064,7 @@ async def test_trigger_lever_fetch_after_fan_out_defer_collapses_via_lock(
     periodic fan-out has already deferred a per-company job for the same
     company collapses via the `lever:<company_id>` queueing lock.
     """
-    from api.tasks.enqueue_lever_fan_out import enqueue_lever_fan_out
+    from api.tasks.lever_board import enqueue_lever_fan_out
 
     _seed_company(db_conn, "palantir", ats="lever")
     db_conn.rollback()

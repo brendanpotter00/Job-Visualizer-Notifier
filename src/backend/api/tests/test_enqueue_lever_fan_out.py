@@ -9,7 +9,7 @@ import pytest_asyncio
 from psycopg2 import sql
 
 from api.tasks import procrastinate_app as task_module_pkg  # noqa: F401
-from api.tasks.enqueue_lever_fan_out import enqueue_lever_fan_out
+from api.tasks.lever_board import enqueue_lever_fan_out
 from api.tasks.procrastinate_app import (
     ensure_schema_async,
     procrastinate_app,
@@ -167,7 +167,7 @@ class TestEnqueueLeverFanOut:
         """
         import psycopg2 as _psycopg2
 
-        import api.tasks.enqueue_lever_fan_out as fan_out_mod
+        import api.tasks.lever_board as fan_out_mod
 
         ids = [f"co{i}" for i in range(5)]
         for cid in ids:
@@ -222,7 +222,7 @@ class TestEnqueueLeverFanOut:
         the same correctness-over-don't-crash rationale that narrows the
         catch in the first place: a deterministic bug masquerading as a
         transient blip would otherwise silently lose every tick."""
-        import api.tasks.enqueue_lever_fan_out as fan_out_mod
+        import api.tasks.lever_board as fan_out_mod
 
         for cid in ("a", "b", "c"):
             _seed_company(db_conn, cid)

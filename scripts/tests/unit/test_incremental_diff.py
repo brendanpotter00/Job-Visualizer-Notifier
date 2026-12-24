@@ -154,8 +154,8 @@ class TestCalculateJobDiff:
 
 class TestEvaluateSafetyGuard:
     """Tests for evaluate_safety_guard — the single source of truth for the
-    scraper safety guard, shared by ``run_incremental_scrape`` and all six
-    ``src/backend/api/tasks/fetch_*_company.py`` leaf tasks.
+    scraper safety guard, shared by ``run_incremental_scrape`` and the leaf
+    tasks in ``src/backend/api/tasks/``.
 
     Every number below is a REAL production observation from the audit of
     134,777 successful runs over 129 companies (2026-07-07 -> 2026-07-28),
