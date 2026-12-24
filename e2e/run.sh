@@ -31,6 +31,8 @@ if [ -z "$SECTION" ]; then
   echo "  company-categories   \$0, unconditionally. The Company type filter: own stack on" >&2
   echo "                       :8208/:3208, own database, nine seeded rows. No LLM, no" >&2
   echo "                       browser hour, PostHog off, the browser fenced to 127.0.0.1." >&2
+  echo "  board-fetch          \$0, unconditionally. The Greenhouse/Ashby/Lever/Gem fetch tasks" >&2
+  echo "                       against stand-in boards: own backend :8209/:8210, own database." >&2
   echo >&2
   echo "the verify-onesecondswe skill is the \$0 front door to the same features:" >&2
   echo "  .claude/skills/verify-onesecondswe/helpers/name_search.sh   (\$0; --live ~\$0.27)" >&2
@@ -75,6 +77,9 @@ case "$SECTION" in
   company-categories)
     echo "run.sh: COST — \$0, unconditionally. Nine seeded rows against its own stack; no LLM" \
          "call, no Browserbase session, no PostHog event, no host but 127.0.0.1." ;;
+  board-fetch)
+    echo "run.sh: COST — \$0, unconditionally. Stand-in job boards on this machine; no LLM" \
+         "call, no proxy, no PostHog event, no host but 127.0.0.1." ;;
 esac
 
 # `company-name-search` brings its own runner and hands off BEFORE anything below
@@ -125,6 +130,11 @@ fi
 # filters), ports :8208/:3208, lock and flags (`--keep-up`).
 if [ "$SECTION" = "company-categories" ]; then
   exec bash "$SCRIPT_DIR/company-categories/run.sh" "$@"
+fi
+
+# `board-fetch` owns its database, ports :8209/:8210, lock and flags.
+if [ "$SECTION" = "board-fetch" ]; then
+  exec bash "$SCRIPT_DIR/board-fetch/run.sh" "$@"
 fi
 
 FAST=0

@@ -21,6 +21,7 @@ e2e/run.sh <section> [--fast] [--case AC-06] [--refresh-db]
 | `billing` | **Stripe Pro plan** — BL-01..BL-15: checkout pays and grants Pro, renewal, declined card with 3-day grace, recovery, cancel at period end, portal, webhook signature/replay/out-of-order safety. Real Stripe sandbox + test clocks. See `billing/CASES.md` | ~2.7 min full (measured) | **$0** — sandbox only; a live key is refused. Needs `stripe login`; local-only |
 | `onboarding` | **The first-sign-in questions** — OB-01..OB-10 (API) and OB-U1..OB-U20 (UI): a brand-new identity is asked once — straight from sign-in, never after a page loads — answers land on the filtered list, signing in again (a new browser context) never asks, Skip/Escape/leaving half-way, a failed save, an older backend, never on `/pricing`, phone layout, Save default search. Fresh identity per case. See `onboarding/CASES.md` | **~2 min** full (measured 2026-11-27) / **9 s** `--fast` | **$0, unconditionally** — PostHog blanked (and refused at boot), the browser fenced to `127.0.0.1` |
 | `company-categories` | **The Company type filter** — CC-00..CC-05 (API) and CC-U1..CC-U8 (UI): facets = the committed JSON = the seeded tables, one type returns members only, types OR, AND with category and level, an unknown type returns nothing, a complete keyset walk; the dropdown and URL, a landing card (including Back then another card), a saved default, Reset, facets without the key, and `/jobs` loading skeletons (held requests, nothing moves, reduced motion). See `company-categories/CASES.md` | see the latest `summary.md` | **$0, unconditionally** — PostHog blanked, the browser fenced to `127.0.0.1` |
+| `board-fetch` | **The Greenhouse, Ashby, Lever and Gem fetch tasks** — BF-01..BF-10, each on all four boards through the real worker: new, changed, missing, returning, empty, truncated and failing boards, location tagging, the half-hourly fan-out, and jobs queued by the previous release. See `board-fetch/CASES.md` | ~45 s full / ~15 s `--fast` (measured) | **$0, unconditionally** — stand-in boards on this machine; a proxy nothing listens on is set, so a board routed through the paid proxy fails |
 
 Adding a section = one directory under `e2e/` (its own `PLAN.md`, `CASES.md`, `api/`, `ui/`),
 one file under `.claude/skills/e2e-gate/sections/`, one row above. See
@@ -65,6 +66,7 @@ for to *see a feature work*.
 | `e2e/run.sh subcategories` | The subcategory filter — SC-00..SC-06: parent-vs-child scope, exact single-slug matching, AND composition (and the specialty scope: a specialty narrows only its own category), the one-way `full_stack` widening, the reveal flag's UI-only reach, and the `NULL`/`'{}'` distinction | **$0** |
 | `e2e/run.sh onboarding` | The first-sign-in questions — OB-01..OB-10, OB-U1..OB-U20: asked exactly once per account, across sign-ins, contexts and devices; question 4 (company types) and the older-backend window; Save default search signed in and through sign-in | **$0** |
 | `e2e/run.sh company-categories` | The Company type filter — CC-00..CC-05, CC-U1..CC-U8: one JSON source, members only, OR/AND, landing cards, saved default, Reset, the bundled fallback, the `/jobs` loading skeletons | **$0** |
+| `e2e/run.sh board-fetch` | A job board's life through the real worker, on all four shared boards — BF-01..BF-10 | **$0** |
 | `verify-onesecondswe` skill | Driving the app the way a user does through `window.__webmcp__`, plus the two surfaces the shim cannot reach: `@live-view` (URL **integrity** + liveness) and `@name-search` (the typed name reaches the endpoint **verbatim**) | **$0**, except `helpers/name_search.sh --live` which delegates straight back to `e2e/run.sh` |
 
 The skill does not re-implement any judging. `helpers/name_search.sh` shells out to this
@@ -83,11 +85,12 @@ BLOCKED semantics, and `features/add-companies.md` points at it rather than dupl
   `stack_down.sh` kill the owner's dev server by pidfile on the way out. Ports in use today:
   `:8201`/`:3201` (add-companies + live-view, sharing one stack and one lock), `:8202`
   (add-companies' short-lived flagged backends), `:8203`/`:3203` (subcategories), `:8204`/`:3204`
-  (billing), `:8205`/`:3205` (onboarding), `:8208`/`:3208` (company-categories).
+  (billing), `:8205`/`:3205` (onboarding), `:8208`/`:3208` (company-categories), `:8209`/`:8210`
+  (board-fetch: backend / stand-in boards, no frontend).
 - **A section that SEEDS rows owns its own database.** Two sections writing fixtures into one
   database is the same class of bug as two runs sharing one stack — one silently changes the
   other's answers. `add-companies` and `live-view` share `jobscraper_e2e` because neither seeds;
-  `subcategories`, `billing`, `onboarding` and `company-categories` each have their own `jobscraper_e2e_<section>`.
+  `subcategories`, `billing`, `onboarding`, `company-categories` and `board-fetch` each have their own `jobscraper_e2e_<section>`.
 - `CAPTURE_USE_BROWSERBASE=false`, asserted at boot. Browser hours are the expensive
   line and no section may ever bill one.
 - A blank Browserbase key, asserted at boot — with TWO deliberate exceptions.
