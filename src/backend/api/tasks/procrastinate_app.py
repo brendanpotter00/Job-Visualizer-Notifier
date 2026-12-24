@@ -1,7 +1,7 @@
 """Procrastinate App singleton + bootstrap no-op task.
 
 We instantiate ``App`` at import time so every task module
-(``fetch_greenhouse_company``, ``enqueue_greenhouse_fan_out``, …) can
+(``job_board``'s boards, ``normalize_location``, …) can
 ``from .procrastinate_app import procrastinate_app`` and register tasks via
 ``@procrastinate_app.task(...)``. The connector is opened/closed by FastAPI's
 lifespan (see ``api.main``), NOT here — importing this module must remain
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # 60s statement timeout matches the */30 cron cadence — any single
 # Procrastinate-internal query past 60s is broken. Per-task SQL on Workday
 # pagination is bounded by the per-task `asyncio.wait_for(_TASK_TIMEOUT_S)`
-# wrapper (see `_TASK_TIMEOUT_S` in `tasks/fetch_*_company.py`), not this GUC.
+# wrapper (see `_TASK_TIMEOUT_S` in `tasks/fetch_workday_company.py`), not this GUC.
 _WORKER_STATEMENT_TIMEOUT_MS = 60_000
 
 # EXPLICIT pool sizing, because the default is a trap once there is more than

@@ -14,7 +14,7 @@ churn) and gives auto-recovery: the NULL backlog stays dormant while the key is
 absent and drains on the next tick once the key is set — no manual
 re-normalize-all. Key read at call time (not cached).
 
-Connection discipline (mirrors enqueue_greenhouse_fan_out): open a standalone
+Connection discipline (as in ``job_board.queue_companies``): open a standalone
 psycopg2 conn for the SELECT only and CLOSE it in finally BEFORE the defer loop
 (deferring uses the app connector, not this conn).
 """

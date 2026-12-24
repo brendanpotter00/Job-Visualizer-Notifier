@@ -19,7 +19,7 @@ import pytest_asyncio
 from psycopg2 import sql
 
 from api.tasks import procrastinate_app as task_module_pkg  # noqa: F401
-from api.tasks.fetch_greenhouse_company import fetch_greenhouse_company
+from api.tasks.greenhouse_board import fetch_greenhouse_company
 from api.tasks.procrastinate_app import (
     ensure_schema_async,
     procrastinate_app,
@@ -128,7 +128,7 @@ def _make_raw_job(raw_id: int, title: str = "Engineer") -> dict:
 def _patch_httpx(monkeypatch, handler) -> None:
     """Patch the task module's httpx.AsyncClient so it returns a
     MockTransport-backed client."""
-    import api.tasks.fetch_greenhouse_company as task_mod
+    import api.tasks.job_board as task_mod
 
     transport = httpx.MockTransport(handler)
 
@@ -156,7 +156,7 @@ def _patch_normalize_defer(monkeypatch):
     """
     from unittest.mock import AsyncMock, MagicMock
 
-    import api.tasks.fetch_greenhouse_company as task_mod
+    import api.tasks.job_board as task_mod
 
     defer_mock = AsyncMock(return_value=None)
     configure_calls = []
@@ -691,7 +691,7 @@ async def test_record_scrape_run_fallback_runs_on_primary_failure(
     procrastinate_open, db_conn, monkeypatch
 ):
     """C2: cover the defensive fallback path in
-    fetch_greenhouse_company.py that opens a fresh psycopg2 connection
+    job_board.py that opens a fresh psycopg2 connection
     when the primary `record_scrape_run` raises (e.g. the primary
     transaction was poisoned by a prior failure on the same connection).
 
@@ -703,7 +703,7 @@ async def test_record_scrape_run_fallback_runs_on_primary_failure(
     """
     import psycopg2 as _psycopg2
 
-    import api.tasks.fetch_greenhouse_company as task_mod
+    import api.tasks.job_board as task_mod
 
     company = "fallbackco"
     token = "fallbackco"
@@ -767,16 +767,8 @@ async def test_record_scrape_run_fallback_runs_on_primary_failure(
 async def test_task_timeout_records_failed_run(
     procrastinate_open, db_conn, monkeypatch
 ):
-    """A task that hangs past `_TASK_TIMEOUT_S` raises asyncio.TimeoutError
-    and is recorded with error_count=1 by the outer finally.
-
-    Mirrors test_fetch_workday_company.py::test_task_timeout_records_failed_run.
-    All 6 ATS task files share the same wait_for + finally pattern; the
-    guarantee must hold for every one of them, not just Workday — the
-    silent-hang failure class this PR exists to prevent is exactly the
-    case a regression in any one file would silently re-introduce.
-    """
-    import api.tasks.fetch_greenhouse_company as task_mod
+    """A task that hangs past `_TASK_TIMEOUT_S` still records a failed run."""
+    import api.tasks.job_board as task_mod
 
     monkeypatch.setattr(task_mod, "_TASK_TIMEOUT_S", 1.0)
 

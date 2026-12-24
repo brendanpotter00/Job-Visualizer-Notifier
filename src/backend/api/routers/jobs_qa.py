@@ -20,18 +20,14 @@ from ..services.database import get_stats, get_scrape_runs
 from ..services.scraper_health import get_stale_companies
 from ..services.scraper_lock import scraper_lock
 from ..services.eightfold_client import _is_allowed_eightfold_host
-from ..tasks.enqueue_ashby_fan_out import enqueue_ashby_fan_out
+from ..tasks.ashby_board import enqueue_ashby_fan_out, fetch_ashby_company
 from ..tasks.enqueue_eightfold_fan_out import enqueue_eightfold_fan_out
-from ..tasks.enqueue_gem_fan_out import enqueue_gem_fan_out
-from ..tasks.enqueue_greenhouse_fan_out import enqueue_greenhouse_fan_out
-from ..tasks.enqueue_lever_fan_out import enqueue_lever_fan_out
 from ..tasks.enqueue_workday_fan_out import enqueue_workday_fan_out
-from ..tasks.fetch_ashby_company import fetch_ashby_company
 from ..tasks.fetch_eightfold_company import fetch_eightfold_company
-from ..tasks.fetch_gem_company import fetch_gem_company
-from ..tasks.fetch_greenhouse_company import fetch_greenhouse_company
-from ..tasks.fetch_lever_company import fetch_lever_company
 from ..tasks.fetch_workday_company import fetch_workday_company
+from ..tasks.gem_board import enqueue_gem_fan_out, fetch_gem_company
+from ..tasks.greenhouse_board import enqueue_greenhouse_fan_out, fetch_greenhouse_company
+from ..tasks.lever_board import enqueue_lever_fan_out, fetch_lever_company
 
 logger = logging.getLogger(__name__)
 

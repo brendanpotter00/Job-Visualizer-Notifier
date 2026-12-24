@@ -16,8 +16,8 @@ Safety guard
 Phases 3-5 are gated (4-5 are destructive — they can mark thousands of
 jobs CLOSED), so they run only when the scrape result passes
 ``evaluate_safety_guard`` — the one shared, pure helper every caller uses
-(this module AND the six ``src/backend/api/tasks/fetch_*_company.py`` leaf
-tasks). ``resolve_safety_guard`` wraps it with the bounded auto-release.
+(this module AND the leaf tasks in ``src/backend/api/tasks/``).
+``resolve_safety_guard`` wraps it with the bounded auto-release.
 
 Two rules, both keyed off the count of currently-OPEN rows:
 
@@ -128,7 +128,7 @@ SAFETY_GUARD_RATIO = 0.1
 #
 # Read HERE, in this module, so the scraper subprocess
 # (scripts/run_scraper.py) and the backend Procrastinate worker
-# (src/backend/api/tasks/fetch_*_company.py) share ONE source of truth.
+# (src/backend/api/tasks/) share ONE source of truth.
 #
 # Calibration (empirical, do NOT retune without re-running the numbers).
 # Two passes agree:

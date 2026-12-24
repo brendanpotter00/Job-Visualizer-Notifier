@@ -18,7 +18,7 @@ import pytest_asyncio
 from psycopg2 import sql
 
 from api.tasks import procrastinate_app as task_module_pkg  # noqa: F401
-from api.tasks.fetch_gem_company import fetch_gem_company
+from api.tasks.gem_board import fetch_gem_company
 from api.tasks.procrastinate_app import (
     ensure_schema_async,
     procrastinate_app,
@@ -132,7 +132,7 @@ def _make_raw_job(raw_id: str, title: str = "Engineer") -> dict:
 def _patch_httpx(monkeypatch, handler) -> None:
     """Patch the task module's httpx.AsyncClient so it returns a
     MockTransport-backed client."""
-    import api.tasks.fetch_gem_company as task_mod
+    import api.tasks.job_board as task_mod
 
     transport = httpx.MockTransport(handler)
 
@@ -152,7 +152,7 @@ def _patch_normalize_defer(monkeypatch):
     """
     from unittest.mock import AsyncMock, MagicMock
 
-    import api.tasks.fetch_gem_company as task_mod
+    import api.tasks.job_board as task_mod
 
     defer_mock = AsyncMock(return_value=None)
     configure_calls = []
@@ -419,11 +419,8 @@ class TestFetchGemCompany:
 
         Per-ATS copy of the case pinned exhaustively in
         ``test_fetch_greenhouse_company.py::test_safety_guard_boundaries``.
-        The guard logic is shared (``evaluate_safety_guard``) but it is
-        *called* separately in each of the six leaf tasks, so a divergence
-        in exactly one of them — someone "fixing" a flaky company by
-        loosening its own call — would otherwise ship silently. One case
-        per ATS is what makes that impossible.
+        This board shares ``job_board.py`` with three others; the case pins
+        that it really goes through the guard there.
 
         73-of-100 clears BOTH conditions of rule (b): 73 < 0.85*100 = 85,
         and the 27-job drop is over the 15-job floor. Under the old
@@ -519,18 +516,10 @@ class TestFetchGemCompany:
     async def test_programmer_error_propagates(
         self, procrastinate_open, db_conn, monkeypatch
     ):
-        """AttributeError (and other programmer errors) must propagate
-        rather than be swallowed by the narrow `except` block.
-
-        Strategy: monkeypatch ``transform_to_job_listings`` to raise
-        AttributeError. The narrow except in the task body catches only
-        ``(httpx.HTTPError, ValueError, psycopg2.Error)``, so AttributeError
-        must bubble up. Procrastinate marks the attempt failed/retried,
-        but the scrape_runs ``finally`` block still records an error row
-        with error_count=0 (because we never reach the ``scrape_error = e``
-        assignment when the exception isn't caught by the narrow except).
+        """A programmer error must reach Procrastinate instead of being
+        swallowed by the narrow ``except``, and the run is still recorded.
         """
-        import api.tasks.fetch_gem_company as task_mod
+        import api.tasks.gem_board as board_mod
 
         company = "gemboom"
         token = "gemboom"
@@ -544,7 +533,7 @@ class TestFetchGemCompany:
         def boom(*args, **kwargs):
             raise AttributeError("simulated programmer error")
 
-        monkeypatch.setattr(task_mod, "transform_to_job_listings", boom)
+        monkeypatch.setattr(board_mod, "GEM", board_mod.GEM._replace(transform=boom))
 
         await fetch_gem_company.defer_async(
             company_id=company, board_token=token,
@@ -620,14 +609,14 @@ class TestFetchGemCompany:
 async def test_record_scrape_run_fallback_runs_on_primary_failure(
     procrastinate_open, db_conn, monkeypatch
 ):
-    """Cover the defensive fallback path in fetch_gem_company.py that
+    """Cover the defensive fallback path in job_board.py that
     opens a fresh psycopg2 connection when the primary `record_scrape_run`
     raises (e.g. the primary transaction was poisoned by a prior failure
     on the same connection).
     """
     import psycopg2 as _psycopg2
 
-    import api.tasks.fetch_gem_company as task_mod
+    import api.tasks.job_board as task_mod
 
     company = "gemfallbackco"
     token = "gemfallbackco"
@@ -682,16 +671,8 @@ async def test_record_scrape_run_fallback_runs_on_primary_failure(
 async def test_task_timeout_records_failed_run(
     procrastinate_open, db_conn, monkeypatch
 ):
-    """A task that hangs past `_TASK_TIMEOUT_S` raises asyncio.TimeoutError
-    and is recorded with error_count=1 by the outer finally.
-
-    Mirrors test_fetch_workday_company.py::test_task_timeout_records_failed_run.
-    All 6 ATS task files share the same wait_for + finally pattern; the
-    guarantee must hold for every one of them, not just Workday — the
-    silent-hang failure class this PR exists to prevent is exactly the
-    case a regression in any one file would silently re-introduce.
-    """
-    import api.tasks.fetch_gem_company as task_mod
+    """A task that hangs past `_TASK_TIMEOUT_S` still records a failed run."""
+    import api.tasks.job_board as task_mod
 
     monkeypatch.setattr(task_mod, "_TASK_TIMEOUT_S", 1.0)
 

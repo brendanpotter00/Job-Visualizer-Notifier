@@ -9,7 +9,7 @@ import pytest_asyncio
 from psycopg2 import sql
 
 from api.tasks import procrastinate_app as task_module_pkg  # noqa: F401
-from api.tasks.enqueue_greenhouse_fan_out import enqueue_greenhouse_fan_out
+from api.tasks.greenhouse_board import enqueue_greenhouse_fan_out
 from api.tasks.procrastinate_app import (
     ensure_schema_async,
     procrastinate_app,
@@ -205,7 +205,7 @@ class TestEnqueueGreenhouseFanOut:
         """
         import psycopg2 as _psycopg2
 
-        import api.tasks.enqueue_greenhouse_fan_out as fan_out_mod
+        import api.tasks.greenhouse_board as fan_out_mod
 
         ids = [f"co{i}" for i in range(5)]
         for cid in ids:
