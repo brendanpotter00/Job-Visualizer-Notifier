@@ -13,8 +13,9 @@ it never returned and never raised. The lifespan supervisor
 (``_supervised_worker``) only reacts to a return or an exception, so nothing
 restarted it: uvicorn kept serving and the periodic deferrer kept enqueueing
 while the executor was dead for 61 hours. ``/health/worker`` went 503, but
-Railway consults that path only at deploy cutover — never to restart a
-live-but-hung container (see ``railway.toml``).
+Railway then consulted that path only at deploy cutover. It has checked it
+continuously since December 2026 (see ``railway.toml``); this watchdog does not
+depend on that.
 
 A hung coroutine cannot be recovered in-process: the cancellation that would
 unstick it is swallowed by ``psycopg_pool`` on the async pool, so the task
