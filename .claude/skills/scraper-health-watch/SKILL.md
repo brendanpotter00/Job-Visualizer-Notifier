@@ -103,6 +103,9 @@ timestamps per alert key + `last_allclear`).
 > `scrape_runs.started_at`/`completed_at` are **TEXT** — always cast
 > `::timestamptz`. Use bare `now()` and `EXTRACT(EPOCH FROM ...)` for elapsed
 > math. Never cast timestamptz → timestamp through the MCP.
+>
+> **`scrape_runs` keeps 30 days** (`prune_scrape_runs`). A company that has not had a
+> good run in that long shows `last_ok` NULL, not a date: dead, not new.
 
 Tunable constants (change here, nowhere else):
 

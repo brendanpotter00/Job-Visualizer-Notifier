@@ -107,6 +107,8 @@ SELECT status, COUNT(*) FROM procrastinate_jobs GROUP BY status ORDER BY status;
 
 Healthy: nearly all `succeeded`, zero `doing` older than 30 min, zero `failed` younger than the last fan-out tick.
 
+Finished jobs are deleted 14 days after their last event and `scrape_runs` after 30 days (`tasks/prune_run_logs.py`), so these counts, and every "lifetime" column below, cover that window only.
+
 ### A.2 — Stuck and failed jobs
 
 ```sql

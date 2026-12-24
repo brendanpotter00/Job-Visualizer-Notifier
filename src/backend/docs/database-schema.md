@@ -515,7 +515,8 @@ migration.
 
 ### `scrape_runs`
 One row per scrape execution — bookkeeping/metrics (`jobs_seen`, `new_jobs`, `closed_jobs`,
-`details_fetched`, `error_count`). `started_at`/`completed_at` are legacy `Text`.
+`details_fetched`, `error_count`). `started_at`/`completed_at` are legacy `Text`. Rows are
+deleted 30 days after `started_at` (`tasks/prune_run_logs.py`, `docs/run-log-retention.md`).
 
 ### `worker_heartbeats`
 Liveness ticks written every 5 min; `MAX(at)` backs `/health/worker`. A cleanup task
