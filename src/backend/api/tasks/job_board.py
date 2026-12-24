@@ -135,7 +135,6 @@ async def _check_guard(
     run: ScrapeRun,
     logger: logging.Logger,
 ) -> GuardDecision:
-    """Decide whether the result can be trusted, and mark ``run`` skipped if not."""
     decision = await asyncio.to_thread(
         resolve_safety_guard, conn, company_id, run.jobs_seen, active_count
     )
@@ -267,10 +266,7 @@ async def _record_run(
 async def queue_companies(
     board: JobBoard, fetch_task: Task[Any, Any, Any], timestamp: int
 ) -> int:
-    """Queue one ``fetch_task`` per enabled company and return how many were queued.
-
-    The per-company queueing lock stops a slow company piling up duplicates.
-    """
+    """The per-company queueing lock stops a slow company piling up duplicates."""
     logger = logging.getLogger(f"{__package__}.enqueue_{board.name}_fan_out")
     conn = await asyncio.to_thread(db.get_connection, settings.database_url)
     try:

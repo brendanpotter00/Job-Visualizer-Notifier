@@ -1,5 +1,3 @@
-"""The Greenhouse job board: what the shared path in ``job_board.py`` needs, and its two tasks."""
-
 from __future__ import annotations
 
 from ..services.greenhouse_client import SOURCE_ID, fetch_jobs, transform_to_job_listings
