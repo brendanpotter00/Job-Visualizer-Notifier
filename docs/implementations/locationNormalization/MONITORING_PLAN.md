@@ -103,8 +103,9 @@ Railway MCP and the Anthropic key respectively, which a pure SQL CLI can't reach
   (heartbeat fires every 5 min). This is the liveness signal the monitor reuses.
 - **`procrastinate_jobs`** columns include `queue_name`, `task_name`, `status`
   (enum: `todo`/`doing`/`succeeded`/`failed`/`cancelled`/`aborting`/`aborted`),
-  `attempts`, `scheduled_at`. Succeeded rows are **retained** (not pruned), so
-  cumulative counts are queryable. The `normalize` queue is **not present yet**.
+  `attempts`, `scheduled_at`. Succeeded rows were **retained** (not pruned) at
+  capture; finished jobs are now deleted 14 days after their last event
+  (`tasks/prune_run_logs.py`), so counts cover that window only. The `normalize` queue is **not present yet**.
 - **Pipeline constants** (cite, don't hardcode duplicates): `CONFIDENCE_FLOOR =
   0.5` (`tasks/normalize_location.py:43`); `normalize_location` retry
   `max_attempts = 5`; `scan_unnormalized` `SCAN_LIMIT = 100`, cron `*/5`, retry
