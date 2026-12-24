@@ -128,7 +128,7 @@ User runs script → Parse CLI args → Select company scraper → Choose mode (
 
 ## Job Lifecycle — which columns move, and when
 
-Cross-cutting business logic you otherwise have to reassemble from `shared/database.py`, `shared/incremental.py`, the `job_freshness` trigger and the seven backend leaf tasks (`src/backend/api/tasks/fetch_*_company.py`). All of them share the **one** write path in `shared/database.py`, so these rules hold for every company and every ATS.
+Cross-cutting business logic you otherwise have to reassemble from `shared/database.py`, `shared/incremental.py`, the `job_freshness` trigger and the backend leaf tasks (`src/backend/api/tasks/job_board.py` for Greenhouse, Ashby, Lever and Gem; `fetch_{eightfold,workday,custom}_company.py`). All of them share the **one** write path in `shared/database.py`, so these rules hold for every company and every ATS.
 
 | Step | Trigger | `job_listings` | `job_freshness` |
 | --- | --- | --- | --- |
