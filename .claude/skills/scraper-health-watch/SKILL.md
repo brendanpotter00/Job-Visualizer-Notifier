@@ -430,6 +430,32 @@ COVERAGE_MIN_FRACTION * enabled`. Carry the raw ratio into the text
 (`only 5/133 scraped in 24h`) — that one line is the whole point: a per-company
 staleness list (Check A) can bury a total collapse; this number cannot.
 
+**Check E — log cleanup stopped** (the hourly deletes in `tasks/prune_run_logs.py`).
+Nothing breaks when they stop: the tables grow and the Railway bill follows, so this is
+the only thing that would tell anyone.
+
+```sql
+SELECT
+  (SELECT round((EXTRACT(EPOCH FROM now() - max(e.at)) / 86400)::numeric, 1)
+     FROM procrastinate_events e
+    WHERE e.job_id = (
+      SELECT j.id FROM procrastinate_jobs j
+       WHERE j.status IN ('succeeded', 'failed', 'cancelled', 'aborted')
+         AND EXISTS (SELECT 1 FROM procrastinate_events x WHERE x.job_id = j.id)
+       ORDER BY j.id LIMIT 1)) AS oldest_job_days,
+  -- One index probe per company. min() over the table would read all of it.
+  (SELECT round((EXTRACT(EPOCH FROM now() - min(r.started_at)::timestamptz) / 86400)::numeric, 1)
+     FROM companies c
+    CROSS JOIN LATERAL (
+      SELECT s.started_at FROM scrape_runs s
+       WHERE s.company = c.id ORDER BY s.started_at LIMIT 1) r) AS oldest_run_days;
+```
+
+Alert INFORMATIONAL (key `log_cleanup_stalled`) if `oldest_job_days > 16` or
+`oldest_run_days > 32`: two days past what `prune_run_logs.py` keeps (14 and 30). NULL
+means the table is empty, which is fine. The first deploy takes up to a day to clear the
+backlog, so ignore a hit on that day.
+
 ## §3 Phase 2 — Classify
 
 Severity — highest wins, and it decides the alert cadence (§4):
@@ -455,12 +481,15 @@ Severity — highest wins, and it decides the alert cadence (§4):
   level, not as a closure event; if it recurs for more than a week or two the
   fleet has outgrown `MASS_CLOSE_GLOBAL_PER_COMPANY` and that constant — not this
   run's verdict — is what needs changing.
+- **INFORMATIONAL — `log_cleanup_stalled`** — Check E. No user sees anything wrong, but
+  the database and its cost grow until the cleanup runs again. Text both ages, e.g.
+  `log cleanup stopped: oldest queue job 19d (keeps 14), oldest scrape run 35d (keeps 30)`.
 - **DEGRADED** — per-company staleness / silent-zero (A) with the fleet still
   broadly healthy; carry the per-company list (id, ats, board_token, hours dark,
   signals). PR-able board moves dedupe on the open PR (§4.1).
 - **UNKNOWN** — any check errored or returned something unparseable. Treated as
   CRITICAL for alerting (`unknown_prod`); never downgrade to OK.
-- **OK** — A/B/C/D all clean.
+- **OK** — A/B/C/D/E all clean.
 
 ## §4 Phase 3 — Dedupe gate (dedupe drift, NEVER an active outage)
 
@@ -488,6 +517,7 @@ Severity — highest wins, and it decides the alert cadence (§4):
    `script_error:<company>` (a `script` scraper erroring every run),
    `upstream_down:<ats>-<cause>` and `vendor_maintenance:<ats>-<scope>` (a
    vendor-side outage hitting many tenants of one ATS), `close_volume_high:global`,
+   `log_cleanup_stalled`,
    `drill:<scenario>`. Suppress the text if the same key was texted within 72h
    (with the 10 min slack in the state rules); still record the finding in the
    heartbeat line.

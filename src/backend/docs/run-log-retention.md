@@ -12,6 +12,20 @@ bills the memory Postgres uses to cache its files.
 
 **The deletes cannot be undone.** `todo` and `doing` jobs are never deleted, however old.
 
+It runs inside the existing worker, so it adds no service and no cost. Once the backlog is
+gone a run deletes about an hour's worth of rows (700 jobs) in well under a second.
+
+## Why it stays small, and how we would notice if it stopped
+
+Each day adds about as many rows as it deletes, and Postgres reuses the space. In normal
+use that is about 16,000 jobs, 50,000 events and 12,000 scrape runs a day, so roughly
+220,000 jobs, 700,000 events and 370,000 scrape runs at any time.
+
+If the cleanup stops, nothing breaks, so nobody would see it. The health-watch skill's
+Check E looks at the age of the oldest finished job and the oldest scrape run, and texts
+when either is two days past what is kept. A run that fails also shows as a `failed`
+`prune_queue_jobs` or `prune_scrape_runs` job.
+
 ## Who reads this history
 
 Check these before making either period shorter.
@@ -35,8 +49,9 @@ Deleting frees space inside the table files but does not shrink them. Only a rew
 A person runs this by hand. Never put it in a migration or a task.
 
 **When.** Once `prune_queue_jobs` and `prune_scrape_runs` stop logging "more left for the
-next run" (under a day after the first deploy). If queue events were being written much
-faster than usual, for example by a retry storm, run it again 14 days after that stops.
+next run" (under a day after the first deploy). Once is enough. The failed location
+retries of 17 to 24 December 2026 wrote about 3.2 million extra events, which age out by
+7 January 2027. A second rewrite after that is optional and worth at most about $3 a month.
 
 **Start at about :22 past the hour, between 08:00 and 11:00 UTC.** Those are the quietest
 hours on the site, and :22 falls after the :20 cleanup and before the :30 fetches.
