@@ -11,7 +11,7 @@ from psycopg2.extensions import connection as Connection
 
 from ..auth.dependencies import TokenClaims, require_admin
 from ..dependencies import get_db
-from ..models import COMPANY_PATTERN, JobsStatsResponse, CompanyCountResponse, ScrapeRunResponse
+from ..models import COMPANY_ID_PATTERN, JobsStatsResponse, CompanyCountResponse, ScrapeRunResponse
 from ..services.custom_company_integrity import (
     ORPHAN_LIST_CAP,
     get_ownerless_custom_companies,
@@ -38,7 +38,7 @@ router = APIRouter()
 def stats(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
-    company: str | None = Query(default=None, pattern=COMPANY_PATTERN),
+    company: str | None = Query(default=None, pattern=COMPANY_ID_PATTERN),
 ) -> JobsStatsResponse:
     """Get job statistics with optional company filter. Admin-only."""
     data = get_stats(conn, company=company)
@@ -54,7 +54,7 @@ def stats(
 def scrape_runs(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
-    company: str | None = Query(default=None, pattern=COMPANY_PATTERN),
+    company: str | None = Query(default=None, pattern=COMPANY_ID_PATTERN),
     limit: int = Query(default=20, ge=1, le=1000),
 ) -> list[ScrapeRunResponse]:
     """Get scrape run history. Admin-only."""
@@ -122,7 +122,7 @@ async def trigger_scrape(
     request: Request,
     background_tasks: BackgroundTasks,
     _admin: TokenClaims = Depends(require_admin),
-    company: str = Query(default="google", pattern=COMPANY_PATTERN),
+    company: str = Query(default="google", pattern=COMPANY_ID_PATTERN),
 ) -> JSONResponse:
     """Trigger a scrape run in the background. Returns 202 immediately. Admin-only."""
     from ..services.scraper_runner import run_scraper
@@ -172,7 +172,7 @@ async def trigger_scrape(
 async def trigger_greenhouse_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description="Company id (e.g. 'stripe'). Must exist in companies table with ats='greenhouse' and enabled=true.",
     ),
     db: Connection = Depends(get_db),
@@ -288,7 +288,7 @@ async def trigger_greenhouse_fan_out(
 async def trigger_ashby_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description="Company id (e.g. 'notion'). Must exist in companies table with ats='ashby' and enabled=true.",
     ),
     db: Connection = Depends(get_db),
@@ -404,7 +404,7 @@ async def trigger_ashby_fan_out(
 async def trigger_lever_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description="Company id (e.g. 'palantir'). Must exist in companies table with ats='lever' and enabled=true.",
     ),
     db: Connection = Depends(get_db),
@@ -520,7 +520,7 @@ async def trigger_lever_fan_out(
 async def trigger_gem_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description="Company id (e.g. 'retool'). Must exist in companies table with ats='gem' and enabled=true.",
     ),
     db: Connection = Depends(get_db),
@@ -649,7 +649,7 @@ def _fetch_eightfold_row(db: Connection, company_id: str) -> dict | None:
 async def trigger_eightfold_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description=(
             "Company id (e.g. 'netflix'). Must exist in companies table with "
             "ats='eightfold' and enabled=true."
@@ -818,7 +818,7 @@ async def trigger_eightfold_fan_out(
 async def trigger_workday_fetch(
     company_id: str = Query(
         ...,
-        pattern=COMPANY_PATTERN,
+        pattern=COMPANY_ID_PATTERN,
         description=(
             "Company id (e.g. 'nvidia'). Must exist in companies table with "
             "ats='workday' and enabled=true."

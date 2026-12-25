@@ -28,6 +28,7 @@ class TestTitleMatchesKeyword:
     - "intern" is whole-word matched (not a substring), accepting the real
       forms intern/interns/internship/internships but rejecting false friends
       like internet/international/internal and verb forms interned/interning.
+    - "HR" is whole-word matched too (see TestHrExcludeKeyword).
     - Every OTHER keyword keeps plain case-insensitive SUBSTRING matching. The
       substring assertions are the regression-catcher: if someone later makes
       all keywords whole-word, "ML" in "HTML Designer" would stop matching and
@@ -62,12 +63,12 @@ class TestTitleMatchesKeyword:
 
     # --- Substring-fallback branch (regression-catcher) -----------------
 
-    def test_non_intern_keyword_matches_as_substring(self):
+    def test_other_keyword_matches_as_substring(self):
         # The whole that fails loudly if all keywords become whole-word.
         assert title_matches_keyword("ML", "HTML Designer") is True
         assert title_matches_keyword("software", "Senior Software Engineer") is True
 
-    def test_non_intern_keyword_non_substring_returns_false(self):
+    def test_other_keyword_non_substring_returns_false(self):
         assert title_matches_keyword("python", "Data Scientist") is False
 
 
@@ -106,6 +107,32 @@ class TestShouldIncludeJob:
         assert should_include_job("software-engineer-iii", include_keywords, exclude_keywords) is True
         # "developer" is in "developers"
         assert should_include_job("Android Developers Team Lead", include_keywords, exclude_keywords) is True
+
+
+class TestHrExcludeKeyword:
+    """"HR" drops HR jobs, not titles that merely contain the letters."""
+
+    @pytest.mark.parametrize("title", [
+        "Software Engineer, Chrome",
+        "Security Software Engineer, Threat Detection",
+        "Software Engineer, Synchronization",
+        "Software Engineer, Christmas Campaigns",
+    ])
+    def test_words_containing_hr_do_not_match(self, title):
+        assert title_matches_keyword("HR", title) is False
+        assert should_include_job(title, GOOGLE_INCLUDE_KEYWORDS, GOOGLE_EXCLUDE_KEYWORDS) is True
+
+    @pytest.mark.parametrize("title", [
+        "HR Systems Engineer",
+        "Software Engineer, HR",
+        "hr/payroll software developer",
+        "HRIS Systems Engineer",
+        "HRBP, Software Engineering",
+        "HRMS Software Engineer",
+    ])
+    def test_hr_titles_are_excluded(self, title):
+        assert title_matches_keyword("HR", title) is True
+        assert should_include_job(title, GOOGLE_INCLUDE_KEYWORDS, GOOGLE_EXCLUDE_KEYWORDS) is False
 
 
 class TestGoogleConfigIncludesInterns:

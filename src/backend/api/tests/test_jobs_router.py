@@ -450,6 +450,21 @@ def _insert_company(conn, company_id, *, enabled=True, ats="greenhouse"):
     conn.commit()
 
 
+def test_company_id_with_a_dot_is_accepted(client, db_conn):
+    """Ids like happyrobot.ai are real; ``..`` shapes are still refused."""
+    _insert_company(db_conn, "happyrobot.ai")
+    _insert_job(db_conn, _make_job({
+        "id": "robot-1", "company": "happyrobot.ai", "source_id": SourceId.ASHBY,
+        "status": "OPEN",
+    }))
+
+    resp = client.get("/api/jobs", params={"company": "happyrobot.ai", "status": "OPEN"})
+    assert resp.status_code == 200
+    assert [job["id"] for job in resp.json()] == ["robot-1"]
+
+    assert client.get("/api/jobs", params={"company": "../x"}).status_code == 422
+
+
 def test_disabled_company_jobs_are_hidden_from_companies_batch(client, db_conn):
     """The batched ?companies= path drops the deactivated id, keeps the rest."""
     _insert_company(db_conn, "retired", enabled=False)

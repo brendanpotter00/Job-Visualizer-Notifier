@@ -25,3 +25,13 @@ export function declineTracking(): void {
   // from analytics entirely.
   posthog.opt_out_capturing();
 }
+
+/** Forget who the visitor is, but keep their Accept or Decline choice. */
+export function resetTrackingIdentity(): void {
+  const consent = getConsentStatus();
+  // posthog.reset() also erases the stored choice, and capture is on by default,
+  // so without this a visitor who declined would be tracked again.
+  posthog.reset();
+  if (consent === 'denied') posthog.opt_out_capturing();
+  if (consent === 'granted') posthog.opt_in_capturing({ captureEventName: false });
+}

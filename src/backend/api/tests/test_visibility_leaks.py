@@ -380,7 +380,7 @@ def test_public_jobs_search_omits_user_company(client, db_conn):
 
 
 def test_public_jobs_search_cannot_target_a_private_board_by_name(client, db_conn):
-    """``ENABLED_COMPANY_ID_PATTERN`` admits ``u-<base36>``, so a private board's
+    """``COMPANY_ID_PATTERN`` admits ``u-<base36>``, so a private board's
     id is a syntactically valid ``?company=`` value. Asking for one by name must
     return nothing rather than that board's whole feed."""
     _insert_company(db_conn, "u-srchpriv02", visibility="user")
