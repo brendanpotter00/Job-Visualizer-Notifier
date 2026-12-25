@@ -124,10 +124,14 @@ Use the integer-epoch form to dodge the Postgres MCP timezone bug (see Phase 0):
 
 ```sql
 SELECT now() AS db_now,
-       MAX(at) AS latest_event,
-       EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM MAX(at)) AS gap_seconds
-FROM procrastinate_events;
+       at AS latest_event,
+       EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM at) AS gap_seconds
+FROM procrastinate_events
+WHERE type IS DISTINCT FROM 'scheduled'
+ORDER BY id DESC LIMIT 1;
 ```
+
+Not `MAX(at)`: that reads the whole table, and a `scheduled` event's `at` is when a retry is due, so one future retry makes a dead worker look alive.
 
 **Hard rule:** if `gap_seconds > 2700` (45 min), the worker is hung or dead. The cron fires every 30 min, so a 30+ min silence is suspicious; 45+ min is confirmed.
 

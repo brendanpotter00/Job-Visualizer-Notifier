@@ -134,7 +134,7 @@ Cross-cutting business logic you otherwise have to reassemble from `shared/datab
 | --- | --- | --- | --- |
 | **First seen** | id has no row → `INSERT` | `created_at` = scrape time; `first_seen_at` = the **effective posted date** (see below); `status='OPEN'` | AFTER INSERT trigger `job_freshness_sync` seeds `last_seen_at = now()`, `consecutive_misses = 0` |
 | **Seen again** | id is in this run's results | content columns refreshed *only on paths that upsert the whole board* (the backend `fetch_*` tasks). `shared/incremental.py` upserts only `new_ids`, so a still-OPEN job's content is not rewritten. | `update_last_seen` → `last_seen_at = now`, `consecutive_misses = 0` |
-| **Missed a run** | id was OPEN and is absent from this run. Not counted when a `fetch_eightfold_company` walk had pages that repeated jobs (`page_advance_ok` is `False`): the next clean walk decides | — | `increment_consecutive_misses` → `+1` |
+| **Missed a run** | id was OPEN and is absent from this run. Not counted when a `fetch_eightfold_company` walk had pages that repeated jobs (`page_advance_ok` is `False`): the next clean walk decides. Also not counted when a `fetch_workday_company` read hits its 2,000-job cap | — | `increment_consecutive_misses` → `+1` |
 | **Closed** | `consecutive_misses >= MISSED_RUN_THRESHOLD` (2; 3 on an auto-released run) | `mark_jobs_closed` → `status='CLOSED'`, `closed_on = now` | untouched — misses stay frozen at the closing value |
 | **Reopened** | a CLOSED id reappears. It is not in `get_active_job_ids` (`status='OPEN'` only), so it lands in `new_ids` and goes through the **same** upsert a new job does — there is no separate reopen branch. | `_UPSERT_ON_CONFLICT` → `status='OPEN'`, `closed_on = NULL`, content columns refreshed | `_upsert_freshness` → `last_seen_at = now`, `consecutive_misses = 0` |
 
@@ -433,7 +433,7 @@ Every scraper lists `intern` in `INCLUDE_TITLE_KEYWORDS` and matches its INCLUDE
 2. **Detail Scraping is Slow**: `--detail-scrape` makes individual requests for each job - expect 15-30 min for 500 jobs vs 2-3 min without
 3. **Checkpoints Auto-Delete on Success** (JSON mode): `.checkpoint.json` only persists if scrape is interrupted - deleted automatically on completion
 4. **Location Filtering is Restrictive**: Currently hardcoded to US-only jobs for both scrapers
-5. **Google DOM Changes Break Parsers**: Google scraper relies on specific CSS selectors - if Google redesigns careers site, update `google_jobs_scraper/parser.py` selectors
+5. **Google DOM Changes Break Parsers**: Google scraper relies on specific CSS selectors, plus the job page's embedded `ds:N` data for location - if Google redesigns careers site, update `google_jobs_scraper/parser.py`
 6. **Apple Uses Location-Based Filtering**: Apple doesn't support keyword search - it filters by location only, then applies title keyword filters client-side
 7. **Rate Limiting is Conservative**: 2-5s delays prevent rate limiting but slow scraping - adjust `config.py` at your own risk
 8. **Run from Project Root**: Always execute as `python scripts/run_scraper.py` not `cd scripts && python run_scraper.py` - path setup depends on project root

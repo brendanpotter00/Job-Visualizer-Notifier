@@ -1,16 +1,93 @@
 """
 Unit tests for parser helper functions (google_jobs_scraper/parser.py)
 
-Tests synchronous helper functions that don't require browser/page objects.
+Browser-free: page objects are mocked where a helper needs one.
 """
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
-import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from google_jobs_scraper.parser import extract_salary_from_text, check_remote_eligible
+from google_jobs_scraper.parser import (
+    check_remote_eligible,
+    extract_job_location,
+    extract_salary_from_text,
+)
+
+
+JOB_ID = "114423471240291014"
+
+
+def _page_data(*records):
+    """A ``ds:N`` script holding ``records`` the way Google embeds them."""
+    return "AF_initDataCallback({key: 'ds:0', hash: '1', data:%s, sideChannel: {}});" % (
+        json.dumps(list(records))
+    )
+
+
+def _record(job_id, *places):
+    return [job_id, "Title", *[None] * 7, [[place, [place]] for place in places]]
+
+
+class TestExtractJobLocation:
+    """The location is the job's own, never one from the side list of other jobs.
+
+    The real-browser half is ``tests/e2e/test_google_detail_markup_e2e.py``.
+    """
+
+    @staticmethod
+    def _page(scripts=(), beside_title=()):
+        nodes = {
+            'script[class^="ds:"]': [
+                AsyncMock(text_content=AsyncMock(return_value=t)) for t in scripts
+            ],
+            # Anchored on the title: a bare span.pwO9Dc matches the side list first.
+            "div:has(> h2.p1N2lc) ~ div span.pwO9Dc span.r0wTof": [
+                AsyncMock(inner_text=AsyncMock(return_value=t)) for t in beside_title
+            ],
+        }
+        return AsyncMock(
+            url=f"https://www.google.com/about/careers/applications/jobs/results/{JOB_ID}-swe?q=x",
+            query_selector_all=AsyncMock(side_effect=nodes.__getitem__),
+        )
+
+    async def test_reads_every_place_from_the_jobs_own_record(self):
+        page = self._page(
+            scripts=[
+                _page_data([_record("999", "Beijing, China")], None, 679, 20),
+                _page_data(_record(JOB_ID, "Kirkland, WA, USA", "Reston, VA, USA", "Austin, TX, USA")),
+            ],
+            beside_title=["Kirkland, WA, USA", "; Reston, VA, USA"],
+        )
+        assert (
+            await extract_job_location(page)
+            == "Kirkland, WA, USA; Reston, VA, USA; Austin, TX, USA"
+        )
+
+    @pytest.mark.parametrize(
+        "scripts",
+        [
+            [],
+            ["AF_initDataCallback({key: 'ds:0', hash: '1'});"],
+            ["AF_initDataCallback({data:[not json], sideChannel: {}});"],
+            [_page_data(_record("999", "Beijing, China"))],
+            [_page_data([JOB_ID, "Title"])],
+        ],
+        ids=["none", "no-data", "not-json", "another-job", "no-places-field"],
+    )
+    async def test_falls_back_to_the_places_beside_the_title(self, scripts):
+        page = self._page(scripts, ["Kirkland, WA, USA", "; Seattle, WA, USA"])
+        assert (
+            await extract_job_location(page) == "Kirkland, WA, USA; Seattle, WA, USA"
+        )
+
+    async def test_no_location_anywhere_is_none(self):
+        assert await extract_job_location(self._page()) is None
 
 
 class TestExtractSalaryFromText:
@@ -122,13 +199,13 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_distributed(self):
-        """Returns True for 'distributed' keyword"""
+    def test_check_remote_eligible_distributed_computing(self):
+        """'distributed' alone is not remote: Google's standard text says it"""
         job_details = {
-            "location": "Multiple locations",
-            "about_the_job": "We are a distributed team across time zones."
+            "location": "Mountain View, CA, USA",
+            "about_the_job": "Ideas from all areas, including distributed computing."
         }
-        assert check_remote_eligible(job_details) is True
+        assert check_remote_eligible(job_details) is False
 
     def test_check_remote_eligible_case_insensitive(self):
         """Keywords match case-insensitively"""

@@ -105,6 +105,22 @@ async def test_workday_cap_hit_when_total_unreached():
     assert len(postings) == 2000  # 100 pages * 20 (the silent-partial ceiling)
 
 
+@pytest.mark.parametrize(
+    ("total", "cap_hit"),
+    [(1999, False), (2000, True)],
+)
+async def test_workday_total_at_the_cap_is_a_cap_hit(total, cap_hit):
+    """Workday says 2000 for bigger boards too, so reading all 2,000 proves nothing."""
+    def handler(url, body):
+        offset = body["offset"]
+        return _wd_page(offset, min(20, total - offset), total=total)
+
+    postings, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
+    assert len(postings) == total
+    assert ev.cap_hit is cap_hit
+    assert ev.terminated_cleanly is not cap_hit
+
+
 async def test_workday_small_tenant_advances_cleanly():
     def handler(url, body):
         return _wd_page(body["offset"], 20, total=40)
@@ -124,6 +140,21 @@ async def test_workday_offset_wrap_fails_page_advance():
 
     _, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
     assert ev.page_advance_ok is False
+
+
+async def test_workday_pinned_jobs_on_two_pages_advance_cleanly():
+    """Intel pins 24 jobs, so the "Spotlight Job" label spans pages 1 and 2.
+    A shared label is not a repeated posting."""
+    def handler(url, body):
+        page = _wd_page(body["offset"], 20, total=40)
+        for posting in page["jobPostings"]:
+            req_id = posting["bulletFields"][0]
+            posting["externalPath"] = f"/job/Somewhere/Engineer_{req_id}"
+            posting["bulletFields"] = ["Spotlight Job", req_id]
+        return page
+
+    _, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
+    assert ev.page_advance_ok is True
 
 
 async def test_workday_fetch_jobs_parity():

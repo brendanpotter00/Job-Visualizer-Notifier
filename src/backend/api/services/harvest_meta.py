@@ -31,7 +31,8 @@ class HarvestEvidence:
             the oracle (it is documented to over/under-report).
         cap_hit: The pagination loop stopped on the client's safety ceiling
             (Workday 2,000 / Eightfold 1,000) rather than a natural terminus.
-            Maps to check 5 → UNVERIFIED.
+            Workday also sets it when the declared total is 2,000 or more, even
+            if the loop reached that total. Maps to check 5 → UNVERIFIED.
         terminated_cleanly: The loop ended on reached-total / short page / empty
             page — i.e. NOT a cap. The self-consistency oracle requires this.
         page_advance_ok: For a paginated fetch, every page's id-set was disjoint
