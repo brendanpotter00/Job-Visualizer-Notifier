@@ -34,7 +34,6 @@ def _seed_user(db_conn, overrides=None):
 
 
 class TestListFeaturesWithUpvotes:
-
     def test_lists_features_with_zero_upvotes_when_none(self, db_conn):
         _insert_feature(db_conn, "f1", "Title 1", "Desc 1")
         _insert_feature(db_conn, "f2", "Title 2", "Desc 2")
@@ -74,7 +73,6 @@ class TestListFeaturesWithUpvotes:
 
 
 class TestAddUpvote:
-
     def test_double_add_is_idempotent(self, db_conn):
         _insert_feature(db_conn, "f1")
         user_id = _seed_user(db_conn)

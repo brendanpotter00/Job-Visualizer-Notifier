@@ -307,7 +307,6 @@ class TestUpdateKeywordList:
 
 
 class TestDeleteKeywordList:
-
     def test_unowned_list_not_found(self, db_conn):
         a, b = _two_users(db_conn)
         a_list = create_keyword_list(db_conn, a, name="A list", tags=[])

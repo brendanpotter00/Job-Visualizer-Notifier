@@ -4,6 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { MultiSelectAutocomplete } from '../../../../components/shared/filters/MultiSelectAutocomplete';
 
 describe('MultiSelectAutocomplete', () => {
+  it('renders label on the text input', () => {
+    render(
+      <MultiSelectAutocomplete
+        label="Location"
+        options={['SF', 'NYC']}
+        value={[]}
+        onAdd={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    );
+    expect(screen.getByLabelText('Location')).toBeInTheDocument();
+  });
+
   it('renders default placeholder from label lowercased', () => {
     render(
       <MultiSelectAutocomplete

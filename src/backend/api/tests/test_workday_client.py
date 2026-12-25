@@ -223,7 +223,6 @@ class TestFetchJobsPagination:
 
 
 class TestValidateProviderConfig:
-
     @pytest.mark.parametrize("missing_key", ["base_url", "tenant_slug", "career_site_slug"])
     def test_missing_required_key_raises(self, missing_key: str) -> None:
         cfg = dict(PROVIDER_CONFIG_SLACK)

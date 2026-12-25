@@ -107,7 +107,6 @@ class TestSubmitFeedbackBadToken:
 
 
 class TestSubmitFeedbackValidation:
-
     def test_whitespace_only_message_returns_422(self, test_app, db_conn):
         # Passes Pydantic min_length but the router .strip() guard rejects it.
         test_app.dependency_overrides[get_optional_user_lenient] = lambda: None

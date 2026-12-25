@@ -27,7 +27,6 @@ def _card(job_id="j1", title="Software Engineer, Infra", location="Menlo Park, C
 
 
 class TestIdentity:
-
     def test_source_id(self, meta_scraper):
         assert meta_scraper.SOURCE_ID == SourceId.META == "meta_scraper"
 

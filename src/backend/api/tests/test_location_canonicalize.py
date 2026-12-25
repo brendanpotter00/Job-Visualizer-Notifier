@@ -198,7 +198,6 @@ class TestCanonicalRemoteScope:
 
 
 class TestRenderCanonicalName:
-
     def test_country_and_region_are_NOT_derived(self):
         """Their stored label is at least as specific as the tuple.
 

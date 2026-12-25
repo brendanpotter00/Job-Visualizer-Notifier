@@ -397,7 +397,6 @@ def _unsubscribe_token(user: dict) -> str:
 
 
 class TestUnsubscribePage:
-
     def test_the_page_cannot_be_framed_and_does_not_leak_its_url(self, client, db_conn):
         user = _seed_reader(db_conn)
 

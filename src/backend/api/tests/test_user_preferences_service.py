@@ -48,7 +48,6 @@ def _add_enabled_row(db_conn, user_id, cid):
 
 
 class TestListEnabledCompanies:
-
     def test_isolates_users(self, db_conn):
         user_a = _seed_user(db_conn, {"email": "a@example.com", "auth0_id": "auth0|a"})
         user_b = _seed_user(db_conn, {"email": "b@example.com", "auth0_id": "auth0|b"})

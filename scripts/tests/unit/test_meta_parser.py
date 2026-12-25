@@ -48,7 +48,6 @@ def _empty_strip_payload():
 # --- _join_strings ------------------------------------------------------------
 
 class TestJoinStrings:
-
     def test_list_of_dicts_title_or_name(self):
         assert _join_strings([{"title": "A"}, {"name": "B"}]) == "A, B"
 
@@ -110,7 +109,6 @@ class TestParseListJob:
 # --- shape-based selection ----------------------------------------------------
 
 class TestShapeBasedSelection:
-
     def test_renamed_wrapper_still_found(self, meta_graphql_capture):
         """Rename the wrapper to ..._v3 — selection is by SHAPE, not name."""
         renamed = copy.deepcopy(meta_graphql_capture)
@@ -150,7 +148,6 @@ class TestReducePayloads:
 # --- job_count picking --------------------------------------------------------
 
 class TestJobCount:
-
     def test_accepts_suffixed_variant(self):
         assert list(_iter_job_counts({"total_job_count": 42})) == [42]
 
@@ -179,7 +176,6 @@ class TestIsTruncated:
 # --- _decode_graphql_payload --------------------------------------------------
 
 class TestDecodeGraphqlPayload:
-
     def test_invalid_json_small_is_none(self):
         assert _decode_graphql_payload("not json") is None
 
@@ -201,7 +197,6 @@ class TestDecodeGraphqlPayload:
 # --- _has_job_payload ---------------------------------------------------------
 
 class TestHasJobPayload:
-
     def test_false_for_nothing(self):
         assert _has_job_payload([]) is False
 
@@ -255,7 +250,6 @@ class TestFinalizeTruncation:
 # --- _finalize_capture: happy path --------------------------------------------
 
 class TestFinalizeHappyPath:
-
     def test_nav_error_but_nonempty_does_not_raise(self, meta_graphql_capture):
         """A recovered nav error must not fail an otherwise-good capture."""
         cards = _finalize_capture(

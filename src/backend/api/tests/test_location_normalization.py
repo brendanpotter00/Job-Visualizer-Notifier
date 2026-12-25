@@ -17,7 +17,6 @@ from api.services.location_normalization import lookup_alias, normalize_string
 
 
 class TestNormalizeString:
-
     def test_collapses_tabs_and_newlines(self):
         assert normalize_string("San\tFrancisco\n,\nCA") == "san francisco , ca"
 

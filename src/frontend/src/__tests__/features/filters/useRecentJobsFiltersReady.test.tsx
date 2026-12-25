@@ -79,4 +79,13 @@ describe('useRecentJobsFiltersReady', () => {
     });
     expect(result.current).toBe(false);
   });
+
+  it.each([
+    ['saved filters', savedFilters],
+    ['keyword lists', keywordLists],
+  ])('a failed %s request releases the gate (no skeletons forever)', (_name, query) => {
+    auth.isAuthenticated = true;
+    query.isError = true;
+    expect(renderGate().result.current).toBe(true);
+  });
 });

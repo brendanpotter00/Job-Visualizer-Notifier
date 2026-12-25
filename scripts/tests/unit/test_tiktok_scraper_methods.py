@@ -19,9 +19,11 @@ from tiktok_jobs_scraper.scraper import TikTokJobsScraper
 
 
 class TestIdentity:
-
     def test_source_id(self, tiktok_scraper):
         assert tiktok_scraper.SOURCE_ID == SourceId.TIKTOK == "tiktok_scraper"
+
+    def test_search_queries(self, tiktok_scraper):
+        assert tiktok_scraper.get_search_queries() == ["software engineer"]
 
     def test_defaults(self):
         s = TikTokJobsScraper()
@@ -30,7 +32,6 @@ class TestIdentity:
 
 
 class TestRandomDelay:
-
     def test_within_bounds(self, tiktok_scraper):
         with patch("asyncio.sleep", new=AsyncMock()) as slept:
             asyncio.run(tiktok_scraper._random_delay())

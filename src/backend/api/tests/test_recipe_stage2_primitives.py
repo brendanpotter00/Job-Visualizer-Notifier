@@ -170,7 +170,6 @@ class TestCapturePatternIsABoundedLanguage:
 
 
 class TestRegexCaptureSchema:
-
     def test_from_must_name_a_canonical_field(self) -> None:
         """Shaping runs on MAPPED rows, so a raw-record path renders empty forever."""
         script = _html_script()
@@ -330,7 +329,6 @@ class TestShapingMayNotEmptyARequiredField:
 # ==========================================================================
 
 class TestBodyEncodingSchema:
-
     def test_an_unknown_encoding_is_rejected(self) -> None:
         with pytest.raises(RecipeError, match="body_encoding"):
             validate_recipe(_post_script(body_encoding="multipart"))
@@ -502,7 +500,6 @@ def _rsc_script(**overrides: Any) -> dict[str, Any]:
 
 
 class TestRscFlightSchema:
-
     @pytest.mark.parametrize("transport", ["http_json", "browser_fetch"])
     def test_it_is_rejected_on_a_transport_that_never_sees_the_document(
         self, transport: str

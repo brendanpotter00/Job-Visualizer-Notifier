@@ -44,7 +44,6 @@ def _insert_feedback_row(
 
 
 class TestSubmitFeedback:
-
     def test_snapshot_insert_persists_values(self, db_conn):
         user_id = _seed_user(db_conn)
         row = submit_feedback(
@@ -85,7 +84,6 @@ class TestSubmitFeedback:
 
 
 class TestListFeedback:
-
     def test_ordering_newest_first(self, db_conn):
         base = datetime(2026, 6, 1, tzinfo=timezone.utc)
         _insert_feedback_row(db_conn, "a", "oldest", created_at=base)
@@ -123,7 +121,6 @@ class TestListFeedback:
 
 
 class TestCountFeedback:
-
     def test_counts_all_rows_regardless_of_page_size(self, db_conn):
         base = datetime(2026, 6, 1, tzinfo=timezone.utc)
         for i in range(7):

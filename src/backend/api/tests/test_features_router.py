@@ -24,7 +24,6 @@ def _insert_feature(db_conn, feature_id, title="T", description="D", completed_a
 
 
 class TestListFeaturesAnonymous:
-
     def test_returns_features_with_has_upvoted_false(self, test_app, db_conn):
         _insert_feature(db_conn, "f1", "Title 1", "Desc 1")
         test_app.dependency_overrides[get_optional_user] = lambda: None

@@ -233,7 +233,6 @@ class TestFreshnessTrigger:
 
 
 class TestFreshnessInvariants:
-
     def test_insert_batch_keeps_both_anti_joins_zero(self, in_memory_db, multiple_job_listings):
         db.insert_jobs_batch(in_memory_db, multiple_job_listings)
         assert _listings_missing_freshness(in_memory_db) == 0

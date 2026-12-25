@@ -134,7 +134,6 @@ class TestArtifactMatchesTheApi:
 
 
 class TestArtifactShape:
-
     def test_categories_carry_no_parent(self, artifact):
         assert {row["parent_slug"] for row in artifact["categories"]} == {None}
 

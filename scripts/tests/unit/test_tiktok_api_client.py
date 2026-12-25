@@ -47,7 +47,6 @@ class TestFetchJs:
 
 
 class TestBuildSearchBody:
-
     def test_all_filter_lists_empty(self):
         """location_code_list must stay empty — it takes city codes, not countries."""
         body = build_search_body("x", 0)

@@ -217,6 +217,20 @@ class TestInitializeBrowserCleanup:
         assert scraper.context is context_obj
 
 
+@pytest.mark.asyncio
+async def test_async_with_starts_the_browser_and_closes_it_again():
+    async_pw, playwright_obj, browser_obj, context_obj = _build_async_playwright_mock()
+
+    with patch("shared.base_scraper.async_playwright", async_pw):
+        async with _DummyScraper(headless=True, detail_scrape=False) as scraper:
+            assert scraper.browser is browser_obj
+            assert scraper.context is context_obj
+            browser_obj.close.assert_not_called()
+
+    browser_obj.close.assert_awaited_once()
+    playwright_obj.stop.assert_awaited_once()
+
+
 class TestInitializeBrowserCleanupHandlerRaises:
     """
     Pin the post-pass-1 contract: when the cleanup itself fails (raises or

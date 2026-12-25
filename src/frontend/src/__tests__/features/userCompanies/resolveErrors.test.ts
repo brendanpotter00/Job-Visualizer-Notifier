@@ -166,6 +166,21 @@ describe('describeResolveError', () => {
       expect(display.detail).toMatch(/offline|connection|unreachable/i);
     });
 
+    it('TIMEOUT_ERROR renders', () => {
+      const display = describeResolveError({ status: 'TIMEOUT_ERROR', error: 'timed out' });
+      expectRenderableCopy(display);
+    });
+
+    it('PARSING_ERROR renders', () => {
+      const display = describeResolveError({
+        status: 'PARSING_ERROR',
+        originalStatus: 200,
+        data: '<html>',
+        error: 'Unexpected token',
+      });
+      expectRenderableCopy(display);
+    });
+
     it('CUSTOM_ERROR surfaces its message', () => {
       const display = describeResolveError({ status: 'CUSTOM_ERROR', error: 'guard tripped' });
       expectRenderableCopy(display);

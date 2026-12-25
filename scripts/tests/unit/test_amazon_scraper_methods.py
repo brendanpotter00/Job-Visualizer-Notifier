@@ -28,7 +28,6 @@ from shared.constants import SourceId
 
 
 class TestIdentity:
-
     def test_source_id(self, amazon_scraper):
         assert amazon_scraper.SOURCE_ID == SourceId.AMAZON == "amazon_scraper"
 
@@ -43,7 +42,6 @@ class TestIdentity:
 
 
 class TestBuildSearchUrl:
-
     def test_page_three_offset(self, amazon_scraper):
         assert "offset=200" in amazon_scraper.build_search_url("software engineer", 3)
 

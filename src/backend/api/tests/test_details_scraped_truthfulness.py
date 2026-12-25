@@ -27,7 +27,6 @@ from api.services.job_details import DESCRIPTION_KEYS, has_description
 
 
 class TestHasDescription:
-
     def test_every_known_storage_key_counts(self) -> None:
         """One key per ATS. A key missing from the set is a whole ATS silently
         reporting ``details_scraped=False`` on rows that do have descriptions."""

@@ -83,6 +83,15 @@ describe('/api/companies serverless function', () => {
 
     expect(mockRes.status).toHaveBeenCalledWith(502);
   });
+
+  it('forwards the backend status and body unchanged', async () => {
+    fetchMock.mockResolvedValue(mockJsonResponse(503, { detail: 'Feature disabled' }));
+
+    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+    expect(mockRes.status).toHaveBeenCalledWith(503);
+    expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Feature disabled' });
+  });
 });
 
 /**
