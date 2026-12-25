@@ -69,7 +69,8 @@ def set_enabled_companies(
     echoes ``auto_enroll_new_companies`` back from the request, so it is not
     returned here.
 
-    DELETE-then-INSERT in a single transaction; rolls back on any DB error.
+    UPDATE users, DELETE, INSERT in a single transaction; rolls back on any DB
+    error. Overlapping saves for one user run one after the other: the last wins.
     Canonicalizes input by deduping and sorting so the round-trip is stable.
 
     Also bumps ``company_enroll_watermark`` to ``now()`` and persists the toggle.
@@ -82,21 +83,28 @@ def set_enabled_companies(
     cursor = conn.cursor()
     table = _TABLE
     try:
-        cursor.execute(
-            sql.SQL("DELETE FROM {} WHERE user_id = %s").format(table),
-            (user_id,),
-        )
-        if canonical:
-            cursor.executemany(
-                sql.SQL("INSERT INTO {} (user_id, company_id) VALUES (%s, %s)").format(table),
-                [(user_id, cid) for cid in canonical],
-            )
+        # First, because it locks the user's row: a second save for the same user
+        # waits here, then replaces this one's list. With the DELETE first, two
+        # overlapping saves collide on the primary key or keep both lists.
         cursor.execute(
             "UPDATE users "
             "SET company_enroll_watermark = now(), auto_enroll_new_companies = %s "
             "WHERE id = %s",
             (auto_enroll_new_companies, user_id),
         )
+        cursor.execute(
+            sql.SQL("DELETE FROM {} WHERE user_id = %s").format(table),
+            (user_id,),
+        )
+        if canonical:
+            # One statement for the whole list. ``executemany`` sends one INSERT,
+            # so one round trip to Postgres, per company.
+            cursor.execute(
+                sql.SQL(
+                    "INSERT INTO {} (user_id, company_id) SELECT %s, unnest(%s::text[])"
+                ).format(table),
+                (user_id, canonical),
+            )
         conn.commit()
     except psycopg2.Error as exc:
         conn.rollback()

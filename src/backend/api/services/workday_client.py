@@ -106,7 +106,7 @@ from scripts.shared.utils import get_iso_timestamp
 from ..config import settings
 from .harvest_meta import HarvestEvidence
 from .job_details import has_description
-from .location_join import join_locations
+from .location_join import SEPARATOR
 from .posted_date import effective_posted_date
 
 logger = logging.getLogger(__name__)
@@ -1085,12 +1085,13 @@ def _places_from_job_page(payload: Any) -> str:
     if not isinstance(info, dict):
         raise ValueError("job page has no 'jobPostingInfo'")
     more = info.get("additionalLocations")
-    location = join_locations(
-        [info.get("location"), *(more if isinstance(more, list) else [])]
-    )
-    if location is None:
+    names = [info.get("location"), *(more if isinstance(more, list) else [])]
+    # Not join_locations: it drops the office "Canada - Toronto" when the job
+    # also lists "Canada - Toronto Metro - Remote". Each is a place of its own.
+    places = dict.fromkeys(n.strip() for n in names if isinstance(n, str) and n.strip())
+    if not places:
         raise ValueError("job page lists no location")
-    return location
+    return SEPARATOR.join(places)
 
 
 def transform_to_job_listings(
