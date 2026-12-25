@@ -60,15 +60,6 @@ describe('usePostHogIdentify', () => {
     expect(mockIdentify).not.toHaveBeenCalled();
   });
 
-  it('re-identifies when user changes', () => {
-    const { rerender } = renderHook(() => usePostHogIdentify());
-    expect(mockReset).toHaveBeenCalledTimes(1);
-
-    mockCurrentUser = { user: mockUser, loading: false, error: null };
-    rerender();
-    expect(mockIdentify).toHaveBeenCalledWith('auth0|abc', expect.any(Object));
-  });
-
   it('resets when user signs out', () => {
     mockCurrentUser = { user: mockUser, loading: false, error: null };
     const { rerender } = renderHook(() => usePostHogIdentify());

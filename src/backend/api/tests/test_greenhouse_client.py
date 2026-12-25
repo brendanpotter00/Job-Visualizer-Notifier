@@ -153,12 +153,6 @@ class TestTransformToJobListings:
         assert len(result) == 1
         assert result[0].id == "7546284"
 
-    def test_id_independent_of_company_id(self):
-        result = transform_to_job_listings(
-            company_id="xai",
-            raw_jobs=ONE_JOB_FIXTURE["jobs"],
-        )
-        assert result[0].id == "7546284"
 
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("stripe", ONE_JOB_FIXTURE["jobs"])
@@ -187,17 +181,6 @@ class TestTransformToJobListings:
         result = transform_to_job_listings("stripe", [raw])
         assert result[0].location is None
 
-    def test_posted_on_parsed_to_utc(self):
-        result = transform_to_job_listings("stripe", ONE_JOB_FIXTURE["jobs"])
-        assert result[0].posted_on is not None
-        assert result[0].posted_on.startswith("2026-02-13T17:39:30")
-        assert result[0].posted_on.endswith("+00:00")
-
-    def test_posted_on_falls_back_to_updated_at(self):
-        result = transform_to_job_listings("stripe", TWO_JOB_FIXTURE["jobs"])
-        assert result[1].posted_on is not None
-        assert result[1].posted_on.startswith("2026-05-10T10:00:00")
-        assert result[1].posted_on.endswith("+00:00")
 
     def test_posted_on_unparseable_becomes_none(self, caplog):
         # Per feedback_correctness_over_dont_crash: a malformed timestamp

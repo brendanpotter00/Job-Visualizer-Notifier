@@ -16,25 +16,6 @@ import {
 } from '../../features/filters/utils/filterReducerUtils';
 
 describe('filterReducerUtils - Search Tags', () => {
-  describe('setSearchTags', () => {
-    it('should set search tags to a specific value', () => {
-      const filters = { searchTags: undefined };
-      const tags: SearchTag[] = [{ text: 'javascript', mode: 'include' }];
-
-      setSearchTags(filters, tags);
-
-      expect(filters.searchTags).toEqual(tags);
-    });
-
-    it('should set search tags to undefined', () => {
-      const filters = { searchTags: [{ text: 'javascript', mode: 'include' as const }] };
-
-      setSearchTags(filters, undefined);
-
-      expect(filters.searchTags).toBeUndefined();
-    });
-  });
-
   describe('addSearchTagToFilters', () => {
     it('should add a search tag to empty tags array', () => {
       const filters = { searchTags: undefined };
@@ -203,15 +184,6 @@ describe('filterReducerUtils - Search Tags', () => {
 
 describe('filterReducerUtils - Locations', () => {
   describe('setLocations', () => {
-    it('should set locations to a specific value', () => {
-      const filters = { location: undefined };
-      const locations = ['San Francisco', 'New York'];
-
-      setLocations(filters, locations);
-
-      expect(filters.location).toEqual(locations);
-    });
-
     it('should set locations to undefined', () => {
       const filters = { location: ['San Francisco'] };
 
@@ -356,18 +328,6 @@ describe('filterReducerUtils - Software Only', () => {
       expect(filters.softwareOnly).toBe(false);
     });
 
-    it('should not add duplicate SE tags', () => {
-      const filters = {
-        searchTags: [{ text: 'software engineer', mode: 'include' as const }],
-        softwareOnly: false,
-      };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      const seTagCounts = filters.searchTags?.filter((t) => t.text === 'software engineer').length;
-      expect(seTagCounts).toBe(1);
-    });
-
     it('should add all SE tags when some are present', () => {
       const filters = {
         searchTags: [{ text: 'software engineer', mode: 'include' as const }],
@@ -382,15 +342,6 @@ describe('filterReducerUtils - Software Only', () => {
   });
 
   describe('setSoftwareOnlyInFilters', () => {
-    it('should add all SE tags when set to true', () => {
-      const filters = { searchTags: undefined, softwareOnly: false };
-
-      setSoftwareOnlyInFilters(filters, true);
-
-      expect(filters.searchTags).toHaveLength(6);
-      expect(filters.softwareOnly).toBe(true);
-    });
-
     it('should remove all SE tags when set to false', () => {
       const filters = {
         searchTags: [

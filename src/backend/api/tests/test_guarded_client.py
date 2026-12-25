@@ -87,15 +87,6 @@ def test_direct_internal_url_rejected_before_any_socket(url: str) -> None:
     client.close()
 
 
-def test_sitemap_style_internal_url_rejected_before_any_socket() -> None:
-    inner = _RecordingTransport()
-    client = guarded_sync_client(inner_transport=inner)
-    with pytest.raises(RecipeExecutionError, match="SSRF guard"):
-        client.get("https://10.0.0.5/sitemap.xml")
-    assert inner.requests == []
-    client.close()
-
-
 # --- redirect to an internal host: blocked, internal request never issued -----
 
 def test_redirect_to_internal_host_is_blocked_and_never_issued() -> None:

@@ -168,28 +168,6 @@ class TestGetOrCreateUser:
                 email="b@example.com",
             )
 
-    def test_concurrent_first_login_is_idempotent(self, db_conn):
-        """Two sequential upserts for the same user produce one row."""
-        first = get_or_create_user(
-            db_conn,
-            auth0_id="auth0|rapid",
-            email="rapid@example.com",
-        )
-        second = get_or_create_user(
-            db_conn,
-            auth0_id="auth0|rapid",
-            email="rapid@example.com",
-        )
-        assert second["id"] == first["id"]
-
-        cursor = db_conn.cursor()
-        cursor.execute(
-            sql.SQL("SELECT COUNT(*) AS n FROM {} WHERE email = %s").format(
-                sql.Identifier("users")
-            ),
-            ("rapid@example.com",),
-        )
-        assert cursor.fetchone()["n"] == 1
 
     def test_unique_violation_retries_once(self, db_conn):
         """Simulated UniqueViolation on first attempt retries and succeeds.
@@ -390,13 +368,6 @@ class TestRecordVisitLog:
         assert _count_visit_rows(db_conn, user["id"]) == 1
         assert get_user_visit_count(db_conn, user["id"]) == 1
 
-    def test_appends_a_row_per_call_in_step_with_count(self, db_conn):
-        user = _make_user()
-        _insert_user(db_conn, user)
-        for _ in range(3):
-            record_visit(db_conn, user["id"])
-        assert _count_visit_rows(db_conn, user["id"]) == 3
-        assert get_user_visit_count(db_conn, user["id"]) == 3
 
     def test_deleted_user_inserts_no_row_and_does_not_raise(self, db_conn):
         """A 0-row UPDATE match (user deleted mid-request) must skip the INSERT

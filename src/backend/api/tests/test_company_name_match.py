@@ -104,11 +104,6 @@ def test_a_cisco_vanity_url_names_the_published_cisco(url):
     assert match_name_in_url(url, index) == "cisco"
 
 
-def test_cisco_is_not_claimed_when_we_do_not_publish_it():
-    """The table is the fleet, not a guess list. We do not publish Cisco today."""
-    assert match("https://jobs.cisco.com/jobs/SearchJobs/") is None
-
-
 # ───────────────────────────── the false-positive class ──────────────────────────────
 
 

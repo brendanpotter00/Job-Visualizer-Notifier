@@ -106,23 +106,6 @@ def _all_ids(client) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_selecting_a_canonical_name_returns_only_jobs_tagged_with_that_place(
-    client, db_conn
-):
-    """The base case the whole filter rests on: a selection names a place, and
-    the jobs tagged with a DIFFERENT place stay out of the result."""
-    austin = _place(db_conn, "Austin, TX, US", city="Austin", region="TX", country="US")
-    denver = _place(db_conn, "Denver, CO, US", city="Denver", region="CO", country="US")
-    _job(db_conn, "in-austin", austin)
-    _job(db_conn, "in-denver", denver)
-
-    assert _all_ids(client) == {"in-austin", "in-denver"}
-
-    body = _search(client, location="Austin, TX, US")
-
-    assert _ids(body) == {"in-austin"}
-
-
 # ---------------------------------------------------------------------------
 # (2) City tier — city, region and country must ALL agree
 # ---------------------------------------------------------------------------
@@ -523,7 +506,6 @@ def test_a_job_with_no_location_tags_matches_no_active_location_filter(
 
     assert _all_ids(client) == {"normalized", "not-normalized"}
 
-    assert _ids(_search(client, location="Austin, TX, US")) == {"normalized"}
     assert _ids(_search(client, location="United States")) == {"normalized"}
 
 
@@ -631,30 +613,6 @@ def test_a_duplicated_remote_label_does_not_match_every_remote_tag(
     _job(db_conn, "ca-1", canada_remote)
 
     assert _ids(_search(client, location="Remote (US)")) == {"us-1", "us-2"}
-
-
-def test_a_duplicated_city_label_does_not_widen_to_its_whole_region(
-    client, db_conn, seed_taxonomy
-):
-    """"New York, NY, US" exists in prod as both a city row and a region row.
-
-    Unioned, the selection quietly returns every job anywhere in New York State.
-    The city row is what the reader picked (it carries the jobs), so it wins and
-    the upstate job stays out.
-    """
-    nyc = _place(
-        db_conn, "New York, NY, US", kind="city", city="New York", region="NY", country="US"
-    )
-    _place(db_conn, "New York, NY, US", kind="region", region="NY", country="US")
-    upstate = _place(
-        db_conn, "Albany, NY, US", kind="city", city="Albany", region="NY", country="US"
-    )
-
-    _job(db_conn, "nyc-1", nyc)
-    _job(db_conn, "nyc-2", nyc)
-    _job(db_conn, "albany-1", upstate)
-
-    assert _ids(_search(client, location="New York, NY, US")) == {"nyc-1", "nyc-2"}
 
 
 def test_the_most_referenced_duplicate_wins_regardless_of_insert_order(

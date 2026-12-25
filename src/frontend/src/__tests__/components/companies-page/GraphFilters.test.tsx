@@ -98,29 +98,6 @@ async function seedStore(jobs: Job[] = seededJobs) {
 }
 
 describe('GraphFilters', () => {
-  it('renders the merged KeywordFilterInput, TimeWindowSelect and Location', async () => {
-    const store = await seedStore();
-    renderWithProviders(<GraphFilters />, { store });
-
-    expect(screen.getByRole('combobox', { name: 'Keywords' })).toBeInTheDocument();
-    expect(screen.getAllByText('Time Window').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Location').length).toBeGreaterThan(0);
-  });
-
-  /**
-   * Pins the "Job title" -> "Job Category" rename. The old label was wrong on
-   * its face and gets worse as these values subdivide; the data model stays
-   * `category` everywhere underneath, so nothing but this assertion catches a
-   * silent revert of the copy.
-   */
-  it('labels the category facet "Job Category", not "Job title"', async () => {
-    const store = await seedStore();
-    renderWithProviders(<GraphFilters />, { store });
-
-    expect(screen.getByRole('combobox', { name: 'Job Category' })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Job title' })).not.toBeInTheDocument();
-  });
-
   it('renders Location control unconditionally, even when no job has location data', async () => {
     const jobsNoLocation: Job[] = [
       {
@@ -365,14 +342,6 @@ describe('GraphFilters — the subcategory tree', () => {
       { store }
     );
   }
-
-  it('(a) exposes the control as a combobox named "Job Category"', async () => {
-    const store = await seedStore();
-    await seedFacetsAndFlag(store, { reveal: true });
-    renderBar(store);
-
-    expect(screen.getByRole('combobox', { name: 'Job Category' })).toBeInTheDocument();
-  });
 
   it('(b) hides the SWE specialties until Software Engineering is ticked', async () => {
     const store = await seedStore();

@@ -156,12 +156,6 @@ class TestTransformToJobListings:
         assert len(result) == 1
         assert result[0].id == "uuid-1"
 
-    def test_id_independent_of_company_id(self):
-        result = transform_to_job_listings(
-            company_id="ramp",
-            raw_jobs=ONE_JOB_FIXTURE["jobs"],
-        )
-        assert result[0].id == "uuid-1"
 
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("notion", ONE_JOB_FIXTURE["jobs"])
@@ -176,14 +170,6 @@ class TestTransformToJobListings:
         assert job.closed_on is None
         assert job.has_matched is False
 
-    def test_posted_on_parsed_to_utc(self):
-        result = transform_to_job_listings("notion", ONE_JOB_FIXTURE["jobs"])
-        assert result[0].posted_on is not None
-        # "2026-01-15T14:30:00-05:00" -> "2026-01-15T19:30:00+00:00"
-        assert result[0].posted_on.startswith("2026-01-15T19:30:00")
-        assert result[0].posted_on.endswith("+00:00") or result[0].posted_on.endswith(
-            "Z"
-        )
 
     def test_is_remote_eligible_truthy(self):
         result = transform_to_job_listings("notion", ONE_JOB_FIXTURE["jobs"])

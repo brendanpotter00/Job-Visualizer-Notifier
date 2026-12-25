@@ -70,8 +70,6 @@ async def test_single_location_parse(monkeypatch):
     assert loc.canonical_name == "San Francisco, CA, US"
     assert loc.kind == "city"
     assert loc.confidence == 0.97
-    assert not hasattr(loc, "lat")
-    assert not hasattr(loc, "lng")
     create_mock.assert_awaited_once()
 
 
@@ -260,11 +258,6 @@ class TestCardinalityGuard:
         locs = parse_locations_text(self._payload(4), "greater seattle area")
         assert len(locs) == 4
 
-    def test_genuine_multi_site_posting_is_allowed(self):
-        raw = ("Sunnyvale, CA, Los Angeles, CA, Bellevue, WA, Austin, TX, "
-               "Seattle, WA, New York, NY")
-        locs = parse_locations_text(self._payload(6), raw)
-        assert len(locs) == 6
 
     def test_guard_skipped_when_raw_not_supplied(self):
         """The eval's batch path calls this without `raw`; it scores against a

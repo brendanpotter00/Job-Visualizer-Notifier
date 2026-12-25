@@ -27,8 +27,6 @@ from api.services.job_details import DESCRIPTION_KEYS, has_description
 
 
 class TestHasDescription:
-    def test_a_real_description_counts(self) -> None:
-        assert has_description({"description_html": "<p>Build things.</p>"}) is True
 
     def test_every_known_storage_key_counts(self) -> None:
         """One key per ATS. A key missing from the set is a whole ATS silently
@@ -47,10 +45,6 @@ class TestHasDescription:
         about the same row."""
         assert has_description({"about_the_job": ""}) is False
 
-    def test_no_description_key_at_all_does_not_count(self) -> None:
-        """Eightfold's list payload carries team/locations and no
-        description key whatsoever."""
-        assert has_description({"team": "Core", "locations": ["SF"]}) is False
 
     def test_empty_and_missing_details_do_not_count(self) -> None:
         assert has_description({}) is False

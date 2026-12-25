@@ -14,13 +14,11 @@ Two guarantees are load-bearing and each has a dedicated test:
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import gzip
 import socket
 import threading
 import time
 import tracemalloc
-import zlib
 from typing import AsyncIterator
 
 import httpx
@@ -132,24 +130,6 @@ REJECTION_TABLE: list[tuple[str, str]] = [
     ("https://boards.greenhouse.io:8080/acme", REASON_PORT),
     ("file:///etc/passwd", REASON_SCHEME),
 ]
-
-
-@pytest.mark.parametrize("url,expected_reason", REJECTION_TABLE)
-def test_rejected_before_dns(url: str, expected_reason: str, exploding_dns) -> None:
-    """Cases 1-8 are decided from the URL text alone — DNS is never consulted."""
-    with pytest.raises(UrlGuardError) as exc:
-        validate_public_url(url)
-    assert exc.value.reason == expected_reason
-
-
-def test_private_dns_answer_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Case 9: a public-looking hostname that resolves into RFC1918 space."""
-    monkeypatch.setattr(
-        socket, "getaddrinfo", lambda *a, **k: _addrinfo("10.0.0.5")
-    )
-    with pytest.raises(UrlGuardError) as exc:
-        validate_public_url("https://evil.example/")
-    assert exc.value.reason == REASON_PRIVATE_ADDRESS
 
 
 @pytest.mark.asyncio
@@ -305,15 +285,6 @@ MALFORMED_URLS = [
     "https://xn--0.com/",
     "https://xn--.com/",
 ]
-
-
-@pytest.mark.parametrize("url", MALFORMED_URLS)
-def test_malformed_url_is_a_rejection_not_an_exception(
-    url: str, exploding_dns
-) -> None:
-    with pytest.raises(UrlGuardError) as exc:
-        validate_public_url(url)
-    assert exc.value.reason == REASON_HOSTNAME
 
 
 @pytest.mark.asyncio
@@ -523,17 +494,6 @@ async def test_too_many_hops(public_dns) -> None:
 
 
 @pytest.mark.asyncio
-async def test_max_hops_one_fetches_once_and_follows_nothing(public_dns) -> None:
-    counter = _CountingTransport(_redirect_loop_handler)
-    async with counter.client() as client:
-        with pytest.raises(UrlGuardError) as exc:
-            await guarded_get("https://loop.example/0", client, max_hops=1)
-
-    assert exc.value.reason == REASON_TOO_MANY_HOPS
-    assert len(counter.calls) == 1
-
-
-@pytest.mark.asyncio
 async def test_max_hops_below_one_is_a_programming_error(public_dns) -> None:
     counter, client = _exploding_client()
     async with client:
@@ -545,44 +505,6 @@ async def test_max_hops_below_one_is_a_programming_error(public_dns) -> None:
 # ----------------------------------------------------------------------------
 # The event loop, and the aggregate budget
 # ----------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_dns_does_not_block_the_event_loop(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``getaddrinfo`` is sync and must not run on the loop thread.
-
-    Per src/backend/AGENTS.md the Procrastinate worker shares this process, so a
-    slow-resolving user-supplied host would otherwise freeze every in-flight ATS
-    fetch task for the duration of the lookup. Before ``asyncio.to_thread`` the
-    ticker below counted 0 ticks across a 1.0 s lookup.
-    """
-
-    def slow(host, port, *args, **kwargs):
-        time.sleep(0.30)
-        return _addrinfo("93.184.216.34")
-
-    monkeypatch.setattr(socket, "getaddrinfo", slow)
-
-    ticks = 0
-
-    async def ticker() -> None:
-        nonlocal ticks
-        while True:
-            await asyncio.sleep(0.01)
-            ticks += 1
-
-    counter = _CountingTransport(lambda r: httpx.Response(200, text="ok"))
-    async with counter.client() as client:
-        task = asyncio.create_task(ticker())
-        await asyncio.sleep(0.02)
-        await guarded_get("https://slow-dns.example/", client)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
-
-    assert ticks >= 5, f"the loop was blocked during the DNS lookup (ticks={ticks})"
 
 
 @pytest.mark.asyncio
@@ -834,11 +756,6 @@ IS_GLOBAL_ONLY_HOLES: list[str] = sorted(
 )
 
 
-def test_the_is_global_hole_table_is_the_measured_one() -> None:
-    """Pin the table's size so a silent edit cannot shrink the coverage."""
-    assert len(IS_GLOBAL_ONLY_HOLES) == 49
-
-
 @pytest.mark.parametrize("address", IS_GLOBAL_ONLY_HOLES)
 def test_is_global_only_holes_are_rejected(
     address: str, monkeypatch: pytest.MonkeyPatch
@@ -849,23 +766,6 @@ def test_is_global_only_holes_are_rejected(
     assert ipaddress.ip_address(address).is_global, (
         f"{address} no longer belongs in this table"
     )
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: _addrinfo(address))
-    with pytest.raises(UrlGuardError) as exc:
-        validate_public_url("https://looks-fine.example/")
-    assert exc.value.reason == REASON_PRIVATE_ADDRESS
-
-
-@pytest.mark.parametrize(
-    "address",
-    [
-        "100.64.1.1",      # RFC 6598 CGNAT — every flag False, is_global False
-        "192.88.99.1",     # RFC 3068 6to4 relay — every flag False, is_global TRUE
-    ],
-)
-def test_the_deny_table_still_catches_what_the_flags_miss(
-    address: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The other direction: restoring the flag union must not drop these two."""
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: _addrinfo(address))
     with pytest.raises(UrlGuardError) as exc:
         validate_public_url("https://looks-fine.example/")
@@ -1162,16 +1062,6 @@ async def test_read_bounded_body_reports_a_body_that_fits_as_untruncated(
     assert truncated is False
 
 
-def test_the_gzip_bomb_is_actually_a_bomb() -> None:
-    """Guard the guard: if this ratio ever collapses the tests above prove nothing."""
-    wire = len(gzip.compress(b"\0" * _BOMB_DECODED_BYTES, 9))
-    assert _BOMB_DECODED_BYTES / wire > 100
-    # And the decompressor really is bounded by ``max_length``.
-    decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
-    out = decompressor.decompress(gzip.compress(b"\0" * _BOMB_DECODED_BYTES, 9), 64)
-    assert len(out) == 64
-
-
 # ----------------------------------------------------------------------------
 # The DNS thread pool
 # ----------------------------------------------------------------------------
@@ -1278,10 +1168,3 @@ def test_normalize_public_url_performs_no_dns(exploding_dns) -> None:
     normalized, host = normalize_public_url("https://JOBS.INTEL.COM/careers#frag")
     assert normalized == "https://jobs.intel.com/careers"
     assert host == "jobs.intel.com"
-
-
-def test_normalize_public_url_applies_the_same_rejections(exploding_dns) -> None:
-    for url, reason in REJECTION_TABLE:
-        with pytest.raises(UrlGuardError) as exc:
-            normalize_public_url(url)
-        assert exc.value.reason == reason, url

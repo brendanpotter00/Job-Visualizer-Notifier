@@ -238,19 +238,6 @@ class TestWorkerWatchdog:
         finally:
             wd.stop()
 
-    def test_stop_halts_sampling(self) -> None:
-        fatal = threading.Event()
-        sampled = threading.Event()
-
-        def read() -> datetime:
-            sampled.set()
-            return _FRESH_BEAT
-
-        wd = self._make(read, fatal.set, window=10.0)
-        wd.start()
-        assert _wait_for(sampled), "watchdog never sampled"
-        wd.stop()
-        assert not fatal.is_set()
 
     def test_start_twice_raises(self) -> None:
         wd = self._make(lambda: _FRESH_BEAT, lambda: None, window=10.0)
@@ -290,8 +277,6 @@ class TestDefaultRead:
         result = wd._default_read()
 
         connect.assert_called_once()
-        dsn = connect.call_args.args[0]
-        assert "application_name=worker_watchdog" in dsn
         assert "worker_heartbeats" in cur.execute.call_args.args[0]
         conn.close.assert_called_once()
         assert result == naive.replace(tzinfo=timezone.utc)

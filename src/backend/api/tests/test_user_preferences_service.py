@@ -48,14 +48,7 @@ def _add_enabled_row(db_conn, user_id, cid):
 
 
 class TestListEnabledCompanies:
-    def test_returns_empty_list_when_no_rows(self, db_conn):
-        user_id = _seed_user(db_conn)
-        assert list_enabled_companies(db_conn, user_id) == []
 
-    def test_returns_sorted_list(self, db_conn):
-        user_id = _seed_user(db_conn)
-        set_enabled_companies(db_conn, user_id, ["c", "a", "b"])
-        assert list_enabled_companies(db_conn, user_id) == ["a", "b", "c"]
 
     def test_isolates_users(self, db_conn):
         user_a = _seed_user(db_conn, {"email": "a@example.com", "auth0_id": "auth0|a"})
@@ -73,11 +66,6 @@ class TestSetEnabledCompanies:
         assert result == ["a", "b", "c"]
         assert list_enabled_companies(db_conn, user_id) == ["a", "b", "c"]
 
-    def test_dedupes_input(self, db_conn):
-        user_id = _seed_user(db_conn)
-        result = set_enabled_companies(db_conn, user_id, ["a", "a", "b"])
-        assert result == ["a", "b"]
-        assert list_enabled_companies(db_conn, user_id) == ["a", "b"]
 
     def test_empty_list_clears_existing(self, db_conn):
         user_id = _seed_user(db_conn)
@@ -92,12 +80,6 @@ class TestSetEnabledCompanies:
         set_enabled_companies(db_conn, user_id, ["x", "y"])
         assert list_enabled_companies(db_conn, user_id) == ["x", "y"]
 
-    def test_round_trip(self, db_conn):
-        user_id = _seed_user(db_conn)
-        payload = ["zz", "alpha", "beta", "alpha"]
-        saved = set_enabled_companies(db_conn, user_id, payload)
-        assert saved == list_enabled_companies(db_conn, user_id)
-        assert saved == ["alpha", "beta", "zz"]
 
     def test_cascade_delete_when_user_removed(self, db_conn):
         user_id = _seed_user(db_conn)

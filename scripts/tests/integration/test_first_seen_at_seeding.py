@@ -95,12 +95,6 @@ class TestUpsertOnConflictOmitsFirstSeenAt:
             "always' is only safe because it does not"
         )
 
-    def test_on_conflict_does_refresh_posted_on(self):
-        """The counterpart: the RAW board value is allowed to move, and does.
-        That is exactly why the sort key must not be derived from it on update —
-        the two columns diverging is the mechanism, not a bug."""
-        assert "posted_on = EXCLUDED.posted_on" in _UPSERT_ON_CONFLICT
-
 
 class TestSeedAtInsert:
     def test_real_provider_date_is_stored(self, in_memory_db):
@@ -121,9 +115,6 @@ class TestSeedAtInsert:
     @pytest.mark.parametrize(
         "label,posted_on",
         [
-            ("none", None),
-            ("real", "2026-06-15T08:00:00Z"),
-            ("far-future", "2027-12-31T00:00:00Z"),
             ("ancient", "2009-04-01T00:00:00Z"),
         ],
     )

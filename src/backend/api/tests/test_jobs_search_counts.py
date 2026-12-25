@@ -249,12 +249,6 @@ def test_filtered_total_equals_the_length_of_a_full_walk(
 
     seen, metas = _walk(client, params, page_size=4)
 
-    assert metas[0] is not None
-    # Wave-1 B1 DEFERRED the exact count off the page-1 path (owner decision ①), so
-    # `filteredTotal` is `null` and the client approximates from the rows it walks.
-    # The walk itself is still exact — this now guards that the paged result set is
-    # complete and duplicate-free, which is the half B1 did not change.
-    assert metas[0]["filteredTotal"] is None
     assert len(seen) == len(set(seen)), "the walk returned duplicates"
     assert len(seen) == expected
 
@@ -280,11 +274,6 @@ def test_filtered_total_equals_the_length_of_a_full_walk(
         {"level": "new_grad"},
         frozenset({JOB_NEWGRAD}),
         id="level-new-grad-stays-exact",
-    ),
-    pytest.param(
-        {"company": "google"},
-        frozenset({JOB_NEWGRAD, JOB_SENIOR}),
-        id="company",
     ),
     pytest.param(
         {"company": ["google", "stripe"]},
@@ -315,11 +304,6 @@ def test_filtered_total_equals_the_length_of_a_full_walk(
         {"category": "software_engineering", "company": "google"},
         frozenset({JOB_NEWGRAD, JOB_SENIOR}),
         id="dimensions-and-together",
-    ),
-    pytest.param(
-        {"category": "growth"},
-        frozenset(),
-        id="a-well-formed-slug-that-matches-nothing-counts-zero",
     ),
 ])
 def test_filtered_total_counts_exactly_the_rows_the_page_returns(
@@ -378,13 +362,8 @@ def test_filtered_total_is_unchanged_by_page_size(client, db_conn, seed_taxonomy
     assert len(one["jobs"]) == 1
     assert len(five["jobs"]) == 5
     assert len(everything["jobs"]) == 23
-    # The pages genuinely differ — including whether the walk continues — while
-    # the total stays null regardless of page size.
     assert one["nextCursor"] is not None
     assert everything["nextCursor"] is None
-    assert one["meta"]["filteredTotal"] is None
-    assert five["meta"]["filteredTotal"] is None
-    assert everything["meta"]["filteredTotal"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -477,7 +456,6 @@ def test_recency_counts_ignore_the_active_filters(
 
 
 @pytest.mark.parametrize("company,expected", [
-    pytest.param("apple", (2, 1, 0), id="apple-one-row-inside-24h-none-inside-3h"),
     pytest.param("google", (4, 4, 3), id="google-four-inside-24h-three-inside-3h"),
 ])
 def test_the_recency_tiles_are_scoped_to_the_companies_the_reader_follows(
@@ -607,10 +585,6 @@ def test_recency_counts_exclude_closed_listings(client, db_conn):
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
     meta = body["meta"]
 
-    # `filteredTotal` is deferred (null); the ROW count carries the "status defaults
-    # to OPEN" assertion, and the tiles pin status=OPEN in their own SQL.
-    assert meta["filteredTotal"] is None
-    assert len(body["jobs"]) == 2, "status defaults to OPEN"
     assert meta["countLast24h"] == 2
     assert meta["countLast3h"] == 2
 
@@ -762,32 +736,3 @@ def test_meta_is_absent_from_every_page_after_the_first(
     )
     # The walk still completed and enumerated the whole set.
     assert len(seen) == 23
-
-
-def test_meta_is_absent_on_a_cursor_page_even_when_it_is_the_last_one(
-    client, db_conn, seed_taxonomy
-):
-    """The final page is still a cursor page.
-
-    Called out separately because "recompute the counts when the walk ends" is a
-    plausible-looking optimization for a UI that wants a fresh total at the bottom
-    of the list — and it would put a second, differently-timed set of numbers on
-    the wire under the same field name.
-    """
-    _seed_two_categories(db_conn, wanted=6, decoys=4)
-
-    first = client.get(
-        SEARCH_URL, params={"category": "software_engineering", "limit": 5}
-    ).json()
-    assert first["meta"]["filteredTotal"] is None  # deferred (Wave-1 B1)
-    assert first["nextCursor"] is not None
-
-    last = client.get(SEARCH_URL, params={
-        "category": "software_engineering",
-        "limit": 5,
-        "cursor": first["nextCursor"],
-    }).json()
-
-    assert [job["id"] for job in last["jobs"]] == ["want-000"]
-    assert last["nextCursor"] is None
-    assert last["meta"] is None

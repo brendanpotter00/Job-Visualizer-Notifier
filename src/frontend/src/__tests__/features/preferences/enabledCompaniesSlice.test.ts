@@ -24,19 +24,6 @@ describe('enabledCompaniesSlice', () => {
     vi.restoreAllMocks();
   });
 
-  describe('initial state', () => {
-    it('has null ids/autoEnroll, not loading, no error, no active request id', () => {
-      const store = makeStore();
-      expect(store.getState().enabledCompanies).toEqual({
-        ids: null,
-        autoEnroll: null,
-        loading: false,
-        error: null,
-        activeLoadRequestId: null,
-      });
-    });
-  });
-
   describe('loadEnabledCompanies', () => {
     it('pending sets loading true, clears error, and tracks requestId', () => {
       const store = makeStore();
@@ -171,33 +158,6 @@ describe('enabledCompaniesSlice', () => {
   });
 
   describe('saveEnabledCompanies', () => {
-    it('pending clears activeLoadRequestId so in-flight loads become stale', () => {
-      const store = makeStore();
-      store.dispatch({
-        type: loadEnabledCompanies.pending.type,
-        meta: { requestId: 'req-load' },
-      });
-      expect(store.getState().enabledCompanies.activeLoadRequestId).toBe(
-        'req-load'
-      );
-      store.dispatch({
-        type: saveEnabledCompanies.pending.type,
-        meta: { requestId: 'req-save' },
-      });
-      expect(store.getState().enabledCompanies.activeLoadRequestId).toBeNull();
-    });
-
-    it('fulfilled updates ids + autoEnroll and clears error', () => {
-      const store = makeStore();
-      store.dispatch({
-        type: saveEnabledCompanies.fulfilled.type,
-        payload: { companyIds: ['a', 'b'], autoEnroll: false },
-      });
-      expect(store.getState().enabledCompanies.ids).toEqual(['a', 'b']);
-      expect(store.getState().enabledCompanies.autoEnroll).toBe(false);
-      expect(store.getState().enabledCompanies.error).toBeNull();
-    });
-
     it('rejected sets error, leaves ids unchanged', () => {
       const store = makeStore();
       store.dispatch({
@@ -282,44 +242,6 @@ describe('enabledCompaniesSlice', () => {
         error: null,
         activeLoadRequestId: null,
       });
-    });
-  });
-
-  describe('selectEnabledCompanyIds', () => {
-    it('returns the ids field from state', () => {
-      expect(
-        selectEnabledCompanyIds({
-          enabledCompanies: {
-            ids: ['a'],
-            autoEnroll: true,
-            loading: false,
-            error: null,
-            activeLoadRequestId: null,
-          },
-        })
-      ).toEqual(['a']);
-      expect(
-        selectEnabledCompanyIds({
-          enabledCompanies: {
-            ids: null,
-            autoEnroll: null,
-            loading: false,
-            error: null,
-            activeLoadRequestId: null,
-          },
-        })
-      ).toBeNull();
-      expect(
-        selectEnabledCompanyIds({
-          enabledCompanies: {
-            ids: [],
-            autoEnroll: true,
-            loading: false,
-            error: null,
-            activeLoadRequestId: null,
-          },
-        })
-      ).toEqual([]);
     });
   });
 

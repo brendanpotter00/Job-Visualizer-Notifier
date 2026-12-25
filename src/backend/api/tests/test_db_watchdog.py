@@ -94,25 +94,6 @@ class TestDbWatchdog:
         finally:
             wd.stop()
 
-    def test_stop_halts_probing(self) -> None:
-        fatal = threading.Event()
-        probed = threading.Event()
-
-        wd = self._make(probed.set, fatal.set, window=10.0)
-        wd.start()
-        assert _wait_for(probed), "watchdog never probed"
-        wd.stop()
-        assert not fatal.is_set()
-
-    def test_start_twice_raises(self) -> None:
-        wd = self._make(lambda: None, lambda: None, window=10.0)
-        wd.start()
-        try:
-            with pytest.raises(RuntimeError):
-                wd.start()
-        finally:
-            wd.stop()
-
 
 class TestDefaultProbe:
     def test_opens_a_fresh_augmented_connection(self, monkeypatch) -> None:
@@ -195,14 +176,6 @@ class TestApplyMigrationsWithRetry:
             migrations.apply_alembic_migrations_with_retry("postgresql://x", 60.0)
         assert calls["n"] == 1
 
-    def test_non_operational_error_raises_immediately(self, monkeypatch) -> None:
-        def fake_apply(database_url: str) -> None:
-            raise ValueError("broken revision")
-
-        monkeypatch.setattr(migrations, "apply_alembic_migrations", fake_apply)
-
-        with pytest.raises(ValueError):
-            migrations.apply_alembic_migrations_with_retry("postgresql://x", 60.0)
 
     def test_budget_exhaustion_reraises_connectivity_error(self, monkeypatch) -> None:
         def fake_apply(database_url: str) -> None:

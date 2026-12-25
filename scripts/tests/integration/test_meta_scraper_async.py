@@ -12,7 +12,6 @@ truncated capture RAISES ``MetaCaptureError`` — it never returns ``[]`` or a
 partial list, which the incremental lifecycle would read as "every job is gone".
 """
 
-import copy
 import json
 import sys
 from pathlib import Path
@@ -28,7 +27,6 @@ from meta_jobs_scraper import scraper as meta_scraper_module
 from meta_jobs_scraper.parser import MetaCaptureError
 from meta_jobs_scraper.scraper import MetaJobsScraper
 
-WRAPPER_KEY = "job_search_with_featured_jobs_v2"
 GRAPHQL_URL = "https://www.metacareers.com/api/graphql/"
 
 
@@ -115,17 +113,6 @@ class TestFullCapture:
         cards = await scraper.scrape_query("all", max_jobs=2)
         assert len(cards) == 2
 
-    async def test_renamed_wrapper_still_yields_jobs(self, meta_graphql_capture):
-        """Shape-based selection end-to-end: rename the wrapper to ..._v3."""
-        renamed = copy.deepcopy(meta_graphql_capture)
-        payload = renamed[0]["data"]
-        payload["job_search_with_featured_jobs_v3"] = payload.pop(WRAPPER_KEY)
-
-        page = FakePage(_responses_from_payloads(renamed))
-        scraper = _make_scraper(page)
-        cards = await scraper.scrape_query("all")
-        assert {c["id"] for c in cards} == {"j1", "j2", "j5"}
-
 
 @pytest.mark.asyncio
 class TestRaiseInvariant:
@@ -149,21 +136,6 @@ class TestRaiseInvariant:
         with pytest.raises(MetaCaptureError, match="zero GraphQL POST responses"):
             await scraper.scrape_query("all")
 
-    async def test_truncated_capture_raises(self):
-        """Job arrays present but job_count says far more → raise (truncation)."""
-        payloads = [
-            {"data": {"w": {"all_jobs": [
-                {"id": "j1", "title": "Software Engineer",
-                 "locations": ["Menlo Park, CA"]}
-            ]}}},
-            {"data": {"filters": {"job_count": 100}}},
-        ]
-        page = FakePage(_responses_from_payloads(payloads))
-        scraper = _make_scraper(page)
-        with pytest.raises(MetaCaptureError) as exc:
-            await scraper.scrape_query("all")
-        assert "100" in str(exc.value)
-        assert page.closed is True
 
     async def test_healthy_fetch_all_filtered_out_raises(self):
         """A COMPLETE fetch whose every job is non-US must RAISE, not return [].

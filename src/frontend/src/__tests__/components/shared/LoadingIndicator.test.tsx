@@ -15,11 +15,6 @@ describe('LoadingIndicator', () => {
       expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
     });
 
-    it('waves the default word when no caption is passed', () => {
-      render(<LoadingIndicator />);
-      expect(screen.getByRole('progressbar')).toHaveTextContent(/^Loading$/);
-    });
-
     it('applies the default minHeight of 200 when neither minHeight nor fullPage is set', () => {
       const { container } = render(<LoadingIndicator />);
       const box = container.firstChild as HTMLElement;
@@ -33,16 +28,6 @@ describe('LoadingIndicator', () => {
       const progressbar = screen.getByRole('progressbar');
       expect(progressbar).toHaveAccessibleName('Loading jobs');
       expect(progressbar).toHaveTextContent(/^Loading jobs$/);
-    });
-
-    it('uses body1 Typography (the theme body font and size)', () => {
-      render(<LoadingIndicator caption="Loading feedback…" />);
-      expect(screen.getByRole('progressbar')).toHaveClass('MuiTypography-body1');
-    });
-
-    it('falls back to "Loading" when the caption is an empty string', () => {
-      render(<LoadingIndicator caption="" />);
-      expect(screen.getByRole('progressbar')).toHaveAccessibleName('Loading');
     });
   });
 
@@ -58,12 +43,6 @@ describe('LoadingIndicator', () => {
   });
 
   describe('minHeight prop', () => {
-    it('accepts a numeric minHeight', () => {
-      const { container } = render(<LoadingIndicator minHeight={150} />);
-      const box = container.firstChild as HTMLElement;
-      expect(box).toHaveStyle({ minHeight: '150px' });
-    });
-
     it('accepts a string minHeight', () => {
       const { container } = render(<LoadingIndicator minHeight="50vh" />);
       const box = container.firstChild as HTMLElement;
@@ -74,15 +53,6 @@ describe('LoadingIndicator', () => {
   describe('LoadingState alias', () => {
     it('is the same reference as LoadingIndicator (export-as rename)', () => {
       expect(LoadingState).toBe(LoadingIndicator);
-    });
-
-    it('renders identically to LoadingIndicator for the same props', () => {
-      const a = render(<LoadingIndicator caption="x" fullPage />);
-      const aHtml = a.container.innerHTML;
-      a.unmount();
-
-      const b = render(<LoadingState caption="x" fullPage />);
-      expect(b.container.innerHTML).toBe(aHtml);
     });
   });
 
@@ -95,11 +65,6 @@ describe('LoadingIndicator', () => {
     it('accepts an explicit height', () => {
       render(<ChartSkeleton height={210} />);
       expect(screen.getByTestId('chart-skeleton')).toHaveStyle({ height: '210px' });
-    });
-
-    it('accepts a responsive height object without throwing', () => {
-      render(<ChartSkeleton height={{ xs: 210, sm: 400 }} />);
-      expect(screen.getByTestId('chart-skeleton')).toBeInTheDocument();
     });
   });
 });

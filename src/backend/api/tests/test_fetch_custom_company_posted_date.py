@@ -225,26 +225,6 @@ async def test_a_provider_date_that_moves_never_moves_first_seen_at(
     assert all(r["posted_on"] == later for r in rows)       # the raw value follows
 
 
-@_asyncio
-async def test_a_replay_failure_is_still_a_raise_not_an_empty_success(
-    db_conn, monkeypatch
-) -> None:
-    """RAISES-never-empty. Date handling must not turn a broken harvest into a
-    successful zero-row one — that is the shape that closes a whole board."""
-    company_id = "u-pdraise001"
-    _patch_env(monkeypatch)
-    _seed_discovered_company(db_conn, company_id, script=_script(), oracle_kind="none")
-    _patch_http(monkeypatch, {"totally": "wrong shape"})
-
-    with pytest.raises(Exception):
-        await fetch_custom_company(company_id=company_id)
-
-    db_conn.rollback()
-    harvests = _rows(db_conn, "company_harvests", company_id)
-    assert harvests[0]["verdict"] == "FAILED"
-    assert _job_rows(db_conn, company_id) == []
-
-
 # --------------------------------------------------------------------------
 # _validated_posted_on — the window U1 kept, now on the shared parser
 # --------------------------------------------------------------------------

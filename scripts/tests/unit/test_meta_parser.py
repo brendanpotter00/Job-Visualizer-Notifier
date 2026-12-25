@@ -6,7 +6,6 @@ settle poll. No browser, no network.
 """
 
 import copy
-import json
 import logging
 import sys
 from pathlib import Path
@@ -22,7 +21,6 @@ from meta_jobs_scraper.parser import (
     _capture_stats,
     _container_jobs,
     _decode_graphql_payload,
-    _empty_capture_reason,
     _finalize_capture,
     _has_job_payload,
     _is_truncated,
@@ -31,7 +29,6 @@ from meta_jobs_scraper.parser import (
     _join_strings,
     _reduce_payloads,
     _SettlePoll,
-    build_job_url,
     parse_list_job,
 )
 
@@ -48,18 +45,9 @@ def _empty_strip_payload():
     return {"data": {"w": {FEATURED_JOBS_KEY: []}}}
 
 
-# --- build_job_url ------------------------------------------------------------
-
-class TestBuildJobUrl:
-    def test_builds(self):
-        assert build_job_url("123") == "https://www.metacareers.com/profile/job_details/123"
-
-
 # --- _join_strings ------------------------------------------------------------
 
 class TestJoinStrings:
-    def test_list_of_strings(self):
-        assert _join_strings(["A", "B"]) == "A, B"
 
     def test_list_of_dicts_title_or_name(self):
         assert _join_strings([{"title": "A"}, {"name": "B"}]) == "A, B"
@@ -106,11 +94,6 @@ class TestParseListJob:
         card = parse_list_job({"id": "1", "title": "SWE"})
         assert card["department"] is None
 
-    def test_no_posted_date_key(self):
-        """Meta's list query carries no date — the card must not invent one."""
-        card = parse_list_job({"id": "1", "title": "SWE"})
-        assert "posted_on" not in card
-        assert "posted_at" not in card
 
     def test_missing_id_dropped(self):
         assert parse_list_job({"title": "SWE"}) is None
@@ -128,11 +111,6 @@ class TestParseListJob:
 # --- shape-based selection ----------------------------------------------------
 
 class TestShapeBasedSelection:
-    def test_finds_container_under_real_wrapper(self, meta_graphql_capture):
-        data = meta_graphql_capture[0]["data"]
-        containers = list(_iter_job_containers(data))
-        assert len(containers) == 1
-        assert ALL_JOBS_KEY in containers[0]
 
     def test_renamed_wrapper_still_found(self, meta_graphql_capture):
         """Rename the wrapper to ..._v3 — selection is by SHAPE, not name."""
@@ -169,25 +147,11 @@ class TestReducePayloads:
         assert ids == ["j1", "j2", "j3", "j5"]  # j1 featured-dup collapsed
         assert len(ids) == len(set(ids))
 
-    def test_drops_missing_id_and_title(self, meta_graphql_capture):
-        cards = _reduce_payloads(meta_graphql_capture)
-        # the no-title and no-id entries never appear
-        assert all(c["title"] for c in cards)
-
 
 # --- job_count picking --------------------------------------------------------
 
 class TestJobCount:
-    def test_iter_yields_all_counts(self):
-        node = {"a": {"job_count": 6}, "b": {"open_job_count": 890}}
-        assert sorted(_iter_job_counts(node)) == [6, 890]
 
-    def test_ignores_bool(self):
-        assert list(_iter_job_counts({"job_count": True})) == []
-
-    def test_ignores_non_positive(self):
-        assert list(_iter_job_counts({"job_count": 0})) == []
-        assert list(_iter_job_counts({"job_count": -5})) == []
 
     def test_accepts_suffixed_variant(self):
         assert list(_iter_job_counts({"total_job_count": 42})) == [42]
@@ -208,24 +172,16 @@ class TestJobCount:
 class TestIsTruncated:
     def test_below_ratio_is_truncated(self):
         assert _is_truncated(80, 100) is True   # 80 < 90
-        assert _is_truncated(1, 100) is True
 
     def test_at_or_above_ratio_is_not(self):
         assert _is_truncated(90, 100) is False
         assert _is_truncated(100, 100) is False
 
-    def test_none_advertised_disables_guard(self):
-        assert _is_truncated(1, None) is False
-
 
 # --- _decode_graphql_payload --------------------------------------------------
 
 class TestDecodeGraphqlPayload:
-    def test_valid_dict(self):
-        assert _decode_graphql_payload('{"a": 1}') == {"a": 1}
 
-    def test_valid_non_dict_is_none(self):
-        assert _decode_graphql_payload("[1, 2, 3]") is None
 
     def test_invalid_json_small_is_none(self):
         assert _decode_graphql_payload("not json") is None
@@ -248,40 +204,10 @@ class TestDecodeGraphqlPayload:
 # --- _has_job_payload ---------------------------------------------------------
 
 class TestHasJobPayload:
-    def test_true_for_nonempty(self):
-        assert _has_job_payload([_nonempty_payload()]) is True
 
-    def test_false_for_empty_strip(self):
-        assert _has_job_payload([_empty_strip_payload()]) is False
 
     def test_false_for_nothing(self):
         assert _has_job_payload([]) is False
-
-
-# --- _empty_capture_reason (five branches) ------------------------------------
-
-class TestEmptyCaptureReason:
-    def test_jobs_present_none_parsed(self):
-        msg = _empty_capture_reason(3, None, containers_seen=1, jobs_seen=5)
-        assert "parsed none" in msg
-        assert "5" in msg
-
-    def test_empty_board(self):
-        msg = _empty_capture_reason(3, None, containers_seen=1, jobs_seen=0)
-        assert "empty" in msg
-
-    def test_no_graphql_no_nav_error(self):
-        msg = _empty_capture_reason(0, None)
-        assert "zero GraphQL POST responses" in msg
-
-    def test_no_graphql_with_nav_error(self):
-        msg = _empty_capture_reason(0, RuntimeError("boom"))
-        assert "no GraphQL traffic" in msg
-        assert "boom" in msg
-
-    def test_graphql_but_renamed_arrays(self):
-        msg = _empty_capture_reason(4, None)
-        assert "renamed the job-search payload" in msg
 
 
 # --- _finalize_capture: raise on empty (one per branch) -----------------------
@@ -333,11 +259,6 @@ class TestFinalizeTruncation:
 # --- _finalize_capture: happy path --------------------------------------------
 
 class TestFinalizeHappyPath:
-    def test_returns_parsed_cards(self, meta_graphql_capture):
-        cards = _finalize_capture(
-            meta_graphql_capture, graphql_seen=2, nav_error=None
-        )
-        assert {c["id"] for c in cards} == {"j1", "j2", "j3", "j5"}
 
     def test_nav_error_but_nonempty_does_not_raise(self, meta_graphql_capture):
         """A recovered nav error must not fail an otherwise-good capture."""

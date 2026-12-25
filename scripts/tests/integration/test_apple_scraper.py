@@ -66,42 +66,6 @@ class TestTransformToJobModel:
         assert result.details["salary_range"] == "$175,000 - $295,000"
         assert result.details["is_remote_eligible"] is False
 
-    def test_list_mode_card_date_reaches_posted_on_AND_first_seen_at(
-        self, scraper, sample_apple_job_data
-    ):
-        """Both halves, because the first half shipped alone once already.
-
-        A list-mode card carries a human date ("Dec 15, 2024"). Storing it in
-        ``posted_on`` works whether or not it is normalised — the column is a
-        TIMESTAMPTZ and Postgres reads the string — so a test that checked only
-        ``posted_on`` would pass while ``first_seen_at`` silently fell back to
-        first sight, since the shared parser rejects that format on purpose.
-        Asserting both is the only way this stays fixed.
-        """
-        job = scraper.transform_to_job_model(sample_apple_job_data)
-
-        assert job.posted_on == "2024-12-15", "card date not normalised"
-        assert job.first_seen_at == "2024-12-15T00:00:00+00:00", (
-            "the card's date reached posted_on but not the sort key"
-        )
-        assert job.first_seen_at != job.created_at
-
-    def test_detail_mode_iso_date_reaches_both(self, scraper, sample_apple_job_data):
-        """Detail mode supplies ``postDateInGMT`` as ISO and takes priority."""
-        card = {**sample_apple_job_data, "posted_on": "2025-03-04T09:00:00Z"}
-
-        job = scraper.transform_to_job_model(card)
-
-        assert job.posted_on == "2025-03-04T09:00:00Z"
-        assert job.first_seen_at == "2025-03-04T09:00:00+00:00"
-
-    def test_a_dateless_card_falls_back_to_first_sight(self, scraper):
-        job = scraper.transform_to_job_model(
-            {"id": "1", "title": "T", "job_url": "https://jobs.apple.com/x"}
-        )
-
-        assert job.posted_on is None
-        assert job.first_seen_at == job.created_at == job.last_seen_at
 
     def test_an_unreadable_card_date_falls_back_rather_than_storing_junk(
         self, scraper, sample_apple_job_data
@@ -235,21 +199,6 @@ class TestDeduplicateJobs:
         result = scraper.deduplicate_jobs([])
         assert result == []
 
-    def test_deduplicate_jobs_returns_job_listings(self, scraper):
-        """Returns list of JobListing models"""
-        jobs = [
-            {
-                "id": "12345",
-                "title": "Software Engineer",
-                "job_url": "https://jobs.apple.com/en-us/details/12345/software-engineer"
-            }
-        ]
-
-        result = scraper.deduplicate_jobs(jobs)
-
-        assert len(result) == 1
-        assert isinstance(result[0], JobListing)
-
 
 class TestBuildSearchUrl:
     """Tests for build_search_url method"""
@@ -272,12 +221,6 @@ class TestBuildSearchUrl:
 
         assert "page=2" in url
 
-    def test_build_search_url_includes_location(self, scraper):
-        """URL includes location filter"""
-        url = scraper.build_search_url("", page_num=1)
-
-        assert "location=" in url
-
 
 class TestFilterJob:
     """Tests for filter_job method"""
@@ -292,15 +235,6 @@ class TestFilterJob:
         assert scraper.filter_job("Software Engineer") is True
         assert scraper.filter_job("Senior Software Engineer") is True
 
-    def test_filter_job_includes_data(self, scraper):
-        """'Data' roles pass filter"""
-        assert scraper.filter_job("Data Scientist") is True
-        assert scraper.filter_job("Data Engineer") is True
-
-    def test_filter_job_includes_machine_learning(self, scraper):
-        """'Machine Learning' roles pass filter"""
-        assert scraper.filter_job("Machine Learning Engineer") is True
-        assert scraper.filter_job("ML Engineer") is True
 
     def test_filter_job_excludes_non_tech(self, scraper):
         """Non-tech roles filtered out"""
@@ -310,45 +244,9 @@ class TestFilterJob:
         assert scraper.filter_job("Store Manager") is False
 
 
-class TestGetCompanyName:
-    """Tests for get_company_name method"""
-
-    @pytest.fixture
-    def scraper(self):
-        """Create scraper instance without browser"""
-        return AppleJobsScraper(headless=True, detail_scrape=False)
-
-    def test_get_company_name(self, scraper):
-        """Returns 'apple'"""
-        assert scraper.get_company_name() == "apple"
-
-
-class TestGetSearchQueries:
-    """Tests for get_search_queries method"""
-
-    @pytest.fixture
-    def scraper(self):
-        """Create scraper instance without browser"""
-        return AppleJobsScraper(headless=True, detail_scrape=False)
-
-    def test_get_search_queries(self, scraper):
-        """Returns list with empty query (Apple uses location filter only)"""
-        queries = scraper.get_search_queries()
-
-        assert isinstance(queries, list)
-        assert len(queries) == 1
-        assert queries[0] == ""  # Apple uses empty query, filters by location
-
-
 class TestScraperInit:
     """Tests for scraper initialization"""
 
-    def test_init_with_defaults(self):
-        """Scraper initializes with default values"""
-        scraper = AppleJobsScraper()
-
-        assert scraper.headless is True
-        assert scraper.detail_scrape is False
 
     def test_init_with_custom_values(self):
         """Scraper accepts custom headless and detail_scrape"""

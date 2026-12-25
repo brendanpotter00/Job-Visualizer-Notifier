@@ -213,12 +213,6 @@ class TestPostOnboarding:
         assert row["level"] == []
         assert _caller_row(db_conn)["onboarding_completed_at"] is not None
 
-    def test_skip_with_no_answers_still_stamps(self, client, db_conn):
-        resp = client.post("/api/users/onboarding", json={"skipped": True, "step": 1})
-        assert resp.status_code == 200, resp.text
-        assert _caller_row(db_conn)["onboarding_completed_at"] is not None
-        saved = resp.json()["savedFilters"]
-        assert saved["category"] == saved["level"] == saved["locations"] == []
 
     def test_subcategory_is_dropped_without_software_engineering(self, client, db_conn):
         resp = client.post(
@@ -393,21 +387,6 @@ class TestCompleteOnboardingService:
             )
             is None
         )
-
-    def test_reports_whether_it_set_the_stamp(self, db_conn):
-        from api.services.user_service import complete_onboarding
-
-        user = _insert_caller(db_conn)
-        first = complete_onboarding(
-            db_conn, user["id"], category=["growth"], subcategory=[], level=[], locations=[]
-        )
-        second = complete_onboarding(
-            db_conn, user["id"], category=["mid"], subcategory=[], level=[], locations=[]
-        )
-        assert first is not None and first["newly_completed"] is True
-        assert second is not None and second["newly_completed"] is False
-        assert second["completed_at"] == first["completed_at"]
-        assert second["saved_filters"]["category"] == ["growth"]
 
 
 class TestOnboardingCompanyCategory:

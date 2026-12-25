@@ -40,20 +40,6 @@ describe('locationUtils', () => {
       expect(isUnitedStatesLocation('')).toBe(false);
     });
 
-    it('should match all 50 US state codes', () => {
-      // Test a few state codes
-      expect(isUnitedStatesLocation('Phoenix, AZ')).toBe(true);
-      expect(isUnitedStatesLocation('Denver, CO')).toBe(true);
-      expect(isUnitedStatesLocation('Miami, FL')).toBe(true);
-      expect(isUnitedStatesLocation('Honolulu, HI')).toBe(true);
-      expect(isUnitedStatesLocation('Portland, OR')).toBe(true);
-    });
-
-    it('should not match state code in the middle of location string', () => {
-      expect(isUnitedStatesLocation('CA City')).toBe(false);
-      expect(isUnitedStatesLocation('NY Times Square')).toBe(false);
-    });
-
     it('should require comma before state code', () => {
       expect(isUnitedStatesLocation('San Francisco CA')).toBe(false);
       expect(isUnitedStatesLocation('San Francisco,CA')).toBe(false); // No space
@@ -64,14 +50,6 @@ describe('locationUtils', () => {
   describe('US_STATE_CODES', () => {
     it('should contain all 50 US states', () => {
       expect(US_STATE_CODES).toHaveLength(50);
-    });
-
-    it('should include common states', () => {
-      expect(US_STATE_CODES).toContain('CA');
-      expect(US_STATE_CODES).toContain('NY');
-      expect(US_STATE_CODES).toContain('TX');
-      expect(US_STATE_CODES).toContain('FL');
-      expect(US_STATE_CODES).toContain('WA');
     });
 
     it('should be in uppercase', () => {

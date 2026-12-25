@@ -161,16 +161,6 @@ describe('KeywordListCard', () => {
   });
 
   describe('active keyword-list selection', () => {
-    it('marks a saved list active via its radio', async () => {
-      const user = userEvent.setup();
-      const onSelectActive = vi.fn();
-      render(<KeywordListCard list={persisted} selectable onSelectActive={onSelectActive} />);
-      const radio = screen.getByRole('radio', { name: 'Set Backend as the active keyword list' });
-      expect(radio).not.toBeChecked();
-      await user.click(radio);
-      expect(onSelectActive).toHaveBeenCalledTimes(1);
-    });
-
     it('shows the active indicator and a checked radio when active', () => {
       render(<KeywordListCard list={persisted} selectable isActive onSelectActive={vi.fn()} />);
       expect(

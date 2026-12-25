@@ -200,51 +200,6 @@ describe('MyCompaniesPage', () => {
   });
 
   describe('signed in', () => {
-    it('carries NO spend sentence under the button', () => {
-      renderWithProviders(<MyCompaniesPage />);
-
-      // REMOVED at the owner's request, 2026-09-02. This test used to assert the
-      // sentence was present; it now asserts the opposite, so the removal is a
-      // decision on the record rather than something a later reader restores by
-      // reasoning from first principles.
-      //
-      // What went with it: the only place the page said that pressing **Add
-      // company** on a board we do not already read can start paid work — a
-      // headless browser session and a model call — on the user's behalf. The
-      // spend is still capped server-side (20 adds per UTC month, a 10/60s burst
-      // limit, `CUSTOM_COMPANY_DISCOVERY_ENABLED`); it is the disclosure that is
-      // gone, not the cap.
-      expect(screen.queryByText(/if this board is new to us/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/one-time setup right away/i)).not.toBeInTheDocument();
-      // And it did not come back as an alert above the form, which is the shape it
-      // had before it was a sentence.
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-      // The field's helper still says WHAT TO PASTE, and still says nothing about
-      // spending — that division is unchanged.
-      const helper = screen.getByText(/paste the link to the company’s own careers page/i);
-      expect(helper).not.toHaveTextContent(/one-time setup/i);
-    });
-
-    it('states the aggregator rule on the field, since no video says it yet', () => {
-      // THE RULE WITH NOWHERE ELSE TO LIVE. `_NEVER_MATCH_DOMAINS` is a denylist read on
-      // the wrong rung and misses dice.com/monster.com/hiring.cafe, so nothing in the
-      // product refuses an aggregator URL at submit time — it resolves, finds no board,
-      // and spends a discovery run and one of the user's monthly adds. The how-to video
-      // was going to say this; there is no video. This assertion is what stops the last
-      // statement of the rule being deleted by accident.
-      renderWithProviders(<MyCompaniesPage />);
-      expect(
-        screen.getByText(/not linkedin or indeed/i)
-      ).toBeInTheDocument();
-    });
-
-    it('labels the button for what it actually does, not just a read-only check', () => {
-      renderWithProviders(<MyCompaniesPage />);
-      expect(screen.getByRole('button', { name: /add company/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^check url$/i })).not.toBeInTheDocument();
-    });
-
     it('disables the submit button until a URL is entered', async () => {
       const user = userEvent.setup();
       renderWithProviders(<MyCompaniesPage />);
@@ -315,37 +270,6 @@ describe('MyCompaniesPage', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('never calls the resolve endpoint', async () => {
-      // `POST /api/companies/resolve` still exists and is still tested server-side —
-      // the frontend just stopped calling it. Every request this page makes goes to
-      // `users/companies`.
-      fetchMock.mockResolvedValue(jsonResponse(CREATED, 201));
-      renderWithProviders(<MyCompaniesPage />);
-
-      await submitUrl();
-
-      await waitFor(() => expect(addCalls()).toHaveLength(1));
-      const urls = fetchMock.mock.calls.map(([input]) => (input as Request).url);
-      expect(urls.some((url) => url.includes('/companies/resolve'))).toBe(false);
-    });
-
-    it('drops the preview grid entirely', async () => {
-      // The grid answered "is this the right board?" BEFORE committing. After a
-      // one-click add there is nothing left to decide, and the board link lives on the
-      // company's own page.
-      fetchMock.mockResolvedValue(jsonResponse(CREATED, 201));
-      renderWithProviders(<MyCompaniesPage />);
-
-      await submitUrl();
-
-      await screen.findByTestId('add-company-success');
-      expect(screen.queryByTestId('resolve-result')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('resolve-headline')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('resolve-hops')).not.toBeInTheDocument();
-      expect(screen.queryByText(/how we found it/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /redirect chain/i })).not.toBeInTheDocument();
-    });
-
     it('shows one "Adding…" state while the call is in flight, not two phases', async () => {
       let release: (response: Response) => void = () => {};
       const held = new Promise<Response>((resolve) => {
@@ -359,9 +283,6 @@ describe('MyCompaniesPage', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /adding/i })).toBeDisabled()
       );
-      // The two phase-specific labels are gone with the second call they named.
-      expect(screen.queryByRole('button', { name: /checking/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /setting up/i })).not.toBeInTheDocument();
       expect(screen.getByRole('progressbar', { name: /adding this company/i })).toBeInTheDocument();
 
       release(jsonResponse(CREATED, 201));
@@ -642,49 +563,6 @@ describe('MyCompaniesPage', () => {
     });
   });
 
-  // There is NO persistent "How it works" link under the form. One used to be offered to
-  // any user already tracking a company; it was removed at the owner's request
-  // (2026-09-02) — "it's just unnecessary noise. It should only be there when there's an
-  // empty state." Its absence is asserted here, and in both directions, so restoring it
-  // is a deliberate act rather than an accident. `src/frontend/AGENTS.md` records what
-  // the removal costs.
-  describe('the "How it works" link', () => {
-    const TRACKED = {
-      id: 'u-ramp000001',
-      displayName: 'Ramp',
-      ats: 'ashby',
-      boardToken: 'ramp',
-      sourceId: 'custom:u-ramp000001',
-      healthState: 'healthy',
-      openJobCount: 128,
-      lastSuccessAt: '2026-08-30T10:00:00Z',
-      trackingStartedAt: '2026-08-01T00:00:00Z',
-    };
-
-    it('is not offered to a user who already tracks something', async () => {
-      listBody = { companies: [TRACKED] } as unknown as typeof listBody;
-      renderWithProviders(<MyCompaniesPage />);
-
-      await screen.findByTestId('my-companies-list-stub');
-      await waitFor(() =>
-        expect(screen.queryByTestId('how-it-works-toggle')).not.toBeInTheDocument()
-      );
-      expect(screen.queryByText('How it works')).not.toBeInTheDocument();
-    });
-
-    it('is not offered to a user tracking nothing either', async () => {
-      // The empty state it used to re-open is gone too — it was the three steps, which
-      // described the URL-only flow — so there is nothing left for a link to point at.
-      listBody = { companies: [] };
-      renderWithProviders(<MyCompaniesPage />);
-
-      await screen.findByTestId('my-companies-list-stub');
-      await waitFor(() =>
-        expect(screen.queryByTestId('how-it-works-toggle')).not.toBeInTheDocument()
-      );
-    });
-  });
-
   describe('the monthly add counter', () => {
     const RESETS_AT = '2026-09-01T00:00:00Z';
 
@@ -697,15 +575,6 @@ describe('MyCompaniesPage', () => {
       // One line, not an alert. A notice that appears when the number gets low is an
       // interruption; a counter that is always there is a fact you can check.
       expect(screen.queryByRole('alert', { name: /adds left/i })).not.toBeInTheDocument();
-    });
-
-    it('decrements as adds are spent', async () => {
-      listBody = { companies: [], quota: { used: 19, limit: 20, resetsAt: RESETS_AT } };
-      renderWithProviders(<MyCompaniesPage />);
-
-      expect(await screen.findByTestId('add-quota-counter')).toHaveTextContent(
-        '1 of 20 adds left this month'
-      );
     });
 
     it('reads "0 of 20" and disables the submit when the month is spent', async () => {

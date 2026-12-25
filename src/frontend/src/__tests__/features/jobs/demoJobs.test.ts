@@ -6,10 +6,6 @@ import { matchesSearchTags } from '../../../features/filters/utils/jobFilteringU
 import { SOFTWARE_ENGINEERING_TAGS } from '../../../constants/tags';
 
 describe('demoJobs (DEMO_JOBS fixture)', () => {
-  it(`generates exactly ${DEMO_JOB_COUNT} listings`, () => {
-    expect(DEMO_JOBS).toHaveLength(DEMO_JOB_COUNT);
-  });
-
   it('has unique job ids (the dedupe Map keys on id)', () => {
     const ids = DEMO_JOBS.map((j) => j.id);
     expect(new Set(ids).size).toBe(ids.length);

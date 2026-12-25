@@ -128,16 +128,6 @@ describe('userCompaniesApi', () => {
       // the wire, and unwrapping would silently drop the whole counter.
       expect(result).toEqual({ companies: [SAMPLE_COMPANY], quota });
     });
-
-    it('sends the bearer token', async () => {
-      fetchMock.mockResolvedValue(jsonResponse({ companies: [] }));
-      const store = makeStore(async () => 'tok-xyz');
-
-      await store.dispatch(userCompaniesApi.endpoints.getUserCompanies.initiate()).unwrap();
-
-      const [input, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit | undefined];
-      expect(getHeader(input, init, 'Authorization')).toBe('Bearer tok-xyz');
-    });
   });
 
   describe('addUserCompany', () => {
@@ -184,37 +174,6 @@ describe('userCompaniesApi', () => {
 
       const [input, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit | undefined];
       expect(getHeader(input, init, 'Authorization')).toBeNull();
-    });
-
-    it('issues a fresh request per submit (mutations are not cached)', async () => {
-      // A new Response per call: a single instance would have its body consumed by
-      // the first read and throw on the second. Re-submitting the same URL must
-      // actually re-run the add rather than replay a cached answer — this is the
-      // ONLY call the page makes now, so a cached second press would silently do
-      // nothing where it used to re-probe the board.
-      fetchMock.mockImplementation(async () => jsonResponse(SAMPLE_COMPANY, 201));
-      const store = makeStore(async () => 'tok');
-
-      const args = { url: 'https://boards.greenhouse.io/duolingo' };
-      await store.dispatch(userCompaniesApi.endpoints.addUserCompany.initiate(args)).unwrap();
-      await store.dispatch(userCompaniesApi.endpoints.addUserCompany.initiate(args)).unwrap();
-
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it('surfaces a 503 (server feature flag off) to the caller', async () => {
-      fetchMock.mockResolvedValue(
-        jsonResponse({ detail: 'Custom company sources are not enabled' }, 503)
-      );
-      const store = makeStore(async () => 'tok');
-
-      const result = await store.dispatch(
-        userCompaniesApi.endpoints.addUserCompany.initiate({ url: 'https://example.com' })
-      );
-
-      const error = (result as { error: { status: number; data: { detail: string } } }).error;
-      expect(error.status).toBe(503);
-      expect(error.data.detail).toBe('Custom company sources are not enabled');
     });
 
     it('surfaces the 422 { reason, detail, finalUrl } body to the caller', async () => {

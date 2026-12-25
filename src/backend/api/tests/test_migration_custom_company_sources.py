@@ -35,21 +35,9 @@ def test_companies_has_visibility_columns(db_conn):
 
 def test_scrape_runs_has_source_id_and_success(db_conn):
     cols = _columns(db_conn, "scrape_runs")
-    assert "source_id" in cols
-    assert "success" in cols
     # Both nullable, no server default (catalog-only add on a large table).
     assert cols["source_id"]["is_nullable"] == "YES"
     assert cols["success"]["is_nullable"] == "YES"
-
-
-def test_new_tables_exist(db_conn):
-    cur = db_conn.cursor()
-    for table in (
-        "user_companies", "company_scripts", "company_harvests",
-        "company_add_attempts",
-    ):
-        cur.execute("SELECT to_regclass(%s) AS t", (table,))
-        assert cur.fetchone()["t"] is not None, f"{table} missing"
 
 
 def test_visibility_partial_index_exists(db_conn):

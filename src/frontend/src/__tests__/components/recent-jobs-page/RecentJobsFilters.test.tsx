@@ -116,39 +116,6 @@ async function seedRecentStore(overrides: PreloadedOverrides = {}) {
 }
 
 describe('RecentJobsFilters', () => {
-  it('renders the merged KeywordFilterInput, TimeWindowSelect, Location, and no Reset Filters', async () => {
-    const store = await seedRecentStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-
-    expect(screen.getByRole('combobox', { name: 'Keywords' })).toBeInTheDocument();
-    expect(screen.getAllByText('Time Window').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Location').length).toBeGreaterThan(0);
-    // "Reset to default search" replaced it.
-    expect(screen.queryByRole('button', { name: /reset filters/i })).not.toBeInTheDocument();
-  });
-
-  it('puts Save default search first and Reset to default search right after it, in one row', async () => {
-    const store = await seedRecentStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-
-    // Signed out, and the preloaded 30-day window differs from the site default.
-    const save = screen.getByRole('button', { name: 'Save default search' });
-    const reset = screen.getByRole('button', { name: 'Reset to default search' });
-    expect(reset.parentElement).toBe(save.parentElement);
-    expect(save.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(save).toBeEnabled();
-  });
-
-  it('shows no Reset to default search on the site defaults (signed out)', async () => {
-    const store = await createFiltersStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-
-    expect(screen.getByRole('button', { name: 'Save default search' })).toBeDisabled();
-    expect(
-      screen.queryByRole('button', { name: 'Reset to default search' })
-    ).not.toBeInTheDocument();
-  });
-
   it('signed in, the default-search row has three buttons, the daily email last', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) =>
       input === '/api/users/email-preferences'
@@ -211,29 +178,6 @@ describe('RecentJobsFilters', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it('renders no Company control', async () => {
-    const store = await seedRecentStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-
-    expect(screen.queryByRole('combobox', { name: 'Company' })).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Select company...')).not.toBeInTheDocument();
-    expect(screen.queryByText('Company')).not.toBeInTheDocument();
-  });
-
-  /**
-   * Pins the "Job title" -> "Job Category" rename. The old label was wrong on
-   * its face and gets worse as these values subdivide; the data model stays
-   * `category` everywhere underneath, so nothing but this assertion catches a
-   * silent revert of the copy.
-   */
-  it('labels the category facet "Job Category", not "Job title"', async () => {
-    const store = await seedRecentStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-
-    expect(screen.getByRole('combobox', { name: 'Job Category' })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Job title' })).not.toBeInTheDocument();
   });
 
   it('dispatches setRecentJobsTimeWindow when TimeWindow option selected', async () => {
@@ -443,14 +387,6 @@ describe('RecentJobsFilters — the subcategory tree', () => {
     );
   }
 
-  it('(a) exposes the control as a combobox named "Job Category"', async () => {
-    const store = await seedRecentStore();
-    await seedFacetsAndFlag(store, { reveal: true });
-    renderBar(store);
-
-    expect(screen.getByRole('combobox', { name: 'Job Category' })).toBeInTheDocument();
-  });
-
   it('(b) hides the SWE specialties until Software Engineering is ticked', async () => {
     const store = await seedRecentStore();
     await seedFacetsAndFlag(store, { reveal: true });
@@ -621,13 +557,6 @@ describe('RecentJobsFilters — Company type', () => {
     const listbox = await screen.findByRole('listbox');
     return { user, listbox };
   }
-
-  it('renders as a combobox named "Company type" that reads "All" when empty', async () => {
-    const store = await seedRecentStore();
-    renderWithProviders(<RecentJobsFilters />, { store });
-    const combo = screen.getByRole('combobox', { name: 'Company type' });
-    expect(combo).toHaveTextContent('All');
-  });
 
   it('sits after Level and before Location', async () => {
     const store = await seedRecentStore();

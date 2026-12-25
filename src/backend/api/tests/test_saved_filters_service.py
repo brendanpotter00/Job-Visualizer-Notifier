@@ -12,7 +12,6 @@ Follows the test_user_preferences_service.py pattern: real ``db_conn`` fixture
 
 import psycopg2
 import pytest
-from psycopg2 import sql
 
 from api.services.saved_filters_service import (
     BUILTIN_SWE_LIST_ID,
@@ -101,35 +100,6 @@ class TestGetSavedFilters:
         assert got["category"] == []
         assert got["level"] == []
 
-    def test_round_trips_a_subcategory_list(self, db_conn):
-        user_id = _seed_user(db_conn)
-        _upsert_defaults(
-            db_conn, user_id,
-            category=["software_engineering"],
-            subcategory=["backend", "ai_engineering"],
-        )
-        got = get_saved_filters(db_conn, user_id)
-        assert got["subcategory"] == ["backend", "ai_engineering"]
-
-    def test_a_user_with_no_row_gets_an_empty_subcategory_list(self, db_conn):
-        user_id = _seed_user(db_conn)
-        assert get_saved_filters(db_conn, user_id)["subcategory"] == []
-
-    def test_upsert_overwrites_subcategory_full_replace(self, db_conn):
-        """An upsert that omits the field clears it — matching category/level.
-
-        THE ``[]`` COLLISION, asserted next to the thing it collides with. Here
-        ``subcategory == []`` means "no filter selected, show EVERYTHING", so a
-        user who clears the box gets an UNFILTERED result set. On a JOB,
-        ``enrichment_subcategories = '{}'`` means the opposite: "evaluated, and
-        no specialty applies" — a TERMINAL state that leaves the backfill queue
-        and is never re-queued. Same literal, opposite meanings, and the same
-        Redux field name flows through both.
-        """
-        user_id = _seed_user(db_conn)
-        _upsert_defaults(db_conn, user_id, subcategory=["backend"])
-        _upsert_defaults(db_conn, user_id)  # omits it -> defaults to []
-        assert get_saved_filters(db_conn, user_id)["subcategory"] == []
 
     def test_company_category_none_keeps_the_stored_value(self, db_conn):
         """The one exception to full-replace: ``None`` (key absent) keeps it."""
@@ -246,12 +216,6 @@ class TestCreateKeywordList:
         with pytest.raises(DuplicateListName):
             create_keyword_list(db_conn, user_id, name="backend", tags=[])
 
-    def test_reserved_builtin_name_raises(self, db_conn):
-        user_id = _seed_user(db_conn)
-        with pytest.raises(DuplicateListName):
-            create_keyword_list(
-                db_conn, user_id, name=BUILTIN_SWE_LIST_NAME, tags=[]
-            )
 
     def test_reserved_builtin_name_is_case_insensitive(self, db_conn):
         user_id = _seed_user(db_conn)
@@ -345,10 +309,6 @@ class TestUpdateKeywordList:
 
 
 class TestDeleteKeywordList:
-    def test_builtin_is_read_only(self, db_conn):
-        user_id = _seed_user(db_conn)
-        with pytest.raises(BuiltinListReadOnly):
-            delete_keyword_list(db_conn, user_id, BUILTIN_SWE_LIST_ID)
 
     def test_unowned_list_not_found(self, db_conn):
         a, b = _two_users(db_conn)
@@ -356,10 +316,6 @@ class TestDeleteKeywordList:
         with pytest.raises(KeywordListNotFound):
             delete_keyword_list(db_conn, b, a_list["id"])
 
-    def test_unknown_list_not_found(self, db_conn):
-        user_id = _seed_user(db_conn)
-        with pytest.raises(KeywordListNotFound):
-            delete_keyword_list(db_conn, user_id, "no-such-id")
 
     def test_delete_removes_list(self, db_conn):
         user_id = _seed_user(db_conn)

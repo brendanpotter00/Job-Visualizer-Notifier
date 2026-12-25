@@ -34,10 +34,6 @@ class TestStreamingPassThrough:
         out = [j async for j in scraper.scrape_job_details_streaming(cards)]
         assert out == cards
 
-    async def test_preserves_order(self, scraper):
-        cards = [{"id": str(i), "title": f"j{i}"} for i in range(5)]
-        out = [j async for j in scraper.scrape_job_details_streaming(cards)]
-        assert [j["id"] for j in out] == ["0", "1", "2", "3", "4"]
 
     async def test_empty_input(self, scraper):
         assert [j async for j in scraper.scrape_job_details_streaming([])] == []

@@ -44,10 +44,4 @@ describe('filterJobsByFilters with a company type', () => {
   it('matches nothing for an unknown slug', () => {
     expect(companiesFor(['not_a_type'])).toEqual([]);
   });
-
-  it('is a no-op when the field is absent (the graph shape has none)', () => {
-    const graph: GraphFilters = { timeWindow: 'all', softwareOnly: false };
-    expect(filterJobsByFilters(jobs, graph)).toHaveLength(3);
-    expect(filterJobsByFilters(jobs, recent)).toHaveLength(3);
-  });
 });

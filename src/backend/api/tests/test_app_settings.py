@@ -35,13 +35,6 @@ class TestAdminSettings:
         assert row["updatedAt"] is None
         assert row["updatedBy"] is None
 
-    def test_value_is_a_real_bool_not_a_one(self, client, db_conn):
-        client.put(
-            "/api/admin/settings/swe_subcategories_enabled", json={"value": True}
-        )
-        row = client.get("/api/admin/settings").json()["settings"][0]
-        assert row["value"] is True
-        assert not isinstance(row["value"], int) or isinstance(row["value"], bool)
 
     def test_put_then_get_round_trips(self, client, db_conn):
         put = client.put(

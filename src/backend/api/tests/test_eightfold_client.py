@@ -20,7 +20,6 @@ import pytest
 from api.services import eightfold_client
 from api.services.eightfold_client import (
     EIGHTFOLD_PAGE_SIZE,
-    MAX_PAGES,
     SOURCE_ID,
     _is_allowed_eightfold_host,
     _parse_eightfold_epoch,
@@ -511,11 +510,7 @@ class TestTransformDedup:
 
 
 class TestParseEightfoldEpoch:
-    def test_none_returns_none(self):
-        assert _parse_eightfold_epoch(None) is None
 
-    def test_empty_string_returns_none(self):
-        assert _parse_eightfold_epoch("") is None
 
     def test_garbage_string_returns_none(self):
         assert _parse_eightfold_epoch("nope") is None

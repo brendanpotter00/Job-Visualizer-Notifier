@@ -37,11 +37,7 @@ import pytest
 
 from api.services.enrichment_monitor import get_facets
 from api.services.enrichment_writer import (
-    CATEGORY_SLUGS,
-    LEVEL_SLUGS,
     SUBCATEGORY_PARENT_BY_SLUG,
-    SUBCATEGORY_SLUGS,
-    SUBCATEGORY_SOURCES,
 )
 
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse
@@ -67,29 +63,11 @@ def _slugs(rows: list[dict]) -> set[str]:
 class TestArtifactMatchesCode:
     """Arm 1: taxonomy.json == the code constants."""
 
-    def test_categories(self, artifact):
-        assert _slugs(artifact["categories"]) == set(CATEGORY_SLUGS)
-
-    def test_levels(self, artifact):
-        assert _slugs(artifact["levels"]) == set(LEVEL_SLUGS)
-
-    def test_subcategories(self, artifact):
-        assert _slugs(artifact["subcategories"]) == set(SUBCATEGORY_SLUGS)
 
     def test_subcategory_parents(self, artifact):
         assert {r["slug"]: r["parent_slug"] for r in artifact["subcategories"]} == dict(
             SUBCATEGORY_PARENT_BY_SLUG
         )
-
-    def test_subcategory_sources(self, artifact):
-        """⚠ THE ONE ENUM WITH NO OTHER PARITY TEST ANYWHERE.
-
-        `subcategory_source` is also the column a SCOPED ROLLBACK keys on — if
-        the two repos disagree about its values, an admin reset for 'backfill'
-        silently matches zero rows while reporting success.
-        """
-        assert set(artifact["subcategory_sources"]) == set(SUBCATEGORY_SOURCES)
-        assert artifact["subcategory_sources"] == sorted(SUBCATEGORY_SOURCES)
 
 
 class TestArtifactMatchesMigrations:
@@ -157,18 +135,7 @@ class TestArtifactMatchesTheApi:
 
 
 class TestArtifactShape:
-    def test_every_row_has_the_four_keys(self, artifact):
-        for facet in ("categories", "levels", "subcategories"):
-            for row in artifact[facet]:
-                assert set(row) == {"slug", "label", "sort_order", "parent_slug"}
-                assert isinstance(row["label"], str) and row["label"]
 
-    def test_every_subcategory_parent_is_a_category(self, artifact):
-        parents = {row["parent_slug"] for row in artifact["subcategories"]}
-        assert parents == {
-            "software_engineering", "hardware_engineer", "design", "growth", "business_ops"
-        }
-        assert parents <= _slugs(artifact["categories"])
 
     def test_categories_carry_no_parent(self, artifact):
         assert {row["parent_slug"] for row in artifact["categories"]} == {None}

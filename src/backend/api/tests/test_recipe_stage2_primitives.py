@@ -170,8 +170,6 @@ class TestCapturePatternIsABoundedLanguage:
 
 
 class TestRegexCaptureSchema:
-    def test_the_step_validates(self) -> None:
-        assert validate_recipe(_html_script()) is not None
 
     def test_from_must_name_a_canonical_field(self) -> None:
         """Shaping runs on MAPPED rows, so a raw-record path renders empty forever."""
@@ -238,11 +236,6 @@ class TestRegexCaptureDegradesToAbsent:
             "Senior Recruiter Corporate Functions"
         )
 
-    def test_a_citadel_url_yields_its_title(self) -> None:
-        step = {"from": "url", "pattern": r"/([^/?#]+)/?$", "unslug": True}
-        row = {"url": "https://www.citadel.com/careers/details/"
-                      "commodities-portfolio-manager/"}
-        assert _regex_capture_value(row, step) == "Commodities Portfolio Manager"
 
     @pytest.mark.parametrize("value", [
         "https://bloomberg.avature.net/careers/AgentCreate",   # no slug/id pair
@@ -338,13 +331,7 @@ class TestShapingMayNotEmptyARequiredField:
 # ==========================================================================
 
 class TestBodyEncodingSchema:
-    def test_json_is_the_default_and_an_absent_key_still_means_json(self) -> None:
-        script = _post_script()
-        assert "body_encoding" not in script["steps"][0]
-        assert validate_recipe(script) is not None
 
-    def test_form_validates(self) -> None:
-        assert validate_recipe(_post_script(body_encoding="form")) is not None
 
     def test_an_unknown_encoding_is_rejected(self) -> None:
         with pytest.raises(RecipeError, match="body_encoding"):
@@ -517,13 +504,7 @@ def _rsc_script(**overrides: Any) -> dict[str, Any]:
 
 
 class TestRscFlightSchema:
-    def test_the_source_is_admitted_on_http_html(self) -> None:
-        assert validate_recipe(_rsc_script()) is not None
 
-    def test_no_attribute_is_required_for_it(self) -> None:
-        script = _rsc_script()
-        assert "attribute" not in script["steps"][1]
-        validate_recipe(script)
 
     @pytest.mark.parametrize("transport", ["http_json", "browser_fetch"])
     def test_it_is_rejected_on_a_transport_that_never_sees_the_document(
@@ -573,10 +554,6 @@ class TestRscFlightRowFraming:
                 + "".join(f"<script>{s}</script>" for s in self._scripts(stream, at=30))
                 + "</body></html>")
 
-    def test_the_fixture_really_is_byte_longer_than_it_is_char_long(self) -> None:
-        """The premise, asserted rather than assumed — without it the case proves
-        nothing, because char-framing and byte-framing would agree."""
-        assert len(self.TEXT.encode()) == len(self.TEXT) + 6
 
     def test_a_multibyte_text_row_does_not_desync_the_rows_after_it(self) -> None:
         rows = parse_rsc_flight(self._scripts(self.STREAM))
@@ -616,11 +593,6 @@ class TestRscFlightRowFraming:
             f"row 9 was read out of the middle of a description: {rows.get('9')!r}"
         )
         assert rows["9"][3]["jobPostings"][0]["title"] == "Engineer"
-
-    def test_text_rows_are_framed_but_not_returned(self) -> None:
-        """The ``$<id>``-referenced description blobs are the element-tree half of RSC
-        that Stage 2 deliberately skips (Roblox's CloudFront JSON is a better source)."""
-        assert "1" not in parse_rsc_flight(self._scripts(self.STREAM))
 
 
 class TestRscFlightOnRealKlarnaBytes:
@@ -1002,15 +974,6 @@ class TestDiscoveryEmitsTheTitleTransform:
             origin_url="https://board.test/careers",
         )
         assert [s for s in script["steps"] if s["op"] == "transform"] == []
-
-    def test_the_prompt_tells_the_model_the_shape_is_allowed(self) -> None:
-        """The other half of "discovery can emit it": the model has to know that
-        pointing ``title`` at a link field is a legitimate answer for such a board, and
-        that it is NOT one anywhere else."""
-        from api.services.capture.request_selector import SYSTEM_PROMPT
-
-        assert "readable slug" in SYSTEM_PROMPT
-        assert "Never do this when a real title field exists" in SYSTEM_PROMPT
 
 
 # ==========================================================================

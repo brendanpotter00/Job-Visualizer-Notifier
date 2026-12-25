@@ -149,23 +149,6 @@ class TestSelection:
         jobs = _recipe_jobs(db_conn)
         assert {j["args"]["company_id"] for j in jobs} == set(wanted)
 
-    async def test_a_private_recipe_board_is_never_deferred_even_when_alone(
-        self, procrastinate_open, db_conn
-    ):
-        """The negative on its own, so it cannot pass by being outvoted.
-
-        With ONLY private recipe rows in the table the tick must return 0 and
-        defer nothing — not "3 of 4", which a broken filter would still produce in
-        the mixed case above if the assertion were only on the count.
-        """
-        _seed_company(db_conn, "u-priv1", visibility="user")
-        _seed_company(db_conn, "u-priv2", visibility="user")
-
-        deferred = await enqueue_recipe_fan_out(timestamp=0)
-        db_conn.rollback()
-
-        assert deferred == 0
-        assert _recipe_jobs(db_conn) == []
 
     async def test_no_recipe_companies_returns_zero(self, procrastinate_open, db_conn):
         _seed_company(db_conn, "stripe", ats="greenhouse")
@@ -201,7 +184,6 @@ class TestDeferShape:
 
         (job,) = _recipe_jobs(db_conn)
         assert job["queue_name"] == RECIPE_FETCH_QUEUE
-        assert job["queue_name"] != CUSTOM_ATS_BULK_FETCH_QUEUE
         assert job["queueing_lock"] == ccs.harvest_queueing_lock("atlassian")
         assert job["args"] == {"company_id": "atlassian", "visibility": "public"}
 

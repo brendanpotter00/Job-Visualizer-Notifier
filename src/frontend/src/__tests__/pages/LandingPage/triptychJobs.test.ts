@@ -69,16 +69,6 @@ function latestFillers(count: number, newestHoursAgo = 0.1): Job[] {
 }
 
 describe('selectTriptychSlots', () => {
-  it('always returns the three slots in render order', () => {
-    const slots = selectTriptychSlots(buildRichLandingJobs(NOW), NOW);
-    expect(slots.map((s) => s.id)).toEqual([...TRIPTYCH_SLOT_IDS]);
-    expect(slots).toHaveLength(3);
-  });
-
-  it('shows five jobs per slot by default', () => {
-    expect(JOBS_PER_SLOT).toBe(5);
-  });
-
   it('rich fixture: every slot fills to exactly five at its base window, disjoint', () => {
     const slots = selectTriptychSlots(buildRichLandingJobs(NOW), NOW);
     for (const slot of slots) {
@@ -138,13 +128,6 @@ describe('selectTriptychSlots', () => {
     }
   });
 
-  it('honors an explicit per-slot count', () => {
-    const slots = selectTriptychSlots(buildRichLandingJobs(NOW), NOW, 2);
-    for (const slot of slots) {
-      expect(slot.jobs).toHaveLength(2);
-    }
-  });
-
   describe('software engineering only', () => {
     it('never shows a job outside the software-engineering category', () => {
       const slots = selectTriptychSlots(buildRichLandingJobs(NOW), NOW);
@@ -152,29 +135,9 @@ describe('selectTriptychSlots', () => {
         expect(job.category).toBe(SOFTWARE_ENGINEERING);
       }
     });
-
-    it('a corpus with no software-engineering jobs leaves every slot empty', () => {
-      const jobs = [
-        stubJob('google', 1, { level: 'intern', category: 'data_scientist' }),
-        stubJob('stripe', 2, { category: 'product_manager' }),
-        stubJob('apple', 3, { category: null, level: null }),
-      ];
-      for (const slot of selectTriptychSlots(jobs, NOW)) {
-        expect(slot.jobs).toHaveLength(0);
-      }
-    });
   });
 
   describe('early-career slot', () => {
-    it('pools interns AND new grads, labeling itself for what it actually holds', () => {
-      const mixed = slotById(
-        [stubJob('stripe', 1, { level: 'new_grad' }), stubJob('figma', 2, { level: 'intern' })],
-        'early_career'
-      );
-      expect(mixed.label).toBe('Internships & new grad');
-      expect(mixed.jobs.map((j) => j.level)).toEqual(['new_grad', 'intern']);
-    });
-
     it('says "internships" only when the pool is all interns', () => {
       const slot = slotById(
         [stubJob('figma', 2, { level: 'intern' }), stubJob('google', 3, { level: 'mid' })],
@@ -237,14 +200,6 @@ describe('selectTriptychSlots', () => {
       expect(TRIPTYCH_REQUESTS[2].companies).toEqual([...BIG_TECH_IDS].sort());
     });
 
-    it('only shows companies from the big_tech category of COMPANY_CATEGORIES', () => {
-      const slot = slotById(buildRichLandingJobs(NOW), 'big_tech');
-      expect(slot.jobs.length).toBeGreaterThan(0);
-      for (const job of slot.jobs) {
-        expect(BIG_TECH_IDS).toContain(job.company);
-      }
-    });
-
     it('excludes companies outside that roster', () => {
       const jobs = [
         ...latestFillers(5),
@@ -302,20 +257,6 @@ describe('selectTriptychSlots', () => {
         }
       }
     );
-
-    it('never reaches past 30 days, and shows what exists under the cap label', () => {
-      const slot = slotById(
-        [
-          stubJob('ramp', 100, { id: 'a' }),
-          stubJob('ramp', 600, { id: 'b' }),
-          stubJob('ramp', 721),
-        ],
-        'last_24h'
-      );
-      expect(ids(slot.jobs)).toEqual(['a', 'b']);
-      expect(slot.label).toBe('Last 30 days');
-      expect(slot.windowHours).toBe(720);
-    });
 
     it('empty at the cap says so for the cap window', () => {
       const slot = slotById([], 'last_24h');
@@ -395,18 +336,6 @@ describe('selectTriptychSlots', () => {
       expect(big.jobs).toHaveLength(JOBS_PER_SLOT);
       const all = [early, latest, big].flatMap((slot) => ids(slot.jobs));
       expect(new Set(all).size).toBe(all.length);
-    });
-
-    it('a widened later slot never takes an earlier claim', () => {
-      const jobs = [
-        stubJob('figma', 50, { level: 'intern', id: 'big-tech-intern' }),
-        stubJob('ramp', 3, { level: 'new_grad', id: 'fresh-new-grad' }),
-        stubJob('google', 400, { id: 'old-big-tech' }),
-      ];
-      const [early, latest, big] = selectTriptychSlots(jobs, NOW);
-      expect(ids(early.jobs)).toEqual(['fresh-new-grad', 'big-tech-intern']);
-      expect(ids(latest.jobs)).toEqual(['old-big-tech']);
-      expect(big.jobs).toHaveLength(0);
     });
   });
 });

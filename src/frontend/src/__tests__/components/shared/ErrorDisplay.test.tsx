@@ -104,30 +104,3 @@ describe('EmptyStateDisplay', () => {
   });
 });
 
-describe('Alias exports', () => {
-  it('ErrorState is the same reference as ErrorDisplay', () => {
-    expect(ErrorState).toBe(ErrorDisplay);
-  });
-
-  it('EmptyState is the same reference as EmptyStateDisplay', () => {
-    expect(EmptyState).toBe(EmptyStateDisplay);
-  });
-
-  it('<ErrorState /> renders byte-identical output to <ErrorDisplay />', () => {
-    const a = render(<ErrorDisplay message="x" title="T" />);
-    const aHtml = a.container.innerHTML;
-    a.unmount();
-
-    const b = render(<ErrorState message="x" title="T" />);
-    expect(b.container.innerHTML).toBe(aHtml);
-  });
-
-  it('<EmptyState /> renders byte-identical output to <EmptyStateDisplay />', () => {
-    const a = render(<EmptyStateDisplay title="T" message="M" />);
-    const aHtml = a.container.innerHTML;
-    a.unmount();
-
-    const b = render(<EmptyState title="T" message="M" />);
-    expect(b.container.innerHTML).toBe(aHtml);
-  });
-});

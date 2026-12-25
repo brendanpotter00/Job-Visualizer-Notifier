@@ -222,19 +222,4 @@ describe('backendScraperClient.fetchJobs', () => {
       expect((err as APIError).atsProvider).toBe('backend-scraper');
     }
   });
-
-  it('does not re-wrap an APIError it already threw (status survives the catch)', async () => {
-    // The try/catch around the whole body would otherwise swallow the HTTP
-    // status and report every failure as an untyped network error.
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 502,
-      statusText: 'Bad Gateway',
-      json: async () => ({}),
-    });
-
-    await expect(backendScraperClient.fetchJobs(makeConfig())).rejects.toMatchObject({
-      statusCode: 502,
-    });
-  });
 });

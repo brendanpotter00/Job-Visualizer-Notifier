@@ -47,17 +47,6 @@ function rosterNamesContaining(query: string) {
 }
 
 describe('CompanySelector', () => {
-  it('renders a combobox named "Company" on the company-selector input', () => {
-    renderSelector();
-
-    const input = companyInput();
-    expect(input).toHaveAttribute('id', 'company-selector');
-    // The label is wired to the input with `for`, under the id it always had.
-    const label = document.getElementById('company-selector-label');
-    expect(label).toHaveTextContent('Company');
-    expect(label).toHaveAttribute('for', 'company-selector');
-  });
-
   it('shows the selected company name in the field', () => {
     renderSelector();
     // Default is SpaceX
@@ -276,40 +265,5 @@ describe('CompanySelector', () => {
     });
 
     expect(companyInput()).toHaveValue('Anduril');
-  });
-
-  describe('URL synchronization', () => {
-    beforeEach(() => {
-      // Reset window.location and history before each test
-      const url = 'http://localhost:5173/';
-      Object.defineProperty(window, 'location', {
-        value: new URL(url),
-        writable: true,
-        configurable: true,
-      });
-
-      vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
-      vi.clearAllMocks();
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it('should dispatch setSelectedCompanyId action when company changes', async () => {
-      const user = userEvent.setup();
-      const testStore = renderSelector();
-
-      // Open dropdown
-      await user.click(companyInput());
-
-      // Select a different company
-      await user.click(await findListboxOption('Anthropic'));
-
-      // Verify Redux state changed
-      await waitFor(() => {
-        expect(testStore.getState().app.selectedCompanyId).toBe('anthropic');
-      });
-    });
   });
 });

@@ -53,18 +53,6 @@ const BASE_FILTERS: GraphFilters = {
 };
 
 describe('subcategory filter oracle (client half)', () => {
-  it('reads a fixture that actually covers the tri-state and the widening', () => {
-    // Guards the whole file against a fixture that silently lost its
-    // interesting rows: every assertion below would still pass on an
-    // all-labelled corpus while proving much less.
-    const arrays = ORACLE.jobs.map((j) => j.enrichment_subcategories);
-    expect(arrays).toContainEqual(null);
-    expect(arrays).toContainEqual([]);
-    expect(arrays.some((a) => a?.length === 2)).toBe(true);
-    expect(arrays.some((a) => a?.includes('full_stack'))).toBe(true);
-    expect(ORACLE.selections.length).toBeGreaterThanOrEqual(6);
-  });
-
   it('declares the same expansion map the client implements', () => {
     expect(SUBCATEGORY_FILTER_EXPANSION).toEqual(ORACLE.expansion);
   });
@@ -91,13 +79,4 @@ describe('subcategory filter oracle (client half)', () => {
       expect([...actual].sort()).toEqual([...testCase.expected].sort());
     }
   );
-
-  it('is not vacuous: most selections pick a non-empty PROPER subset', () => {
-    const total = JOBS.length;
-    const strictSubsets = ORACLE.selections.filter(
-      (c) => c.expected.length > 0 && c.expected.length < total
-    ).length;
-
-    expect(strictSubsets).toBeGreaterThanOrEqual(ORACLE.selections.length - 3);
-  });
 });

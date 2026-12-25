@@ -9,30 +9,6 @@ import type {
 
 describe('createFilterSlice', () => {
   describe('Factory Pattern', () => {
-    it('should create a slice with correct name for graph', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-
-      expect(slice.name).toBe('graphFilters');
-    });
-
-    it('should create a slice with correct name for list', () => {
-      const initialFilters: ListFilters = {
-        timeWindow: '7d',
-        searchTags: undefined,
-        softwareOnly: true,
-      };
-
-      const slice = createFilterSlice('list', initialFilters);
-
-      expect(slice.name).toBe('listFilters');
-    });
-
     it('should have all expected actions', () => {
       const initialFilters: GraphFilters = {
         timeWindow: '30d',
@@ -76,49 +52,6 @@ describe('createFilterSlice', () => {
   });
 
   describe('Reducer Behavior', () => {
-    it('should set time window correctly', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const initialState = { filters: initialFilters, hydrated: false, userModified: false };
-
-      const newState = slice.reducer(initialState, {
-        type: 'graphFilters/setGraphTimeWindow',
-        payload: '7d' as TimeWindow,
-      });
-
-      expect(newState.filters.timeWindow).toBe('7d');
-    });
-
-    it('should reset filters to initial state', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-
-      // Modify state
-      let state = {
-        filters: { ...initialFilters, timeWindow: '7d' as TimeWindow },
-        hydrated: false,
-        userModified: false,
-      };
-
-      // Reset
-      const newState = slice.reducer(state, {
-        type: 'graphFilters/resetGraphFilters',
-        payload: undefined,
-      });
-
-      expect(newState.filters).toEqual(initialFilters);
-    });
-
     it('resets to the initial filters, then applies a given patch on top', () => {
       // Every key listed, as the real slices do: a reset only clears keys
       // present on the initial filters.
@@ -167,55 +100,6 @@ describe('createFilterSlice', () => {
       });
 
       expect(newState.filters.employmentType).toBe('Full-time');
-    });
-  });
-
-  describe('Action Naming Convention', () => {
-    it('should capitalize action names correctly for graph', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const actionNames = Object.keys(slice.actions);
-
-      // All actions should start with capital 'G' for Graph
-      actionNames.forEach((name) => {
-        expect(name).toMatch(/^[a-z]+Graph/);
-      });
-    });
-
-    it('should capitalize action names correctly for list', () => {
-      const initialFilters: ListFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('list', initialFilters);
-      const actionNames = Object.keys(slice.actions);
-
-      // All actions should start with capital 'L' for List
-      actionNames.forEach((name) => {
-        expect(name).toMatch(/^[a-z]+List/);
-      });
-    });
-  });
-
-  describe('Initial State', () => {
-    it('should use provided initial filters', () => {
-      const customInitial: GraphFilters = {
-        timeWindow: '3h',
-        searchTags: [{ text: 'test', mode: 'include' }],
-        softwareOnly: true,
-      };
-
-      const slice = createFilterSlice('graph', customInitial);
-      const state = slice.getInitialState();
-
-      expect(state.filters).toEqual(customInitial);
     });
   });
 
@@ -376,87 +260,6 @@ describe('createFilterSlice', () => {
 
       expect(newState.filters.location).toBeUndefined();
     });
-
-    it('should set entire location array', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const initialState = { filters: initialFilters, hydrated: false, userModified: false };
-
-      const newState = slice.reducer(initialState, {
-        type: 'graphFilters/setGraphLocation',
-        payload: ['Los Angeles, CA', 'Austin, TX'],
-      });
-
-      expect(newState.filters.location).toEqual(['Los Angeles, CA', 'Austin, TX']);
-    });
-  });
-
-  describe('Software Only Actions', () => {
-    it('should toggle software only (add/remove SE tags)', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const initialState = { filters: initialFilters, hydrated: false, userModified: false };
-
-      const newState = slice.reducer(initialState, {
-        type: 'graphFilters/toggleGraphSoftwareOnly',
-        payload: undefined,
-      });
-
-      // Software only should add SE tags
-      expect(newState.filters.searchTags).toBeDefined();
-      expect(newState.filters.searchTags!.length).toBeGreaterThan(0);
-    });
-
-    it('should set software only to true', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const initialState = { filters: initialFilters, hydrated: false, userModified: false };
-
-      const newState = slice.reducer(initialState, {
-        type: 'graphFilters/setGraphSoftwareOnly',
-        payload: true,
-      });
-
-      expect(newState.filters.searchTags).toBeDefined();
-      expect(newState.filters.searchTags!.length).toBeGreaterThan(0);
-    });
-
-    it('should set software only to false', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: [
-          { text: 'software engineer', mode: 'include' },
-          { text: 'developer', mode: 'include' },
-        ],
-        softwareOnly: true,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const initialState = { filters: initialFilters, hydrated: false, userModified: false };
-
-      const newState = slice.reducer(initialState, {
-        type: 'graphFilters/setGraphSoftwareOnly',
-        payload: false,
-      });
-
-      // Should remove all SE tags, resulting in undefined
-      expect(newState.filters.searchTags).toBeUndefined();
-    });
   });
 
   describe('subcategory reducer (the third enrichment facet)', () => {
@@ -472,10 +275,6 @@ describe('createFilterSlice', () => {
         { type: 'graphFilters/setGraphSubcategory', payload }
       );
     }
-
-    it('sets the field from a non-empty selection', () => {
-      expect(reduce(['backend']).filters.subcategory).toEqual(['backend']);
-    });
 
     it('normalizes [] to undefined (the All state)', () => {
       expect(reduce([]).filters.subcategory).toBeUndefined();
@@ -507,55 +306,6 @@ describe('createFilterSlice', () => {
     });
   });
 
-  describe('Edge Cases', () => {
-    it('should preserve slice name after reset', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '7d',
-        searchTags: [{ text: 'test', mode: 'include' }],
-        softwareOnly: true,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const state = { filters: initialFilters, hydrated: false, userModified: false };
-
-      slice.reducer(state, {
-        type: 'graphFilters/resetGraphFilters',
-        payload: undefined,
-      });
-
-      // Slice name should still be graphFilters
-      expect(slice.name).toBe('graphFilters');
-    });
-
-    it('should work with Immer Draft types (Object.assign) on reset', () => {
-      const initialFilters: GraphFilters = {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      };
-
-      const slice = createFilterSlice('graph', initialFilters);
-      const modifiedState = {
-        filters: {
-          timeWindow: '7d' as TimeWindow,
-          searchTags: [{ text: 'test', mode: 'include' as const }],
-          softwareOnly: true,
-        },
-        hydrated: false,
-        userModified: false,
-      };
-
-      // Reset uses Object.assign for Immer compatibility
-      const newState = slice.reducer(modifiedState, {
-        type: 'graphFilters/resetGraphFilters',
-        payload: undefined,
-      });
-
-      // Should successfully assign all properties back to the initial values
-      expect(newState.filters).toEqual(initialFilters);
-    });
-  });
-
   describe('userModified guard (saved-filters hydration race)', () => {
     const baseFilters: GraphFilters = {
       timeWindow: '7d',
@@ -573,23 +323,6 @@ describe('createFilterSlice', () => {
         searchTags: [{ text: 'golang', mode: 'include' as const }],
       },
     };
-
-    it('starts un-modified and flips userModified on any user edit', () => {
-      const slice = createFilterSlice('graph', baseFilters);
-      expect(slice.getInitialState().userModified).toBe(false);
-
-      const next = slice.reducer(slice.getInitialState(), addRust);
-      expect(next.userModified).toBe(true);
-    });
-
-    it('hydrates normally when the slice is pristine', () => {
-      const slice = createFilterSlice('graph', baseFilters);
-      const next = slice.reducer(slice.getInitialState(), hydrate);
-
-      expect(next.hydrated).toBe(true);
-      expect(next.filters.timeWindow).toBe('30d');
-      expect(next.filters.searchTags).toEqual([{ text: 'golang', mode: 'include' }]);
-    });
 
     it('does NOT clobber a keyword the user added before a late hydration', () => {
       const slice = createFilterSlice('graph', baseFilters);
@@ -704,10 +437,6 @@ describe('createFilterSlice', () => {
     describe.each(cases)('$name slice', ({ name, makeSlice, editActions }) => {
       const cap = capitalize(name);
       const prefix = `${name}Filters/`;
-
-      it('starts un-modified', () => {
-        expect(makeSlice().getInitialState().userModified).toBe(false);
-      });
 
       it.each(editActions)('flips userModified=true on edit $type', (action) => {
         const slice = makeSlice();

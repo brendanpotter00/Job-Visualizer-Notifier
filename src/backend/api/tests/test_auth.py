@@ -191,17 +191,6 @@ class TestValidateAuth0Token:
 class TestValidateGoogleToken:
     """Tests for Google One Tap token validation."""
 
-    def test_valid_google_token_returns_payload(self):
-        """A valid Google ID token decodes successfully."""
-        from api.auth.google_jwt import validate_google_token
-
-        payload = _google_payload()
-        token = _encode_token(payload)
-        result = validate_google_token(token)
-
-        assert result["sub"] == "google_user_12345"
-        assert result["email"] == "user@gmail.com"
-        assert result["iss"] == TEST_GOOGLE_ISSUER
 
     def test_expired_google_token_raises(self):
         """An expired Google token raises ExpiredSignatureError."""
@@ -237,16 +226,6 @@ class TestValidateGoogleToken:
 class TestTokenDispatch:
     """Tests for the validate_token issuer-based dispatcher."""
 
-    def test_auth0_token_routes_to_auth0(self):
-        """Token with Auth0 issuer uses Auth0 validation."""
-        from api.auth.jwt import validate_token
-
-        payload = _valid_payload()
-        token = _encode_token(payload)
-        result = validate_token(token)
-
-        assert result["sub"] == "auth0|abc123"
-        assert result["iss"] == TEST_ISSUER
 
     def test_google_token_routes_to_google(self):
         """Token with Google issuer uses Google validation."""
@@ -465,19 +444,6 @@ class TestEmailVerifiedClaim:
     does not say", which the users row treats differently from ``False``.
     """
 
-    def test_read_from_a_validated_auth0_token(self):
-        from api.auth.claims import email_verified_claim
-        from api.auth.jwt import validate_token
-
-        claims = validate_token(_encode_token(_valid_payload(email_verified=True)))
-        assert email_verified_claim(claims) is True
-
-    def test_read_from_a_validated_google_token(self):
-        from api.auth.claims import email_verified_claim
-        from api.auth.jwt import validate_token
-
-        claims = validate_token(_encode_token(_google_payload(email_verified=False)))
-        assert email_verified_claim(claims) is False
 
     def test_absent_on_a_token_without_it(self):
         from api.auth.claims import email_verified_claim

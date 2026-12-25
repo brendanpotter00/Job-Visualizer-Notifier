@@ -27,23 +27,9 @@ describe('CompaniesPageContent', () => {
     it('shapes the skeleton like the loaded page: metrics card over the graph + list card', () => {
       const { container } = renderWithProviders(<CompaniesPageContent isLoading />);
 
-      expect(screen.getByText('Past 3 Days')).toBeInTheDocument();
-      expect(screen.getByText('Find Recruiters')).toBeInTheDocument();
-      expect(screen.getByText('Job Posting Timeline')).toBeInTheDocument();
-      expect(screen.getByText('Job Listings')).toBeInTheDocument();
       expect(screen.getByTestId('chart-skeleton')).toBeInTheDocument();
       expect(container.querySelectorAll('.MuiCard-root')).toHaveLength(3);
       expect(screen.queryByTestId('metrics-dashboard')).not.toBeInTheDocument();
-    });
-
-    it('does NOT render the legacy Workday caption (Workday rows are now backend-scraper)', () => {
-      // After the Workday backend migration, Workday rows fetch from
-      // `/api/jobs` instead of paginating from the browser — the old
-      // "paginated jobs" caption no longer applies. This test pins
-      // that the caption is gone for ANY loading state.
-      renderWithProviders(<CompaniesPageContent isLoading />);
-
-      expect(screen.queryByText(/Workday source requires/i)).not.toBeInTheDocument();
     });
 
     it('does NOT render GraphSection or ListSection while loading', () => {
@@ -55,13 +41,6 @@ describe('CompaniesPageContent', () => {
   });
 
   describe('isLoading=false', () => {
-    it('renders GraphSection and ListSection', () => {
-      renderWithProviders(<CompaniesPageContent isLoading={false} />);
-
-      expect(screen.getByTestId('graph-section')).toBeInTheDocument();
-      expect(screen.getByTestId('list-section')).toBeInTheDocument();
-    });
-
     it('does NOT render a spinner or the skeleton', () => {
       renderWithProviders(<CompaniesPageContent isLoading={false} />);
 

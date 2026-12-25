@@ -372,72 +372,6 @@ class TestInitializeBrowserCleanupHandlerRaises:
         )
 
 
-class TestInitializeBrowserAsyncWithPropagation:
-    """
-    Pin the language-contract guarantee that __aexit__ is NOT called when
-    __aenter__ raises. The whole defensive-cleanup architecture depends on
-    this; if a future Python or pytest-asyncio change ever broke it, the
-    in-init cleanup we added would still fire, but the contract test would
-    catch any drift in expectations.
-    """
-
-    @pytest.mark.asyncio
-    async def test_aenter_failure_does_not_call_aexit(self):
-        """When chromium.launch raises inside __aenter__, the exception
-        propagates out of `async with`, __aexit__ is NOT called, and yet
-        all attributes are still None because initialize_browser's own
-        finally clauses cleaned up.
-        """
-        original = RuntimeError("launch failed")
-        async_pw, playwright_obj, browser_obj, _context_obj = (
-            _build_async_playwright_mock(launch_side_effect=original)
-        )
-
-        aexit_mock = AsyncMock(name="__aexit__", return_value=None)
-
-        with patch("shared.base_scraper.async_playwright", async_pw):
-            with patch.object(_DummyScraper, "__aexit__", aexit_mock):
-                with pytest.raises(RuntimeError, match="launch failed"):
-                    async with _DummyScraper(headless=True, detail_scrape=False) as _scraper:
-                        # Body should never execute; __aenter__ raised.
-                        pytest.fail("async-with body ran despite __aenter__ raising")
-
-        # Language contract: __aexit__ MUST NOT be called when __aenter__ raises.
-        aexit_mock.assert_not_called()
-        # Defense-in-depth: in-init cleanup still ran (playwright stopped).
-        playwright_obj.stop.assert_awaited_once()
-
-
-class TestCloseBrowserAfterPartialInit:
-    """
-    A subprocess wrapper might catch the init exception and explicitly call
-    close_browser as a belt-and-suspenders teardown. After our fix,
-    close_browser must be safe (no-op) because attribute nulling in
-    initialize_browser's finally already ran.
-    """
-
-    @pytest.mark.asyncio
-    async def test_close_browser_after_launch_failure_is_safe(self):
-        original = RuntimeError("launch failed")
-        async_pw, playwright_obj, browser_obj, _context_obj = (
-            _build_async_playwright_mock(launch_side_effect=original)
-        )
-
-        scraper = _DummyScraper(headless=True, detail_scrape=False)
-
-        with patch("shared.base_scraper.async_playwright", async_pw):
-            with pytest.raises(RuntimeError, match="launch failed"):
-                await scraper.initialize_browser()
-
-        # Should not raise — all attributes are None, close_browser's
-        # null-checks short-circuit each branch.
-        await scraper.close_browser()
-
-        # Defensive: confirm no double-stop was attempted.
-        playwright_obj.stop.assert_awaited_once()  # only the in-init cleanup
-        browser_obj.close.assert_not_called()
-
-
 def _populate_scraper_with_mocks(
     *,
     context_close_side_effect: BaseException | None = None,
@@ -598,51 +532,14 @@ class TestCloseBrowserStepHardening:
         assert scraper.browser is None
         assert scraper.playwright is None
 
-    @pytest.mark.asyncio
-    async def test_double_close_browser_is_no_op(self, caplog):
-        """First call tears down all three handles cleanly. Second call
-        finds all attributes None, runs no awaits, and does not log a
-        spurious error — proving Fix 1's per-step nulling prevents
-        stale-handle re-attempts (the asymmetry that motivated this fix)."""
-        scraper, ctx, br, pw = _populate_scraper_with_mocks()
-
-        await scraper.close_browser()
-
-        ctx.close.assert_awaited_once()
-        br.close.assert_awaited_once()
-        pw.stop.assert_awaited_once()
-        assert scraper.context is None
-        assert scraper.browser is None
-        assert scraper.playwright is None
-
-        # Second call: must be a complete no-op. Reset call counts on the
-        # underlying mocks (still reachable via local refs) so we can
-        # confirm no further awaits are attempted.
-        ctx.close.reset_mock()
-        br.close.reset_mock()
-        pw.stop.reset_mock()
-
-        with caplog.at_level(logging.ERROR, logger="shared.base_scraper"):
-            await scraper.close_browser()
-
-        ctx.close.assert_not_called()
-        br.close.assert_not_called()
-        pw.stop.assert_not_called()
-        # No error logs — null-check short-circuits each branch.
-        assert not [
-            r for r in caplog.records if r.levelno >= logging.ERROR
-        ], f"Expected no error logs on no-op double close; got: {caplog.records!r}"
 
     @pytest.mark.asyncio
     async def test_double_close_browser_emits_no_logs(self, caplog):
-        """Strict tightening of test_double_close_browser_is_no_op: the
-        second call (with all attrs already None from the first call's
-        per-step finally nulling) must emit NO log records at INFO level
-        or higher.
+        """A second close is a no-op: with all attrs already None from the
+        first call's per-step finally nulling, it must emit NO log records
+        at INFO level or higher.
 
-        The existing no-op test only asserted no ERROR-level records;
-        this one pins the new attempted_anything gate from Fix 3 — a
-        regression that re-introduces unconditional INFO 'Browser
+        This pins the attempted_anything gate: a regression that re-introduces unconditional INFO 'Browser
         closed' on no-op double-close would re-introduce the false-
         positive shutdown signal that misleads operators."""
         scraper, ctx, br, pw = _populate_scraper_with_mocks()

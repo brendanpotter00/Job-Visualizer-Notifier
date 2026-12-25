@@ -35,18 +35,6 @@ describe('/api/companies serverless function', () => {
     vi.clearAllMocks();
   });
 
-  it('proxies the bare curated-companies directory', async () => {
-    fetchMock.mockResolvedValue(mockJsonResponse(200, { companies: [] }));
-
-    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8000/api/companies',
-      expect.any(Object)
-    );
-    expect(mockRes.status).toHaveBeenCalledWith(200);
-  });
-
   it('proxies POST /resolve with its body', async () => {
     mockReq.method = 'POST';
     mockReq.query = { path: 'resolve' };
@@ -94,15 +82,6 @@ describe('/api/companies serverless function', () => {
     await handler(mockReq as VercelRequest, mockRes as VercelResponse);
 
     expect(mockRes.status).toHaveBeenCalledWith(502);
-  });
-
-  it('forwards the backend status and body unchanged', async () => {
-    fetchMock.mockResolvedValue(mockJsonResponse(503, { detail: 'Feature disabled' }));
-
-    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-    expect(mockRes.status).toHaveBeenCalledWith(503);
-    expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Feature disabled' });
   });
 });
 

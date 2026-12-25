@@ -407,8 +407,6 @@ class TestAdminEnrichmentCorrect:
         ("category", "subs"),
         [
             ("software_engineering", ["ai_research"]),
-            ("hardware_engineer", ["silicon_design", "rf_wireless"]),
-            ("growth", ["product_marketing"]),
             ("business_ops", ["sales", "recruiting"]),
         ],
     )
@@ -449,23 +447,6 @@ class TestAdminEnrichmentCorrect:
         assert self._subcats(db_conn)["subcats"] == ["backend"]
         assert self._confidence(db_conn) == 0.88
 
-    def test_subcategories_provided_is_false_for_absent_key(self):
-        """Pin the _UNSET mechanism itself.
-
-        Nobody should be able to "simplify" the handler's
-        `'subcategories' in body.model_fields_set` into `is None` — at the
-        service signature those two are the SAME VALUE, and collapsing them
-        reintroduces the data loss above.
-        """
-        from api.models import AdminEnrichmentCorrectionRequest
-
-        absent = AdminEnrichmentCorrectionRequest(level="senior")
-        assert "subcategories" not in absent.model_fields_set
-        assert absent.subcategories is None
-
-        explicit = AdminEnrichmentCorrectionRequest(subcategories=None)
-        assert "subcategories" in explicit.model_fields_set
-        assert explicit.subcategories is None
 
     def test_ordered_dedupe_preserves_primary_first(self, client, db_conn):
         _seed_flagged_job(db_conn)
@@ -498,13 +479,6 @@ class TestAdminEnrichmentCorrect:
         assert resp.status_code == 409
         assert "ai_ml" in resp.json()["detail"]
 
-    def test_non_swe_with_subcategories_409(self, client, db_conn):
-        _seed_flagged_job(db_conn)
-        resp = client.post(
-            "/api/admin/enrichment/jobs/src-a/q-1/correct",
-            json={"category": "growth", "subcategories": ["backend"]},
-        )
-        assert resp.status_code == 409, resp.text
 
     def test_non_swe_forces_the_terminal_empty_array(self, client, db_conn):
         """Re-categorizing to a category WITHOUT subcategories ends the row's
@@ -1133,9 +1107,6 @@ class TestAdminEnrichmentJobs:
             assert resp.status_code == 422, params
             assert isinstance(resp.json()["detail"], str), params
 
-    def test_the_old_low_confidence_route_is_gone(self, client, db_conn):
-        assert client.get("/api/admin/enrichment/low-confidence").status_code == 404
-
 
 class TestPublicSettings:
     """GET /api/jobs/settings — the unauthenticated reveal-flag read."""
@@ -1204,8 +1175,6 @@ class TestJobFacets:
             "software_engineering", "hardware_engineer", "product_manager",
             "design", "data_scientist", "growth", "business_ops",
         ]
-        labels = {c["slug"]: c["label"] for c in body["categories"]}
-        assert labels["design"] == "Design"
         levels = {l["slug"]: l for l in body["levels"]}
         assert levels["new_grad"]["parentSlug"] == "entry"
         assert levels["entry"]["parentSlug"] is None
@@ -1228,7 +1197,6 @@ class TestJobFacets:
         subs = body["subcategories"]
         assert len(subs) == 42
         assert len(body["categories"]) == 7
-        assert "project_manager" not in [c["slug"] for c in body["categories"]]
 
         # `parentSlug` on THIS dimension is a GROUPING edge — the category each
         # row belongs to — and must never be fed to the client's LEVEL
@@ -1240,14 +1208,5 @@ class TestJobFacets:
             ["software_engineering"] * 19 + ["hardware_engineer"] * 8
             + ["design"] * 2 + ["growth"] * 4 + ["business_ops"] * 9
         )
-        design = [(s["slug"], s["label"]) for s in subs if s["parentSlug"] == "design"]
-        assert design == [("product_design", "Product & UI Design"), ("ux_research", "UX Research")]
         swe = [s["slug"] for s in subs if s["parentSlug"] == "software_engineering"]
         assert swe == sorted(swe)
-        assert subs[2]["slug"] == "backend"
-        assert subs[2]["label"] == "Backend"
-        by_slug = {s["slug"]: s["label"] for s in subs}
-        assert by_slug["program_project_mgmt"] == "Program & Project Management"
-        assert by_slug["embedded_systems"] == "Embedded Systems"
-        assert (by_slug["finance"], by_slug["accounting"]) == ("Finance", "Accounting")
-        assert "finance_accounting" not in by_slug

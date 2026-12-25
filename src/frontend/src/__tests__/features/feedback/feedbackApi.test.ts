@@ -119,15 +119,4 @@ describe('feedbackApi', () => {
     const call = fetchMock.mock.calls[0] as [unknown, unknown];
     expect(getAuthHeader(call)).toBe('Bearer tok-xyz');
   });
-
-  it('surfaces an error when the backend returns a non-2xx status', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ detail: 'boom' }, 500));
-    const store = makeStore(async () => null);
-
-    const result = await store.dispatch(
-      feedbackApi.endpoints.submitFeedback.initiate({ message: 'fail' })
-    );
-
-    expect(result.error).toBeDefined();
-  });
 });

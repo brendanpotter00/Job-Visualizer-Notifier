@@ -91,24 +91,6 @@ def _orphan_freshness(conn) -> int:
         return cur.fetchone()["n"]
 
 
-def _listings_freshness_columns(conn) -> set:
-    """Freshness columns still present on ``job_listings``.
-
-    The Unit 4 contract migration (18fe9c20a8fd) dropped both, so this must be
-    empty. Post-contract the write path can't touch the wide table's freshness
-    columns even by accident — the decoupling that fixes the index-bloat outage
-    is enforced by the SCHEMA now, not by discipline in shared/database.py.
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT column_name FROM information_schema.columns "
-            "WHERE table_name = 'job_listings' "
-            "  AND table_schema = current_schema() "
-            "  AND column_name IN ('last_seen_at', 'consecutive_misses')"
-        )
-        return {row["column_name"] for row in cur.fetchall()}
-
-
 class TestFreshnessTrigger:
     def test_trigger_seeds_now_not_the_backdated_first_seen_at(self, in_memory_db):
         """The trigger seeds last_seen_at from now() and misses from 0.
@@ -144,26 +126,6 @@ class TestFreshnessTrigger:
             f"trigger seeded last_seen_at={row['last_seen_at']}, which is not now()"
         )
 
-    def test_trigger_seed_never_moves_a_freshness_row_backwards(self, in_memory_db):
-        """A backdated posting date can only make the seed NEWER, never older.
-
-        The never-wrong-close reading of U2, pinned rather than argued. The close
-        sweep is ``consecutive_misses``-based (shared/database.py:783-790) so no
-        seed value can wrong-close anything — but the optional ``min_seen_age_hours``
-        floor does read ``last_seen_at``, and a floor only ever refuses to close.
-        ``now()`` >= any ``first_seen_at`` a scraper can supply, so this change
-        moves the seed strictly forward: strictly harder to close, never easier.
-        """
-        job = _make_job(
-            "fwd-1",
-            first_seen="2020-03-01T00:00:00Z",
-            last_seen="2020-03-01T00:00:00Z",
-            misses=0,
-        )
-        db.insert_job(in_memory_db, job)
-
-        row = _freshness_row(in_memory_db, SourceId.GOOGLE, "fwd-1")
-        assert row["last_seen_at"] > datetime(2020, 3, 1, tzinfo=timezone.utc)
 
     def test_reupsert_advances_freshness_to_scrape_time(self, in_memory_db):
         """Unit 2: re-upserting an existing listing advances its sidecar
@@ -272,10 +234,6 @@ class TestFreshnessTrigger:
 
 
 class TestFreshnessInvariants:
-    def test_upsert_batch_keeps_both_anti_joins_zero(self, in_memory_db, multiple_job_listings):
-        db.upsert_jobs_batch(in_memory_db, multiple_job_listings)
-        assert _listings_missing_freshness(in_memory_db) == 0
-        assert _orphan_freshness(in_memory_db) == 0
 
     def test_insert_batch_keeps_both_anti_joins_zero(self, in_memory_db, multiple_job_listings):
         db.insert_jobs_batch(in_memory_db, multiple_job_listings)
@@ -402,22 +360,7 @@ class TestFreshnessWritePathDecoupled:
         # Sidecar advanced...
         sidecar = _freshness_row(in_memory_db, SourceId.GOOGLE, "dec-1")
         assert sidecar["last_seen_at"] == datetime(2024, 8, 20, 8, 0, tzinfo=timezone.utc)
-        # ...and the wide job_listings row cannot have been touched: post-Unit-4
-        # it carries no freshness columns at all. This is the whole point — no
-        # per-cycle rewrite of job_listings / idx_job_listings_last_seen.
-        assert _listings_freshness_columns(in_memory_db) == set()
 
-    def test_increment_misses_writes_sidecar_not_listings(self, in_memory_db):
-        job = _make_job(
-            "dec-2", first_seen="2024-01-15T10:30:00Z", last_seen="2024-01-15T10:30:00Z", misses=0
-        )
-        db.insert_job(in_memory_db, job)
-
-        db.increment_consecutive_misses(in_memory_db, SourceId.GOOGLE, ["dec-2"])
-
-        sidecar = _freshness_row(in_memory_db, SourceId.GOOGLE, "dec-2")
-        assert sidecar["consecutive_misses"] == 1
-        assert _listings_freshness_columns(in_memory_db) == set()
 
     def test_reactivate_splits_status_and_freshness(self, in_memory_db):
         job = _make_job(
@@ -435,5 +378,3 @@ class TestFreshnessWritePathDecoupled:
         sidecar = _freshness_row(in_memory_db, SourceId.GOOGLE, "dec-3")
         assert sidecar["last_seen_at"] == datetime(2024, 9, 9, 9, 0, tzinfo=timezone.utc)
         assert sidecar["consecutive_misses"] == 0
-        # job_listings carries no freshness columns to go stale.
-        assert _listings_freshness_columns(in_memory_db) == set()

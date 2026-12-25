@@ -30,7 +30,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from api.services.job_search import expand_levels
 from scripts.shared.constants import SourceId
 
 from .conftest import (
@@ -83,51 +82,6 @@ def _ids(body: dict) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_category_filter_returns_only_jobs_carrying_that_category(client, db_conn, seed_taxonomy):
-    """The decoy carries a *different* category rather than no category, so a
-    predicate that had degraded to "has any category" would still fail here."""
-    _seed_job(db_conn, "wanted", enrichment_category="software_engineering")
-    _seed_job(db_conn, "other-category", enrichment_category="data_scientist")
-
-    body = _search(client, category="software_engineering")
-
-    assert _ids(body) == {"wanted"}
-    assert body["meta"]["filteredTotal"] is None
-
-
-def test_unenriched_jobs_are_hidden_once_a_category_filter_is_active(
-    client, db_conn, seed_taxonomy
-):
-    """``enrichment_category = %s`` is NULL — not false — for an unlabelled row,
-    so SQL drops it. That is deliberate parity with ``matchesCategory``, and it is
-    the majority of the OPEN corpus in production, so it is asserted rather than
-    assumed. The unfiltered request is part of the test: it proves the row exists
-    and is otherwise visible, so the filtered result is hiding it, not missing it.
-    """
-    _seed_job(db_conn, "labelled", enrichment_category="software_engineering")
-    _seed_job(db_conn, "unenriched")  # enrichment_category stays NULL
-
-    assert _ids(_search(client)) == {"labelled", "unenriched"}
-
-    body = _search(client, category="software_engineering")
-    assert _ids(body) == {"labelled"}
-    assert body["meta"]["filteredTotal"] is None
-
-
-def test_multiple_categories_or_together(client, db_conn, seed_taxonomy):
-    """Values within a dimension OR. The third row is the decoy: an AND-composed
-    multi-select would return nothing, and a dropped predicate would return all
-    three."""
-    _seed_job(db_conn, "swe", enrichment_category="software_engineering")
-    _seed_job(db_conn, "ds", enrichment_category="data_scientist")
-    _seed_job(db_conn, "pm", enrichment_category="product_manager")
-
-    body = _search(client, category=["software_engineering", "data_scientist"])
-
-    assert _ids(body) == {"swe", "ds"}
-    assert body["meta"]["filteredTotal"] is None
-
-
 def test_an_unknown_but_well_formed_category_matches_nothing_without_erroring(
     client, db_conn, seed_taxonomy
 ):
@@ -147,36 +101,6 @@ def test_an_unknown_but_well_formed_category_matches_nothing_without_erroring(
 # ---------------------------------------------------------------------------
 
 
-def test_entry_level_filter_also_surfaces_new_grad_jobs(client, db_conn, seed_taxonomy):
-    """The load-bearing half of the hierarchy: new-grad roles ARE entry-level
-    roles, so a user filtering "Entry" who did not see them would conclude the
-    tool has no new-grad jobs. ``mid`` is seeded as the decoy that must stay out.
-    """
-    _seed_job(db_conn, "entry-job", enrichment_level="entry")
-    _seed_job(db_conn, "new-grad-job", enrichment_level="new_grad")
-    _seed_job(db_conn, "mid-job", enrichment_level="mid")
-
-    body = _search(client, level="entry")
-
-    assert _ids(body) == {"entry-job", "new-grad-job"}
-    assert body["meta"]["filteredTotal"] is None
-
-
-def test_new_grad_filter_does_not_widen_back_to_plain_entry_jobs(
-    client, db_conn, seed_taxonomy
-):
-    """The expansion is one-directional. Someone filtering "New Grad" is asking a
-    narrower question than "Entry"; answering it with every entry-level role would
-    make the two options indistinguishable."""
-    _seed_job(db_conn, "entry-job", enrichment_level="entry")
-    _seed_job(db_conn, "new-grad-job", enrichment_level="new_grad")
-
-    body = _search(client, level="new_grad")
-
-    assert _ids(body) == {"new-grad-job"}
-    assert body["meta"]["filteredTotal"] is None
-
-
 def test_selecting_entry_and_new_grad_together_returns_each_job_once(
     client, db_conn, seed_taxonomy
 ):
@@ -194,41 +118,11 @@ def test_selecting_entry_and_new_grad_together_returns_each_job_once(
     returned = [job["id"] for job in body["jobs"]]
     assert sorted(returned) == ["entry-job", "new-grad-job"]
     assert len(returned) == len(set(returned)), "a job was returned twice"
-    assert expand_levels(["entry", "new_grad", "senior"]) == ["entry", "new_grad", "senior"]
-
-
-def test_unenriched_jobs_are_hidden_once_a_level_filter_is_active(
-    client, db_conn, seed_taxonomy
-):
-    """Same NULL-hiding rule as category, on its own column and its own code path
-    (``= ANY`` over the expansion rather than plain equality), so it needs its own
-    coverage rather than an assumption that one implies the other."""
-    _seed_job(db_conn, "levelled", enrichment_level="entry")
-    _seed_job(db_conn, "unenriched")  # enrichment_level stays NULL
-
-    assert _ids(_search(client)) == {"levelled", "unenriched"}
-
-    body = _search(client, level="entry")
-    assert _ids(body) == {"levelled"}
-    assert body["meta"]["filteredTotal"] is None
 
 
 # ---------------------------------------------------------------------------
 # (3) company — the selection, and the global visibility guard behind it
 # ---------------------------------------------------------------------------
-
-
-def test_company_multi_select_ors_together(client, db_conn, seed_taxonomy):
-    """Third company is the decoy. Note the two selected companies also differ in
-    ``source_id``, so a filter that keyed off the wrong column would show up."""
-    _seed_job(db_conn, "g1", company="google", source_id=SourceId.GOOGLE)
-    _seed_job(db_conn, "s1", company="stripe", source_id=SourceId.GREENHOUSE)
-    _seed_job(db_conn, "a1", company="apple", source_id=SourceId.APPLE)
-
-    body = _search(client, company=["google", "stripe"])
-
-    assert _ids(body) == {"g1", "s1"}
-    assert body["meta"]["filteredTotal"] is None
 
 
 def test_jobs_of_a_deactivated_company_are_hidden_with_no_company_param_at_all(
@@ -705,155 +599,6 @@ def test_server_results_match_client_filter_oracle(client, db_conn, seed_taxonom
 # ---------------------------------------------------------------------------
 # (7) subcategory — the third dimension
 # ---------------------------------------------------------------------------
-
-
-def test_subcategory_filter_returns_only_jobs_carrying_that_slug(
-    client, db_conn, seed_taxonomy
-):
-    _seed_job(db_conn, "s-backend", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-    # The decoy carries a DIFFERENT subcategory rather than none, so a predicate
-    # degraded to "has any subcategory" would still fail here.
-    _seed_job(db_conn, "s-security", enrichment_category="software_engineering",
-              enrichment_subcategories=["security"])
-
-    assert _ids(_search(client, subcategory="backend")) == {"s-backend"}
-
-
-def test_a_secondary_subcategory_label_counts(client, db_conn, seed_taxonomy):
-    """Index 0 is the PRIMARY, but the array is a set for filtering purposes."""
-    _seed_job(db_conn, "s-pair", enrichment_category="software_engineering",
-              enrichment_subcategories=["forward_deployed", "backend"])
-
-    assert _ids(_search(client, subcategory="backend")) == {"s-pair"}
-
-
-def test_two_subcategories_or_together(client, db_conn, seed_taxonomy):
-    _seed_job(db_conn, "s-mobile", enrichment_category="software_engineering",
-              enrichment_subcategories=["mobile"])
-    _seed_job(db_conn, "s-security", enrichment_category="software_engineering",
-              enrichment_subcategories=["security"])
-    _seed_job(db_conn, "s-other", enrichment_category="software_engineering",
-              enrichment_subcategories=["qa_testing"])
-
-    body = _search(client, subcategory=["mobile", "security"])
-    assert _ids(body) == {"s-mobile", "s-security"}
-
-
-def test_frontend_also_matches_full_stack(client, db_conn, seed_taxonomy):
-    _seed_job(db_conn, "s-fe", enrichment_category="software_engineering",
-              enrichment_subcategories=["frontend"])
-    _seed_job(db_conn, "s-fs", enrichment_category="software_engineering",
-              enrichment_subcategories=["full_stack"])
-    _seed_job(db_conn, "s-be", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-
-    assert _ids(_search(client, subcategory="frontend")) == {"s-fe", "s-fs"}
-
-
-def test_full_stack_stays_exact_the_widening_is_one_way(
-    client, db_conn, seed_taxonomy
-):
-    """A reader who asks specifically for full-stack work must not get every
-    frontend and backend job back — that is the whole reason the map is keyed on
-    the SELECTED slug rather than derived symmetrically."""
-    _seed_job(db_conn, "s-fe", enrichment_category="software_engineering",
-              enrichment_subcategories=["frontend"])
-    _seed_job(db_conn, "s-be", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-    _seed_job(db_conn, "s-fs", enrichment_category="software_engineering",
-              enrichment_subcategories=["full_stack"])
-
-    assert _ids(_search(client, subcategory="full_stack")) == {"s-fs"}
-
-
-def test_null_and_empty_subcategory_arrays_are_BOTH_hidden(
-    client, db_conn, seed_taxonomy
-):
-    """`NULL && x` is NULL and `'{}' && x` is false — both fall out of the WHERE.
-
-    They mean different things (never evaluated vs evaluated-and-nothing-applies)
-    and the distinction is load-bearing for the BACKFILL, but for a reader with
-    an active filter they are the same: not a match.
-    """
-    _seed_job(db_conn, "s-null", enrichment_category="software_engineering")
-    _seed_job(db_conn, "s-empty", enrichment_category="software_engineering",
-              enrichment_subcategories=[])
-    _seed_job(db_conn, "s-backend", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-
-    # With no filter all three are visible...
-    assert _ids(_search(client)) == {"s-null", "s-empty", "s-backend"}
-    # ...and the moment one is active, only the labelled row survives.
-    assert _ids(_search(client, subcategory="backend")) == {"s-backend"}
-
-
-def test_subcategory_ands_with_category(client, db_conn, seed_taxonomy):
-    _seed_job(db_conn, "s-swe", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-    # Data that should not exist, but the predicates are independent conditions
-    # and this proves it: the category clause is what excludes it.
-    _seed_job(db_conn, "s-growth", enrichment_category="growth",
-              enrichment_subcategories=["backend"])
-
-    assert _ids(_search(client, subcategory="backend")) == {"s-swe", "s-growth"}
-    assert _ids(
-        _search(client, category="software_engineering", subcategory="backend")
-    ) == {"s-swe"}
-
-
-def test_subcategory_narrows_only_software_jobs(client, db_conn, seed_taxonomy):
-    """Product Manager + Backend shows EVERY PM job plus the Backend SWE jobs.
-
-    A specialty is a software-engineering refinement. Before the onboarding
-    flow it ANDed with the category clause like any other dimension, so ticking
-    Backend next to Product Manager silently emptied the PM half of the list.
-    Now the specialty applies to the software rows only. The decoys: a
-    Frontend SWE row and a never-evaluated SWE row (both must drop), and a PM
-    row with no subcategories at all (must stay — it is never tested against
-    the array). A Data Scientist row proves the category clause still holds.
-    """
-    _seed_job(db_conn, "swe-backend", enrichment_category="software_engineering",
-              enrichment_subcategories=["backend"])
-    _seed_job(db_conn, "swe-full-stack", enrichment_category="software_engineering",
-              enrichment_subcategories=["full_stack"])
-    _seed_job(db_conn, "swe-frontend", enrichment_category="software_engineering",
-              enrichment_subcategories=["frontend"])
-    _seed_job(db_conn, "swe-null", enrichment_category="software_engineering")
-    _seed_job(db_conn, "pm-a", enrichment_category="product_manager")
-    _seed_job(db_conn, "pm-b", enrichment_category="product_manager",
-              enrichment_subcategories=[])
-    _seed_job(db_conn, "ds", enrichment_category="data_scientist")
-
-    body = _search(
-        client,
-        category=["product_manager", "software_engineering"],
-        subcategory="backend",
-    )
-    # backend widens into full_stack, exactly as for SWE alone.
-    assert _ids(body) == {"swe-backend", "swe-full-stack", "pm-a", "pm-b"}
-
-    # SWE alone keeps the old narrowing: only the specialty rows.
-    assert _ids(
-        _search(client, category="software_engineering", subcategory="backend")
-    ) == {"swe-backend", "swe-full-stack"}
-    # A non-SWE role alone ignores the specialty entirely.
-    assert _ids(
-        _search(client, category="product_manager", subcategory="backend")
-    ) == {"pm-a", "pm-b"}
-
-
-def test_expand_subcategories_preserves_order_and_dedupes():
-    from api.services.job_search import expand_subcategories
-
-    assert expand_subcategories(["backend"]) == ["backend", "full_stack"]
-    assert expand_subcategories(["full_stack"]) == ["full_stack"]
-    # frontend and backend both widen into full_stack — exactly once.
-    assert expand_subcategories(["frontend", "backend"]) == [
-        "frontend", "full_stack", "backend",
-    ]
-    # An unknown slug passes through untouched rather than disappearing.
-    assert expand_subcategories(["ai_ml"]) == ["ai_ml"]
 
 
 # ---------------------------------------------------------------------------

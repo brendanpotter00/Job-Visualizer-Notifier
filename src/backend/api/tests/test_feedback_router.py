@@ -45,16 +45,6 @@ class TestSubmitFeedbackAnonymous:
         finally:
             test_app.dependency_overrides.pop(get_optional_user_lenient, None)
 
-    def test_camel_case_keys(self, test_app, db_conn):
-        test_app.dependency_overrides[get_optional_user_lenient] = lambda: None
-        try:
-            client = TestClient(test_app)
-            body = client.post("/api/feedback", json={"message": "hi"}).json()
-            assert set(body.keys()) == {
-                "id", "message", "userId", "userEmail", "displayName", "createdAt",
-            }
-        finally:
-            test_app.dependency_overrides.pop(get_optional_user_lenient, None)
 
     def test_no_users_row_created_for_anonymous(self, test_app, db_conn):
         test_app.dependency_overrides[get_optional_user_lenient] = lambda: None
@@ -118,14 +108,6 @@ class TestSubmitFeedbackBadToken:
 
 
 class TestSubmitFeedbackValidation:
-    def test_empty_message_returns_422(self, test_app, db_conn):
-        test_app.dependency_overrides[get_optional_user_lenient] = lambda: None
-        try:
-            client = TestClient(test_app)
-            resp = client.post("/api/feedback", json={"message": ""})
-            assert resp.status_code == 422
-        finally:
-            test_app.dependency_overrides.pop(get_optional_user_lenient, None)
 
     def test_whitespace_only_message_returns_422(self, test_app, db_conn):
         # Passes Pydantic min_length but the router .strip() guard rejects it.

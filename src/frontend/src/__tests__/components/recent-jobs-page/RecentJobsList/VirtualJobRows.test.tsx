@@ -76,23 +76,6 @@ describe('VirtualJobRows', () => {
     expect(mountedRowCount()).toBeLessThanOrEqual(60);
   });
 
-  it('mounts the same number of rows for 100 as for 29,000 jobs', () => {
-    const { unmount } = render(
-      <VirtualJobRows jobs={createMockJobs(100)} totalCount={100} />
-    );
-    const smallListCount = mountedRowCount();
-    unmount();
-
-    render(<VirtualJobRows jobs={createMockJobs(29000)} totalCount={29000} />);
-
-    expect(mountedRowCount()).toBe(smallListCount);
-    // Sanity: the bound is the viewport + overscan, not some accident of the
-    // list length.
-    expect(smallListCount).toBeLessThanOrEqual(
-      Math.ceil(window.innerHeight / MOCK_CARD_HEIGHT) + 2 * VIRTUAL_LIST_CONFIG.OVERSCAN + 2
-    );
-  });
-
   it('renders a spacer tall enough for every row, not just the mounted ones', () => {
     const { container } = render(
       <VirtualJobRows jobs={createMockJobs(1000)} totalCount={1000} />

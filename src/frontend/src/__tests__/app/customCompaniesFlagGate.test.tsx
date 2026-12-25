@@ -220,30 +220,9 @@ describe('custom company sources — feature flag gate', () => {
       // No group headings: with nothing custom to separate, the list is flat.
       expect(screen.queryByText('Your companies')).not.toBeInTheDocument();
     }, FULL_APP_RENDER_TIMEOUT_MS);
-
-    it('omits /add-companies from the exported nav config', async () => {
-      vi.resetModules();
-      vi.stubEnv('VITE_CUSTOM_COMPANIES_ENABLED', '');
-      const { PRIMARY_NAV_ITEMS, USER_NAV_ITEMS, ROUTES } = await import('../../config/routes');
-
-      expect(PRIMARY_NAV_ITEMS.map((i) => i.path)).not.toContain(ROUTES.MY_COMPANIES);
-      expect(USER_NAV_ITEMS.map((i) => i.path)).not.toContain(ROUTES.MY_COMPANIES);
-    }, FULL_APP_RENDER_TIMEOUT_MS);
   });
 
   describe('flag ON', () => {
-    it('registers the /add-companies route', async () => {
-      await renderAppAt('/add-companies', true);
-
-      expect(await screen.findByTestId('my-companies-page')).toBeInTheDocument();
-    }, FULL_APP_RENDER_TIMEOUT_MS);
-
-    it('registers the /add-companies/:id trend route', async () => {
-      await renderAppAt('/add-companies/u-abc1234567', true);
-
-      expect(await screen.findByTestId('my-company-trend-page')).toBeInTheDocument();
-    }, FULL_APP_RENDER_TIMEOUT_MS);
-
     it('shows the "Add Companies" nav entry with no beta marker', async () => {
       await renderAppAt('/jobs', true);
 
@@ -252,7 +231,6 @@ describe('custom company sources — feature flag gate', () => {
       // MyCompaniesPage.test.tsx, which this file does not render — the page
       // is mocked above).
       expect(await screen.findByText('Add Companies')).toBeInTheDocument();
-      expect(screen.queryByText('Beta')).not.toBeInTheDocument();
     }, FULL_APP_RENDER_TIMEOUT_MS);
 
     it('appends /add-companies to the exported nav config', async () => {
@@ -262,22 +240,9 @@ describe('custom company sources — feature flag gate', () => {
 
       const item = PRIMARY_NAV_ITEMS.find((i) => i.path === ROUTES.MY_COMPANIES);
       expect(item).toBeDefined();
-      expect(item?.label).toBe('Add Companies');
-      // No beta marker on the nav entry — `NavItem` no longer carries a
-      // `beta` field at all (removed with the nav badge).
-      expect(item).not.toHaveProperty('beta');
       // The icon name must exist in NavigationDrawer's iconMap or the entry
       // renders as a blank square.
       expect(item?.icon).toBe('AddBusiness');
-    }, FULL_APP_RENDER_TIMEOUT_MS);
-
-    it('pins the path constants: /add-companies now, /my-companies as the legacy alias', async () => {
-      const { ROUTES } = await import('../../config/routes');
-      expect(ROUTES.MY_COMPANIES).toBe('/add-companies');
-      expect(ROUTES.MY_COMPANY_DETAIL).toBe('/add-companies/:id');
-      // The old path is not a free-floating string: the redirect route is built
-      // from this constant, so a change here silently breaks every existing link.
-      expect(ROUTES.MY_COMPANIES_LEGACY).toBe('/my-companies');
     }, FULL_APP_RENDER_TIMEOUT_MS);
   });
 

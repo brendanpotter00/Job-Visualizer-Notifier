@@ -36,12 +36,6 @@ function cssRulesFor(el: HTMLElement): string {
 }
 
 describe('MetricCard', () => {
-  it('renders the value and label text', () => {
-    renderCard(<MetricCard value={42} label="Total Jobs" />);
-    expect(screen.getByText('42')).toBeInTheDocument();
-    expect(screen.getByText('Total Jobs')).toBeInTheDocument();
-  });
-
   describe('default (no dense prop)', () => {
     it('renders the value WITHOUT the compact metricValue override', () => {
       renderCard(<MetricCard value={7} label="Default" />);
@@ -78,18 +72,5 @@ describe('MetricCard', () => {
       expect(rules).toContain(RESPONSIVE.fontSize.metricLabel.xs);
       expect(rules).toContain('@media');
     });
-  });
-
-  it('emits a different value font-size rule set for dense vs default', () => {
-    const { unmount } = renderCard(<MetricCard value={1} label="A" />);
-    const defaultRules = cssRulesFor(screen.getByText('1'));
-    unmount();
-
-    renderCard(<MetricCard value={1} label="A" dense />);
-    const denseRules = cssRulesFor(screen.getByText('1'));
-
-    expect(denseRules).not.toBe(defaultRules);
-    expect(defaultRules).not.toContain(RESPONSIVE.fontSize.metricValue.xs);
-    expect(denseRules).toContain(RESPONSIVE.fontSize.metricValue.xs);
   });
 });

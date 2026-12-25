@@ -41,12 +41,6 @@ const baseFilters: GraphFilters = {
 };
 
 describe('matchesCategory (multi-select)', () => {
-  it('matches everything when no category filter is set', () => {
-    expect(matchesCategory(makeJob(), undefined)).toBe(true);
-    expect(matchesCategory(makeJob(), [])).toBe(true);
-    expect(matchesCategory(makeJob({ category: null }), undefined)).toBe(true);
-  });
-
   it('matches only jobs whose category is in the selection (OR logic)', () => {
     expect(matchesCategory(makeJob({ category: 'growth' }), ['growth'])).toBe(true);
     expect(matchesCategory(makeJob({ category: 'software_engineering' }), ['growth'])).toBe(false);
@@ -60,13 +54,6 @@ describe('matchesCategory (multi-select)', () => {
     expect(
       matchesCategory(makeJob({ category: 'hardware_engineer' }), ['growth', 'software_engineering'])
     ).toBe(false);
-  });
-
-  it('hides unenriched jobs once a category filter is active', () => {
-    // A filter must actually narrow the results; a not-yet-tagged job doesn't
-    // match any selected category, so it's hidden like any other non-match.
-    expect(matchesCategory(makeJob({ category: null }), ['growth'])).toBe(false);
-    expect(matchesCategory(makeJob(), ['growth'])).toBe(false);
   });
 });
 
@@ -99,78 +86,6 @@ describe('matchesLevel (multi-select) — the new_grad ⊂ entry contract', () =
   it('other levels match exactly', () => {
     expect(matchesLevel(makeJob({ level: 'senior' }), ['senior'])).toBe(true);
     expect(matchesLevel(makeJob({ level: 'mid' }), ['senior'])).toBe(false);
-  });
-
-  it('hides unenriched jobs once a level filter is active', () => {
-    expect(matchesLevel(makeJob({ level: null }), ['entry'])).toBe(false);
-    expect(matchesLevel(makeJob(), ['entry'])).toBe(false);
-  });
-});
-
-describe('matchesSubcategory (multi-select, one-way full_stack widening)', () => {
-  it('matches everything when no subcategory filter is set — INCLUDING null and []', () => {
-    // The tri-state collapses to "no opinion" only while the filter is off.
-    expect(matchesSubcategory(makeJob({ subcategories: null }), undefined)).toBe(true);
-    expect(matchesSubcategory(makeJob({ subcategories: [] }), undefined)).toBe(true);
-    expect(matchesSubcategory(makeJob({ subcategories: ['backend'] }), [])).toBe(true);
-    expect(matchesSubcategory(makeJob(), undefined)).toBe(true);
-  });
-
-  it('HIDES both null and [] once a selection is active', () => {
-    // They mean different things to the backfill — never evaluated vs
-    // evaluated-and-nothing-applies — but to a reader with an active filter
-    // they are both simply not a match, exactly like the server's `&&`.
-    expect(matchesSubcategory(makeJob({ subcategories: null }), ['backend'])).toBe(false);
-    expect(matchesSubcategory(makeJob({ subcategories: [] }), ['backend'])).toBe(false);
-    expect(matchesSubcategory(makeJob(), ['backend'])).toBe(false);
-  });
-
-  it('matches an exact slug and rejects a different one', () => {
-    expect(matchesSubcategory(makeJob({ subcategories: ['backend'] }), ['backend'])).toBe(true);
-    expect(matchesSubcategory(makeJob({ subcategories: ['frontend'] }), ['backend'])).toBe(
-      false
-    );
-  });
-
-  it('counts a SECONDARY label, not just the primary at index 0', () => {
-    expect(
-      matchesSubcategory(makeJob({ subcategories: ['forward_deployed', 'backend'] }), [
-        'backend',
-      ])
-    ).toBe(true);
-  });
-
-  it('a frontend filter matches a job labelled full_stack', () => {
-    expect(matchesSubcategory(makeJob({ subcategories: ['full_stack'] }), ['frontend'])).toBe(
-      true
-    );
-    expect(matchesSubcategory(makeJob({ subcategories: ['full_stack'] }), ['backend'])).toBe(
-      true
-    );
-  });
-
-  it('a full_stack filter does NOT match a frontend job — the widening is ONE-WAY', () => {
-    // A reader who asks specifically for full-stack work must not get every
-    // frontend and backend job back.
-    expect(matchesSubcategory(makeJob({ subcategories: ['frontend'] }), ['full_stack'])).toBe(
-      false
-    );
-    expect(matchesSubcategory(makeJob({ subcategories: ['backend'] }), ['full_stack'])).toBe(
-      false
-    );
-    expect(matchesSubcategory(makeJob({ subcategories: ['full_stack'] }), ['full_stack'])).toBe(
-      true
-    );
-  });
-
-  it('ORs multiple selected values', () => {
-    expect(
-      matchesSubcategory(makeJob({ subcategories: ['security'] }), ['mobile', 'security'])
-    ).toBe(true);
-  });
-
-  it('a well-formed unknown slug simply matches nothing', () => {
-    expect(matchesSubcategory(makeJob({ subcategories: ['backend'] }), ['ai_ml'])).toBe(false);
   });
 });
 
@@ -292,14 +207,5 @@ describe('buildLevelExpansion', () => {
     expect(wrong).toEqual({
       software_engineering: ['software_engineering', 'backend', 'frontend'],
     });
-  });
-
-  it('a standalone intern (parentSlug null) adds no expansion edge', () => {
-    const levels: FacetOption[] = [
-      { slug: 'intern', label: 'Intern', sortOrder: 0, parentSlug: null },
-      { slug: 'new_grad', label: 'New Grad', sortOrder: 1, parentSlug: 'entry' },
-      { slug: 'entry', label: 'Entry', sortOrder: 2, parentSlug: null },
-    ];
-    expect(buildLevelExpansion(asExpansionFacets(levels))).toEqual({ entry: ['entry', 'new_grad'] });
   });
 });

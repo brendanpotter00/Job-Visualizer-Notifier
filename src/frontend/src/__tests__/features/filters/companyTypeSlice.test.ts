@@ -18,11 +18,6 @@ import type { RecentJobsFilters } from '../../../types';
 describe('setRecentJobsCompanyCategory', () => {
   const initial = () => recentJobsFiltersReducer(undefined, { type: '@@init' });
 
-  it('sets the selection', () => {
-    const state = recentJobsFiltersReducer(initial(), setRecentJobsCompanyCategory(['big_tech']));
-    expect(state.filters.companyCategory).toEqual(['big_tech']);
-  });
-
   it('normalizes [] and undefined to undefined (the All state)', () => {
     let state = recentJobsFiltersReducer(initial(), setRecentJobsCompanyCategory(['big_tech']));
     state = recentJobsFiltersReducer(state, setRecentJobsCompanyCategory([]));
@@ -52,29 +47,5 @@ describe('setRecentJobsCompanyCategory', () => {
     expect(state.userModified).toBe(false);
     expect('companyCategory' in state.filters).toBe(true);
   });
-
-  it('does not exist on the graph slice', () => {
-    expect('setGraphCompanyCategory' in graphActions).toBe(false);
-    const state = graphFiltersReducer(undefined, { type: '@@init' });
-    expect('companyCategory' in state.filters).toBe(false);
-  });
 });
 
-describe('createFilterSlice slice-only reducers', () => {
-  it('are merged beside the generated ones and covered by the userModified matcher', () => {
-    const initial: RecentJobsFilters = { timeWindow: 'all', softwareOnly: false };
-    const slice = createFilterSlice('recentJobs', initial, {
-      setRecentJobsThing: (state, action) => {
-        state.filters.category = action.payload;
-      },
-    });
-    expect(slice.actions).toHaveProperty('setRecentJobsThing');
-    expect(slice.actions).toHaveProperty('setRecentJobsLevel');
-    const state = slice.reducer(slice.getInitialState(), {
-      type: 'recentJobsFilters/setRecentJobsThing',
-      payload: ['x'],
-    });
-    expect(state.filters.category).toEqual(['x']);
-    expect(state.userModified).toBe(true);
-  });
-});

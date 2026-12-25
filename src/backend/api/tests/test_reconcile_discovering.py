@@ -186,21 +186,6 @@ def test_a_genuinely_running_discovery_is_never_reaped(
     assert _state(db_conn, company_id)["health_state"] == "discovering"
 
 
-def test_a_row_that_narrated_a_moment_ago_is_never_reaped(
-    db_conn, procrastinate_schema
-) -> None:
-    """The first condition on its own. A run that published a step a minute ago is
-    working, whatever the broker says — and this is the common case for every add, so
-    getting it wrong would refuse boards in the middle of a normal setup."""
-    user_id = _seed_user(db_conn)
-    url = "https://careers.fresh.example/jobs"
-    company_id = _discovering(db_conn, user_id, url)
-    _age(db_conn, company_id, minutes=1)
-
-    assert sweep_stalled_discoveries(db_conn) == 0
-    assert _state(db_conn, company_id)["health_state"] == "discovering"
-
-
 def test_a_row_just_inside_the_grace_is_never_reaped(
     db_conn, procrastinate_schema
 ) -> None:

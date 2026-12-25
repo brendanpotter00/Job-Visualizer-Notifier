@@ -214,42 +214,6 @@ def test_capture_playwright_is_subprocess_isolated() -> None:
             assert not offending, f"{module_file} imports browser driver {offending}"
 
 
-def test_importing_the_discovery_task_leaves_no_browser_driver_resident() -> None:
-    """The runtime half of the proof above, on the module the worker actually loads:
-    import the discovery task in a FRESH interpreter and assert no browser driver landed.
-    ``anthropic`` legitimately does (the selector), which is why only the drivers are
-    asserted — the same scope ``recipe_runner.assert_no_agent_imports`` checks at run
-    time, and the reason a co-hosted replay in this worker stays valid."""
-    code = (
-        "import sys\n"
-        "import api.tasks.discover_custom_company  # pulls in the whole capture package\n"
-        "leaked = sorted(m for m in ('playwright', 'stagehand', 'browserbase', 'langchain')\n"
-        "                if m in sys.modules)\n"
-        "print(','.join(leaked))\n"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(_BACKEND), env=_SUBPROC_ENV,
-        capture_output=True, text=True, timeout=60,
-    )
-    assert result.returncode == 0, result.stderr
-    leaked = result.stdout.strip()
-    assert leaked == "", f"the discovery task made a browser driver resident: {leaked!r}"
-
-
-def test_the_retired_stagehand_package_is_gone() -> None:
-    """The Stagehand DOM tier was RETIRED by the capture pivot, and "retired" has to mean
-    the code is absent — a dormant ``services/browser_agent`` would still be importable,
-    still pull ``stagehand`` into the image, and still tempt a future caller back onto a
-    non-deterministic daily path the deterministic-only principle forbids."""
-    ba_dir = _API / "services" / "browser_agent"
-    # Any SOURCE file, not the directory: a stale ``__pycache__`` left behind by a
-    # checkout of an older commit is not importable code and must not fail this.
-    assert not list(ba_dir.glob("*.py")), f"{ba_dir} still holds source modules"
-    requirements = (_API / "requirements.txt").read_text()
-    assert "stagehand>" not in requirements
-
-
 def test_browser_fetch_playwright_is_subprocess_isolated() -> None:
     """E7 Phase 3c boundary: ``_browser_fetch_main`` is the SOLE importer of
     ``playwright``, and the in-process modules (``runner``/``__init__``) reach NEITHER

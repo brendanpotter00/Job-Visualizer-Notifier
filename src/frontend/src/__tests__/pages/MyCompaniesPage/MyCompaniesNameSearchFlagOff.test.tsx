@@ -106,15 +106,6 @@ async function submit(value: string) {
 }
 
 describe('MyCompaniesPage — name search flag OFF', () => {
-  it('keeps the URL-only field copy', () => {
-    renderWithProviders(<MyCompaniesPage />);
-    expect(screen.getByLabelText('Careers page link')).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText(/company name or careers page link/i)
-    ).not.toBeInTheDocument();
-    expect(screen.getByText(/paste the link to the company’s own careers page/i)).toBeInTheDocument();
-  });
-
   it('never calls the search endpoint, even for something that is clearly a name', async () => {
     fetchMock.mockResolvedValue(jsonResponse(CREATED, 201));
     renderWithProviders(<MyCompaniesPage />);

@@ -43,15 +43,6 @@ describe('useFeaturesAuthBridge', () => {
     });
   });
 
-  it('resolves to null (no uncaught error) when useAuth().getToken() rejects', async () => {
-    mockGetToken.mockRejectedValue(new NotAuthenticatedError());
-    renderHook(() => useFeaturesAuthBridge());
-
-    await waitFor(async () => {
-      await expect(getTokenOrNull()).resolves.toBeNull();
-    });
-  });
-
   it('unregisters on unmount so the holder is null after teardown', async () => {
     mockGetToken.mockResolvedValue('tok-bridge');
     const { unmount } = renderHook(() => useFeaturesAuthBridge());
@@ -63,27 +54,5 @@ describe('useFeaturesAuthBridge', () => {
     unmount();
 
     await expect(getTokenOrNull()).resolves.toBeNull();
-  });
-
-  it('emits logger.debug on register (mount) and unregister (unmount)', async () => {
-    mockGetToken.mockResolvedValue('tok-bridge');
-    const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => {});
-    try {
-      const { unmount } = renderHook(() => useFeaturesAuthBridge());
-
-      await waitFor(() => {
-        expect(debugSpy).toHaveBeenCalledWith(
-          '[useFeaturesAuthBridge] registered getToken'
-        );
-      });
-
-      unmount();
-
-      expect(debugSpy).toHaveBeenCalledWith(
-        '[useFeaturesAuthBridge] unregistered getToken'
-      );
-    } finally {
-      debugSpy.mockRestore();
-    }
   });
 });

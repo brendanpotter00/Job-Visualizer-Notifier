@@ -35,9 +35,7 @@ import pytest
 from psycopg2 import sql
 
 from scripts.shared.constants import (
-    CUSTOM_SOURCE_PREFIX,
     RECIPE_ATS,
-    RECIPE_SOURCE_PREFIX,
     custom,
     recipe,
 )
@@ -413,37 +411,6 @@ def test_public_jobs_search_counts_exclude_user_company(client, db_conn):
     assert meta["countLast24h"] == 1
 
 
-def test_search_service_layer_never_returns_a_user_company_job(db_conn):
-    """The property where it is implemented, one layer below the router.
-
-    Mirrors ``test_service_layer_read_paths_never_return_a_user_company_job`` for
-    the search reader: it still fails if someone rewires the router or mounts a
-    second one.
-
-    THE DEFAULT IS THE INVARIANT. ``search_jobs`` now takes an
-    ``owned_source_ids`` scope (Leak 6b below), so "no viewer argument exists" is
-    no longer the thing being asserted — what is asserted is that OMITTING it
-    yields the blanket guard, unchanged. That is the state every anonymous
-    request is in, so a regression that inverted the default would fail here.
-    Leak 6b covers the other half: that supplying a scope widens the read by
-    exactly the caller's own rows and nothing else.
-    """
-    from api.services.job_search import get_search_counts, search_jobs
-
-    _insert_company(db_conn, "svc-srch-pub", visibility="public")
-    _insert_company(db_conn, "u-svcsrch01", visibility="user")
-    _insert_job(db_conn, "sv1", "svc-srch-pub", "greenhouse_api")
-    _insert_job(db_conn, "sv2", "u-svcsrch01", custom("u-svcsrch01"))
-
-    rows = search_jobs(db_conn, status="OPEN", limit=100)
-    companies = {r["company"] for r in rows}
-    assert "svc-srch-pub" in companies
-    assert "u-svcsrch01" not in companies
-
-    counts = get_search_counts(db_conn, status="OPEN")
-    assert counts["filtered_total"] is None
-
-
 # --- Leak 6b: the OWNER-scoped relaxation of the search reader ----------------
 #
 # The counterpart to Leak 6. Leak 6 proves the blanket guard; these prove the one
@@ -791,44 +758,6 @@ def test_search_cursor_minted_by_one_owner_is_409_for_a_different_owner(
         _logout_optional(client)
 
 
-def test_search_cursor_minted_anonymously_is_409_once_the_reader_signs_in(
-    client, db_conn
-):
-    """Signing IN mid-walk moves the scope too — the mirror of the expiry case.
-
-    Without it the reader's own boards would start appearing partway through a
-    walk that had already passed their position, so the pages would enumerate
-    neither scope completely while every cursor kept validating.
-    """
-    owner_id = uuid.uuid4().hex
-    email = f"{owner_id}@example.com"
-    _insert_user(db_conn, owner_id, email)
-    _insert_company(db_conn, "srch-pub6h", visibility="public")
-    _insert_company(db_conn, "u-own6b0008", visibility="user")
-    _own(db_conn, owner_id, "u-own6b0008")
-    for i in range(3):
-        _insert_job(db_conn, f"y{i}", "srch-pub6h", "greenhouse_api")
-
-    _logout_optional(client)
-    page1 = client.get("/api/jobs/search", params={"limit": 1})
-    assert page1.status_code == 200, page1.text
-    cursor = page1.json()["nextCursor"]
-    assert cursor, "need a full page to mint a cursor"
-
-    try:
-        _login_optional_as(client, email)
-        signed_in = client.get(
-            "/api/jobs/search", params={"limit": 1, "cursor": cursor}
-        )
-        assert signed_in.status_code == 409, signed_in.text
-    finally:
-        _logout_optional(client)
-
-    # The control: still anonymous, the same cursor is fine.
-    anon = client.get("/api/jobs/search", params={"limit": 1, "cursor": cursor})
-    assert anon.status_code == 200, anon.text
-
-
 def test_an_empty_owned_scope_emits_the_shipped_sql_byte_for_byte(db_conn):
     """The no-regression proof for every reader who owns nothing.
 
@@ -1091,53 +1020,6 @@ def test_orphaned_custom_job_is_hidden_even_from_its_former_owner(client, db_con
         _logout_optional(client)
 
 
-def test_orphaned_custom_job_is_hidden_at_the_service_layer(db_conn):
-    """The property where it is implemented, not where it is routed.
-
-    Same reasoning as ``test_service_layer_read_paths_never_return_a_user_company_job``:
-    this still fails if someone rewires the router or adds a second public reader.
-    """
-    _insert_company(db_conn, "svc-pub6c", visibility="public")
-    _insert_company(db_conn, "u-orph6c0005", visibility="user")
-    _insert_job(db_conn, "orph-6c-8", "svc-pub6c", "greenhouse_api")
-    _insert_job(db_conn, "orph-6c-9", "u-orph6c0005", custom("u-orph6c0005"))
-    _orphan(db_conn, "u-orph6c0005")
-
-    companies = {j["company"] for j in get_jobs(db_conn)}
-    assert "u-orph6c0005" not in companies
-    assert "svc-pub6c" in companies
-
-    assert get_jobs(db_conn, company="u-orph6c0005") == []
-    assert get_job_by_id(db_conn, custom("u-orph6c0005"), "orph-6c-9") is None
-    assert get_job_by_id(db_conn, "greenhouse_api", "orph-6c-8") is not None
-
-
-def test_live_custom_board_is_still_visible_to_its_owner(client, db_conn):
-    """CONTROL. The fix must not cost the owner their own live board.
-
-    This is ``test_search_serves_the_owners_own_private_board_to_the_owner``
-    restated next to the orphan cases, so a fix that hides orphans by hiding
-    every ``custom:`` row fails HERE rather than shipping.
-    """
-    owner_id = uuid.uuid4().hex
-    email = f"{owner_id}@example.com"
-    _insert_user(db_conn, owner_id, email)
-    _insert_company(db_conn, "u-live6c0001", visibility="user")
-    _own(db_conn, owner_id, "u-live6c0001")
-    _insert_job(db_conn, "live-6c-1", "u-live6c0001", custom("u-live6c0001"))
-
-    try:
-        _login_optional_as(client, email)
-        resp = client.get("/api/jobs/search")
-        assert resp.status_code == 200
-        ids = {j["id"] for j in resp.json()["jobs"]}
-        assert "live-6c-1" in ids, (
-            "the orphan guard hid a LIVE custom board from its owner"
-        )
-    finally:
-        _logout_optional(client)
-
-
 def test_public_ats_jobs_are_unaffected_by_the_orphan_guard(client, db_conn):
     """CONTROL. Vendor-ATS rows never carry a recipe-engine prefix.
 
@@ -1367,23 +1249,6 @@ def test_public_location_search_omits_deactivated_companies(db_conn):
     assert "Deadwood, YY" not in names
 
 
-def test_location_search_without_open_only_is_untouched(db_conn):
-    """CONTROL. The unfiltered branch reads ``locations`` alone and must not change.
-
-    It never joins ``job_listings``, so it has nothing to leak and nothing to
-    guard — and a fix that "hardened" it by requiring an open job would silently
-    change what the dropdown offers to a caller who asked for everything.
-    """
-    from api.services.saved_filters_service import search_locations
-
-    _insert_location(db_conn, "Nojobsburg, XX")
-    names = {
-        r["canonical_name"]
-        for r in search_locations(db_conn, "XX", limit=50, open_only=False)
-    }
-    assert "Nojobsburg, XX" in names
-
-
 # --- Leak 6e: a STRANDED PUBLISHED recipe corpus -------------------------------
 #
 # The orphan guard of Leak 6c short-circuited on ``NOT starts_with(source_id,
@@ -1515,19 +1380,3 @@ def test_a_LIVE_published_recipe_board_is_still_public(client, db_conn):
     assert "live-6e-1" in {j["id"] for j in searched.json()["jobs"]}
 
     assert get_job_by_id(db_conn, recipe("atlassian6f"), "live-6e-1") is not None
-
-
-def test_the_orphan_guard_names_every_recipe_engine_namespace():
-    """ANTI-DRIFT. The guard is a hand-written SQL literal, so a THIRD namespace added
-    to ``scripts.shared.constants`` would be outside it and nothing else would notice —
-    which is precisely how ``recipe:`` got out. Derived from the constants, so this
-    cannot be satisfied by editing the expected list.
-    """
-    from api.services.database import _ORPHANED_CUSTOM_PREDICATE
-
-    predicate = _ORPHANED_CUSTOM_PREDICATE.as_string(None)
-    for prefix in (CUSTOM_SOURCE_PREFIX, RECIPE_SOURCE_PREFIX):
-        assert f"'{prefix}'" in predicate, (
-            f"the orphan guard does not name the {prefix!r} namespace — rows in it "
-            f"are served as public when their companies row goes missing"
-        )

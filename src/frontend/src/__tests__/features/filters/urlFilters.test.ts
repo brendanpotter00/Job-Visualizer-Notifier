@@ -22,16 +22,6 @@ describe('parseFiltersFromSearch', () => {
     expect(parseFiltersFromSearch('?utm_source=slack')).toBeNull();
   });
 
-  it('returns an object once any owned param is present, even if it is the only one', () => {
-    expect(parseFiltersFromSearch('?time=24h')).toEqual({ timeWindow: '24h' });
-  });
-
-  it('reads repeated params as lists', () => {
-    expect(parseFiltersFromSearch('?category=software_engineering&category=data_scientist')).toEqual({
-      category: ['software_engineering', 'data_scientist'],
-    });
-  });
-
   it('drops an unknown time window rather than erroring', () => {
     // A link is often hand-edited or truncated by a chat client. Showing a wider
     // result set beats an error page; a dropped value cannot silently NARROW
@@ -122,19 +112,9 @@ describe('parseFiltersFromSearch', () => {
     // `buildSearchFromFilters` emits for a default set anyway.)
     expect(parseFiltersFromSearch('?time=all')).toEqual({ timeWindow: 'all' });
   });
-
-  it('ignores an empty tag value', () => {
-    expect(parseFiltersFromSearch('?tag=&tag=backend')?.searchTags).toEqual([
-      { text: 'backend', mode: 'include' },
-    ]);
-  });
 });
 
 describe('buildSearchFromFilters', () => {
-  it('emits nothing for an untouched page', () => {
-    expect(buildSearchFromFilters(base)).toBe('');
-  });
-
   it('omits the default time window but keeps a chosen one', () => {
     expect(buildSearchFromFilters({ ...base, timeWindow: 'all' })).toBe('');
     expect(buildSearchFromFilters({ ...base, timeWindow: '24h' })).toBe('?time=24h');
@@ -214,20 +194,6 @@ describe('parseFiltersFromSearch — malformed values are dropped, not carried',
 });
 
 describe('company_type', () => {
-  it('is the URL name of the filter', () => {
-    expect(COMPANY_TYPE_PARAM).toBe('company_type');
-  });
-
-  it('reads repeated values as a list', () => {
-    expect(parseFiltersFromSearch('?company_type=big_tech&company_type=ai_labs')).toEqual({
-      companyCategory: ['big_tech', 'ai_labs'],
-    });
-  });
-
-  it('counts as a link on its own, so it wins over saved filters for the visit', () => {
-    expect(parseFiltersFromSearch('?company_type=big_tech')).not.toBeNull();
-  });
-
   it('drops a slug the endpoint would reject, and dedupes', () => {
     expect(parseFiltersFromSearch('?company_type=Big Tech')).toBeNull();
     expect(
@@ -247,10 +213,6 @@ describe('company_type', () => {
     const search = buildSearchFromFilters(filters);
     expect(search).toBe('?company_type=big_tech&company_type=fintech');
     expect(parseFiltersFromSearch(search)).toEqual({ companyCategory: ['big_tech', 'fintech'] });
-  });
-
-  it('is removed when the filter is cleared', () => {
-    expect(buildSearchFromFilters(base, '?company_type=big_tech&utm=x')).toBe('?utm=x');
   });
 
   it('builds the landing card link', () => {

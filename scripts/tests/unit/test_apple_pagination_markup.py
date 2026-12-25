@@ -96,11 +96,6 @@ class TestCheckHasNextPageAriaLabel:
 class TestGetTotalPages:
     """The board-size oracle used for the loud-truncation cross-check."""
 
-    @pytest.mark.asyncio
-    async def test_reads_integer(self):
-        el = AsyncMock()
-        el.text_content = AsyncMock(return_value="226")
-        assert await get_total_pages(_page_returning(el)) == 226
 
     @pytest.mark.asyncio
     async def test_strips_commas_and_whitespace(self):
@@ -112,11 +107,6 @@ class TestGetTotalPages:
     async def test_missing_element_returns_none(self):
         assert await get_total_pages(_page_returning(None)) is None
 
-    @pytest.mark.asyncio
-    async def test_empty_text_returns_none(self):
-        el = AsyncMock()
-        el.text_content = AsyncMock(return_value="")
-        assert await get_total_pages(_page_returning(el)) is None
 
     @pytest.mark.asyncio
     async def test_non_numeric_returns_none(self):

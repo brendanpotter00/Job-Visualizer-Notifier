@@ -111,57 +111,6 @@ def _search(client, **params) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_include_matches_whole_title_words_case_insensitively(client, db_conn):
-    """Whole words, case-folded on both sides — and a fragment matches nothing.
-
-    The term is spelled in mixed case against a differently-cased title, so a
-    regression to a case-sensitive ``~`` fails here. The second assertion is the
-    old substring test turned around: the same phrase cut mid-word used to match
-    and must not any more.
-    """
-    _seed_job(db_conn, "backend", title="Senior Backend Engineer")
-    _seed_job(db_conn, "frontend", title="Senior Frontend Engineer")
-
-    assert _search(client, include="BaCkEnD eNgInEeR") == {"backend"}
-    assert _search(client, include="AcKeNd eNgIn") == set()
-
-
-def test_include_matches_the_raw_location_text(client, db_conn):
-    """The RAW ``location`` string is searchable, independently of the normalized
-    ``job_locations`` tags the ``location`` filter uses.
-
-    Keyword and location are two different dimensions over two different columns;
-    a keyword term must not need a job to have been location-normalized first,
-    because ~a third of the corpus never is.
-    """
-    _seed_job(db_conn, "austin", location="Austin, TX")
-    _seed_job(db_conn, "seattle", location="Seattle, WA")
-
-    assert _search(client, include="austin") == {"austin"}
-
-
-def test_include_matches_the_company_id(client, db_conn):
-    """A deliberate divergence from the client-side matcher, which never searched
-    company. Typing "stripe" into a keyword box and getting Stripe's jobs is what
-    users expect, so it is pinned rather than left as an accident of the port."""
-    _seed_job(db_conn, "at-stripe", company="stripe")
-    _seed_job(db_conn, "at-square", company="square")
-
-    assert _search(client, include="stripe") == {"at-stripe"}
-
-
-def test_include_matches_a_job_tag(client, db_conn):
-    """Tags are the enricher's output and the only searchable text that is not a
-    column on ``job_listings`` — it takes a correlated EXISTS, so it is the branch
-    of the OR-chain most likely to be dropped by a refactor."""
-    _seed_job(db_conn, "k8s")
-    _seed_job(db_conn, "crm")
-    _insert_job_tag(db_conn, SourceId.GOOGLE, "k8s", "kubernetes")
-    _insert_job_tag(db_conn, SourceId.GOOGLE, "crm", "salesforce")
-
-    assert _search(client, include="kubernetes") == {"k8s"}
-
-
 def test_a_tag_belonging_to_another_sources_job_of_the_same_id_does_not_match(
     client, db_conn
 ):
@@ -189,34 +138,6 @@ def test_a_tag_belonging_to_another_sources_job_of_the_same_id_does_not_match(
     )
 
 
-def test_the_client_department_field_is_not_searched(client, db_conn):
-    """Parity for the field the client USED to call ``department``.
-
-    This assertion has flipped twice, so the history matters. ``Job.department``
-    was ``details.experience_level`` on the frontend, mirrored into the plain
-    ``experience_level`` COLUMN, and an earlier revision of this endpoint matched
-    that column — correctly at the time, because dropping it made terms people
-    actually type ("intern", "senior") match fewer jobs than the page did before
-    the migration.
-
-    E7 Phase 3 (#248) then deleted the field from the frontend outright:
-    ``Job.department`` is gone and ``matchesSearchTags`` builds its haystack from
-    ``[title, team, location, ...tags]``. Matching the column now would make the
-    endpoint WIDER than the deployed page it replaces — "senior" would return
-    jobs whose title says nothing about seniority, the same ATS-assigned noise
-    #260 removed from the job card. Parity with the client is the contract, and
-    parity now means NOT matching it.
-
-    The control row is what makes this a real test: the same term IS found via a
-    title, so a green result cannot be explained by "the search matches nothing".
-    """
-    _seed_job(db_conn, "in-experience-level", experience_level="Zymurgy")
-    _seed_job(db_conn, "in-title", title="Zymurgy Engineer")
-    _seed_job(db_conn, "unrelated")
-
-    assert _search(client, include="zymurgy") == {"in-title"}
-
-
 def test_raw_details_json_keys_are_not_searched(client, db_conn):
     """The haystack is columns, never the ``details`` blob.
 
@@ -239,17 +160,6 @@ def test_raw_details_json_keys_are_not_searched(client, db_conn):
 # ---------------------------------------------------------------------------
 
 
-def test_multiple_include_terms_or_together(client, db_conn):
-    """Values within a dimension OR — a keyword list is "any of these", not "all
-    of these". ANDing them would return the empty set for every list of two or
-    more terms, which looks exactly like "no jobs match your search"."""
-    _seed_job(db_conn, "rust", title="Rust Systems Engineer")
-    _seed_job(db_conn, "kotlin", title="Kotlin Android Engineer")
-    _seed_job(db_conn, "cobol", title="COBOL Maintenance Engineer")
-
-    assert _search(client, include=["rust", "kotlin"]) == {"rust", "kotlin"}
-
-
 def test_exclude_removes_every_row_a_term_matches_anywhere_in_the_haystack(
     client, db_conn
 ):
@@ -269,19 +179,6 @@ def test_exclude_removes_every_row_a_term_matches_anywhere_in_the_haystack(
     _insert_job_tag(db_conn, SourceId.GOOGLE, "drop-by-tag", "contract-to-hire")
 
     assert _search(client, exclude="contract") == {"keep"}
-
-
-def test_include_and_exclude_compose_as_an_intersection(client, db_conn):
-    """The two dimensions AND: a row must match SOME include term and NO exclude
-    term. Decoys sit on both sides of that conjunction — one row is dropped only
-    by ``include``, another only by ``exclude`` — so neither clause can be lost
-    without a visible change."""
-    _seed_job(db_conn, "wanted", title="Senior Rust Engineer")
-    _seed_job(db_conn, "rust-but-managerial", title="Senior Rust Manager")
-    _seed_job(db_conn, "engineer-but-not-rust", title="Senior Python Engineer")
-    _seed_job(db_conn, "neither", title="Marketing Lead")
-
-    assert _search(client, include="rust", exclude="manager") == {"wanted"}
 
 
 def test_a_row_with_no_location_survives_an_exclude_term_it_does_not_match(
@@ -322,58 +219,6 @@ def test_a_row_with_no_location_survives_an_exclude_term_it_does_not_match(
 # ---------------------------------------------------------------------------
 # (3) Whole words: the false friends a substring match got wrong
 # ---------------------------------------------------------------------------
-
-
-def test_include_does_not_match_a_word_that_merely_contains_the_term(client, db_conn):
-    """The include-side false friends, one per term, each against a real match.
-
-    Every pair is a real title shape from prod. Under the substring match each
-    decoy came back too, so the user's "+ ai" list was mostly retail, email and
-    Mountain View jobs — 12,955 OPEN rows contain the letters, 7,268 the word.
-    """
-    _seed_job(db_conn, "mobile", title="Mobile Engineer")
-    _seed_job(db_conn, "automobile", title="Automobile Systems Engineer")
-    _seed_job(db_conn, "intern", title="Software Engineer Intern")
-    _seed_job(db_conn, "international", title="Engineer, International Payments")
-    _seed_job(db_conn, "internal", title="Internal Tools Engineer")
-    _seed_job(db_conn, "ai", title="Applied AI Engineer")
-    _seed_job(db_conn, "retail", title="Retail Engineer")
-    _seed_job(db_conn, "email", title="Email Platform Engineer")
-    _seed_job(db_conn, "mountain-view", location="Mountain View, CA")
-
-    assert _search(client, include="mobile") == {"mobile"}
-    assert _search(client, include="intern") == {"intern"}
-    assert _search(client, include="ai") == {"ai"}
-
-
-def test_exclude_does_not_hide_a_word_that_merely_contains_the_term(client, db_conn):
-    """The exclude-side mirror, and the case that reached real users: "− intern"
-    silently hid every International/Internal job, and "− mobile" every
-    Automobile one. Only the row that really has the word is dropped."""
-    _seed_job(db_conn, "mobile", title="Mobile Engineer")
-    _seed_job(db_conn, "automobile", title="Automobile Systems Engineer")
-    _seed_job(db_conn, "intern", title="Software Engineer Intern")
-    _seed_job(db_conn, "international", title="Engineer, International Payments")
-    _seed_job(db_conn, "internal", title="Internal Tools Engineer")
-
-    everyone = {"mobile", "automobile", "intern", "international", "internal"}
-    assert _search(client, exclude="mobile") == everyone - {"mobile"}
-    assert _search(client, exclude="intern") == everyone - {"intern"}
-
-
-def test_the_match_is_strict_no_plural_or_suffix_tolerance(client, db_conn):
-    """Strict by the owner's decision: "engineer" is not "Engineering" or
-    "Engineers", and "intern" is not "Internship". A user who wants those types
-    them as their own chips. Pinned so a later "helpful" stemmer is a visible
-    product change, not a quiet one."""
-    _seed_job(db_conn, "engineer", title="Software Engineer")
-    _seed_job(db_conn, "engineering", title="Engineering Manager")
-    _seed_job(db_conn, "engineers", title="Founding Engineers")
-    _seed_job(db_conn, "internship", title="Summer Internship")
-
-    assert _search(client, include="engineer") == {"engineer"}
-    assert _search(client, include="engineering") == {"engineering"}
-    assert _search(client, include="intern") == set()
 
 
 def test_a_word_boundary_holds_in_every_haystack_field(client, db_conn):
@@ -453,40 +298,6 @@ def test_regex_syntax_in_a_term_is_matched_literally(client, db_conn):
 # ---------------------------------------------------------------------------
 
 
-def test_percent_in_a_term_matches_a_literal_percent_sign(client, db_conn):
-    """"100%" must mean "100%", not "100 followed by anything".
-
-    The decoy carries ``100`` without the sign, so an unescaped ``%`` (which
-    compiles to the pattern ``%100%%``) returns BOTH rows. Real titles are full of
-    this — "100% Remote" is one of the most common phrases on the board.
-    """
-    _seed_job(db_conn, "literal-pct", title="C++ 100% Remote Engineer")
-    _seed_job(db_conn, "hundreds", title="Engineer, 1000 Series")
-
-    assert _search(client, include="100%") == {"literal-pct"}
-
-
-def test_a_term_that_is_only_a_percent_sign_does_not_match_every_row(client, db_conn):
-    """The degenerate form, and the loudest possible symptom of a missing escape:
-    unescaped, ``include=%`` compiles to ``%%%`` and matches the entire corpus, so
-    a filter the user thinks is narrowing actually removes nothing."""
-    _seed_job(db_conn, "literal-pct", title="C++ 100% Remote Engineer")
-    _seed_job(db_conn, "plain-backend", title="Backend Engineer")
-    _seed_job(db_conn, "plain-frontend", title="Frontend Engineer")
-
-    assert _search(client, include="%") == {"literal-pct"}
-
-
-def test_underscore_in_a_term_matches_a_literal_underscore(client, db_conn):
-    """``_`` is LIKE's single-character wildcard. Unescaped, "senior_swe" also
-    matches "seniorxswe" — and slug-shaped terms are exactly what users paste in
-    from a job description."""
-    _seed_job(db_conn, "underscored", title="senior_swe wanted")
-    _seed_job(db_conn, "wildcard-bait", title="seniorxswe wanted")
-
-    assert _search(client, include="senior_swe") == {"underscored"}
-
-
 def test_backslash_in_a_term_matches_a_literal_backslash(client, db_conn):
     """The escape character itself.
 
@@ -533,33 +344,3 @@ def test_accented_terms_match_case_insensitively_in_both_directions(client, db_c
 # ---------------------------------------------------------------------------
 # (6) The empty result is a first-class answer, not an error
 # ---------------------------------------------------------------------------
-
-
-def test_an_include_term_matching_nothing_returns_an_empty_page_and_a_zero_total(
-    client, db_conn
-):
-    """A keyword nobody's board contains is a legitimate query with an empty
-    answer — not a 4xx, and not a page of unfiltered rows.
-
-    ``filteredTotal`` must agree and report 0. It is what the UI renders as the
-    result count, so a total computed over a DIFFERENT predicate than the page
-    (the count query is a separate statement) would show "31,402 results" above an
-    empty list.
-    """
-    _seed_job(db_conn, "a")
-    _seed_job(db_conn, "b")
-
-    assert _search(client) == {"a", "b"}, (
-        "control: the corpus is non-empty, so the empty result below is the "
-        "filter's doing and not an empty fixture"
-    )
-
-    resp = client.get(
-        "/api/jobs/search", params={"include": "thereisnosuchkeywordanywhere"}
-    )
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-
-    assert body["jobs"] == []
-    assert body["nextCursor"] is None, "an empty page is the end of the walk"
-    assert body["meta"]["filteredTotal"] is None

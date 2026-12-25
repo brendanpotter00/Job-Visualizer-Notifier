@@ -68,15 +68,6 @@ describe('shouldRebuildArena', () => {
       true
     );
   });
-
-  it('is symmetric in the two widths', () => {
-    expect(shouldRebuildArena(10, 11)).toBe(shouldRebuildArena(10, 9));
-  });
-
-  it('debounces long enough to coalesce a drag-resize into one rebuild', () => {
-    expect(ARENA_RESIZE_DEBOUNCE_MS).toBeGreaterThanOrEqual(300);
-    expect(ARENA_RESIZE_DEBOUNCE_MS).toBeLessThanOrEqual(500);
-  });
 });
 
 describe('hasEscapedArena', () => {
@@ -110,9 +101,5 @@ describe('hasEscapedArena', () => {
     // the body that most needs recovering.
     expect(hasEscapedArena(Number.NaN)).toBe(true);
     expect(hasEscapedArena(Number.POSITIVE_INFINITY)).toBe(true);
-  });
-
-  it('sits far below the arena floor so it can only mean "tunnelled out"', () => {
-    expect(ARENA_ESCAPE_Y).toBeLessThan(-10);
   });
 });

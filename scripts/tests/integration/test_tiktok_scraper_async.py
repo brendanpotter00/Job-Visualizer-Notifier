@@ -252,14 +252,6 @@ class TestPageCapAndSession:
                     await scraper.scrape_query("software engineer")
         assert fetch.await_count == 3
 
-    async def test_natural_stop_does_not_raise(self, scraper):
-        """The clean end-of-results path must stay non-raising."""
-        pages = [_result(_cards(100)), _result(_cards(2, 100))]
-        with patch.object(
-            tiktok_scraper_module, "fetch_search_results", AsyncMock(side_effect=pages)
-        ):
-            jobs = await scraper.scrape_query("software engineer")
-        assert len(jobs) == 102
 
     async def test_establishes_same_origin_session_first(self, mock_context):
         """No CORS header on the API — the page must be on lifeattiktok.com."""

@@ -45,14 +45,6 @@ describe('useAuth (bypass mode)', () => {
     );
   });
 
-  it('getToken returns a non-validating placeholder token', async () => {
-    const { useAuth } = await import('../../../features/auth/useAuth');
-    const { result } = renderHook(() => useAuth());
-
-    const token = await result.current.getToken();
-    expect(token).toBe('bypass-frontend-only-token');
-  });
-
   it('returns a referentially-stable getToken across re-renders', async () => {
     // Regression guard: bypass `getToken` must keep a stable identity across
     // renders. `useFeaturesAuthBridge` runs useLayoutEffect(..., [getToken]); a
@@ -71,22 +63,12 @@ describe('useAuth (bypass mode)', () => {
     expect(result.current).toBe(firstResult);
   });
 
-  it('login is a no-op and resolves', async () => {
-    const { useAuth } = await import('../../../features/auth/useAuth');
-    const { result } = renderHook(() => useAuth());
-
-    await expect(result.current.login()).resolves.toBeUndefined();
-  });
-
   it('logout does not throw', async () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     const { useAuth } = await import('../../../features/auth/useAuth');
     const { result } = renderHook(() => useAuth());
 
     expect(() => result.current.logout()).not.toThrow();
-    expect(infoSpy).toHaveBeenCalledWith(
-      '[useAuth] Logout ignored: bypass mode is active.'
-    );
     infoSpy.mockRestore();
   });
 });

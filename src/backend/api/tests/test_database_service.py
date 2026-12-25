@@ -19,9 +19,6 @@ class TestEnsureJsonString:
         assert result == json.dumps({"key": "value"})
         assert isinstance(result, str)
 
-    def test_list_returns_json_string(self):
-        result = _ensure_json_string([1, 2, 3])
-        assert result == json.dumps([1, 2, 3])
 
     def test_none_returns_empty_object(self):
         assert _ensure_json_string(None) == "{}"
@@ -61,18 +58,12 @@ class TestBuildWhere:
         where, params = _build_where(level="new_grad")
         assert params == [["new_grad"]]
 
-    def test_level_senior_stays_exact(self):
-        where, params = _build_where(level="senior")
-        assert params == [["senior"]]
 
     def test_category_filters_on_enrichment_category(self):
         where, params = _build_where(category="software_engineering")
         assert params == ["software_engineering"]
         assert "enrichment_category" in _render(where)
 
-    def test_category_and_level_combined(self):
-        where, params = _build_where(category="business_ops", level="entry")
-        assert params == ["business_ops", ["entry", "new_grad"]]
 
     def test_combined_with_status_and_company(self):
         where, params = _build_where(

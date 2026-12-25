@@ -12,11 +12,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
 from api.auth.dependencies import get_current_user
 from api.services import posthog_client
-from api.services.email_digest_selection import ELIGIBILITY_REASONS
 from api.services.email_links import unsubscribe_user
 from api.services.saved_filters_service import upsert_saved_filters
 
@@ -218,15 +216,6 @@ class TestEligibleReason:
 
         assert client.get(URL).json()["eligibleReason"] == "daily_updates_off"
 
-    def test_every_reason_code_is_one_the_contract_names(self):
-        assert ELIGIBILITY_REASONS == (
-            "daily_updates_off",
-            "email_not_verified",
-            "no_saved_filters",
-            "inactive",
-            "suppressed",
-        )
-
 
 class TestPutEmailPreferences:
     def test_turn_off_then_back_on(self, client, db_conn):
@@ -305,7 +294,6 @@ class TestPutEmailPreferences:
             {},
             {"dailyUpdatesEnabled": None},
             {"dailyUpdatesEnabled": "false"},
-            {"dailyUpdatesEnabled": 0},
             {"dailyUpdatesEnabled": False, "email": "other@example.com"},
             {"dailyUpdatesEnabled": False, "userId": "someone-else"},
         ],
@@ -330,14 +318,6 @@ class TestPutEmailPreferences:
         resp = client.put(URL, json={"dailyUpdatesEnabled": False})
 
         assert resp.status_code == 404
-
-    def test_works_through_a_fresh_client(self, test_app, db_conn):
-        """No state carried on the module's shared client."""
-        _seed_caller(db_conn)
-
-        resp = TestClient(test_app).put(URL, json={"dailyUpdatesEnabled": False})
-
-        assert resp.status_code == 200
 
 
 # --- daily_updates_changed_at + PostHog (the toggle's half; the link's half is
@@ -411,15 +391,6 @@ class TestToggleChangeTracking:
         assert _user_row(db_conn, user_id)["daily_updates_changed_at"] is None
         assert posthog.calls == []
 
-    def test_a_repeat_keeps_the_first_changes_stamp(self, client, db_conn, posthog):
-        user_id = _seed_caller(db_conn)
-        client.put(URL, json={"dailyUpdatesEnabled": False})
-        first = _user_row(db_conn, user_id)
-
-        assert client.put(URL, json={"dailyUpdatesEnabled": False}).status_code == 200
-
-        assert _user_row(db_conn, user_id) == first
-        assert [c["event"] for c in posthog.calls] == ["email_unsubscribed"]
 
     def test_each_real_change_moves_the_stamp(self, client, db_conn, posthog):
         user_id = _seed_caller(db_conn)

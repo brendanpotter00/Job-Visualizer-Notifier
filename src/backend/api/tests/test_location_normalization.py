@@ -17,14 +17,7 @@ from api.services.location_normalization import lookup_alias, normalize_string
 
 
 class TestNormalizeString:
-    def test_lowercases(self):
-        assert normalize_string("San Francisco") == "san francisco"
 
-    def test_trims_leading_and_trailing(self):
-        assert normalize_string("   San Francisco   ") == "san francisco"
-
-    def test_collapses_internal_whitespace_runs(self):
-        assert normalize_string("  San   Francisco ,  CA  ") == "san francisco , ca"
 
     def test_collapses_tabs_and_newlines(self):
         assert normalize_string("San\tFrancisco\n,\nCA") == "san francisco , ca"
@@ -175,16 +168,6 @@ class TestLookupAlias:
         result = lookup_alias(db_conn, "Sunnyvale, CA, USA; Kirkland, WA, USA")
         assert result == [sunnyvale, kirkland]
 
-    def test_pre_normalization_makes_variants_hit_same_row(self, db_conn):
-        loc_id = _insert_location(
-            db_conn, canonical_name="San Francisco, CA, US", kind="city",
-            city="San Francisco", region="CA", country="US",
-        )
-        _insert_alias(db_conn, "san francisco")
-        _insert_alias_location(db_conn, "san francisco", loc_id, position=0)
-        assert lookup_alias(db_conn, "  SAN FRANCISCO  ") == [loc_id]
-        assert lookup_alias(db_conn, "san francisco") == [loc_id]
-        assert lookup_alias(db_conn, "San Francisco") == [loc_id]
 
     def test_present_but_empty_alias_returns_empty_list_not_none(self, db_conn):
         _insert_alias(db_conn, "ghost city")

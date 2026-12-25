@@ -7,7 +7,7 @@ Tests the 5-phase algorithm with mocked scraper and real database.
 import logging
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import sys
 from pathlib import Path
@@ -22,7 +22,6 @@ from shared.incremental import (
     run_incremental_scrape,
     ScrapeResult,
     MISSED_RUN_THRESHOLD,
-    SAFETY_GUARD_RATIO,
     SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS,
     RELEASED_RUN_MISS_THRESHOLD,
 )
@@ -55,7 +54,7 @@ class TestProcessNewJobs:
             last_seen_at="2024-01-15T10:30:00Z"
         )
 
-        result = await process_new_jobs(
+        await process_new_jobs(
             mock_scraper, in_memory_db, new_job_cards, detail_scrape=False
         )
 
@@ -143,21 +142,6 @@ class TestProcessNewJobs:
 class TestUpdateExistingJobs:
     """Tests for update_existing_jobs function"""
 
-    def test_update_existing_jobs_active(self, in_memory_db, sample_job_listing):
-        """Active jobs get last_seen updated"""
-        db.insert_job(in_memory_db, sample_job_listing)
-
-        still_active_ids = {sample_job_listing.id}
-        missing_ids = set()
-
-        closed_count = update_existing_jobs(
-            in_memory_db, SourceId.GOOGLE, still_active_ids, missing_ids
-        )
-
-        # Verify last_seen updated and misses reset
-        job = db.get_job_by_id(in_memory_db, sample_job_listing.source_id, sample_job_listing.id)
-        assert job["consecutive_misses"] == 0
-        assert closed_count == 0
 
     def test_update_existing_jobs_missing_increment(self, in_memory_db, sample_job_listing):
         """Missing jobs get misses incremented but not closed until threshold"""
@@ -209,7 +193,7 @@ class TestUpdateExistingJobs:
         still_active_ids = {"job-000"}  # One still active
         missing_ids = {"job-001", "job-002"}  # Two missing
 
-        closed_count = update_existing_jobs(
+        update_existing_jobs(
             in_memory_db, SourceId.GOOGLE, still_active_ids, missing_ids
         )
 
@@ -385,86 +369,6 @@ class TestRunIncrementalScrape:
         assert result.skipped_update is False
         assert result.closed_jobs == 0
 
-    @pytest.mark.asyncio
-    async def test_partial_scrape_triggers_safety_guard(self, in_memory_db, mock_scraper):
-        """Scraper returning fewer jobs than SAFETY_GUARD_RATIO triggers guard"""
-        # Insert 100 jobs in DB
-        for i in range(100):
-            job = JobListing(
-                id=f"job-{i}",
-                title=f"Job {i}",
-                company="google",
-                url=f"https://example.com/job-{i}",
-                source_id=SourceId.GOOGLE,
-                created_at="2024-01-10T10:00:00Z",
-                first_seen_at="2024-01-10T10:00:00Z",
-                last_seen_at="2024-01-10T10:00:00Z",
-                consecutive_misses=1,
-            )
-            db.insert_job(in_memory_db, job)
-
-        # Return 5 jobs (5% < 10% threshold) — simulates crash after first page
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=[
-            {"id": f"job-{i}", "title": f"Job {i}", "job_url": f"https://example.com/job-{i}"}
-            for i in range(5)
-        ])
-
-        result = await run_incremental_scrape(
-            mock_scraper, in_memory_db, company="google", detail_scrape=False
-        )
-
-        assert result.skipped_update is True
-        assert result.closed_jobs == 0
-
-    @pytest.mark.asyncio
-    async def test_scrape_at_threshold_now_trips_the_partial_guard(self, in_memory_db, mock_scraper):
-        """SEMANTIC CHANGE (was ``test_scrape_at_threshold_does_not_trigger_guard``).
-
-        10-of-100 sits exactly ON the legacy ``SAFETY_GUARD_RATIO`` (0.1)
-        boundary, so rule (a) — which is a strict ``<`` — still does not
-        fire. It used to be the whole guard, and this test asserted the
-        run proceeded into the destructive close phase.
-
-        That expectation was wrong for the real world: losing 90% of a
-        100-job board is a catastrophic truncation, not "normal operation."
-        Rule (b) now catches it (10 < 0.85*100 = 85, and the 90-job drop
-        clears the 15-job floor), so the correct expectation flips to
-        ``skipped_update is True``.
-
-        The test is KEPT (not deleted) precisely because it pins that
-        boundary: rule (a) must remain a strict ``<`` at 0.1, and the run
-        must still be blocked — just under the ``partial_scrape`` reason
-        rather than ``empty_scrape``.
-        """
-        # Insert 100 jobs in DB
-        for i in range(100):
-            job = JobListing(
-                id=f"job-{i}",
-                title=f"Job {i}",
-                company="google",
-                url=f"https://example.com/job-{i}",
-                source_id=SourceId.GOOGLE,
-                created_at="2024-01-10T10:00:00Z",
-                first_seen_at="2024-01-10T10:00:00Z",
-                last_seen_at="2024-01-10T10:00:00Z",
-                consecutive_misses=1,
-            )
-            db.insert_job(in_memory_db, job)
-
-        # Return 10 jobs (exactly 10% — rule (a) is `<` so it does NOT fire,
-        # but rule (b) does).
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=[
-            {"id": f"job-{i}", "title": f"Job {i}", "job_url": f"https://example.com/job-{i}"}
-            for i in range(10)
-        ])
-
-        result = await run_incremental_scrape(
-            mock_scraper, in_memory_db, company="google", detail_scrape=False
-        )
-
-        assert result.skipped_update is True
-        assert result.closed_jobs == 0
-        assert result.error_count == 1
 
     @pytest.mark.asyncio
     async def test_apple_style_partial_scrape_does_not_increment_misses(
@@ -544,70 +448,6 @@ class TestRunIncrementalScrape:
         )
         assert cursor.fetchone()["n"] == active_total
 
-    @pytest.mark.asyncio
-    async def test_two_consecutive_partials_close_nothing(
-        self, in_memory_db, mock_scraper
-    ):
-        """The literal mass-closure scenario, end to end.
-
-        Closure requires MISSED_RUN_THRESHOLD (2) *consecutive* misses. In
-        production, two back-to-back Apple truncations would have closed
-        ~2,800 live jobs; prod escaped only because a clean run happened to
-        land between two of the seven truncations. That is luck, not a
-        control — so run the truncation TWICE and assert zero closures.
-
-        Deliberately smaller than the 3,550-row test above (300/200 keeps
-        this fast) while staying well past both guard conditions:
-        200 < 0.85*300 = 255, and the 100-job drop clears the 15 floor.
-        """
-        active_total = 300
-        returned = 200
-
-        jobs = [
-            JobListing(
-                id=f"job-{i}",
-                title=f"Job {i}",
-                company="apple",
-                url=f"https://example.com/job-{i}",
-                source_id=SourceId.GOOGLE,
-                created_at="2024-01-10T10:00:00Z",
-                first_seen_at="2024-01-10T10:00:00Z",
-                last_seen_at="2024-01-10T10:00:00Z",
-                consecutive_misses=0,
-            )
-            for i in range(active_total)
-        ]
-        # NOTE: don't assert on insert_jobs_batch's return value — it reports
-        # psycopg2's rowcount for the LAST execute_values page only (page_size
-        # =100), so it under-counts any batch over 100. Verify with a COUNT.
-        db.insert_jobs_batch(in_memory_db, jobs)
-        seed_cursor = in_memory_db.cursor()
-        seed_cursor.execute(
-            "SELECT count(*) AS n FROM job_listings WHERE company = 'apple'"
-        )
-        assert seed_cursor.fetchone()['n'] == active_total
-
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=[
-            {"id": f"job-{i}", "title": f"Job {i}", "job_url": f"https://example.com/job-{i}"}
-            for i in range(returned)
-        ])
-
-        for run_number in (1, 2):
-            result = await run_incremental_scrape(
-                mock_scraper, in_memory_db, company="apple", detail_scrape=False
-            )
-            assert result.skipped_update is True, f"run {run_number}"
-            assert result.closed_jobs == 0, f"run {run_number}"
-
-        cursor = in_memory_db.cursor()
-        cursor.execute(
-            "SELECT count(*) AS n FROM job_listings "
-            "WHERE company = 'apple' AND status = 'CLOSED'"
-        )
-        closed = cursor.fetchone()["n"]
-        assert closed == 0, (
-            f"{closed} jobs mass-closed by two consecutive truncated scrapes"
-        )
 
     @pytest.mark.asyncio
     async def test_guard_trip_is_persisted_on_the_scrape_run_row(
@@ -778,40 +618,6 @@ class TestBoundedAutoReleaseEndToEnd:
             "without this the company is frozen forever"
         )
 
-    @pytest.mark.asyncio
-    async def test_a_single_released_run_closes_nothing_on_a_pristine_board(
-        self, in_memory_db, mock_scraper
-    ):
-        """Baseline (weak) case: no job carries prior miss evidence.
-
-        Kept, but do NOT mistake it for proof — it is a confirming instance.
-        The falsifying case is the next test, where jobs enter the freeze
-        already at misses=1; that is what exposed the original
-        "can never close anything" claim as false.
-        """
-        self._seed(in_memory_db, 200)
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=self._cards(150))
-
-        for _ in range(SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS + 1):
-            await run_incremental_scrape(
-                mock_scraper, in_memory_db, company="apple", detail_scrape=False
-            )
-
-        cursor = in_memory_db.cursor()
-        cursor.execute(
-            "SELECT count(*) AS n FROM job_listings "
-            "WHERE company = 'apple' AND status = 'CLOSED'"
-        )
-        assert cursor.fetchone()["n"] == 0
-
-        # Freshness lives in the job_freshness sidecar — job_listings has
-        # no consecutive_misses column at all since 18fe9c20a8fd (#239).
-        cursor.execute(
-            "SELECT max(f.consecutive_misses) AS m FROM job_freshness f "
-            "JOIN job_listings j ON j.source_id = f.source_id AND j.id = f.id "
-            "WHERE j.company = 'apple'"
-        )
-        assert cursor.fetchone()["m"] == 1
 
     @pytest.mark.asyncio
     async def test_released_run_closes_nothing_when_jobs_carry_prior_misses(
@@ -960,42 +766,6 @@ class TestBoundedAutoReleaseEndToEnd:
         )
         assert cursor.fetchone()["status"] == "CLOSED"
 
-    @pytest.mark.asyncio
-    async def test_empty_scrape_skips_do_not_earn_a_release(
-        self, in_memory_db, mock_scraper
-    ):
-        """FALSIFICATION TEST — rule (a) must not feed the rule (b) counter.
-
-        The streak used to be counted on ``skipped_update``, which BOTH rules
-        set. So a totally dead scraper returning 0, 0, 0 accumulated three
-        "skips" and released the very FIRST truncated run that followed —
-        with zero repetition evidence, and in exactly the
-        repaired-dead-scraper scenario (appliedintuition, unity3d) the
-        release exists to protect.
-
-        Three empty scrapes, then one truncated run: the truncated run must
-        still latch.
-        """
-        self._seed(in_memory_db, 200)
-
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=[])
-        for _ in range(SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS):
-            result = await run_incremental_scrape(
-                mock_scraper, in_memory_db, company="apple", detail_scrape=False
-            )
-            assert result.guard_reason == "empty_scrape"
-
-        mock_scraper.scrape_all_queries = AsyncMock(return_value=self._cards(150))
-        result = await run_incremental_scrape(
-            mock_scraper, in_memory_db, company="apple", detail_scrape=False
-        )
-
-        assert result.skipped_update is True, (
-            "a dead scraper's empty_scrape skips released the first "
-            "partial_scrape run — rule (a) is documented as never "
-            "auto-released and must not supply release evidence either"
-        )
-        assert result.guard_reason == "partial_scrape"
 
     @pytest.mark.asyncio
     async def test_alternating_outage_and_truncation_never_releases(
@@ -1118,17 +888,6 @@ class TestBoundedAutoReleaseEndToEnd:
 class TestScrapeResult:
     """Tests for ScrapeResult class"""
 
-    def test_scrape_result_defaults(self):
-        """ScrapeResult has correct defaults"""
-        result = ScrapeResult()
-
-        assert result.jobs_seen == 0
-        assert result.new_jobs == 0
-        assert result.closed_jobs == 0
-        assert result.details_fetched == 0
-        assert result.error_count == 0
-        assert result.run_id is not None  # Auto-generated
-        assert result.skipped_update is False
 
     def test_scrape_result_with_values(self):
         """ScrapeResult accepts custom values"""

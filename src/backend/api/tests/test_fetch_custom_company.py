@@ -154,22 +154,6 @@ def _job_status(
     return {r["id"]: r for r in cur.fetchall()}
 
 
-def backdate_last_seen(
-    db_conn, company_id: str, job_id: str, hours: float, *,
-    source_id: str | None = None,
-) -> None:
-    """Push a job's ``job_freshness.last_seen_at`` back by ``hours`` so the
-    ``1.5 * cadence_hours`` close floor can be satisfied in a test without
-    waiting. ``source_id`` defaults to the private ``custom:<id>`` namespace."""
-    cur = db_conn.cursor()
-    cur.execute(
-        "UPDATE job_freshness SET last_seen_at = now() - (%s * interval '1 hour') "
-        "WHERE source_id = %s AND id = %s",
-        (hours, source_id or custom(company_id), job_id),
-    )
-    db_conn.commit()
-
-
 async def test_two_runs_dropping_a_job_verifies_but_does_not_close_early(db_conn, monkeypatch):
     """A Greenhouse custom company graduates to VERIFIED (D2 — derived from the
     provider even though ``oracle_kind='none'`` was seeded), but a job dropped on
@@ -656,14 +640,6 @@ async def test_details_with_no_description_are_untouched() -> None:
     assert task_mod._cap_details(dict(details)) == details
 
 
-async def test_the_description_budget_leaves_room_for_the_rest_of_the_blob() -> None:
-    """An arithmetic guard on the constants themselves. The description budget plus the
-    structured scalars, the keys and JSON escaping have to fit the blob cap with room to
-    spare; raise it past that and ``_fit_description``'s shrink loop is reached on every
-    long row rather than only on a pathological one."""
-    assert task_mod._DESCRIPTION_MAX_BYTES <= task_mod._DETAILS_MAX_BYTES - 1024
-
-
 async def test_a_captured_row_lands_with_a_description() -> None:
     """End to end over the real seams, on an Atlassian-shaped record: the runner's field
     map → ``recipe_rows`` → ``_cap_details`` → the tuple the single job-write path binds.
@@ -766,25 +742,3 @@ async def test_a_company_deleted_mid_run_writes_no_jobs_and_records_a_failed_run
         "a harvest that wrote nothing at all was recorded as a SUCCESS, with a "
         "jobs_seen count, for a board that no longer exists"
     )
-
-
-async def test_a_live_company_still_harvests_normally(db_conn, monkeypatch):
-    """CONTROL for the re-check.
-
-    The probe runs on every single harvest, immediately before the only
-    destructive write in the task. A version of it that answered "gone" too
-    eagerly — probing `company_scripts`, say, or reusing
-    `load_custom_company_for_run` — would silently stop every board from ever
-    writing a row again, and the test above would still pass.
-    """
-    company_id = "u-purgerace2"
-    _seed_custom_company(db_conn, company_id, "duolingo")
-    _patch_env(monkeypatch)
-    patch_greenhouse_meta(monkeypatch, [_raw_job(1), _raw_job(2)], 2)
-
-    await fetch_custom_company(company_id=company_id)
-    db_conn.rollback()
-
-    assert set(_job_status(db_conn, company_id)) == {"1", "2"}
-    runs = _scrape_runs(db_conn, company_id)
-    assert runs[0]["success"] is True

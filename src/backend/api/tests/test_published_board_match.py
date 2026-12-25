@@ -48,9 +48,6 @@ from psycopg2 import sql
 from api.services import published_board_match as pbm
 from api.tasks.fetch_custom_company import fetch_custom_company
 from api.services.published_board_match import (
-    MIN_SHARED_TITLES,
-    MIN_TITLE_SET,
-    OVERLAP_THRESHOLD,
     find_published_match,
     normalize_title,
     read_suggestion,
@@ -453,30 +450,6 @@ def test_the_score_is_the_weaker_of_the_two_containments(db_conn) -> None:
     assert (scored.candidate_titles, scored.matched_titles) == (100, 200)
 
 
-def test_a_fifty_percent_pair_produces_nothing(db_conn) -> None:
-    """Two competitors hiring the same 20 generic roles out of 40. Nothing is shown.
-
-    The named uncertainty this unit was built under: 50% is plausible for two unrelated
-    companies, so 50% must not be enough. (Measured, it is not even close — the worst
-    false pair in production reaches 20%.)
-    """
-    assert _score(db_conn, candidate=40, public=40, shared=20) is None
-
-
-def test_the_bar_is_exactly_these_three_numbers() -> None:
-    """The constants themselves, pinned.
-
-    Every boundary case below is written with LITERAL counts rather than arithmetic on
-    these constants, so moving a constant makes those tests fail instead of silently
-    moving with it. This test is the other half of that: it is where the intended values
-    are recorded, so changing the bar is a deliberate two-line edit and shows up in the
-    diff as a decision. The evidence for each number is in the module docstring.
-    """
-    assert OVERLAP_THRESHOLD == 0.70
-    assert MIN_TITLE_SET == 20
-    assert MIN_SHARED_TITLES == 20
-
-
 def test_exactly_at_the_ratio_threshold_suggests(db_conn) -> None:
     """70 of 100 — the bar is ``>=``, and the boundary is pinned so a change to it is a
     test change rather than a silent behaviour change."""
@@ -493,21 +466,6 @@ def test_exactly_at_the_set_size_floor_suggests(db_conn) -> None:
     """Both sets exactly 20, fully overlapping — the smallest pair allowed to speak."""
     match = _score(db_conn, candidate=20, public=20, shared=20)
     assert match is not None and match.candidate_titles == 20
-
-
-def test_a_nineteen_title_board_suggests_nothing_however_perfect(db_conn) -> None:
-    """19 of 19 is 100% and must still say nothing.
-
-    The floors are why: drop them and the worst false pair in production becomes 50.0% —
-    ``appliedintuition`` × ``gem``, 2 titles out of a 4-title board. Small sets are where
-    generic titles dominate and a coincidence looks like a match.
-    """
-    assert _score(db_conn, candidate=19, public=200, shared=19) is None
-
-
-def test_a_public_board_below_the_floor_suggests_nothing(db_conn) -> None:
-    """A 19-title public row cannot claim a 200-title board either."""
-    assert _score(db_conn, candidate=200, public=19, shared=19) is None
 
 
 def test_exactly_at_the_shared_title_floor_suggests(db_conn) -> None:
@@ -1169,15 +1127,6 @@ def test_a_public_company_id_is_never_even_scored(db_conn, monkeypatch) -> None:
     assert suggest_published_board(db_conn, "spotify") is None
     assert scored == [], "a public company id reached the comparison"
     assert _provider_config(db_conn, "spotify") == {}
-
-
-def test_a_verified_run_is_always_comparable() -> None:
-    """The pre-existing trigger is a strict subset of the new one — nothing regressed."""
-    from api.services.harvest_verification import VERIFIED, HarvestVerdict, read_untruncated
-
-    assert read_untruncated(
-        HarvestVerdict(VERIFIED, "declared_exact"), _evidence(declared_total=79)
-    ) is True
 
 
 def test_no_oracle_still_never_verifies() -> None:

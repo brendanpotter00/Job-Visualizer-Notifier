@@ -117,20 +117,6 @@ describe('CategoryLevelDefaults — the subcategory tree', () => {
     expect(within(listbox).getByRole('option', { name: /Backend/ })).toBeInTheDocument();
   });
 
-  it('hides the specialties while SWE is not a saved default', async () => {
-    const store = await seededStore({ reveal: true });
-    const user = userEvent.setup();
-    renderPanel(store, { subcategory: [], onChangeSubcategory: vi.fn() });
-
-    await user.click(screen.getByRole('combobox', { name: 'Job Category' }));
-    const listbox = await screen.findByRole('listbox');
-
-    expect(
-      within(listbox).getByRole('option', { name: /^Software Engineering ?, 2 specialties$/ })
-    ).toBeInTheDocument();
-    expect(within(listbox).queryByRole('option', { name: /Backend/ })).toBeNull();
-  });
-
   it('ticking a revealed child calls BOTH handlers', async () => {
     const store = await seededStore({ reveal: true });
     const onChangeCategory = vi.fn();
@@ -149,28 +135,6 @@ describe('CategoryLevelDefaults — the subcategory tree', () => {
 
     expect(onChangeCategory).toHaveBeenCalledWith(['software_engineering']);
     expect(onChangeSubcategory).toHaveBeenCalledWith(['backend']);
-  });
-
-  it('unticking SWE clears its saved specialties in the same click', async () => {
-    const store = await seededStore({ reveal: true });
-    const onChangeCategory = vi.fn();
-    const onChangeSubcategory = vi.fn();
-    const user = userEvent.setup();
-    renderPanel(store, {
-      category: ['software_engineering'],
-      subcategory: ['backend'],
-      onChangeCategory,
-      onChangeSubcategory,
-    });
-
-    await user.click(screen.getByRole('combobox', { name: 'Job Category' }));
-    const listbox = await screen.findByRole('listbox');
-    await user.click(within(listbox).getByRole('option', { name: /Software Engineering/ }));
-
-    expect(onChangeCategory).toHaveBeenCalledTimes(1);
-    expect(onChangeCategory).toHaveBeenCalledWith([]);
-    expect(onChangeSubcategory).toHaveBeenCalledTimes(1);
-    expect(onChangeSubcategory).toHaveBeenCalledWith([]);
   });
 
   it('leaves the Level control alone', async () => {

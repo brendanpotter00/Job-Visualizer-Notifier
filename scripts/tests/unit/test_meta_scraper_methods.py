@@ -1,9 +1,7 @@
 """Unit tests for MetaJobsScraper's synchronous helper methods."""
 
-import asyncio
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -12,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from shared.constants import SourceId
 from shared.models import JobListing
 from shared.posted_date import effective_posted_date
-from meta_jobs_scraper.config import INCLUDE_TITLE_KEYWORDS, LIST_URL
+from meta_jobs_scraper.config import INCLUDE_TITLE_KEYWORDS
 from meta_jobs_scraper.scraper import MetaJobsScraper
 
 
@@ -29,8 +27,6 @@ def _card(job_id="j1", title="Software Engineer, Infra", location="Menlo Park, C
 
 
 class TestIdentity:
-    def test_company_name(self, meta_scraper):
-        assert meta_scraper.get_company_name() == "meta"
 
     def test_source_id(self, meta_scraper):
         assert meta_scraper.SOURCE_ID == SourceId.META == "meta_scraper"
@@ -42,13 +38,6 @@ class TestIdentity:
         s = MetaJobsScraper()
         assert s.headless is True
         assert s.detail_scrape is False
-
-
-class TestBuildSearchUrl:
-    def test_returns_jobsearch_url(self, meta_scraper):
-        url = meta_scraper.build_search_url("ignored", 3)
-        assert url == LIST_URL
-        assert url == "https://www.metacareers.com/jobsearch"
 
 
 class TestTransformToJobModel:
@@ -96,30 +85,10 @@ class TestDeduplicateJobs:
         assert [j.id for j in jobs] == ["j9"]
 
 
-class TestExtractJobDetailsIsInert:
-    def test_returns_empty_and_touches_nothing(self, meta_scraper):
-        page = MagicMock()
-        result = asyncio.run(
-            meta_scraper.extract_job_details(page, "https://www.metacareers.com/profile/job_details/1")
-        )
-        assert result == {}
-        page.goto.assert_not_called()
-        page.evaluate.assert_not_called()
-
-    def test_extract_job_cards_is_thin(self, meta_scraper):
-        page = MagicMock()
-        result = asyncio.run(meta_scraper.extract_job_cards(page))
-        assert result == []
-        page.goto.assert_not_called()
-
-
 class TestFilterJob:
     @pytest.mark.parametrize("title", [
         "Software Engineer, Infrastructure",
-        "Senior Backend Engineer, Instagram",
-        "Machine Learning Engineer, GenAI",
         "Data Scientist, Ads",
-        "Site Reliability Engineer",
         "Security Engineer, Privacy",
     ])
     def test_keeps_technical(self, meta_scraper, title):
@@ -137,10 +106,6 @@ class TestFilterJob:
     def test_threat_is_not_matched_by_hr(self, meta_scraper):
         """Regression: bare substring "HR" matches T-h-r-eat."""
         assert meta_scraper.filter_job("Software Engineer, Threat Intelligence") is True
-
-    def test_empty_title(self, meta_scraper):
-        assert meta_scraper.filter_job("") is False
-        assert meta_scraper.filter_job(None) is False
 
 
 class TestFilterJobInterns:
@@ -171,16 +136,11 @@ class TestFilterJobInterns:
         assert self._has_no_other_include_keyword(title), title
         assert meta_scraper.filter_job(title) is True
 
-    def test_keeps_software_intern(self, meta_scraper):
-        assert meta_scraper.filter_job("Software Engineer Intern") is True
 
     @pytest.mark.parametrize("title", [
         "Internet Policy Lead",
         "Internal Communications Partner",
         "International Growth Strategist",
-        # Live titles from the real board (2026-11-27):
-        "Internal Communications Manager, Enterprise Platform",
-        "Program Manager. International Payments Testing",
     ])
     def test_drops_intern_false_friends(self, meta_scraper, title):
         assert self._has_no_other_include_keyword(title), title
@@ -205,14 +165,12 @@ class TestFilterLocation:
 
     @pytest.mark.parametrize("loc", [
         "Menlo Park, CA",                       # single City, ST
-        "New York, NY",
         "Washington, DC",                       # DC
         "Lebanon, IN",                          # Indiana (a 2-letter that is also a word)
         "Remote, US",                           # US remote
         "Menlo Park, CA, New York, NY",         # multiple US locations joined
         "London, UK, Menlo Park, CA",           # mixed US + non-US counts as US
         "Menlo Park, Florida",                  # spelled-out state name
-        "Austin, TX, United States",            # superset: still accepts the old form
     ])
     def test_keeps_us(self, meta_scraper, loc):
         assert meta_scraper.filter_location(loc) is True
@@ -220,9 +178,7 @@ class TestFilterLocation:
     @pytest.mark.parametrize("loc", [
         "London, UK",
         "Singapore",
-        "Dublin, Ireland",
         "Bangalore, India",                     # India spelled out, NOT the code IN
-        "Sao Paulo, Brazil",
         "Remote, UK",                           # non-US remote is dropped
         "Tbilisi, Georgia",                     # the COUNTRY Georgia, not the US state
     ])

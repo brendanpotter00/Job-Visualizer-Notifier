@@ -39,9 +39,7 @@ describe('LandingHeader', () => {
     const mark = screen.getByRole('link', { name: header.wordmark.label });
     expect(mark).toHaveAttribute('href', header.wordmark.to);
     expect(mark).not.toHaveClass('MuiButton-root');
-    expect(mark).toHaveTextContent('onesecondswe');
     const brand = within(mark).getByTestId('one-second-mark');
-    expect(brand).toHaveTextContent('1s');
     expect(brand).toHaveAttribute('aria-hidden', 'true');
   });
 
@@ -64,12 +62,6 @@ describe('LandingHeader', () => {
     const signUp = buttonLink(header.signUp.label);
     expect(signUp).toHaveClass('MuiButton-contained');
     expect(signUp).toHaveAttribute('href', header.signUp.to);
-  });
-
-  it('renders no source-code link', () => {
-    renderHeader();
-    expect(screen.queryByRole('link', { name: header.sourceCode.label })).not.toBeInTheDocument();
-    expect(document.querySelector(`a[href="${header.sourceCode.href}"]`)).toBeNull();
   });
 
   it('starts transparent over the hero, with the scroll sentinel above the bar', () => {

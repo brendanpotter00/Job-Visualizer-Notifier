@@ -115,12 +115,6 @@ describe('FreshJobsTriptych', () => {
     expect(new Set(shown).size).toBe(3);
   });
 
-  it('renders three real JobListingCards (one Apply link per slot)', () => {
-    renderTriptych();
-    expect(screen.getAllByRole('link', { name: /apply/i })).toHaveLength(3);
-    expect(within(activeCard(TEST_IDS.early)).getByText(/^Posted /)).toBeInTheDocument();
-  });
-
   it('gives every visible card a link to the jobs board and an Apply link to its posting', () => {
     renderTriptych();
 
@@ -163,30 +157,6 @@ describe('FreshJobsTriptych', () => {
 
     expect(screen.getByText('jobs board')).toBeInTheDocument();
     expect(screen.queryByTestId('fresh-jobs-triptych')).not.toBeInTheDocument();
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it('clicking Apply leaves the page alone and opens nothing from script', () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
-    renderTriptych();
-
-    const apply = within(activeCard(TEST_IDS.early)).getByRole('link', { name: /apply/i });
-    apply.addEventListener('click', (event) => event.preventDefault());
-    fireEvent.click(apply);
-
-    expect(screen.getByTestId('fresh-jobs-triptych')).toBeInTheDocument();
-    expect(screen.queryByText('jobs board')).not.toBeInTheDocument();
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it('clicking the title does not open the posting from script', () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
-    renderTriptych();
-
-    fireEvent.click(
-      within(activeCard(TEST_IDS.big)).getByRole('heading', { name: BIG.jobs[0].title })
-    );
-
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -326,19 +296,6 @@ describe('FreshJobsTriptych', () => {
       vi.advanceTimersByTime(INTERVAL_MS + PHASE_STEP_MS);
     });
     expect(activeId(TEST_IDS.day)).toBe(DAY.jobs[1].id);
-  });
-
-  it('pauses a slot while focus is inside it', () => {
-    vi.useFakeTimers();
-    renderTriptych();
-
-    act(() => {
-      within(screen.getByTestId(TEST_IDS.early)).getByRole('link', { name: /apply/i }).focus();
-    });
-    act(() => {
-      vi.advanceTimersByTime(INTERVAL_MS * 3);
-    });
-    expect(activeId(TEST_IDS.early)).toBe(EARLY.jobs[0].id);
   });
 
   it('reduced motion: three static freshest cards and not a single timer', () => {

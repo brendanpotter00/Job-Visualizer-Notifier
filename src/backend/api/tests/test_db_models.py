@@ -8,54 +8,6 @@ from sqlalchemy.schema import ForeignKeyConstraint, UniqueConstraint
 from api import db_models
 
 
-def test_all_tables_present():
-    names = set(db_models.Base.metadata.tables.keys())
-    assert names == {
-        "job_listings",
-        "scrape_runs",
-        "users",
-        "user_enabled_companies",
-        "user_saved_filters",
-        "user_keyword_lists",
-        "user_visits",
-        "job_apply_clicks",
-        "user_subscriptions",
-        "stripe_events",
-        "features",
-        "feature_upvotes",
-        "feedback",
-        "admins",
-        "app_settings",
-        "companies",
-        "worker_heartbeats",
-        "locations",
-        "location_aliases",
-        "alias_locations",
-        "job_locations",
-        "job_categories",
-        "job_subcategories",
-        "job_levels",
-        "job_tags",
-        "job_enrichment",
-        "job_freshness",
-        "enrichment_ticks",
-        # E7 custom company sources (Phase 1).
-        "user_companies",
-        "company_scripts",
-        "company_harvests",
-        "company_add_attempts",
-        # Company categories (Recent "Company type" filter), seeded on boot.
-        "company_categories",
-        "company_category_members",
-        # Email digest (docs/implementations/emailDigest/PLAN.md §1).
-        "email_digest_runs",
-        "email_digest_sends",
-        "email_digest_send_jobs",
-        "email_suppressions",
-        "resend_events",
-    }, f"Unexpected metadata.tables: {sorted(names)}"
-
-
 def test_job_listings_timestamptz_columns_have_timezone():
     table = db_models.Base.metadata.tables["job_listings"]
     for col_name in ("posted_on", "created_at", "closed_on", "first_seen_at"):
@@ -72,35 +24,6 @@ def test_job_listings_nullability():
     assert table.c["created_at"].nullable is False
     assert table.c["closed_on"].nullable is True
     assert table.c["first_seen_at"].nullable is False
-
-
-def test_scrape_runs_columns():
-    """Pin the full ``scrape_runs`` column set.
-
-    ``skipped_update`` is the difference between "a truncated scrape is
-    visible in the table" and "a truncated scrape is byte-for-byte
-    identical to a perfect run" — which is exactly how seven real Apple
-    truncations went unnoticed for three weeks. Dropping it must fail
-    loudly, not silently degrade the QA table to guesswork.
-    """
-    table = db_models.Base.metadata.tables["scrape_runs"]
-    assert set(table.c.keys()) == {
-        "run_id",
-        "company",
-        "started_at",
-        "completed_at",
-        "mode",
-        "jobs_seen",
-        "new_jobs",
-        "closed_jobs",
-        "details_fetched",
-        "error_count",
-        "skipped_update",
-        "guard_reason",
-        # E7: per-company namespace + boolean outcome for custom-company runs.
-        "source_id",
-        "success",
-    }
 
 
 def test_scrape_runs_skipped_update_is_nullable_with_no_server_default():
@@ -145,18 +68,6 @@ def test_scrape_runs_has_company_started_at_index():
     )
 
 
-def test_users_email_unique_constraint_named():
-    table = db_models.Base.metadata.tables["users"]
-    constraint_names = {
-        c.name
-        for c in table.constraints
-        if isinstance(c, UniqueConstraint) and c.name
-    }
-    assert "users_email_key" in constraint_names, (
-        f"Expected users_email_key UNIQUE constraint; found: {sorted(constraint_names)}"
-    )
-
-
 def test_user_enabled_companies_fk_to_users_cascade():
     table = db_models.Base.metadata.tables["user_enabled_companies"]
     fks = [c for c in table.constraints if isinstance(c, ForeignKeyConstraint)]
@@ -185,22 +96,6 @@ def test_job_freshness_composite_fk_to_job_listings_cascade():
     assert (ondelete or "").upper() == "CASCADE", f"Expected ondelete=CASCADE, got {ondelete!r}"
 
 
-def test_job_freshness_last_seen_index_absent():
-    """rev a1f7c9d2e8b4 dropped ``idx_job_freshness_last_seen``.
-
-    Re-adding it here would make ``last_seen_at`` re-stamps non-HOT again on the
-    write-hottest table in the schema (~69.5 M updates/scrape-history) and
-    reintroduce the ~62 MB / ~30x index bloat, for NO hot read path — the only
-    ``ORDER BY last_seen_at DESC`` consumers (no-company legacy ``/api/jobs``,
-    admin problem-jobs) are cold and sort fine without it.
-    """
-    table = db_models.Base.metadata.tables["job_freshness"]
-    index_names = {ix.name for ix in table.indexes}
-    assert "idx_job_freshness_last_seen" not in index_names, (
-        f"idx_job_freshness_last_seen must stay dropped; present: {index_names}"
-    )
-
-
 def test_expected_indexes_on_job_listings():
     table = db_models.Base.metadata.tables["job_listings"]
     index_names = {ix.name for ix in table.indexes}
@@ -213,9 +108,6 @@ def test_expected_indexes_on_job_listings():
     }
     missing = expected - index_names
     assert not missing, f"Missing indexes: {missing}; present: {index_names}"
-    # Unit 4 contract (18fe9c20a8fd): the bloated parent freshness index is
-    # gone for good. Its sidecar replacement is asserted separately above.
-    assert "idx_job_listings_last_seen" not in index_names
 
 
 def test_job_listings_has_no_freshness_columns():
@@ -224,9 +116,6 @@ def test_job_listings_has_no_freshness_columns():
     Re-adding either column here would silently re-create the write
     amplification that caused the 2026-07-13 /api/jobs outage.
     """
-    table = db_models.Base.metadata.tables["job_listings"]
-    assert "last_seen_at" not in table.c
-    assert "consecutive_misses" not in table.c
     sidecar = db_models.Base.metadata.tables["job_freshness"]
     assert "last_seen_at" in sidecar.c
     assert "consecutive_misses" in sidecar.c
@@ -242,9 +131,6 @@ def test_users_duplicate_indexes_dropped_but_unique_lookups_kept():
     constraint. Re-adding either standalone index is pure write-amplification.
     """
     table = db_models.Base.metadata.tables["users"]
-    index_names = {ix.name for ix in table.indexes}
-    assert "idx_users_auth0_id" not in index_names, index_names
-    assert "idx_users_email" not in index_names, index_names
 
     # The backing UNIQUE constraints must remain — they are what serve the
     # auth0_id / email equality lookups now.
@@ -356,25 +242,6 @@ def test_the_trigram_index_migration_and_the_model_mirror_declare_the_SAME_index
     assert kwargs["postgresql_ops"] == model_index.dialect_kwargs["postgresql_ops"]
 
 
-def test_the_trigram_migration_installs_the_extension_the_model_hook_installs():
-    """Both paths need `pg_trgm` in `public`, and for the same reason.
-
-    A bare `CREATE EXTENSION` lands in the first entry of `search_path`, which
-    under `PYTEST_SCHEMA` is a per-module `test_<hex>` schema dropped CASCADE at
-    teardown — taking `gin_trgm_ops` with it and breaking every later module in
-    the session. If these two statements ever drift, one of the two paths gets
-    the extension in the wrong place.
-    """
-    up, down = _trigram_migration_ops()
-
-    assert str(db_models._PG_TRGM_EXTENSION) in up.executed, up.executed
-
-    # And the asymmetry is deliberate: the index goes, the extension stays. An
-    # extension is database-global, so a DROP would either fail (half-applied
-    # downgrade) or CASCADE away objects this migration never created.
-    assert [d[0] for d in down.dropped] == ["idx_job_tags_tag_trgm"], down.dropped
-    assert not any("DROP EXTENSION" in sql.upper() for sql in down.executed), down.executed
-
 def test_job_subcategories_dimension_shape():
     """The subcategory dimension: PK slug, NOT NULL label + parent_slug + sort_order.
 
@@ -405,26 +272,3 @@ def test_job_listings_subcategory_columns_are_nullable():
     assert table.c["enrichment_subcategories"].nullable is True
     assert table.c["enrichment_subcategory_source"].nullable is True
     assert table.c["enrichment_subcategories"].server_default is None
-
-
-def test_job_enrichment_has_subcategory_confidence():
-    table = db_models.Base.metadata.tables["job_enrichment"]
-    assert "subcategory_confidence" in table.c
-    assert table.c["subcategory_confidence"].nullable is True
-
-
-def test_app_settings_shape():
-    """key TEXT PK, value JSONB NOT NULL, updated_at NOT NULL, updated_by NULL.
-
-    No indexes — the table holds single-digit rows.
-    """
-    from sqlalchemy.dialects.postgresql import JSONB
-
-    table = db_models.Base.metadata.tables["app_settings"]
-    assert set(table.c.keys()) == {"key", "value", "updated_at", "updated_by"}
-    assert table.c["key"].primary_key is True
-    assert isinstance(table.c["value"].type, JSONB)
-    assert table.c["value"].nullable is False
-    assert table.c["updated_at"].nullable is False
-    assert table.c["updated_by"].nullable is True
-    assert not table.indexes

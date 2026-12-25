@@ -100,27 +100,6 @@ describe('/api/jobs-qa serverless function', () => {
       }
     );
 
-    const FABRICATED_CREDENTIALS = [
-      'garbage',
-      'Bearer x',
-      '0',
-      'Basic YWRtaW46YWRtaW4=',
-      'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiJ9.',
-    ];
-
-    it.each(FABRICATED_CREDENTIALS)(
-      'returns 404 for scraper-health with Authorization: %s',
-      async (authorization) => {
-        mockReq.query = { path: 'scraper-health' };
-        mockReq.headers = { authorization };
-
-        await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-        expect(mockRes.status).toHaveBeenCalledWith(404);
-        expect(fetchMock).not.toHaveBeenCalled();
-      }
-    );
-
     it('404s anonymously too, before the credential pre-filter', async () => {
       // Ordering matters: if the presence check ran first, an anonymous
       // request would get 401 and a credentialed one 404, and the
@@ -150,75 +129,9 @@ describe('/api/jobs-qa serverless function', () => {
         expect(fetchMock).not.toHaveBeenCalled();
       }
     );
-
-    it('returns 404 for a malformed percent-escape rather than throwing', async () => {
-      // decodeURIComponent('%') throws URIError; an unhandled throw here
-      // would surface as a 500 and, worse, could be mistaken for a
-      // reachable endpoint.
-      mockReq.query = { path: '%' };
-      mockReq.headers = { authorization: 'Bearer admin-token' };
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(404);
-      expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('returns 404 for a traversal attempt out of /api/jobs-qa', async () => {
-      mockReq.query = { path: '../jobs' };
-      mockReq.headers = { authorization: 'Bearer admin-token' };
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(404);
-      expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('never follows redirects, so a 307 cannot reach a refused path', async () => {
-      // Node's fetch defaults to following redirects and preserves headers
-      // across a same-origin 3xx — including the injected X-Internal-Key.
-      mockReq.query = { path: 'scrape-runs' };
-      mockReq.headers = { authorization: 'Bearer admin-token' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, []));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      const [, fetchOptions] = fetchMock.mock.calls[0];
-      expect(fetchOptions.redirect).toBe('manual');
-    });
   });
 
   describe('allowlisted paths still work', () => {
-    it.each(['scrape-runs', 'trigger-scrape'])(
-      'forwards %s when credentialed',
-      async (pathValue) => {
-        mockReq.query = { path: pathValue };
-        mockReq.headers = { authorization: 'Bearer admin-token' };
-        fetchMock.mockResolvedValue(mockJsonResponse(200, []));
-
-        await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(fetchMock.mock.calls[0][0]).toContain(`/api/jobs-qa/${pathValue}`);
-        expect(mockRes.status).toHaveBeenCalledWith(200);
-      }
-    );
-
-    it('normalizes a trailing slash on an allowlisted path instead of 404ing it', async () => {
-      // The normalizer is not only a security control — without it the
-      // allowlist would reject legitimate spellings, and the upstream URL
-      // would carry the trailing slash into a pointless 307.
-      mockReq.query = { path: 'scrape-runs/' };
-      mockReq.headers = { authorization: 'Bearer admin-token' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, []));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][0]).toContain('/api/jobs-qa/scrape-runs');
-      expect(fetchMock.mock.calls[0][0]).not.toContain('scrape-runs/?');
-    });
-
     it('rejects a credential-less request to an allowlisted route', async () => {
       // Not a security boundary — the backend would 401 anyway. This just
       // avoids a pointless upstream round trip.

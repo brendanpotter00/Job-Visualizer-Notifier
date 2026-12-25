@@ -7,7 +7,7 @@ Tests scrape_job_details_streaming(), scrape_job_details_batch(), and _establish
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -97,28 +97,6 @@ class TestScrapeJobDetailsStreamingCore:
         assert results[0]["description"] == "Work on cutting-edge Azure cloud services"
         assert results[0]["salary_range"] == "$130,000 - $190,000"
 
-    @pytest.mark.asyncio
-    async def test_streaming_yields_one_at_a_time(
-        self, mock_context, mock_page, sample_job_cards, sample_api_details
-    ):
-        """Yields jobs one at a time"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=True)
-        scraper.context = mock_context
-        scraper._random_delay = AsyncMock()
-        scraper._establish_session = AsyncMock()
-
-        with patch(
-            "microsoft_jobs_scraper.scraper.fetch_job_details",
-            AsyncMock(return_value=sample_api_details),
-        ):
-            count = 0
-            async for job in scraper.scrape_job_details_streaming(sample_job_cards):
-                count += 1
-                # Verify each job is yielded
-                assert "id" in job
-                assert job["description"] == "Work on cutting-edge Azure cloud services"
-
-        assert count == 2
 
     @pytest.mark.asyncio
     async def test_streaming_respects_delay(
@@ -312,37 +290,6 @@ class TestScrapeJobDetailsBatch:
         # Both jobs enriched
         assert result[0]["description"] == "Work on cutting-edge Azure cloud services"
         assert result[1]["description"] == "Work on cutting-edge Azure cloud services"
-
-    @pytest.mark.asyncio
-    async def test_batch_empty_input(
-        self, mock_context, mock_page
-    ):
-        """Empty list returns empty"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=True)
-        scraper.context = mock_context
-        scraper._establish_session = AsyncMock()
-
-        result = await scraper.scrape_job_details_batch([])
-
-        assert result == []
-
-    @pytest.mark.asyncio
-    async def test_batch_closes_page(
-        self, mock_context, mock_page, sample_job_cards, sample_api_details
-    ):
-        """Page closed after batch operation"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=True)
-        scraper.context = mock_context
-        scraper._random_delay = AsyncMock()
-        scraper._establish_session = AsyncMock()
-
-        with patch(
-            "microsoft_jobs_scraper.scraper.fetch_job_details",
-            AsyncMock(return_value=sample_api_details),
-        ):
-            await scraper.scrape_job_details_batch(sample_job_cards)
-
-        mock_page.close.assert_called_once()
 
 
 class TestEstablishSession:

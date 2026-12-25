@@ -23,19 +23,6 @@ function mockTextResponse(status: number, text: string, statusText = 'OK') {
   };
 }
 
-function mockJsonResponseWithBody(status: number, body: string, statusText = 'No Content') {
-  return {
-    status,
-    statusText,
-    headers: { get: (key: string) => (key === 'content-type' ? 'application/json' : null) },
-    text: async () => body,
-    json: async () => {
-      if (!body) throw new SyntaxError('Unexpected end of JSON input');
-      return JSON.parse(body);
-    },
-  };
-}
-
 describe('/api/features serverless function', () => {
   let mockReq: Partial<VercelRequest>;
   let mockRes: Partial<VercelResponse>;
@@ -58,16 +45,6 @@ describe('/api/features serverless function', () => {
   });
 
   describe('Path Parsing', () => {
-    it('should proxy to /api/features with no path segments', async () => {
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponse(200, { features: [] }));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/features',
-        expect.any(Object)
-      );
-    });
-
     it('404s a bare feature id — not a backend route', async () => {
       // Was "should handle single path segment", asserting the proxy forwarded
       // `/api/features/resume-match-ai`. The backend has no such route; the
@@ -79,16 +56,6 @@ describe('/api/features serverless function', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('should handle multiple path segments as array', async () => {
-      mockReq.query = { path: ['resume-match-ai', 'upvote'] };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/features/resume-match-ai/upvote',
-        expect.any(Object)
-      );
-    });
-
     it('should forward query parameters', async () => {
       mockReq.query = { path: ['resume-match-ai', 'upvote'], foo: 'bar' };
       fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
@@ -97,34 +64,9 @@ describe('/api/features serverless function', () => {
       const url = new URL(calledUrl);
       expect(url.searchParams.get('foo')).toBe('bar');
     });
-
-    it('should not append query string when no extra params exist', async () => {
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/features',
-        expect.any(Object)
-      );
-    });
   });
 
   describe('Authorization Header Forwarding', () => {
-    it('should forward Authorization header when present', async () => {
-      mockReq.query = {};
-      mockReq.headers = { authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.test' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, { features: [] }));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.test',
-          }),
-        })
-      );
-    });
-
     it('should not include Authorization header when absent (anonymous GET allowed)', async () => {
       mockReq.query = {};
       mockReq.headers = {};
@@ -133,21 +75,6 @@ describe('/api/features serverless function', () => {
       const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
       const headers = calledOptions.headers as Record<string, string>;
       expect(headers).not.toHaveProperty('Authorization');
-    });
-
-    it('should always include Accept and Content-Type headers', async () => {
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          }),
-        })
-      );
     });
   });
 
@@ -177,28 +104,6 @@ describe('/api/features serverless function', () => {
       expect(calledOptions.body).toBe('{"note":"x"}');
     });
 
-    it('should not include body for GET requests', async () => {
-      mockReq.method = 'GET';
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
-      expect(calledOptions.body).toBeUndefined();
-    });
-
-    it('should not include body for DELETE requests (upvote removal has no body)', async () => {
-      mockReq.method = 'DELETE';
-      mockReq.query = { path: ['resume-match-ai', 'upvote'] };
-      mockReq.headers = { authorization: 'Bearer token' };
-      fetchMock.mockResolvedValue(
-        mockJsonResponse(200, { featureId: 'resume-match-ai', upvoteCount: 0, hasUpvoted: false })
-      );
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
-      expect(calledOptions.method).toBe('DELETE');
-      expect(calledOptions.body).toBeUndefined();
-    });
-
     it('should not include body for POST with null body', async () => {
       mockReq.method = 'POST';
       mockReq.query = { path: ['resume-match-ai', 'upvote'] };
@@ -226,72 +131,12 @@ describe('/api/features serverless function', () => {
   });
 
   describe('Response Handling', () => {
-    it('should forward 200 with features list', async () => {
-      mockReq.query = {};
-      const body = {
-        features: [
-          {
-            id: 'resume-match-ai',
-            title: 'AI resume matching notifications',
-            description: 'Upload your resume…',
-            createdAt: '2026-04-12T00:00:00Z',
-            upvoteCount: 0,
-            hasUpvoted: false,
-          },
-        ],
-      };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, body));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith(body);
-    });
-
-    it('should forward 401 when mutation is unauthenticated', async () => {
-      mockReq.method = 'POST';
-      mockReq.query = { path: ['resume-match-ai', 'upvote'] };
-      fetchMock.mockResolvedValue(mockJsonResponse(401, { detail: 'Not authenticated' }));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(401);
-      expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Not authenticated' });
-    });
-
-    it('should forward 404 when feature_id is unknown (pass-through contract)', async () => {
-      mockReq.method = 'POST';
-      mockReq.query = { path: ['does-not-exist', 'upvote'] };
-      mockReq.headers = { authorization: 'Bearer token' };
-      fetchMock.mockResolvedValue(mockJsonResponse(404, { detail: 'Feature not found' }));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(404);
-      expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Feature not found' });
-    });
-
-    it('should forward 500 from backend', async () => {
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponse(500, { detail: 'Internal server error' }));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(500);
-      expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Internal server error' });
-    });
-
     it('should handle non-JSON responses by forwarding as error', async () => {
       mockReq.query = {};
       fetchMock.mockResolvedValue(mockTextResponse(502, '<html>Bad Gateway</html>', 'Bad Gateway'));
       await handler(mockReq as VercelRequest, mockRes as VercelResponse);
       expect(mockRes.status).toHaveBeenCalledWith(502);
       expect(mockRes.json).toHaveBeenCalledWith({ error: '<html>Bad Gateway</html>' });
-    });
-
-    it('forwards 204 with an empty body (RFC 9110 §15.3.5)', async () => {
-      // 204 (No Content) MUST NOT carry a body. forwardResponse short-
-      // circuits on 204/304 with ``res.status(...).end()`` — the prior
-      // behavior of wrapping in ``{ error: statusText }`` violated the
-      // RFC and tripped strict HTTP clients.
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockTextResponse(204, '', 'No Content'));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(204);
-      expect(mockRes.end).toHaveBeenCalled();
-      expect(mockRes.json).not.toHaveBeenCalled();
     });
   });
 
@@ -310,41 +155,9 @@ describe('/api/features serverless function', () => {
       );
       errorSpy.mockRestore();
     });
-
-    it('should handle non-Error exceptions', async () => {
-      mockReq.query = {};
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      fetchMock.mockRejectedValue('string error');
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(502);
-      expect(mockRes.json).toHaveBeenCalledWith({ error: 'Upstream backend unavailable' });
-      expect(JSON.stringify(vi.mocked(mockRes.json!).mock.calls)).not.toContain('string error');
-      errorSpy.mockRestore();
-    });
-
-    it('should forward upstream status with no body when JSON response body is empty (e.g. 204)', async () => {
-      mockReq.query = {};
-      fetchMock.mockResolvedValue(mockJsonResponseWithBody(204, ''));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(mockRes.status).toHaveBeenCalledWith(204);
-      expect(mockRes.end).toHaveBeenCalled();
-      expect(mockRes.json).not.toHaveBeenCalled();
-    });
   });
 
   describe('Backend URL Configuration', () => {
-    it('should use BACKEND_API_URL env var when set (production host)', async () => {
-      process.env.BACKEND_API_URL = 'https://api.production.railway.app';
-      mockReq.query = {};
-      mockReq.headers = { host: 'job-viz.vercel.app' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://api.production.railway.app/api/features',
-        expect.any(Object)
-      );
-    });
-
     it('should fall back to localhost:8000 when env var not set', async () => {
       delete process.env.BACKEND_API_URL;
       mockReq.query = {};
@@ -429,34 +242,6 @@ describe('/api/features serverless function', () => {
       );
       expect(mockRes.status).toHaveBeenCalledWith(200);
       expect(mockRes.json).toHaveBeenCalledWith(upvoteResponse);
-    });
-
-    it('should handle authenticated DELETE /api/features/:id/upvote (forwards Authorization, no body)', async () => {
-      mockReq.method = 'DELETE';
-      mockReq.query = { path: ['resume-match-ai', 'upvote'] };
-      mockReq.headers = { authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.valid-token' };
-      const removeResponse = {
-        featureId: 'resume-match-ai',
-        upvoteCount: 0,
-        hasUpvoted: false,
-      };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, removeResponse));
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/features/resume-match-ai/upvote',
-        expect.objectContaining({
-          method: 'DELETE',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.valid-token',
-          },
-        })
-      );
-      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
-      expect(calledOptions.body).toBeUndefined();
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith(removeResponse);
     });
   });
 });

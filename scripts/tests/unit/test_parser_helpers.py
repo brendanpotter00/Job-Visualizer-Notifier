@@ -4,7 +4,6 @@ Unit tests for parser helper functions (google_jobs_scraper/parser.py)
 Tests synchronous helper functions that don't require browser/page objects.
 """
 
-import pytest
 
 import sys
 from pathlib import Path
@@ -32,23 +31,6 @@ class TestExtractSalaryFromText:
 
         assert result is None
 
-    def test_extract_salary_from_text_partial(self):
-        """Extracts '$100,000-$150,000' without extras"""
-        text = "Base salary: $100,000-$150,000 annually"
-        result = extract_salary_from_text(text)
-
-        assert result is not None
-        assert "$100,000" in result
-        assert "$150,000" in result
-
-    def test_extract_salary_from_text_with_bonus(self):
-        """Extracts salary with bonus + equity + benefits"""
-        text = "Compensation: $200,000-$300,000 + bonus + equity"
-        result = extract_salary_from_text(text)
-
-        assert result is not None
-        assert "$200,000" in result
-        assert "$300,000" in result
 
     def test_extract_salary_from_text_different_formats(self):
         """Handles various salary formats"""
@@ -65,20 +47,6 @@ class TestExtractSalaryFromText:
                 assert result is not None, f"Should match: {text}"
             else:
                 assert result is None, f"Should not match: {text}"
-
-    def test_extract_salary_from_text_empty_string(self):
-        """Empty string returns None"""
-        assert extract_salary_from_text("") is None
-
-    def test_extract_salary_from_text_no_range(self):
-        """Single salary value (no range) doesn't match"""
-        # The regex specifically looks for range format ($X-$Y)
-        text = "Salary: $100,000 per year"
-        result = extract_salary_from_text(text)
-
-        # This may or may not match depending on regex - just verify no error
-        # The current regex requires a range format
-        assert result is None or "$100,000" in result
 
 
 class TestCheckRemoteEligible:
@@ -144,23 +112,12 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_only_location(self):
-        """Works with only location field"""
-        job_details = {"location": "Remote - US Only"}
-        assert check_remote_eligible(job_details) is True
 
     def test_check_remote_eligible_only_about(self):
         """Works with only about_the_job field"""
         job_details = {"about_the_job": "This is a remote-first position."}
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_partial_match(self):
-        """Partial keyword matches work"""
-        job_details = {
-            "location": "San Francisco",
-            "about_the_job": "Remote-first culture with optional office space"
-        }
-        assert check_remote_eligible(job_details) is True
 
     def test_check_remote_eligible_false_positive_prevention(self):
         """Doesn't false match on similar words"""

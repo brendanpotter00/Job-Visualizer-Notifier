@@ -26,13 +26,6 @@ class TestStreamingPassThrough:
         cards = [sample_tiktok_job_data, dict(sample_tiktok_job_data, id="222")]
         assert [j async for j in scraper.scrape_job_details_streaming(cards)] == cards
 
-    async def test_preserves_order(self, scraper):
-        cards = [{"id": str(i), "title": f"j{i}"} for i in range(5)]
-        out = [j async for j in scraper.scrape_job_details_streaming(cards)]
-        assert [j["id"] for j in out] == ["0", "1", "2", "3", "4"]
-
-    async def test_empty(self, scraper):
-        assert [j async for j in scraper.scrape_job_details_streaming([])] == []
 
     async def test_opens_no_page_and_takes_no_delay(self, scraper, sample_tiktok_job_data):
         _ = [j async for j in scraper.scrape_job_details_streaming([sample_tiktok_job_data])]

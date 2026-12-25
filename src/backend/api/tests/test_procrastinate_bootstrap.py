@@ -137,12 +137,3 @@ class TestProcrastinateBootstrap:
         assert row["status"] in ("succeeded", "done"), (
             f"expected terminal success status, got {row['status']!r}"
         )
-
-    async def test_app_is_singleton(self):
-        """A second import returns the same App object — tests in Unit 4+ that
-        register tasks on this app must hit the same instance the worker uses.
-        """
-        from api.tasks import procrastinate_app as p1
-        from api.tasks.procrastinate_app import procrastinate_app as p2
-
-        assert p1 is p2

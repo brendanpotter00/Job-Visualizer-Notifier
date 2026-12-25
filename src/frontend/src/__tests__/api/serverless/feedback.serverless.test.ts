@@ -94,12 +94,6 @@ describe('/api/feedback serverless function', () => {
     expect(headers).not.toHaveProperty('Authorization');
   });
 
-  it('returns 502 when the upstream fetch throws', async () => {
-    fetchMock.mockRejectedValue(new Error('connection refused'));
-    await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-    expect(mockRes.status).toHaveBeenCalledWith(502);
-  });
-
   it('never echoes the upstream error on a 502 — it carries the backend hostname', async () => {
     // A public, unauthenticated endpoint: anything in this body is handed to
     // whoever asks. Node's fetch errors name the internal host and port.

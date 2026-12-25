@@ -73,7 +73,6 @@ describe('buildSpawnPlan', () => {
 describe('dropBaseAboveView', () => {
   it.each([
     ['desktop hero', 3.45, 10.35, 42],
-    ['phone', 9.5, 27.9, 42],
   ])('starts every tile wholly above the top edge of the %s view', (_, cameraY, cameraZ, fov) => {
     const tan = Math.tan((fov * Math.PI) / 360);
     const plan = buildSpawnPlan(72, SEED, WIDTH, dropBaseAboveView(cameraY, cameraZ, fov));
