@@ -558,9 +558,15 @@ def _insert_user_visit(conn, user_id: str, visited_at: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def clean_tables(db_conn):
-    """Truncate tables before each test for isolation."""
-    _clear_tables(db_conn)
+def clean_tables(request):
+    """Clear the tables before each test that uses the database.
+
+    A test uses it by asking for ``db_conn``, directly or through another fixture
+    (``client``, ``seed_taxonomy``, ...). A file where no test does never builds a
+    schema at all.
+    """
+    if "db_conn" in request.fixturenames:
+        _clear_tables(request.getfixturevalue("db_conn"))
 
 
 @pytest.fixture(autouse=True)

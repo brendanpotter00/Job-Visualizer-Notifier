@@ -11,10 +11,8 @@ import { RESPONSIVE } from '../../../../config/responsive';
  *
  * Guards the `dense` branch (IMP-1): the dense font-size override is applied as
  * an MUI responsive `{ xs, sm }` sx object, which Emotion serializes into
- * `@media` rules on the element's own class. jsdom's `getComputedStyle` only
- * reports the base rule (which equals the theme default), so a regression
- * dropping the dense override is invisible to computed-style assertions. We
- * therefore inspect the actual emitted CSS rules for the element's class: dense
+ * `@media` rules on the element's own class. We inspect the emitted CSS rules
+ * for that class, not a computed size, which depends on the viewport: dense
  * must emit an `@media (min-width:0px)` rule carrying the compact `xs` value,
  * and default must emit no such override at all.
  */
@@ -49,9 +47,7 @@ describe('MetricCard', () => {
       renderCard(<MetricCard value={7} label="Default" />);
 
       const value = screen.getByText('7');
-      // Theme h3 base size is reported by getComputedStyle...
-      expect(value).toHaveStyle({ fontSize: theme.typography.h3.fontSize as string });
-      // ...and crucially the compact xs override is never emitted (no media rule).
+      // The compact xs override is never emitted (no media rule).
       expect(cssRulesFor(value)).not.toContain(RESPONSIVE.fontSize.metricValue.xs);
     });
 
