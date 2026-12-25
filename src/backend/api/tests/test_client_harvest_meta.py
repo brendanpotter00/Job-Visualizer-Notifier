@@ -1,7 +1,7 @@
 """E7 Phase 2 Task A — ``fetch_jobs_with_meta`` surfaces total/cap/advance.
 
 Pure client tests with a mocked ``http`` (no network). Two things every client
-must guarantee: (1) ``fetch_jobs`` returns EXACTLY ``fetch_jobs_with_meta(...)[0]``
+must guarantee: (1) ``fetch_jobs``, where the client has one, returns EXACTLY ``fetch_jobs_with_meta(...)[0]``
 (the public crons are byte-identical), and (2) the evidence carries the trusted
 total, the cap flag, and page-advance disjointness the gate reads.
 """
@@ -214,12 +214,13 @@ async def test_eightfold_short_final_page_count_break_is_clean_without_probe():
     assert len(positions) == 25
 
 
-async def test_eightfold_public_fetch_jobs_stays_byte_identical_on_underreport():
+async def test_eightfold_skips_the_confirming_page_by_default():
     """The PUBLIC cron path must NOT fetch the confirming page: on the same
-    under-reporting tenant, fetch_jobs returns exactly the `count` rows (30),
-    one page fewer than the custom self_consistent path (40)."""
+    under-reporting tenant it returns exactly the `count` rows (30), one page fewer than the custom self_consistent path (40)."""
     handler = _ef_bounded_handler(real_total=50, count=30)
-    public = await eightfold_client.fetch_jobs(_EF_HOST, "d", _GetHttp(handler))
+    public, _ = await eightfold_client.fetch_jobs_with_meta(
+        _EF_HOST, "d", _GetHttp(handler)
+    )
     assert len(public) == 30
     custom, _ = await eightfold_client.fetch_jobs_with_meta(
         _EF_HOST, "d", _GetHttp(handler), confirm_terminus=True
@@ -227,7 +228,7 @@ async def test_eightfold_public_fetch_jobs_stays_byte_identical_on_underreport()
     assert len(custom) == 40
 
 
-async def test_eightfold_natural_terminus_and_parity():
+async def test_eightfold_natural_terminus():
     def handler(url, params):
         # Partial page (< 10) on page 1 → natural terminus.
         positions = [
@@ -243,6 +244,3 @@ async def test_eightfold_natural_terminus_and_parity():
     assert ev.terminated_cleanly is True
     assert ev.page_advance_ok is True
     assert len(positions) == 5
-
-    positions_only = await eightfold_client.fetch_jobs(_EF_HOST, "d", _GetHttp(handler))
-    assert positions_only == positions
