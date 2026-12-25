@@ -5,6 +5,7 @@ import { RootLayout } from '../components/layout/RootLayout.tsx';
 import { ROUTES } from '../config/routes';
 import { CUSTOM_COMPANIES_CONFIG } from '../config/customCompanies';
 import { HomeRoute, UnknownPathRedirect } from './HomeRoute';
+import { RecentJobPostingsPage } from './jobsPage';
 import { AdminRoute } from '../components/auth/AdminRoute.tsx';
 import { PageSkeleton } from '../components/shared/Skeletons';
 import { useEnabledCompanies } from '../features/preferences/useEnabledCompanies';
@@ -25,11 +26,6 @@ const CompaniesPage = lazy(() =>
 );
 const CuratedCompaniesPage = lazy(() =>
   import('../pages/CuratedCompaniesPage').then((m) => ({ default: m.CuratedCompaniesPage }))
-);
-const RecentJobPostingsPage = lazy(() =>
-  import('../pages/RecentJobPostingsPage/RecentJobPostingsPage').then((m) => ({
-    default: m.RecentJobPostingsPage,
-  }))
 );
 const WhyPage = lazy(() =>
   import('../pages/WhyPage/WhyPage.tsx').then((m) => ({ default: m.WhyPage }))

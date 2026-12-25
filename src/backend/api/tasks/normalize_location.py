@@ -21,6 +21,8 @@ import logging
 from typing import Any
 
 from procrastinate import JobContext, RetryStrategy
+from procrastinate.jobs import Job
+from procrastinate.retry import RetryDecision
 from psycopg2.extensions import connection as Connection
 
 from scripts.shared import database as db
@@ -29,6 +31,7 @@ from ..config import settings
 from ..services.llm_client import (
     LocationLLMError,
     MissingAnthropicKeyError,
+    is_refusal,
     normalize_location_via_llm,
 )
 from ..services.location_normalization import (
@@ -50,6 +53,23 @@ _STATEMENT_TIMEOUT_MS = 60_000
 # attempts == _RETRY_MAX_ATTEMPTS is the last one (no retry will follow).
 _RETRY_MAX_ATTEMPTS = 5
 
+
+class _NoRetryOnRefusal(RetryStrategy):
+    """Same as the stock strategy, except a call Anthropic refused is never re-run.
+
+    Asking again within seconds gets the same answer: with no credits on
+    2026-12-18..23, every job the scan queued made 6 refused calls. The row stays
+    NULL, so the next scan_unnormalized tick is the retry.
+    """
+
+    def get_retry_decision(
+        self, *, exception: BaseException, job: Job
+    ) -> RetryDecision | None:
+        if is_refusal(exception):
+            return None
+        return super().get_retry_decision(exception=exception, job=job)
+
+
 # Sentinel distinguishing "tx1 reached a terminal state" from "proceed to Tier-2".
 _DONE_SENTINEL = object()
 
@@ -70,7 +90,7 @@ async def _close_conn(conn: Connection) -> None:
 
 @procrastinate_app.task(
     queue="normalize", name="normalize_location",
-    retry=RetryStrategy(max_attempts=_RETRY_MAX_ATTEMPTS, exponential_wait=2),
+    retry=_NoRetryOnRefusal(max_attempts=_RETRY_MAX_ATTEMPTS, exponential_wait=2),
     pass_context=True,
 )
 async def normalize_location(context: JobContext | None = None, *, job_id: str) -> None:
@@ -165,8 +185,9 @@ async def normalize_location(context: JobContext | None = None, *, job_id: str) 
             job_id, attempts + 1, location, exc,
         )
         raise  # keep the Procrastinate job record honest (it did fail).
-    # anthropic.APIError / APITimeoutError (transient) -> propagate (Procrastinate
-    # retries; the row stays NULL so the safety-net recovers it later).
+    # Every anthropic.APIError propagates, so the queue records the failure, and the
+    # row stays NULL, so the safety-net recovers it later. _NoRetryOnRefusal decides
+    # whether Procrastinate also re-runs the job before then.
 
     # ---- Confidence floor (Decision #9): still no conn. ----
     max_conf = max(loc.confidence for loc in locations)

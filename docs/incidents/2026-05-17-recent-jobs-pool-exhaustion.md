@@ -114,7 +114,7 @@ A reasonable reaction to this incident is: *49 requests per second is not a lot 
 
 **Hardening follow-ups, ordered by cost vs. benefit** (none required for the current product; tracked here so we don't relitigate the analysis when the next fanout shows up):
 
-1. Drop the per-checkout `SELECT 1` probe. Postgres restarts on Railway are rare; psycopg2 will surface a closed connection on first real use. Saves 5–20 ms flat per request. Cheapest, smallest blast radius.
+1. **Done in December 2026, a different way:** the check stays, but it looks at the connection's socket and sends `SELECT 1` only when something is waiting there. See `_is_alive` and `get_db_awake` in `src/backend/api/dependencies.py`. Dropping the check altogether was considered and rejected.
 2. Migrate the API layer to asyncpg or psycopg3-async. Biggest concurrency unlock by ~10×. Real cost, real risk — schedule it deliberately, not under fire.
 3. Bump Railway memory to 4 GB (already recommended in the April 2026 memory note, never executed). Lets the pool grow to ~25–30 safely once item 2 is done.
 4. Add a second backend replica. Doubles effective pool size; isolates the scraper's memory footprint from the request path.

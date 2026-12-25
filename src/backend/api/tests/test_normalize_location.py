@@ -5,17 +5,29 @@ after each run to observe the task connection's committed writes (cross-session)
 
 from __future__ import annotations
 
+import json
 import uuid
 
+import anthropic
+import httpx
+import psycopg2
 import pytest
 from psycopg2 import sql
 
 from procrastinate import JobContext
 from procrastinate.jobs import Job
+from procrastinate.testing import InMemoryConnector
 
-from api.services.llm_client import CanonicalLocation, LocationLLMError, MissingAnthropicKeyError
+from api.config import settings
+from api.services.llm_client import (
+    CanonicalLocation,
+    LocationLLMError,
+    MissingAnthropicKeyError,
+    normalize_location_via_llm,
+)
 from api.services.location_normalization import normalize_string
 from api.tasks.normalize_location import _RETRY_MAX_ATTEMPTS, CONFIDENCE_FLOOR, normalize_location
+from api.tasks.procrastinate_app import procrastinate_app
 
 pytestmark = pytest.mark.asyncio
 
@@ -240,6 +252,134 @@ async def test_llm_error_without_context_stays_null(db_conn, monkeypatch):
         await normalize_location(job_id=jid)
     db_conn.rollback()
     assert _status(db_conn, jid) is None
+
+
+# --- a refused request is not re-run -----------------------------------------
+
+_CREDIT_MESSAGE = (
+    "Your credit balance is too low to access the Anthropic API. "
+    "Please go to Plans & Billing to upgrade or purchase credits."
+)
+
+
+def _api_error(status, error_type):
+    """An HTTP error in the shape Anthropic documents. Always with the credit
+    message, so a test passes only if the status decides, not the text."""
+    return httpx.Response(status, json={
+        "type": "error", "error": {"type": error_type, "message": _CREDIT_MESSAGE},
+        "request_id": "req_test",
+    })
+
+
+def _api_answer(location):
+    text = json.dumps({"locations": [location]})
+    return httpx.Response(200, json={
+        "id": "msg_test", "type": "message", "role": "assistant", "model": "test",
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn", "stop_sequence": None,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    })
+
+
+def _patch_anthropic_http(monkeypatch, handler):
+    """Run the real Anthropic client over a fake network, so the exceptions are
+    the ones the SDK really raises."""
+    real_client = anthropic.AsyncAnthropic
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(
+        "api.services.llm_client.AsyncAnthropic",
+        lambda **kwargs: real_client(
+            **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))),
+    )
+
+
+def _will_retry(exc):
+    """What the worker asks the task after its first run raised ``exc``."""
+    job = _ctx(attempts=0).job
+    return normalize_location.get_retry_exception(exception=exc, job=job) is not None
+
+
+@pytest.mark.parametrize("status, error_type, retried", [
+    (400, "invalid_request_error", False),
+    (401, "authentication_error", False),
+    (402, "billing_error", False),
+    (403, "permission_error", False),
+    (404, "not_found_error", False),
+    (408, "timeout_error", True),
+    (409, "conflict_error", True),
+    (429, "rate_limit_error", True),
+    (500, "api_error", True),
+    (529, "overloaded_error", True),
+])
+async def test_only_a_refused_request_is_not_retried(monkeypatch, status, error_type, retried):
+    _patch_anthropic_http(monkeypatch, lambda request: _api_error(status, error_type))
+    with pytest.raises(anthropic.APIStatusError) as raised:
+        await normalize_location_via_llm("sf")
+    assert raised.value.status_code == status
+    assert _will_retry(raised.value) is retried
+
+
+@pytest.mark.parametrize("network_error, sdk_error", [
+    (httpx.ReadTimeout, anthropic.APITimeoutError),
+    (httpx.ConnectError, anthropic.APIConnectionError),
+])
+async def test_network_errors_are_still_retried(monkeypatch, network_error, sdk_error):
+    def handler(request):
+        raise network_error("boom", request=request)
+
+    _patch_anthropic_http(monkeypatch, handler)
+    with pytest.raises(sdk_error) as raised:
+        await normalize_location_via_llm("sf")
+    assert _will_retry(raised.value)
+
+
+@pytest.mark.parametrize("exc", [
+    LocationLLMError("unparseable"), psycopg2.OperationalError("connection lost"),
+])
+async def test_errors_from_elsewhere_are_still_retried(exc):
+    assert _will_retry(exc)
+
+
+async def test_refused_job_fails_after_one_call_and_recovers_when_requeued(db_conn, monkeypatch):
+    """Through a worker: no credits, then credits. The row stays NULL in between,
+    which is what lets scan_unnormalized queue it again.
+
+    The queue is in memory because Procrastinate's tables live in ``public``,
+    where a job left behind would run in another module's worker.
+    """
+    jid = _insert_job(db_conn, location="sf")
+    calls = []
+
+    def respond_with(response):
+        def handler(request):
+            calls.append(request)
+            return response
+        _patch_anthropic_http(monkeypatch, handler)
+
+    # No cron: it would queue scan_unnormalized next to the job under test.
+    monkeypatch.setattr(procrastinate_app.periodic_registry, "periodic_tasks", {})
+    queue = InMemoryConnector()
+
+    async def queue_and_run():
+        queued = await normalize_location.configure(
+            queueing_lock=f"normalize:{jid}").defer_async(job_id=jid)
+        await procrastinate_app.run_worker_async(
+            queues=["normalize"], wait=False, install_signal_handlers=False)
+        db_conn.rollback()
+        return queue.jobs[queued]["status"]
+
+    with procrastinate_app.replace_connector(queue):
+        respond_with(_api_error(400, "invalid_request_error"))
+        assert await queue_and_run() == "failed"
+        assert len(calls) == 1
+        assert _status(db_conn, jid) is None
+
+        respond_with(_api_answer({
+            "canonical_name": "San Francisco, CA, US", "kind": "city", "city": "San Francisco",
+            "region": "CA", "country": "US", "remote_scope": None, "confidence": 0.97}))
+        assert await queue_and_run() == "succeeded"
+        assert len(calls) == 2
+        assert _status(db_conn, jid) == "done"
 
 
 async def test_low_confidence_marks_failed_no_writes(db_conn, monkeypatch):

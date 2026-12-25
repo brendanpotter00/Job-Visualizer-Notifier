@@ -26,7 +26,6 @@ from ..pagination import (
 from ..services.database import get_jobs, get_job_by_id
 from ..services.app_settings import get_public_settings
 from ..services.enrichment_monitor import get_facets
-from ..services.company_categories import list_company_category_facets
 
 router = APIRouter()
 
@@ -106,10 +105,11 @@ def list_jobs(
         default=None, pattern=r"^[a-z_]{1,20}$",
         description="Enrichment level slug; 'entry' also matches new_grad (new_grad⊂entry).",
     ),
-    # Cap accommodates the Recent Jobs page's batched fetch across all
-    # backend-scraper companies (~16k+ OPEN rows at the time of writing) in
-    # one round trip. The per-company default remains 5000.
-    limit: int = Query(default=5000, ge=1, le=50000),
+    # This endpoint is public and builds the whole answer in memory. The ceiling
+    # was 50,000 rows, and one such call added over 300 MB in local tests, so a
+    # handful at once could use up the API's memory. The site reads pages of
+    # 4,000 rows; a longer walk pages with ``since`` / ``cursor``.
+    limit: int = Query(default=5000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
     since: str | None = Query(
         default=None,
@@ -305,11 +305,9 @@ def list_facets(conn: Connection = Depends(get_db)) -> JobFacetsResponse:
         # client normalizes a MISSING key to `[]`, so an older backend and a
         # phase-1 backend both render the same flat dropdown.
         subcategories=[FacetOption(**row) for row in data.get("subcategories", [])],
-        # Read separately from the enrichment taxonomy: a separate seed, and a
-        # missing table or failed read yields [] instead of a 500.
-        company_categories=[
-            FacetOption(**row) for row in list_company_category_facets(conn)
-        ],
+        # Not part of the enrichment taxonomy: a separate seed, and a missing
+        # table or failed read yields [] instead of a 500.
+        company_categories=[FacetOption(**row) for row in data["company_categories"]],
     )
 
 
