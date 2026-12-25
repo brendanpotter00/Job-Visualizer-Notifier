@@ -8,8 +8,9 @@ form, so it imports neither — just the stdlib ``dataclasses``.
 ``HarvestEvidence`` is the second half of a client's return in the custom path:
 the client returns ``(rows, HarvestEvidence)`` and the gate reads the evidence to
 run BUILD-PLAN §3 checks 1, 5, 6, 9, 11 (transport, cap-not-hit, page-advance,
-oracle-within-tolerance, zero-proof). The six PUBLIC ATS crons never see this —
-they call the unchanged ``fetch_jobs`` and discard the meta.
+oracle-within-tolerance, zero-proof). The PUBLIC ATS crons do not run the gate:
+they call plain ``fetch_jobs`` and never see the meta, except Eightfold's, which
+reads ``page_advance_ok`` to decide whether absent jobs count as missed.
 """
 
 from __future__ import annotations

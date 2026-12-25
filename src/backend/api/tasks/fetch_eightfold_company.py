@@ -7,8 +7,9 @@ jobs CLOSED once misses reach the run's miss threshold, and records a
 single ``scrape_runs`` row.
 
 Structurally identical to ``fetch_ashby_company.py`` (and so to
-``fetch_greenhouse_company.py``); the only Eightfold-specific behavior
-is the per-task early validation of ``provider_config``:
+``fetch_greenhouse_company.py``), with two Eightfold-specific behaviors.
+A walk whose pages repeated jobs does not count absent jobs as missed (see
+the comment in ``_work``), and ``provider_config`` is validated early:
 
 1. ``tenant_host`` and ``domain`` must be present and non-empty.
 2. ``tenant_host`` must be on the SSRF allowlist
