@@ -85,7 +85,7 @@ All configuration via environment variables:
 | `SCRAPER_TIMEOUT_MINUTES` | Max time per scrape | `90` |
 | `SCRAPER_SCRIPTS_PATH` | Path to Python scripts | `../../scripts` (local) / `/app/scripts` (Docker) |
 | `SCRAPER_PYTHON_PATH` | Python interpreter path | `python3` |
-| `DB_POOL_MIN` | Minimum database connections in pool | `1` |
+| `DB_POOL_MIN` | Database connections kept open in the pool. A returned connection above this number is closed, so a burst larger than it reconnects (about 440 ms each in prod) | `8` |
 | `DB_POOL_MAX` | Maximum database connections in pool | `15` |
 | `DB_POOL_TIMEOUT` | Database pool connection timeout (seconds) | `5` |
 | `PORT` | Server port | `8080` |
