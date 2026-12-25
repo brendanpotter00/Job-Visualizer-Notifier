@@ -17,7 +17,7 @@ pip install -r src/backend/api/requirements.txt  # Install API dependencies
 cd src/backend && pytest                                 # Run all backend tests
 cd src/backend && pytest -v                              # Verbose output
 cd src/backend && pytest api/tests/test_jobs_router.py   # Single file
-cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as CI runs it (pytest-xdist)
+cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as each CI shard runs it (pytest-xdist)
 
 # Type checking (from src/backend/) — run before committing; CI gates on it
 cd src/backend && mypy                                   # Static type check (config in pyproject.toml)
@@ -25,8 +25,8 @@ cd src/backend && mypy                                   # Static type check (co
 
 ## Tests run in parallel in CI
 
-CI runs the suite with **pytest-xdist** (`pytest -n 4 --dist loadfile`). Two things make
-that safe, and new tests must not break either:
+CI splits the test files over three jobs, and each job runs its share with **pytest-xdist**
+(`pytest -n 4 --dist loadfile`). Two things make that safe, and new tests must not break either:
 
 - **A file never splits across workers** (`loadfile`), so a module-scoped fixture — every
   `db_conn` schema — stays in one process.
@@ -49,7 +49,7 @@ those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`)
 ## Type checking
 
 Static type checking is enforced by **mypy** (config in `src/backend/pyproject.toml`)
-and runs in CI ahead of `pytest` — a type error fails the build, so `mypy` must be
+and runs in CI as its own job, "Backend types" — a type error fails the build, so `mypy` must be
 clean before committing (mirrors the frontend's "Zero TypeScript Errors Required").
 
 - **Baseline** (over `api/`): `disallow_untyped_defs` + `disallow_incomplete_defs` +
@@ -85,7 +85,7 @@ All configuration via environment variables:
 | `SCRAPER_TIMEOUT_MINUTES` | Max time per scrape | `90` |
 | `SCRAPER_SCRIPTS_PATH` | Path to Python scripts | `../../scripts` (local) / `/app/scripts` (Docker) |
 | `SCRAPER_PYTHON_PATH` | Python interpreter path | `python3` |
-| `DB_POOL_MIN` | Minimum database connections in pool | `1` |
+| `DB_POOL_MIN` | Database connections kept open in the pool. A returned connection above this number is closed, so a burst larger than it reconnects (about 440 ms each in prod) | `8` |
 | `DB_POOL_MAX` | Maximum database connections in pool | `15` |
 | `DB_POOL_TIMEOUT` | Database pool connection timeout (seconds) | `5` |
 | `PORT` | Server port | `8080` |
@@ -121,7 +121,8 @@ All configuration via environment variables:
 | `RESEND_WEBHOOK_SECRET` | Svix signing secret of the Resend webhook. Unset: the webhook answers 503 (`settings.email_webhook_configured`) | *(optional)* |
 | `EMAIL_FROM` | The digest's From address | `onesecondswe <jobs@onesecondswe.dev>` |
 | `EMAIL_LINK_SECRET` | HMAC key for the click (`/c/<token>`) and unsubscribe (`/u/<token>`) tokens. Unset: sending refuses to run (also part of `email_sending_configured`) | *(optional)* |
-| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its label confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` | D2: when the user filters by subcategory, a job is listed only if the confidence of its main (first) subcategory is at least this (0-1), or NULL. A job can also match through its second subcategory, whose own confidence is not stored or checked (accepted 2026-12-25, so some weaker matches get through). `0.9` restores the single bar used until 2026-12-25 | `0.6` |
 | `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar (one or more) | `1` |
 | `EMAIL_DIGEST_MAX_JOBS` | Jobs listed per email; the rest are behind "See all your matches" | `10` |
 | `EMAIL_DIGEST_MAX_SENDS_PER_RUN` | **The digest's named cost cap**: emails one run may send, keeping a run under Resend's free 100 a day. `0` sends nothing | `90` |
@@ -129,7 +130,7 @@ All configuration via environment variables:
 | `EMAIL_LINK_RATE_LIMIT_MAX` / `..._WINDOW_SECONDS` | Per-client-IP sliding window on the email's public links, one bucket each for the click redirect and the unsubscribe POST. In-memory, like the feedback limiter. **An over-limit click still redirects**; it only skips logging the click. An over-limit unsubscribe POST gets a 429 page | `120` / `60` |
 | `DEV_RESET_ENABLED` | **LOCAL DEVELOPMENT ONLY. Never set this in Railway.** Registers `GET/POST /api/users/dev-reset` (`routers/dev_reset.py`), which deletes every `visibility='user'` company the caller owns and everything it owns — jobs, freshness/location/tag/enrichment sidecars, `company_scripts`, `company_harvests`, `scrape_runs`, `user_companies`, and the `company_add_attempts` audit (so the 20/month quota is refunded too). It exists because the add flow is only testable once per board: after the first add the endpoint answers "you already track this". **Off means the router is NOT registered** — the path 404s like one that was never written, rather than 403ing and advertising itself. **The flag is not the real guard**: the endpoint independently re-derives at call time that `DATABASE_URL` parses to a **loopback** host (`services/dev_reset.assert_local_database` — parsed with libpq's own `parse_dsn`, not substring-matched and not `urlsplit` alone, because a DSN's `?host=`/`?hostaddr=` parameter overrides the URL authority and would otherwise read as "localhost" while connecting to production; fail-closed on anything unparseable) **and** asks the live connection where it actually is (`assert_local_connection` — `conn.info.host` plus `SELECT inet_server_addr()`), 403ing otherwise, so setting this on the wrong machine still deletes nothing. It is also **never proxied** — absent from every `PROXIED_ROUTES` in `api/*.ts` and pinned in `NOT_PROXIED` by `src/backend/api/tests/test_proxy_path_allowlists.py`, so the QA page calls the backend origin directly. Scoped to the caller by default (`?scope=mine`); **`?scope=all` clears every user's and requires an `admins` grant** (two of its DELETEs have no WHERE clause). CLI equivalent: `scripts/one_off/dev_reset_custom_companies.py` | `false` |
 
-**Table names are env-agnostic.** All environments share bare names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). Test isolation uses per-worker Postgres **schemas** via `PYTEST_SCHEMA=test_<hex>` + `SET search_path`; inside the schema the table names are the same as prod. See `docs/implementations/envAgnosticTables/PLAN.md`.
+**Table names are env-agnostic.** All environments share bare names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). Test isolation uses throwaway Postgres **schemas** via `PYTEST_SCHEMA=test_<hex>` + `SET search_path`; inside the schema the table names are the same as prod. See `docs/implementations/envAgnosticTables/PLAN.md`.
 
 ## API Endpoints
 
@@ -195,13 +196,13 @@ All configuration via environment variables:
 - `POST /api/jobs-qa/trigger-scrape` - Manually trigger scraper (params: company; default: google)
 
 **Users Router (`/api/users`):**
-- `GET /api/users` - Get or create authenticated user's profile (requires Bearer token). Every endpoint that upserts the caller's row (`get_or_create_user`) also stores the token's `email_verified` claim in `users.email_verified`; a token without the claim leaves the stored value alone
+- `GET /api/users` - Get or create authenticated user's profile (requires Bearer token). Every endpoint that upserts the caller's row (`get_or_create_user`) also stores the token's `email_verified` claim in `users.email_verified`; a token without the claim leaves the stored value alone. The call whose INSERT creates the row mirrors `user_signed_up` to PostHog (best-effort, inside `get_or_create_user`), so each account sends it once whichever endpoint gets there first
 - `PUT /api/users` - Update display name (requires Bearer token)
 - `POST /api/users/visit` - Record one full-page-load visit (204; upserts the row then increments `visit_count` + stamps `last_visit_at`; requires Bearer token). Optional body `{"sessionId"}` (the PostHog session) is stored on the `user_visits` row; the visit is mirrored to PostHog as `user_visited` (best-effort)
 - `POST /api/users/onboarding` - Save the first-sign-in answers and stamp `users.onboarding_completed_at` (body `category`, `subcategory`, `level`, `locations`, optional `companyCategory` (step 4), `skipped`, optional `step` 1-4 and `sessionId`; `extra='forbid'`, lists bounded like the saved-filters PUT). One transaction: `UPDATE users … WHERE onboarding_completed_at IS NULL` plus an UPSERT of those five `user_saved_filters` columns; an omitted `companyCategory` keeps the stored value (same exception as the saved-filters PUT); a NEW row gets Recent `'all'` / Trend `'90d'` explicitly (the column defaults are `'3h'`/`'7d'`). `subcategory` slug is stored only when its own category is among `category` (onboarding's UI offers Software Engineering's only). **Idempotent**: once stamped, a second call writes nothing and returns the stored stamp + saved filters. Skip keeps the answers given. Returns `{onboardingCompletedAt, savedFilters}`. Mirrors PostHog `onboarding_completed` / `onboarding_skipped` (with answer counts, `company_category_count` included; `step` on skip) only from the call that set the stamp. `GET`/`PUT /api/users` return `onboardingCompletedAt` (`null` = show the questions)
 - `POST /api/users/apply-click` - Log one Apply press by a signed-in user (204; body `sourceId`, `jobId`, `surface`, optional `sessionId`; `extra='forbid'`). `surface` is one of the SPA's (`SpaApplyClickSurface`); `email` is a 422, because email clicks are written only by the server's click redirect and a client posting one would inflate the digest's click metrics. Writes `job_apply_clicks` with `job_age_seconds` computed server-side from `job_listings.first_seen_at`, then mirrors PostHog `job_apply_clicked` (best-effort). Feeds `metrics.apply_clicks_weekly` and the PostHog "North Star" dashboard
 - `GET /api/users/enabled-companies` - List user's enabled companies (requires Bearer token)
-- `GET /api/users/email-preferences` - The caller's daily email digest setting (requires Bearer token): `{dailyUpdatesEnabled, verified, eligibleReason}`. `eligibleReason` is `null` when every D1 rule holds, else the FIRST failing code in this order: `daily_updates_off`, `email_not_verified`, `no_saved_filters`, `inactive`, `suppressed`. It comes from `email_digest_selection.get_eligibility`, the rules the 5pm run applies, and leaves out job counts (nothing the reader can act on). `verified` is the stored `email_verified` claim or a Google subject. Keyed by the token's email claim like `/enabled-companies`; reads only and never creates the row (a read that upserted would race `GET /api/users` and steal its `user_signed_up` event), so a caller with no row gets 404
+- `GET /api/users/email-preferences` - The caller's daily email digest setting (requires Bearer token): `{dailyUpdatesEnabled, verified, eligibleReason}`. `eligibleReason` is `null` when every D1 rule holds, else the FIRST failing code in this order: `daily_updates_off`, `email_not_verified`, `no_saved_filters`, `inactive`, `suppressed`. It comes from `email_digest_selection.get_eligibility`, the rules the 5pm run applies, and leaves out job counts (nothing the reader can act on). `verified` is the stored `email_verified` claim or a Google subject. Keyed by the token's email claim like `/enabled-companies`; reads only and never creates the row, so a caller with no row gets 404
 - `PUT /api/users/email-preferences` - Body `{"dailyUpdatesEnabled": bool}` (`StrictBool`, `extra='forbid'`: a string, a number or an unknown key is a 422). Writes `users.daily_updates_enabled`, the column the email's unsubscribe link turns off, so `true` re-subscribes; `updated_at` and `daily_updates_changed_at` move only on a change. Only a real change is mirrored to PostHog, as `email_unsubscribed` / `email_resubscribed` with `source: "toggle"` and the token's subject as `distinct_id` (best-effort, captured once the write has committed; a PostHog error never changes the answer); saving the same value captures nothing. Answers like the GET; 404 with no row
 - `PUT /api/users/enabled-companies` - Update user's enabled companies (requires Bearer token)
 
@@ -425,7 +426,7 @@ a copy.
 - `GET /api/admin/locations/problem-jobs` - Jobs with problematic location data (requires admin)
 - `POST /api/admin/locations/re-normalize-all` - Break-glass: reset all normalization_status to NULL and re-queue (requires admin)
 - `GET /api/admin/email-digest/stats?days=30` - Email clicks for Admin · Users (requires admin; `days` 1-365, default 30): `{days, daily: [{date, sends, clicks, uniqueClickers}], topUsers: [{userId, email, displayName, clicks, sends, lastClickAt}], totals: {sends, clicks, uniqueClickers, clicksAll}}`. `daily` is one row per America/Chicago date, today included, oldest first, zero-filled over `metrics.email_clicks_daily` (which has rows only for days with a send or a click). `clicks` and `uniqueClickers` leave out suspected bots, `clicksAll` keeps them; `totals.uniqueClickers` is distinct people over the window, not a sum of days. `topUsers` is the 10 people with the most non-bot email clicks (ties: latest click first), with their real sends in the window. Internal accounts, admin test sends and the clicks on them are left out everywhere, as in the view. `services/email_digest_stats.py`; reads only
-- `GET /api/admin/email-digest/preview?user_id=` - Dry run of one user's digest (requires admin): the D1 verdict with every failing reason, their Recent search, the newest `EMAIL_DIGEST_MAX_JOBS` jobs before (`matched`) and after (`cleared`) the confidence bar with whole-window counts, the subject/preheader it would use, `alreadySentToday`, and `wouldSend` (eligible AND enough jobs AND no real digest yet today). Reads only, rolled back; 404 for an unknown user
+- `GET /api/admin/email-digest/preview?user_id=` - Dry run of one user's digest (requires admin): the D1 verdict with every failing reason, their Recent search, the newest `EMAIL_DIGEST_MAX_JOBS` jobs before (`matched`) and after (`cleared`) the confidence bar (`minConfidence`, `minSubcategoryConfidence`) with whole-window counts, the subject/preheader it would use, `alreadySentToday`, and `wouldSend` (eligible AND enough jobs AND no real digest yet today). Reads only, rolled back; 404 for an unknown user
 - `POST /api/admin/email-digest/send-test` - Send the CALLING admin their own digest now (requires admin). The recipient is the caller's stored `users.email`, found by the token's email claim; the request carries no address or user id (any body is ignored). Their saved filters, the last 24 hours, one job is enough, subject `[TEST] …`, recorded with `test_mode = true` (exempt from the one-a-day index, never moves the window or blocks a job from the real digest). Refused for a suppressed address (409); 503 without `RESEND_API_KEY` / `EMAIL_LINK_SECRET`. No new job → 200 with `sent: false`, nothing recorded
 - `POST /api/admin/email-digest/run-now` - Run today's digest now, exactly as the 5pm task does (requires admin): the send cap, idempotent per America/Chicago day. If today's run exists (done, running or failed) it sends nothing and returns that run's counts with `skipReason: "already_ran"`; a run-now before 5pm means the 5pm task finds today done. Runs inline on the request's connection (about 0.6 s per email), so a large run can outlast the Vercel proxy's timeout while still finishing on Railway; 503 unconfigured
 
@@ -473,7 +474,7 @@ a copy.
 
 **Health:**
 - `GET /health` - Health check (returns "OK" 200, or "UNAVAILABLE" 503 if pool is down)
-- `GET /health/worker` - Procrastinate worker liveness probe; checks `procrastinate_events` freshness, combined `worker_heartbeats` freshness, **and each lane's own heartbeat freshness** (`lanes` + `stale_lanes` in the payload name which worker is dead); returns 200 OK or 503; used as Railway's `healthcheckPath`
+- `GET /health/worker` - Procrastinate worker liveness probe; checks `procrastinate_events` freshness (newest row by id, `scheduled` rows left out), combined `worker_heartbeats` freshness, **and each lane's own heartbeat freshness** (`lanes` + `stale_lanes` in the payload name which worker is dead); returns 200 OK or 503; used as Railway's `healthcheckPath` and called every 30 s, so keep its queries off full-table scans
 
 ## Key Files
 
@@ -611,14 +612,13 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   3. **Auto-scraper loop** (`services/auto_scraper.py`) — asyncio task that periodically spawns subprocesses for the script-ats scrapers (Google, Apple, Microsoft, Amazon, TikTok).
 - **Scraper subprocess**: Runs `scripts/run_scraper.py` via `asyncio.create_subprocess_exec`
 - **Job lifecycle (first seen → missed → closed → reopened)**: every leaf task (`tasks/job_board.py` and `tasks/fetch_*_company.py`) writes through `scripts/shared/database.py`, so the lifecycle rules are shared with the script scrapers and documented once in **`scripts/AGENTS.md` § Job Lifecycle**. Read it before assuming anything about `first_seen_at`, `closed_on` or `consecutive_misses` — in particular, `first_seen_at` is stamped once at INSERT and is **never** updated when a closed job reopens, which is what makes it a safe keyset sort key (`api/pagination.py`). **What it now holds is the effective posted date, not "when we first saw it"** — seeded at INSERT from the board's own posting date when the board publishes a real one, from first sight otherwise; `created_at` is the true insert time and `posted_on` the raw board value. A board that publishes a bucket (`"Posted 30+ Days Ago"`) has published no date, and we never synthesise one.
-- **Two liveness watchdogs, partitioning the failure space** (both daemon threads that `os._exit` so Railway `ON_FAILURE` restarts the container; `/health/worker` is Railway's `healthcheckPath` but gates deploy cutover only and never restarts a live container):
+- **Two liveness watchdogs, partitioning the failure space** (both daemon threads that `os._exit` so Railway `ON_FAILURE` restarts the container; `/health/worker` is Railway's `healthcheckPath`: it gates deploy cutover, and since 2026-12-17 Railway also calls it every 30 s and restarts a replica that repeatedly fails, see `railway.toml`):
   - **DB watchdog** (`services/db_watchdog.py`, exit 70): probes the DB on fresh connections with hard wall-clock deadlines; exits after ~5-6 sustained minutes of **DB unreachability** (see the 2026-08-10 incident doc).
   - **Worker watchdog** (`services/worker_watchdog.py`, exit 75): reads `MAX(worker_heartbeats.at)` and exits when the worker heartbeat is stale past ~15 min **while the DB is reachable** — i.e. the executor is **wedged** but the DB is fine (the 2026-08-29 incident: `run_worker_async` hung mid-drain after a transient DB blip and never returned; nothing restarted it for 61h). Keys on `worker_heartbeats`, NOT `procrastinate_events`, because the periodic deferrer keeps writing events even with a dead executor. An unreachable DB is inconclusive here and left to the DB watchdog. Tunable via `WORKER_WATCHDOG_*` env vars; disabled under pytest by a conftest fixture.
     ⚠️ **It reads `MAX(at)` across ALL lanes, so it restarts on BOTH lanes dying, not one.**
     A single dead lane keeps `MAX(at)` fresh from its survivor and this watchdog stays
-    quiet — `/health/worker` still 503s on it (that probe is per-lane), but nothing
-    auto-restarts. Making the restart per-lane means grouping by `lane`, which is a
-    deliberate follow-up rather than part of the lane split.
+    quiet. `/health/worker` still 503s on it (that probe is per-lane), so the restart
+    for one dead lane comes from Railway's continuous healthcheck, not from here.
 
 ### Workday egress
 
@@ -683,6 +683,16 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
     (the 11-16 plan's 7-15 GB for all tenants). Setting it is Brendan's call; it
     needs a paid plan (DataImpulse was used in November).
   - Move a pod in or out by editing `WORKDAY_PROXY_PODS` in Railway; no deploy.
+- **A job in several places costs one extra read, once.** The list says only
+  "3 Locations" for these, so `read_locations` gets the job's own page (~5 KB
+  gzipped, through the same proxy and retries) for a new or reopened job, a changed
+  count, or a read that failed before. `details.locations_text` keeps the list's text, and
+  `_keep_stored_locations` uses it to tell which jobs are already read. Reads
+  start after the main work has committed and get their own 60s; the rest wait for
+  the next run. Unlike a list page, a read that fails does not fail the run. Each run with reads logs one
+  `workday_location_reads` line (wanted, read, kb) and sets
+  `scrape_runs.details_fetched`. Only `fetch_workday_company` does this, not the
+  Workday branch of `fetch_custom_company`.
 - If challenges come back elsewhere, test the client and the IP separately before
   changing anything (see the incident doc's follow-ups).
 
@@ -698,7 +708,7 @@ For a human-readable overview of every table — an ER diagram plus per-column n
 - After migrations and the pool, the lifespan runs three soft-fail seeds, in order: `features_seed.seed_starter_features`, `companies_seed.seed_company_profiles` (`data/company_profiles.json`), then `company_categories.seed_company_categories` (`data/company_categories.json`, idempotent: upsert categories and members, delete what the file dropped). A failed seed is logged and boot continues on the last-good rows. After a deploy that changes the categories file, `SELECT count(*) FROM company_category_members` should equal the file's membership count (472 at launch).
 - Tables are bare across all envs (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). The Alembic tracker is the default `alembic_version`; `src/backend/alembic/env.py` does NOT pass `version_table=`.
 - To add a schema change: edit `db_models.py`, then `alembic revision --autogenerate`, then review the generated file per the combined-ALTER-TABLE rule in `docs/implementations/alembicMigration/DEPLOY.md`. Never hand-write a revision file — always autogenerate.
-- Tests bootstrap the schema via `Base.metadata.create_all` + `apply_alembic_migrations(db_url)` inside a per-worker Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`). See `src/backend/api/tests/conftest.py::db_conn` and `scripts/tests/conftest.py::postgres_db`. Teardown is `DROP SCHEMA … CASCADE`; no per-table cleanup.
+- Tests bootstrap the schema via `Base.metadata.create_all` + `stamp_alembic_head(db_url)` inside a throwaway Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`): one per test module in `src/backend/api/tests/conftest.py::db_conn`, one per run in `scripts/tests/conftest.py::postgres_db`. Tables are emptied before each test that uses the database; teardown is `DROP SCHEMA … CASCADE`.
 
 See `docs/implementations/envAgnosticTables/DEPLOY.md` for the env-suffix removal runbook (rename migration, Railway env-var cleanup, rollback with `-x env=prod`). The prior `docs/implementations/alembicMigration/DEPLOY.md` is historical — its `alembic_version_<env>` and `SCRAPER_ENVIRONMENT` references no longer match the live code. See `docs/incidents/2026-04-18-migration-filled-postgres-volume/` for why combined ALTER TABLE is load-bearing.
 

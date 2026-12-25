@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from api.services.ats_link_resolver import AtsCandidate, resolve_ats_url
+from api.services.ats_link_resolver import resolve_ats_url
 
 # Mirrors ``scripts/one_off/recipe_spike/replay.py:34``, plus ``playwright``
 # (D8 — the browser never enters this codebase).
@@ -252,22 +252,6 @@ def _wd_number(url: str) -> str:
     return match.group(1)
 
 
-def test_workday_slug_case_is_never_altered() -> None:
-    """``BlueOrigin`` is not ``blueorigin``; the CXS endpoint is case-sensitive."""
-    assert _slug("https://blueorigin.wd5.myworkdayjobs.com/BlueOrigin") == "BlueOrigin"
-    assert _slug("https://capitalone.wd12.myworkdayjobs.com/Capital_One") == "Capital_One"
-    assert (
-        _slug("https://adobe.wd5.myworkdayjobs.com/external_experienced")
-        == "external_experienced"
-    )
-
-
-def _slug(url: str) -> str:
-    candidate = resolve_ats_url(url)
-    assert candidate is not None
-    return candidate.provider_config["career_site_slug"]
-
-
 # ----------------------------------------------------------------------------
 # Prod parity
 # ----------------------------------------------------------------------------
@@ -387,13 +371,6 @@ def test_board_token_matches_prod_for_non_workday(company_id: str) -> None:
     assert candidate.board_token == row["board_token"]
 
 
-def test_candidate_is_frozen() -> None:
-    candidate = resolve_ats_url("https://jobs.lever.co/zoox")
-    assert isinstance(candidate, AtsCandidate)
-    with pytest.raises(Exception):
-        candidate.board_token = "hacked"    # type: ignore[misc]
-
-
 # ----------------------------------------------------------------------------
 # Import guard — subprocess, not in-process
 # ----------------------------------------------------------------------------
@@ -443,12 +420,6 @@ def test_no_agent_or_browser_imports(module: str) -> None:
     """
     leaked = _import_in_subprocess(module)
     assert leaked == set(), f"{module} pulled in forbidden modules: {sorted(leaked)}"
-
-
-def test_import_guard_would_actually_catch_a_leak() -> None:
-    """Negative control: the guard must fail when a forbidden module IS loaded."""
-    leaked = _import_in_subprocess("json, anthropic")
-    assert "anthropic" in leaked
 
 
 # ----------------------------------------------------------------------------

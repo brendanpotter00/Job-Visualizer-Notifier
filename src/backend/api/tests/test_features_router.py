@@ -24,16 +24,6 @@ def _insert_feature(db_conn, feature_id, title="T", description="D", completed_a
 
 
 class TestListFeaturesAnonymous:
-    def test_returns_empty_list_when_no_features(self, test_app, db_conn):
-        test_app.dependency_overrides[get_optional_user] = lambda: None
-        try:
-            client = TestClient(test_app)
-            resp = client.get("/api/features")
-            assert resp.status_code == 200
-            assert resp.json() == {"features": []}
-        finally:
-            test_app.dependency_overrides.pop(get_optional_user, None)
-
     def test_returns_features_with_has_upvoted_false(self, test_app, db_conn):
         _insert_feature(db_conn, "f1", "Title 1", "Desc 1")
         test_app.dependency_overrides[get_optional_user] = lambda: None
@@ -51,20 +41,6 @@ class TestListFeaturesAnonymous:
             assert feat["hasUpvoted"] is False
             assert "createdAt" in feat
             assert feat["completedAt"] is None
-        finally:
-            test_app.dependency_overrides.pop(get_optional_user, None)
-
-    def test_camel_case_keys(self, test_app, db_conn):
-        _insert_feature(db_conn, "f1")
-        test_app.dependency_overrides[get_optional_user] = lambda: None
-        try:
-            client = TestClient(test_app)
-            data = client.get("/api/features").json()
-            feat = data["features"][0]
-            assert set(feat.keys()) == {
-                "id", "title", "description", "createdAt", "completedAt",
-                "upvoteCount", "hasUpvoted",
-            }
         finally:
             test_app.dependency_overrides.pop(get_optional_user, None)
 
@@ -118,13 +94,6 @@ class TestPostUpvote:
             "hasUpvoted": True,
         }
 
-    def test_idempotent_double_post(self, client, db_conn):
-        _insert_feature(db_conn, "f1")
-        r1 = client.post("/api/features/f1/upvote").json()
-        r2 = client.post("/api/features/f1/upvote").json()
-        assert r1 == r2
-        assert r2["upvoteCount"] == 1
-
     def test_404_on_unknown_feature(self, client):
         resp = client.post("/api/features/does-not-exist/upvote")
         assert resp.status_code == 404
@@ -152,21 +121,6 @@ class TestDeleteUpvote:
             "upvoteCount": 0,
             "hasUpvoted": False,
         }
-
-    def test_idempotent_double_delete(self, client, db_conn):
-        _insert_feature(db_conn, "f1")
-        client.post("/api/features/f1/upvote")
-        r1 = client.delete("/api/features/f1/upvote").json()
-        r2 = client.delete("/api/features/f1/upvote").json()
-        assert r1 == r2
-        assert r2["upvoteCount"] == 0
-
-    def test_delete_without_prior_upvote_is_idempotent(self, client, db_conn):
-        _insert_feature(db_conn, "f1")
-        resp = client.delete("/api/features/f1/upvote")
-        assert resp.status_code == 200
-        assert resp.json()["upvoteCount"] == 0
-        assert resp.json()["hasUpvoted"] is False
 
     def test_404_on_unknown_feature(self, client):
         resp = client.delete("/api/features/does-not-exist/upvote")

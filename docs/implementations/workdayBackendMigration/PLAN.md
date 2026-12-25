@@ -27,7 +27,7 @@ Workday is **structurally distinct** from Gem/Lever/Ashby:
 | Worker hosting | In-process; expand `main.py` worker queue list to include `"workday_fetch"`. Concurrency stays at **5**. |
 | Cron frequency | `*/30 * * * *` (matches all prior migrations, no stagger). |
 | Overlap policy | `queueing_lock=f"workday:{company_id}"` per per-company task. |
-| ID format | Use `raw.bulletFields[0]` (requisition id, e.g. `JR123456`) when present, else fall back to a deterministic id derived from `externalPath`. Cast to `str`. Composite PK on `(source_id, id)` handles cross-source uniqueness. |
+| ID format | Use the requisition id from `raw.bulletFields` (e.g. `JR123456`; `_requisition_id` in `workday_client.py` owns which entry is picked) when present, else fall back to a deterministic id derived from `externalPath`. Composite PK on `(source_id, id)` handles cross-source uniqueness. |
 | Pagination cap | 100 pages × 20 jobs/page = 20 000 jobs/company max. Log an ERROR (Railway @level:error) if cap is hit; do NOT raise — bookkeeping (`scrape_runs`) still runs. |
 | Page size | 20 (Workday server cap). |
 | Date parsing | Port `parseWorkdayDate` to Python (`_parse_workday_date`). Inputs: `"Posted Today"`, `"Posted Yesterday"`, `"Posted N Days Ago"`, `"Posted N+ Days Ago"`. All output is ISO 8601 UTC midnight. `None`/unparseable → `None` (NOT `now()`). Caller logs ERROR + stores NULL per `feedback_correctness_over_dont_crash.md`. |

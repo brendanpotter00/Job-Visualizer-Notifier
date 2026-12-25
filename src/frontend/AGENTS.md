@@ -107,7 +107,8 @@ early-returns.
   is the intended GDPR posture; revisit if requirements change.)
 - **Hooks (`features/analytics/`):** `usePostHogPageview` fires `$pageview` on every
   route change; `usePostHogIdentify` calls `posthog.identify(providerSubject)` when a user
-  is authenticated and `posthog.reset()` on sign-out; `useSignupFunnel` owns the top of
+  is authenticated and `resetTrackingIdentity()` on sign-out only. That keeps the
+  visitor's Accept or Decline choice, which a bare `posthog.reset()` erases; `useSignupFunnel` owns the top of
   the conversion funnel + the `is_authenticated` super-property.
 
 ### Signup-conversion funnel (events)
@@ -132,7 +133,8 @@ own eventual signup. Event taxonomy (custom events live in `features/analytics/e
   `POST /api/users/onboarding` only from the call that stamped the account.
 - `signin_overlay_viewed` — mid-funnel. Fired when the signed-out job-list overlay becomes
   visible, with `page` of `recent | companies | bucket_modal`.
-- `user_signed_up` — **conversion.** Fired **server-side** (`src/backend/api/routers/users.py`)
+- `user_signed_up` — **conversion.** Fired **server-side** (`get_or_create_user` in
+  `src/backend/api/services/user_service.py`, by whichever request creates the account)
   with `distinct_id = auth0_id`, only for brand-new accounts. The frontend identifies with
   the same `providerSubject` (= that `auth0_id`). Per-person stitching of a landing to its own
   signup is **best-effort, not guaranteed**: with `persistence: 'memory'` the anonymous
@@ -215,8 +217,8 @@ every import for zero user-visible gain.
   session and a model call — on their behalf. The spend itself is still bounded
   server-side (20 adds per UTC month off `company_add_attempts`, a 10/60s burst limit, and
   `CUSTOM_COMPANY_DISCOVERY_ENABLED`), so what is missing is the disclosure, not the cap.
-  `MyCompaniesPage.test.tsx` asserts the sentence's ABSENCE, so restoring it is a
-  deliberate act rather than an accident. If it ever returns it belongs under the button,
+  No test asserts the sentence's absence, so this note is all that guards against putting
+  it back by accident. If it ever returns it belongs under the button,
   in both the empty and populated states, never behind a click.
 - **The field helper is the last statement of the aggregator rule.** *"Paste the link to
   the company's own careers page, not LinkedIn or Indeed."* The clause naming the
@@ -809,7 +811,7 @@ Use the `add-company` skill (repo-root `.claude/skills/add-company/`, `/add-comp
    - **Tables**: Always paginate tables with 100+ rows - unpaginated tables with thousands of rows cause severe browser memory issues (50+ GB)
    - **Recent jobs are paged server-side**: the Recent page never holds the whole corpus — `useRecentJobsSearch` walks `/api/jobs/search` a page at a time and `VirtualJobRows` renders only the visible window. Do not reintroduce a selector that flattens every loaded page into one array to filter or sort it client-side; send the filter to the endpoint instead
    - **Pattern**: See QAPage jobs table for pagination pattern (useMemo for slice + TablePagination component)
-11. **Test suite speed**: CI runs Vitest in 4 parallel shards on the `threads` pool. Two patterns made it slow before, and both are easy to bring back:
+11. **Test suite speed**: CI runs Vitest in 6 parallel shards on the `threads` pool. Two patterns made it slow before, and both are easy to bring back:
    - **Import MUI icons by path** (`import AddIcon from '@mui/icons-material/Add'`), never from the package root. The root re-exports ~21k files, and Vitest loads it again in every isolated test file. ESLint (`no-restricted-imports`) blocks the root import.
    - **Don't use `findByRole('option', { name })` on the Companies page's `CompanySelector`** (~250 options). It computes an accessible name for every option, ~650ms a call. Use `findListboxOption(label)` from `test/testUtils.tsx` and assert the name on the returned element with `toHaveAccessibleName`. The same applies to any role+name query on `screen` while a big table or list is mounted: scope it with `within(...)` first.
 

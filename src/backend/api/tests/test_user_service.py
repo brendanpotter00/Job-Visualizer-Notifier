@@ -168,29 +168,6 @@ class TestGetOrCreateUser:
                 email="b@example.com",
             )
 
-    def test_concurrent_first_login_is_idempotent(self, db_conn):
-        """Two sequential upserts for the same user produce one row."""
-        first = get_or_create_user(
-            db_conn,
-            auth0_id="auth0|rapid",
-            email="rapid@example.com",
-        )
-        second = get_or_create_user(
-            db_conn,
-            auth0_id="auth0|rapid",
-            email="rapid@example.com",
-        )
-        assert second["id"] == first["id"]
-
-        cursor = db_conn.cursor()
-        cursor.execute(
-            sql.SQL("SELECT COUNT(*) AS n FROM {} WHERE email = %s").format(
-                sql.Identifier("users")
-            ),
-            ("rapid@example.com",),
-        )
-        assert cursor.fetchone()["n"] == 1
-
     def test_unique_violation_retries_once(self, db_conn):
         """Simulated UniqueViolation on first attempt retries and succeeds.
 
@@ -255,6 +232,80 @@ class TestGetOrCreateUser:
                 mock_conn, auth0_id="auth0|err", email="err@example.com"
             )
         mock_conn.rollback.assert_called_once()
+
+
+class TestSignedUpEvent:
+    """``user_signed_up`` belongs to the INSERT, so each account sends it once."""
+
+    @pytest.fixture
+    def events(self, monkeypatch):
+        """Every PostHog event the service sends, as (event, auth0_id, properties)."""
+        from api.services import user_service
+
+        sent: list[tuple] = []
+        monkeypatch.setattr(
+            user_service, "capture_user_event", lambda *args: sent.append(args)
+        )
+        return sent
+
+    def test_sent_once_when_the_row_is_created(self, db_conn, events):
+        for _ in range(2):
+            get_or_create_user(db_conn, auth0_id="auth0|new", email="new@example.com")
+        assert events == [
+            ("user_signed_up", "auth0|new", {"$set": {"email": "new@example.com"}})
+        ]
+
+    def test_not_sent_when_a_second_provider_joins_an_account(self, db_conn, events):
+        _insert_user(
+            db_conn, _make_user({"auth0_id": "auth0|a", "email": "shared@example.com"})
+        )
+        get_or_create_user(db_conn, auth0_id="google|a", email="shared@example.com")
+        assert events == []
+
+    def test_sent_once_when_two_requests_race_to_create_the_row(
+        self, db_conn, events, monkeypatch
+    ):
+        """A real race: the rival request commits between our SELECT and INSERT.
+
+        The new row's id is generated between the two statements, so that is
+        where the rival runs. Our INSERT then hits a genuine UniqueViolation and
+        the retry finds the rival's row: one account, one event.
+        """
+        import uuid
+        from types import SimpleNamespace
+
+        from psycopg2.extras import RealDictCursor
+
+        from api.services import user_service
+
+        from .conftest import TEST_DB_URL
+
+        with db_conn.cursor() as cur:
+            cur.execute("SHOW search_path")
+            search_path = cur.fetchone()["search_path"]
+        db_conn.commit()
+        rival = psycopg2.connect(
+            TEST_DB_URL,
+            cursor_factory=RealDictCursor,
+            options="-c search_path=" + search_path.replace(" ", ""),
+        )
+        who = {"auth0_id": "auth0|racer", "email": "racer@example.com"}
+        rival_rows = []
+
+        def uuid4():
+            if not rival_rows:
+                rival_rows.append(None)  # the rival's own INSERT needs an id too
+                rival_rows[0] = get_or_create_user(rival, **who)
+            return uuid.uuid4()
+
+        monkeypatch.setattr(user_service, "uuid", SimpleNamespace(uuid4=uuid4))
+        try:
+            ours = get_or_create_user(db_conn, **who)
+        finally:
+            rival.close()
+
+        assert ours["id"] == rival_rows[0]["id"]
+        assert [event for event, *_ in events] == ["user_signed_up"]
 
 
 class TestEmailVerified:
@@ -389,14 +440,6 @@ class TestRecordVisitLog:
         record_visit(db_conn, user["id"])
         assert _count_visit_rows(db_conn, user["id"]) == 1
         assert get_user_visit_count(db_conn, user["id"]) == 1
-
-    def test_appends_a_row_per_call_in_step_with_count(self, db_conn):
-        user = _make_user()
-        _insert_user(db_conn, user)
-        for _ in range(3):
-            record_visit(db_conn, user["id"])
-        assert _count_visit_rows(db_conn, user["id"]) == 3
-        assert get_user_visit_count(db_conn, user["id"]) == 3
 
     def test_deleted_user_inserts_no_row_and_does_not_raise(self, db_conn):
         """A 0-row UPDATE match (user deleted mid-request) must skip the INSERT

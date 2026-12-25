@@ -46,14 +46,18 @@ function makeConfig(overrides: Partial<BackendScraperConfig> = {}): BackendScrap
 describe('backendScraperClient.fetchJobs', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
-  function okResponse(rows: BackendJobListing[]) {
+  function okResponse(rows: BackendJobListing[], nextCursor?: string) {
     return {
       ok: true,
       status: 200,
       statusText: 'OK',
+      headers: new Headers(nextCursor ? { 'X-Next-Cursor': nextCursor } : {}),
       json: async () => rows,
     };
   }
+
+  const requestedParams = () =>
+    fetchMock.mock.calls.map(([url]) => new URL(String(url), 'http://localhost').searchParams);
 
   beforeEach(() => {
     fetchMock = vi.fn();
@@ -85,16 +89,61 @@ describe('backendScraperClient.fetchJobs', () => {
     expect(url).toContain('/api/jobs?');
     expect(url).toContain('company=airbnb');
     expect(url).toContain('status=OPEN');
-    // Default cap keeps a single company's full board in one response.
-    expect(url).toContain('limit=5000');
   });
 
-  it('honors an explicit limit override', async () => {
+  it('asks for a page small enough for Vercel, in the mode that returns a cursor', async () => {
     fetchMock.mockResolvedValueOnce(okResponse([]));
+
+    await backendScraperClient.fetchJobs(makeConfig());
+
+    const [params] = requestedParams();
+    // About 1 KB a job against Vercel's documented 4.5 MB response limit.
+    expect(Number(params.get('limit'))).toBeLessThanOrEqual(4000);
+    // Without `since` the backend never sends a cursor, and the list would stop
+    // after one page with nothing to show that jobs are missing.
+    expect(params.get('since')).toBe('1970-01-01T00:00:00Z');
+    expect(params.has('cursor')).toBe(false);
+  });
+
+  it('follows the cursor until the list ends and counts every page', async () => {
+    fetchMock
+      .mockResolvedValueOnce(okResponse([makeBackendJob({ id: 'a' })], 'after-a'))
+      .mockResolvedValueOnce(okResponse([makeBackendJob({ id: 'b' })], 'after-b'))
+      .mockResolvedValueOnce(okResponse([makeBackendJob({ id: 'c' })]));
+
+    const result = await backendScraperClient.fetchJobs(makeConfig());
+
+    expect(result.jobs.map((j) => j.id)).toEqual(['a', 'b', 'c']);
+    expect(result.metadata.totalCount).toBe(3);
+    const requests = requestedParams();
+    expect(requests.map((params) => params.get('cursor'))).toEqual([null, 'after-a', 'after-b']);
+    // A cursor only means something under the filters it was made with.
+    const filters = requests.map((params) => {
+      params.delete('cursor');
+      return params.toString();
+    });
+    expect(new Set(filters).size).toBe(1);
+  });
+
+  it('fails the whole load when a later page fails, rather than showing part of the list', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse([makeBackendJob()], 'next')).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      json: async () => ({}),
+    });
+
+    await expect(backendScraperClient.fetchJobs(makeConfig())).rejects.toMatchObject({
+      statusCode: 503,
+    });
+  });
+
+  it('treats an explicit limit as a maximum', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse([makeBackendJob()], 'next'));
 
     await backendScraperClient.fetchJobs(makeConfig(), { limit: 25 });
 
-    expect(String(fetchMock.mock.calls[0][0])).toContain('limit=25');
+    expect(requestedParams().map((params) => params.get('limit'))).toEqual(['25']);
   });
 
   it('falls back to the default /api/jobs base when apiBaseUrl is absent', async () => {
@@ -221,20 +270,5 @@ describe('backendScraperClient.fetchJobs', () => {
       expect((err as APIError).retryable).toBe(true);
       expect((err as APIError).atsProvider).toBe('backend-scraper');
     }
-  });
-
-  it('does not re-wrap an APIError it already threw (status survives the catch)', async () => {
-    // The try/catch around the whole body would otherwise swallow the HTTP
-    // status and report every failure as an untyped network error.
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 502,
-      statusText: 'Bad Gateway',
-      json: async () => ({}),
-    });
-
-    await expect(backendScraperClient.fetchJobs(makeConfig())).rejects.toMatchObject({
-      statusCode: 502,
-    });
   });
 });

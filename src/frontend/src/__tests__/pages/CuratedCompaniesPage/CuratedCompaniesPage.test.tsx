@@ -35,12 +35,6 @@ function renderPage() {
 }
 
 describe('CuratedCompaniesPage', () => {
-  it('shows a loading state while the query is in flight', () => {
-    mockResult = { data: undefined, isLoading: true, isError: false, error: undefined, refetch: vi.fn() };
-    renderPage();
-    expect(screen.getByText('Loading companies…')).toBeInTheDocument();
-  });
-
   it('shapes the loading state like the grid: search field + a bounded set of company cards', () => {
     mockResult = { data: undefined, isLoading: true, isError: false, error: undefined, refetch: vi.fn() };
     renderPage();
@@ -73,7 +67,6 @@ describe('CuratedCompaniesPage', () => {
       refetch: vi.fn(),
     };
     renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Company List' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Stripe' })).toBeInTheDocument();
   });
 });

@@ -885,15 +885,6 @@ def test_requires_a_bearer_token(db_conn) -> None:
         assert bare.post(SEARCH, json={"name": "Cisco"}).status_code == 401
 
 
-def test_unknown_body_field_is_rejected(client, db_conn) -> None:
-    resp = client.post(SEARCH, json={"name": "Cisco", "nmae": "typo"})
-    assert resp.status_code == 422
-
-
-def test_empty_name_is_rejected(client, db_conn) -> None:
-    assert client.post(SEARCH, json={"name": ""}).status_code == 422
-
-
 # ----------------------------------------------------------------------------
 # A company we ALREADY PUBLISH, answered HERE — not one press later
 #

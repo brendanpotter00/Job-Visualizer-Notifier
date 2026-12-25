@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import ssl
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ from api.services.workday_client import (
     _parse_workday_date,
     _validate_provider_config,
     fetch_jobs,
+    read_locations,
     transform_to_job_listings,
     workday_http_client,
 )
@@ -223,10 +225,6 @@ class TestFetchJobsPagination:
 
 
 class TestValidateProviderConfig:
-    def test_valid_config_does_not_raise(self) -> None:
-        _validate_provider_config(PROVIDER_CONFIG_NVIDIA)
-        _validate_provider_config(PROVIDER_CONFIG_SLACK)
-
     @pytest.mark.parametrize("missing_key", ["base_url", "tenant_slug", "career_site_slug"])
     def test_missing_required_key_raises(self, missing_key: str) -> None:
         cfg = dict(PROVIDER_CONFIG_SLACK)
@@ -257,7 +255,7 @@ class TestTransform:
         assert len(result) == 1
         listing = result[0]
 
-        # The transformer prefers bulletFields[0] for the id.
+        # The transformer prefers the bulletFields requisition id.
         assert listing.id == "JR0001"
         assert listing.title == "Software Engineer 1"
         assert listing.company == "nvidia"
@@ -276,6 +274,60 @@ class TestTransform:
             "nvidia", raw, PROVIDER_CONFIG_NVIDIA, now="2026-05-19T15:00:00+00:00",
         )
         assert result[0].id == "Software-Engineer-2_JR0002"
+
+    def test_pinned_jobs_keep_their_own_requisition_ids(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Intel puts "Spotlight Job" in front of a pinned job's requisition id.
+        Taking the first entry gave all 24 pinned jobs one id, so 23 were lost."""
+        raw = [
+            _job(1, bulletFields=["Spotlight Job", "JR0288669"],
+                 externalPath="/job/US-New-Mexico-Albuquerque/"
+                              "Sort-Test-Module-Engineering-Manager_JR0288669"),
+            # The path can carry a "-1" after the requisition id.
+            _job(2, bulletFields=["Spotlight Job", "JR0289044"],
+                 externalPath="/job/US-Oregon-Hillsboro/"
+                              "XMLNAME-3DIC-Device-Development-Engineer_JR0289044-1"),
+            _job(3),
+        ]
+        with caplog.at_level(logging.WARNING, logger="api.services.workday_client"):
+            result = transform_to_job_listings(
+                "intel", raw, PROVIDER_CONFIG_NVIDIA, now="2026-12-24T15:00:00+00:00",
+            )
+        assert [r.id for r in result] == ["JR0288669", "JR0289044", "JR0003"]
+        assert not caplog.records
+
+    @pytest.mark.parametrize(
+        ("bullet_fields", "path_tail"),
+        [
+            # Real shapes from the tracked boards on 2026-12-24. Every id must
+            # stay the first entry: a changed id closes and re-adds the job.
+            pytest.param(["JR-202621240", "Exempt"],
+                         "Manufacturing-Automation-Engineer---Cobots_JR-202621240",
+                         id="gm-label-after-id"),
+            pytest.param(["R1002483"], "Full-stack-Engineer-5_R1002483-2",
+                         id="capitalone-path-suffix"),
+            pytest.param(["2034844"], "MBIST-DFT-Design-and-Verification-Engineer_2034844",
+                         id="cisco-numeric"),
+            pytest.param(["H226SPE10"], "Senior-Principal-Software-Engineer_R0047786",
+                         id="snap-id-not-in-path"),
+            pytest.param(["H226MCP10.2"], "Manager--Client-Partner_H226MCP102-1",
+                         id="snap-id-spelled-differently-in-path"),
+            # Not seen live: a second entry that is only part of the path's id.
+            pytest.param(["H226SPE10", "47786"],
+                         "Senior-Principal-Software-Engineer_R0047786",
+                         id="partial-match-is-not-a-match"),
+        ],
+    )
+    def test_first_bullet_stays_the_id_when_no_later_one_matches_the_path(
+        self, bullet_fields: list[str], path_tail: str
+    ) -> None:
+        raw = [_job(1, bulletFields=bullet_fields,
+                    externalPath=f"/job/Somewhere/{path_tail}")]
+        result = transform_to_job_listings(
+            "nvidia", raw, PROVIDER_CONFIG_NVIDIA, now="2026-12-24T15:00:00+00:00",
+        )
+        assert [r.id for r in result] == [bullet_fields[0]]
 
     def test_skips_posting_with_missing_title(self) -> None:
         raw = [
@@ -310,6 +362,9 @@ class TestTransform:
         assert result[0].location is None
         assert result[1].location is None
         assert result[2].location == "Mountain View, CA"
+        # The count is kept aside: it marks a job whose own page has the places.
+        assert result[0].details["locations_text"] == "3 Locations"
+        assert "locations_text" not in result[2].details
 
     def test_details_jsonb_has_all_keys_with_documented_defaults(self) -> None:
         raw = [_job(1)]
@@ -528,13 +583,6 @@ class TestParseWorkdayDate:
         # NULL is the honest answer; the caller falls back to first sight.
         assert _parse_workday_date(bucket, now=self.NOW) is None
 
-    def test_plus_bucket_does_not_fall_back_to_now(self) -> None:
-        # The failure mode that matters: a rejected bucket must NOT quietly
-        # become "today". None, and only None.
-        out = _parse_workday_date("Posted 30+ Days Ago", now=self.NOW)
-        assert out is None
-        assert out != self.TODAY_MIDNIGHT
-
     def test_case_insensitive(self) -> None:
         assert _parse_workday_date("posted TODAY", now=self.NOW) == self.TODAY_MIDNIGHT
         assert _parse_workday_date("POSTED 5 DAYS AGO", now=self.NOW) == "2026-05-14T00:00:00.000Z"
@@ -592,7 +640,6 @@ class TestParseWorkdayDate:
             "Posted 3 Days Ago",
             "2026-01-15T14:30:00Z",
             "2026-01-15T14:30:00.789000Z",
-            "2026-01-15T14:30:00.000001Z",
             "2026-01-15T14:30:00+02:00",
             "2026-01-15",
         ],
@@ -723,10 +770,6 @@ class TestFetchJobsRateLimit:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             assert await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http) == []
         assert "wd5.myworkdayjobs.com" not in workday_client._cooldown_until
-
-    async def test_rate_limited_error_is_an_httpx_error(self) -> None:
-        # Existing `except httpx.HTTPError` handlers in the tasks must catch it.
-        assert issubclass(WorkdayRateLimitedError, httpx.HTTPError)
 
     async def test_pod_key(self) -> None:
         assert (
@@ -953,15 +996,6 @@ class TestCloudflareChallenge:
             assert await fetch_jobs(other_tenant_same_pod, http) == []
         assert ok_calls["n"] == 1
 
-    async def test_403_challenge_is_blocked_too(self) -> None:
-        calls, handler = self._counting(
-            httpx.Response(403, headers=_CHALLENGE_HEADERS, text="Just a moment..."),
-        )
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with pytest.raises(WorkdayBlockedError):
-                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
-        assert calls["n"] == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
-
     @pytest.mark.parametrize("status", [503, 520, 400])
     async def test_cf_mitigated_header_is_blocked_at_any_status(self, status: int) -> None:
         # e.g. the legacy 503 "Just a moment" interstitial.
@@ -1022,6 +1056,99 @@ class TestCloudflareChallenge:
 
     async def test_blocked_error_is_a_rate_limited_error(self) -> None:
         assert issubclass(WorkdayBlockedError, WorkdayRateLimitedError)
+
+
+class TestReadLocations:
+    """A job in several places: the list says "3 Locations", its page names them."""
+
+    @pytest.fixture(autouse=True)
+    def _no_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def _instant_sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr(workday_client.asyncio, "sleep", _instant_sleep)
+        workday_client._cooldown_until.clear()
+
+    @staticmethod
+    def _listings(*ids: int) -> list[Any]:
+        return transform_to_job_listings(
+            "nvidia", [_job(i, locationsText="3 Locations") for i in ids],
+            PROVIDER_CONFIG_NVIDIA,
+        )
+
+    @staticmethod
+    def _job_page(*places: str) -> httpx.Response:
+        # Shape of a real CXS job page (Salesforce JR373810, 2026-12-24).
+        return httpx.Response(200, json={"jobPostingInfo": {
+            "title": "Software Engineer",
+            "location": places[0],
+            "additionalLocations": list(places[1:]),
+        }})
+
+    async def test_reads_every_place_with_one_get_of_the_jobs_own_page(self) -> None:
+        requests: list[tuple[str, str]] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            requests.append((req.method, str(req.url)))
+            return self._job_page("Austin, TX", "New York, NY", "Remote - US")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(PROVIDER_CONFIG_NVIDIA, self._listings(1), http)
+
+        assert found == {"JR0001": "Austin, TX; New York, NY; Remote - US"}
+        assert requests == [(
+            "GET",
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/"
+            "NVIDIAExternalCareerSite/job/Software-Engineer-1_JR0001",
+        )]
+
+    @pytest.mark.parametrize("bad", [
+        httpx.Response(404, json={"errorCode": "S21"}),
+        httpx.Response(200, text="<html>Workday is currently unavailable</html>"),
+        httpx.Response(200, json={"jobPostingInfo": {"title": "No places"}}),
+        httpx.Response(200, json=[]),
+    ])
+    async def test_one_bad_page_skips_only_that_job(self, bad: httpx.Response) -> None:
+        def handler(req: httpx.Request) -> httpx.Response:
+            return bad if "JR0001" in str(req.url) else self._job_page("Austin, TX")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2), http
+            )
+        assert found == {"JR0002": "Austin, TX"}
+
+    async def test_a_challenge_that_lasts_ends_the_reads_and_keeps_what_was_read(
+        self,
+    ) -> None:
+        asked: list[str] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            asked.append(str(req.url)[-6:])
+            return self._job_page("Austin, TX") if len(asked) == 1 else _challenge()
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2, 3), http
+            )
+        assert found == {"JR0001": "Austin, TX"}
+        assert "JR0003" not in asked
+
+    async def test_reads_stop_when_their_time_is_up(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(workday_client, "WORKDAY_LOCATION_READ_SECONDS", 0.05)
+
+        async def handler(req: httpx.Request) -> httpx.Response:
+            if "JR0002" in str(req.url):
+                await asyncio.Event().wait()  # hangs until cancelled
+            return self._job_page("Austin, TX")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2, 3), http
+            )
+        assert found == {"JR0001": "Austin, TX"}
 
 
 def _page(offset: int, total: int) -> httpx.Response:

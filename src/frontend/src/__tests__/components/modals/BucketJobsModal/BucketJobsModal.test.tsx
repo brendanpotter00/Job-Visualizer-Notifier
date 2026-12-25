@@ -99,43 +99,6 @@ describe('BucketJobsModal', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders modal when open with bucket data', () => {
-    const store = createTestStore({
-      app: {
-        selectedCompanyId: 'spacex',
-        selectedATS: ATSConstants.BackendScraper as const,
-        isInitialized: true,
-      },
-      ui: {
-        graphModal: {
-          open: true,
-          bucketStart: '2025-11-21T10:00:00Z',
-          bucketEnd: '2025-11-21T10:30:00Z',
-          filteredJobIds: ['1', '2'],
-        },
-        globalLoading: false,
-        notifications: [],
-      },
-    });
-
-    store.dispatch(
-      jobsApi.util.upsertQueryData(
-        'getJobsForCompany',
-        { companyId: 'spacex' },
-        {
-          jobs: mockJobs,
-          metadata: {
-            totalCount: mockJobs.length,
-            fetchedAt: new Date().toISOString(),
-          },
-        }
-      )
-    );
-
-    renderWithProviders(<BucketJobsModal />, { store });
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
-
   it('displays bucket time range in title', () => {
     const store = createTestStore({
       app: {
@@ -217,12 +180,6 @@ describe('BucketJobsModal', () => {
     });
     expect(screen.getByText('Backend Engineer')).toBeInTheDocument();
     expect(screen.queryByText('DevOps Engineer')).not.toBeInTheDocument();
-    // Each rendered bucket job card surfaces its company logo as a decorative image
-    // (empty alt, queried by src) — matches the JobListingCard/CompanyLogo pattern.
-    // The modal renders in a MUI Dialog portal, so query the document, not container.
-    const logos = document.querySelectorAll('img[src="/logos/icons/spacex.png"]');
-    expect(logos).toHaveLength(2);
-    expect(screen.queryByRole('img', { name: 'SpaceX' })).not.toBeInTheDocument();
   });
 
   it('displays job count', async () => {

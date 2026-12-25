@@ -7,12 +7,12 @@ Tests scrape_query() and related async functionality with mocked Playwright.
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from microsoft_jobs_scraper.config import PAGE_MAX_ATTEMPTS
 from microsoft_jobs_scraper.scraper import MicrosoftJobsScraper
-from microsoft_jobs_scraper.parser import JobCardExtractionError
 from microsoft_jobs_scraper.api_client import JobSearchError
 
 
@@ -158,24 +158,6 @@ class TestScrapeQueryPagination:
         assert fetch_mock.call_count == 2
 
     @pytest.mark.asyncio
-    async def test_scrape_query_stops_when_no_more(self, mock_context, mock_page, sample_job_cards):
-        """Stops when has_more=False"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
-        scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
-        scraper._establish_session = AsyncMock()
-        scraper._random_delay = AsyncMock()
-
-        fetch_mock = AsyncMock(return_value=(sample_job_cards, False, "API"))
-
-        with patch.object(scraper, "_fetch_page_jobs", fetch_mock):
-            result = await scraper.scrape_query("", max_jobs=None)
-
-        assert len(result) == 2
-        assert fetch_mock.call_count == 1
-        scraper._random_delay.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_scrape_query_calls_random_delay(self, mock_context, mock_page, sample_job_cards):
         """Delay called between pages"""
         scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
@@ -208,26 +190,6 @@ class TestScrapeQueryPagination:
 
 class TestScrapeQueryMaxJobsLimit:
     """Tests for max_jobs limit"""
-
-    @pytest.mark.asyncio
-    async def test_scrape_query_max_jobs_truncates(self, mock_context, mock_page, sample_job_cards):
-        """Returns max_jobs limit"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
-        scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
-        scraper._establish_session = AsyncMock()
-
-        # Return many jobs on first page
-        many_job_cards = sample_job_cards * 5  # 10 jobs total
-
-        with patch.object(
-            scraper,
-            "_fetch_page_jobs",
-            AsyncMock(return_value=(many_job_cards, True, "API")),
-        ):
-            result = await scraper.scrape_query("", max_jobs=3)
-
-        assert len(result) == 3
 
     @pytest.mark.asyncio
     async def test_scrape_query_max_jobs_stops_early(self, mock_context, mock_page, sample_job_cards):
@@ -277,23 +239,25 @@ class TestScrapeQueryErrorRecovery:
         assert len(result) == 2
 
     @pytest.mark.asyncio
-    async def test_scrape_query_consecutive_errors_stops(self, mock_context, mock_page):
-        """Stops after 3 consecutive errors"""
+    async def test_scrape_query_raises_when_a_page_keeps_failing(
+        self, mock_context, mock_page, sample_job_cards
+    ):
+        """A short list must not count as a complete run"""
         scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
         scraper._establish_session = AsyncMock()
         scraper._random_delay = AsyncMock()
 
-        # All calls fail
-        fetch_mock = AsyncMock(side_effect=Exception("Network error"))
+        fetch_mock = AsyncMock(
+            side_effect=[(sample_job_cards, True, "API")]
+            + [Exception("Network error")] * PAGE_MAX_ATTEMPTS
+        )
 
         with patch.object(scraper, "_fetch_page_jobs", fetch_mock):
-            result = await scraper.scrape_query("", max_jobs=None)
+            with pytest.raises(JobSearchError, match="Page 2 failed"):
+                await scraper.scrape_query("", max_jobs=None)
 
-        # Should stop after 3 consecutive errors and return empty list
-        assert result == []
-        assert fetch_mock.call_count == 3
+        mock_page.close.assert_awaited()
 
     @pytest.mark.asyncio
     async def test_scrape_query_empty_page_stops(self, mock_context, mock_page):
@@ -313,15 +277,13 @@ class TestScrapeQueryErrorRecovery:
         assert result == []
 
     @pytest.mark.asyncio
-    async def test_scrape_query_extraction_error_continues(self, mock_context, mock_page, sample_job_cards):
-        """Continues collecting jobs from successful pages even with extraction errors"""
+    async def test_scrape_query_retries_the_same_page(self, mock_context, mock_page, sample_job_cards):
+        """A failed page is asked for again, not skipped"""
         scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
         scraper._establish_session = AsyncMock()
         scraper._random_delay = AsyncMock()
 
-        # First page succeeds, second fails with extraction error, third succeeds
         fetch_mock = AsyncMock(side_effect=[
             (sample_job_cards, True, "API"),
             Exception("Extraction error"),
@@ -331,8 +293,51 @@ class TestScrapeQueryErrorRecovery:
         with patch.object(scraper, "_fetch_page_jobs", fetch_mock):
             result = await scraper.scrape_query("", max_jobs=None)
 
-        # Should have collected jobs from page 1 and page 3
         assert len(result) == 3
+        assert [call.args[2] for call in fetch_mock.await_args_list] == [1, 2, 2]
+
+    @pytest.mark.asyncio
+    async def test_scrape_query_continues_past_fallback_page_without_next_control(
+        self, mock_context, mock_page, sample_job_cards
+    ):
+        """One API failure mid-walk must not drop the pages after it"""
+        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
+        scraper.context = mock_context
+        scraper.navigate_to_page = AsyncMock()
+        scraper._establish_session = AsyncMock()
+        scraper._random_delay = AsyncMock()
+        scraper.extract_job_cards = AsyncMock(return_value=sample_job_cards[:1])
+        mock_page.query_selector = AsyncMock(return_value=None)
+        mock_page.evaluate = AsyncMock(side_effect=[
+            Exception("HTTP 503"),
+            {"data": {"positions": [{"id": "42", "name": "Cloud Engineer"}]}},
+            {"data": {"positions": []}},
+        ])
+
+        with patch("microsoft_jobs_scraper.scraper.asyncio.sleep", AsyncMock()):
+            result = await scraper.scrape_query("", max_jobs=None)
+
+        assert [job["id"] for job in result] == [sample_job_cards[0]["id"], "42"]
+
+    @pytest.mark.asyncio
+    async def test_scrape_query_raises_at_the_page_limit(
+        self, mock_context, mock_page, sample_job_cards
+    ):
+        """The walk is bounded, and a truncated list is not a complete run"""
+        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
+        scraper.context = mock_context
+        scraper._establish_session = AsyncMock()
+        scraper._random_delay = AsyncMock()
+        fetch_mock = AsyncMock(return_value=(sample_job_cards, True, "HTML"))
+
+        with patch("microsoft_jobs_scraper.scraper.MAX_PAGES", 3), patch.object(
+            scraper, "_fetch_page_jobs", fetch_mock
+        ):
+            with pytest.raises(JobSearchError, match="MAX_PAGES"):
+                await scraper.scrape_query("", max_jobs=None)
+
+        assert fetch_mock.await_count == 3
+        mock_page.close.assert_awaited()
 
 
 class TestFetchPageJobsApiFirst:
@@ -376,7 +381,7 @@ class TestFetchPageJobsApiFirst:
         ), patch(
             "microsoft_jobs_scraper.scraper.check_has_next_page",
             AsyncMock(return_value=True),
-        ):
+        ), patch("microsoft_jobs_scraper.scraper.asyncio.sleep", AsyncMock()):
             jobs, has_more, source = await scraper._fetch_page_jobs(
                 mock_page, "software engineer", 1
             )
@@ -385,6 +390,19 @@ class TestFetchPageJobsApiFirst:
         assert has_more is True
         assert source == "HTML"
         scraper.navigate_to_page.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_fetch_page_jobs_empty_fallback_is_a_failure(self, mock_page):
+        """An empty HTML page after an API failure is not the end of the list"""
+        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
+        scraper.navigate_to_page = AsyncMock()
+
+        with patch(
+            "microsoft_jobs_scraper.scraper.fetch_search_results",
+            AsyncMock(side_effect=JobSearchError("API failed")),
+        ), patch.object(scraper, "extract_job_cards", AsyncMock(return_value=[])):
+            with pytest.raises(JobSearchError, match="showed no jobs"):
+                await scraper._fetch_page_jobs(mock_page, "software engineer", 3)
 
 
 class TestExtractJobCards:

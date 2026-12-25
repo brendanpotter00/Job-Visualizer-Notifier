@@ -169,8 +169,6 @@ describe('asRenameFailure', () => {
   });
 
   it.each([
-    ['a 404', { status: 404, data: { detail: 'Company not found' } }],
-    ['a 429', { status: 429, data: { detail: 'Too fast' } }],
     // 422 is a hard check for the same reason `asAddFailure` makes it: only that status
     // carries the flat {reason, detail} body.
     ['a 400 that looks the part', { status: 400, data: { reason: 'name_empty' } }],

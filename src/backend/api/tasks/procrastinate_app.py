@@ -52,8 +52,9 @@ _WORKER_STATEMENT_TIMEOUT_MS = 60_000
 # be recomputed whenever either changes — it went 12 -> 16 when the interactive
 # lane went 2 -> 6. Undersizing it does not fail loudly; it presents as "the
 # worker stopped draining", which is the same symptom as the signal-handler bug
-# this sizing was added alongside. Postgres' own ``max_connections`` is 100 with
-# roughly 17 in use, so the headroom to grow this is not the constraint.
+# this sizing was added alongside. Postgres' own ``max_connections`` is 100,
+# well above this pool plus the web API's own (``DB_POOL_MAX``), so the headroom
+# to grow this is not the constraint.
 _CONNECTOR_POOL_MIN_SIZE = 4
 _CONNECTOR_POOL_MAX_SIZE = 16
 

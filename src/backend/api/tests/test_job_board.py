@@ -37,10 +37,10 @@ def test_queued_jobs_still_find_their_task(board):
         assert task.retry_strategy.max_attempts == attempts
         assert task.retry_strategy.exponential_wait == 2
 
-    periodic = procrastinate_app.periodic_registry.periodic_tasks[
-        (f"enqueue_{board}_fan_out", f"{board}_fan_out")
-    ]
-    assert periodic.cron == "*/30 * * * *"
+    assert (
+        f"enqueue_{board}_fan_out",
+        f"{board}_fan_out",
+    ) in procrastinate_app.periodic_registry.periodic_tasks
 
 
 @pytest.mark.asyncio

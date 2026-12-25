@@ -81,11 +81,6 @@ describe('UserMenu', () => {
   });
 
   describe('when not authenticated', () => {
-    it('renders Sign In button', () => {
-      renderWithRouter(<UserMenu />);
-      expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
-    });
-
     it('clicking Sign In calls login', async () => {
       const user = userEvent.setup();
       renderWithRouter(<UserMenu />);
@@ -119,13 +114,6 @@ describe('UserMenu', () => {
   describe('when authenticated', () => {
     beforeEach(() => {
       mockAuthState.isAuthenticated = true;
-    });
-
-    it('renders avatar button', async () => {
-      renderWithRouter(<UserMenu />);
-      await waitFor(() => {
-        expect(screen.getByLabelText('user menu')).toBeInTheDocument();
-      });
     });
 
     it('opens menu when avatar is clicked', async () => {

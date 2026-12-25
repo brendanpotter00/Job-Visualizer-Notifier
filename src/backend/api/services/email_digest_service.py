@@ -260,6 +260,7 @@ def deliver_digest(
         window_start=window_start,
         window_end=window_end,
         min_confidence=cfg.email_digest_min_confidence,
+        min_subcategory_confidence=cfg.email_digest_min_subcategory_confidence,
         limit=cfg.email_digest_max_jobs,
     )
     # select_digest_candidates ran SET LOCAL jit=off and left the read open.

@@ -14,7 +14,7 @@ Gate runbook: `.claude/skills/e2e-gate/sections/onboarding.md`.
 
 | Owns | Does not own (where it lives instead) |
 |---|---|
-| The one-time gate: `users.onboarding_completed_at` NULL → ask, stamped → never again, across sign-ins, contexts and devices | The migration's backfill SQL in isolation — `src/backend/api/tests/test_migration_onboarding_completed_at.py` (unit) |
+| The one-time gate: `users.onboarding_completed_at` NULL → ask, stamped → never again, across sign-ins, contexts and devices | The migration's backfill SQL, which has already run in production |
 | `POST /api/users/onboarding` against a real DB: stamp once, idempotent, Skip keeps answers, time windows, SWE-only specialties | Per-component rendering details — the Vitest files under `src/frontend/src/__tests__/components/onboarding/` |
 | The UI flow in a real browser at phone and desktop sizes: questions → answers → landing on `/jobs` with the answers in the filters → "Saved filters" toast | The specialty-scope SQL rule itself — the `subcategories` section (SC-03 owns it; see §7) |
 | Failure paths a unit test cannot see: a failed save, an older backend without the field, a page that must never show the questions (`/`, `/pricing`) | |

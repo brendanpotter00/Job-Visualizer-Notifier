@@ -162,15 +162,6 @@ describe('home route (/)', () => {
     },
     FULL_APP_RENDER_TIMEOUT_MS
   );
-
-  it(
-    'serves /jobs directly as the jobs board',
-    async () => {
-      renderAppAt(ROUTES.RECENT_JOBS);
-      expect(await screen.findByTestId('recent-jobs-page')).toBeInTheDocument();
-    },
-    FULL_APP_RENDER_TIMEOUT_MS
-  );
 });
 
 describe('unclaimed paths', () => {

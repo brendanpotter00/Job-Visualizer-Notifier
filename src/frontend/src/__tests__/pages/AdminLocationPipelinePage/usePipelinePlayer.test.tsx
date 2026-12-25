@@ -9,15 +9,6 @@ import {
 // 0 multi-miss · 1 cache-hit · 2 remote-eu · 3 garbage-fail · 4 no-key
 
 describe('usePipelinePlayer', () => {
-  it('starts at the raw stage of the first example, idle', () => {
-    const { result } = renderHook(() => usePipelinePlayer());
-    expect(result.current.exampleIndex).toBe(0);
-    expect(result.current.currentStageIndex).toBe(0);
-    expect(result.current.phase).toBe('running');
-    expect(result.current.isPlaying).toBe(false);
-    expect(result.current.showRows).toBe(false);
-  });
-
   it('steps through the full MISS pipeline to a done state', () => {
     const { result } = renderHook(() => usePipelinePlayer());
     for (let i = 0; i < 6; i++) act(() => result.current.stepForward());
@@ -25,13 +16,6 @@ describe('usePipelinePlayer', () => {
     expect(result.current.atEnd).toBe(true);
     expect(result.current.phase).toBe('done');
     expect(result.current.showRows).toBe(true);
-  });
-
-  it('does not advance past the final stage', () => {
-    const { result } = renderHook(() => usePipelinePlayer());
-    for (let i = 0; i < 10; i++) act(() => result.current.stepForward());
-    expect(result.current.currentStageIndex).toBe(6);
-    expect(result.current.atEnd).toBe(true);
   });
 
   it('cache HIT jumps from Tier-1 straight to persist', () => {

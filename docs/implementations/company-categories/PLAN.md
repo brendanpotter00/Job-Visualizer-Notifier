@@ -143,7 +143,7 @@ Migration:
 ### B2. Seed + service (`api/services/company_categories.py`, new)
 
 - `DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "company_categories.json"`.
-- `load_company_categories(path=DATA_PATH) -> list[CompanyCategoryDef]` (TypedDict: `slug, label, definition, company_ids`). Validates and raises `ValueError` on: bad slug (`\A[a-z_]{1,40}\Z`), duplicate slug or label, empty label/definition, a member id failing `ENABLED_COMPANY_ID_PATTERN`, a duplicate member in one category.
+- `load_company_categories(path=DATA_PATH) -> list[CompanyCategoryDef]` (TypedDict: `slug, label, definition, company_ids`). Validates and raises `ValueError` on: bad slug (`\A[a-z_]{1,40}\Z`), duplicate slug or label, empty label/definition, a member id failing `COMPANY_ID_PATTERN`, a duplicate member in one category.
 - `seed_company_categories(conn, categories=None) -> dict`. Loads lazily (like `seed_company_profiles`). One transaction:
   1. Upsert categories; `sort_order` = array index.
   2. Delete member rows not in the file.

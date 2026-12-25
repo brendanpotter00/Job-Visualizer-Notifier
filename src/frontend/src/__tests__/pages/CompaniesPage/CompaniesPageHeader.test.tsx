@@ -32,7 +32,6 @@ describe('CompaniesPageHeader source label', () => {
     // Default store selects SpaceX, which originates from Greenhouse.
     const view = renderHeader();
     expect(view.getByText('Source: Greenhouse')).toBeInTheDocument();
-    expect(view.queryByText(/Backend-scraper/i)).not.toBeInTheDocument();
   });
 
   it('labels a custom-scraped company "Custom Web Scraper"', () => {

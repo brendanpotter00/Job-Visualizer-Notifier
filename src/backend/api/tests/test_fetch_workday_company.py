@@ -26,6 +26,7 @@ from api.tasks.procrastinate_app import (
     procrastinate_app,
 )
 from scripts.shared.constants import SourceId
+from scripts.shared.incremental import MISSED_RUN_THRESHOLD
 
 
 pytestmark = pytest.mark.asyncio
@@ -336,6 +337,39 @@ class TestFetchWorkdayCompany:
         runs = _scrape_runs(db_conn, company)
         assert runs[0]["closed_jobs"] == 1
 
+    async def test_pinned_job_reopens_and_the_label_row_closes(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """Rows left by the old id rule repair themselves in two runs: the job
+        closed while it was pinned reopens, and the row named after the label
+        closes."""
+        company = "intel"
+        _seed_company(db_conn, company, company)
+        _seed_job(db_conn, "JR0288669", company, status="CLOSED")
+        _seed_job(db_conn, "Spotlight Job", company)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            pinned = [_make_raw_workday_posting(i) for i in ("JR0288669", "JR0290307")]
+            for posting in pinned:
+                posting["bulletFields"].insert(0, "Spotlight Job")
+            return httpx.Response(200, json=_make_workday_response(pinned))
+
+        _patch_httpx(monkeypatch, handler)
+
+        for _ in range(2):
+            await fetch_workday_company.defer_async(
+                company_id=company, board_token=company,
+                provider_config=_PROVIDER_CONFIG,
+            )
+            await _drain()
+        db_conn.rollback()
+
+        reopened = _job_row(db_conn, "JR0288669")
+        assert reopened["status"] == "OPEN"
+        assert reopened["closed_on"] is None
+        assert _job_row(db_conn, "JR0290307")["status"] == "OPEN"
+        assert _job_row(db_conn, "Spotlight Job")["status"] == "CLOSED"
+
     async def test_cold_start_does_not_trip_safety_guard(
         self, procrastinate_open, db_conn, monkeypatch
     ):
@@ -484,6 +518,95 @@ class TestFetchWorkdayCompany:
         # The guard returns before new_ids is populated, so nothing is
         # deferred for location normalization either.
         assert defer_mock.await_count == 0
+
+    async def test_read_at_the_page_cap_adds_jobs_but_closes_none(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """A board at the cap hides the rest, so a missing job may be live.
+
+        One page of 20 stands in for the 2,000 cap. The 40 seeded jobs are all
+        missing and one miss from closing, and 20 seen against 40 open trips the
+        partial_scrape guard. The second run has the real cap, so it does close
+        them.
+        """
+        from api.services import workday_client
+
+        monkeypatch.setattr(workday_client, "WORKDAY_MAX_PAGES", 1)
+        company = "overthecap"
+        _seed_company(db_conn, company, company)
+        seeded = [f"JR-OLD-{i}" for i in range(40)]
+        for job_id in seeded:
+            _seed_job(db_conn, job_id, company, consecutive_misses=1)
+
+        board = [_make_raw_workday_posting(f"JR-NEW-{i}") for i in range(20)]
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=_make_workday_response(board))
+
+        _patch_httpx(monkeypatch, handler)
+        _patch_normalize_defer(monkeypatch)
+
+        async def run_once() -> dict:
+            await fetch_workday_company.defer_async(
+                company_id=company, board_token=company,
+                provider_config=_PROVIDER_CONFIG,
+            )
+            await _drain()
+            db_conn.rollback()
+            return _scrape_runs(db_conn, company)[0]
+
+        run = await run_once()
+
+        assert (run["jobs_seen"], run["new_jobs"], run["closed_jobs"]) == (20, 20, 0)
+        assert run["error_count"] == 0
+        assert run["guard_reason"] is None
+        for job_id in seeded:
+            row = _job_row(db_conn, job_id)
+            assert (row["status"], row["consecutive_misses"]) == ("OPEN", 1)
+
+        # A full read of the same board. The guard is loosened so that this one
+        # run shows the closes, instead of the several its auto-release takes.
+        monkeypatch.setattr(workday_client, "WORKDAY_MAX_PAGES", 100)
+        monkeypatch.setattr(
+            "scripts.shared.incremental.SCRAPER_GUARD_MIN_RATIO", 0.1
+        )
+        run = await run_once()
+
+        assert run["closed_jobs"] == 40
+        assert _job_row(db_conn, seeded[0])["status"] == "CLOSED"
+
+    async def test_nearly_empty_read_at_the_cap_still_trips_empty_scrape(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """A board reporting 2,000 jobs counts as the cap, but 2 seen of 30 open
+        is under the 10% empty_scrape floor, so the run writes nothing."""
+        company = "emptycap"
+        _seed_company(db_conn, company, company)
+        seeded = [f"JR-OLD-{i}" for i in range(30)]
+        for job_id in seeded:
+            _seed_job(db_conn, job_id, company)
+
+        board = [_make_raw_workday_posting(f"JR-NEW-{i}") for i in range(2)]
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=_make_workday_response(board, total=2000))
+
+        _patch_httpx(monkeypatch, handler)
+        _patch_normalize_defer(monkeypatch)
+
+        await fetch_workday_company.defer_async(
+            company_id=company, board_token=company, provider_config=_PROVIDER_CONFIG,
+        )
+        await _drain()
+        db_conn.rollback()
+
+        run = _scrape_runs(db_conn, company)[0]
+        assert run["guard_reason"] == "empty_scrape"
+        assert (run["new_jobs"], run["closed_jobs"]) == (0, 0)
+        assert _job_row(db_conn, "JR-NEW-0") is None
+        for job_id in seeded:
+            row = _job_row(db_conn, job_id)
+            assert (row["status"], row["consecutive_misses"]) == ("OPEN", 0)
 
     async def test_http_5xx_records_failed_run_and_raises(
         self, procrastinate_open, db_conn, monkeypatch
@@ -671,6 +794,186 @@ class TestFetchWorkdayCompany:
         assert len(runs) == 1
         assert runs[0]["new_jobs"] == 1
         assert runs[0]["error_count"] == 0
+
+
+class _FakeBoard:
+    """A Workday board: a list (POST) plus one page per job (GET)."""
+
+    def __init__(self, texts: dict[str, str], pages: dict[str, list[str] | int]):
+        self.texts = texts  # job id -> locationsText in the list
+        self.pages = pages  # job id -> places on its page, or an error status
+        self.pages_read: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json=_make_workday_response([
+                {**_make_raw_workday_posting(job_id), "locationsText": text}
+                for job_id, text in self.texts.items()
+            ]))
+        job_id = request.url.path.rsplit("_", 1)[-1]
+        self.pages_read.append(job_id)
+        places = self.pages[job_id]
+        if isinstance(places, int):
+            return httpx.Response(places)
+        return httpx.Response(200, json={"jobPostingInfo": {
+            "location": places[0], "additionalLocations": places[1:],
+        }})
+
+
+class TestJobsInSeveralPlaces:
+    """The list says "3 Locations"; the places are on the job's own page."""
+
+    company = "salesforce"
+
+    async def _run(self, db_conn, monkeypatch, board: _FakeBoard) -> list[str]:
+        """One scrape of ``board``. Returns the job pages it read."""
+        board.pages_read = []
+        _patch_httpx(monkeypatch, board)
+        _patch_normalize_defer(monkeypatch)
+        await fetch_workday_company.defer_async(
+            company_id=self.company, board_token=self.company,
+            provider_config=_PROVIDER_CONFIG,
+        )
+        await _drain()
+        db_conn.rollback()
+        run = _scrape_runs(db_conn, self.company)[0]
+        assert run["error_count"] == 0
+        return board.pages_read
+
+    async def test_a_new_job_is_read_once_and_keeps_its_places(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _seed_company(db_conn, self.company, self.company)
+        board = _FakeBoard(
+            {"JR-ONE": "Chicago, IL", "JR-MANY": "3 Locations"},
+            {"JR-MANY": ["Austin, TX", "New York, NY", "Remote - US"]},
+        )
+
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-MANY"]
+        assert _job_row(db_conn, "JR-ONE")["location"] == "Chicago, IL"
+        many = _job_row(db_conn, "JR-MANY")
+        assert many["location"] == "Austin, TX; New York, NY; Remote - US"
+        assert _scrape_runs(db_conn, self.company)[0]["details_fetched"] == 1
+
+        # Tagged since: the next run must not undo that, or pay for the page again.
+        db_conn.cursor().execute(
+            "UPDATE job_listings SET normalization_status = 'done' WHERE id = 'JR-MANY'"
+        )
+        db_conn.commit()
+        assert await self._run(db_conn, monkeypatch, board) == []
+        many = _job_row(db_conn, "JR-MANY")
+        assert many["location"] == "Austin, TX; New York, NY; Remote - US"
+        assert many["normalization_status"] == "done"
+        assert _scrape_runs(db_conn, self.company)[0]["details_fetched"] == 0
+
+    async def test_a_failed_read_keeps_the_job_and_is_tried_again(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _seed_company(db_conn, self.company, self.company)
+        board = _FakeBoard({"JR-MANY": "2 Locations"}, {"JR-MANY": 500})
+
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-MANY"]
+        row = _job_row(db_conn, "JR-MANY")
+        assert (row["status"], row["location"]) == ("OPEN", None)
+        # What the tagger does with a job that has no location.
+        db_conn.cursor().execute(
+            "UPDATE job_listings SET normalization_status = 'failed' WHERE id = 'JR-MANY'"
+        )
+        db_conn.commit()
+
+        board.pages["JR-MANY"] = ["Austin, TX", "Boston, MA"]
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-MANY"]
+        row = _job_row(db_conn, "JR-MANY")
+        assert row["location"] == "Austin, TX; Boston, MA"
+        assert row["normalization_status"] is None  # queued for tagging again
+
+    async def test_a_changed_count_is_read_again_and_keeps_the_old_place_until_then(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _seed_company(db_conn, self.company, self.company)
+        board = _FakeBoard({"JR-GROWS": "Austin, TX"}, {})
+        assert await self._run(db_conn, monkeypatch, board) == []
+
+        board.texts["JR-GROWS"] = "2 Locations"
+        board.pages["JR-GROWS"] = 500
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-GROWS"]
+        assert _job_row(db_conn, "JR-GROWS")["location"] == "Austin, TX"
+
+        board.pages["JR-GROWS"] = ["Austin, TX", "Boston, MA"]
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-GROWS"]
+        assert _job_row(db_conn, "JR-GROWS")["location"] == "Austin, TX; Boston, MA"
+
+        board.texts["JR-GROWS"] = "3 Locations"
+        board.pages["JR-GROWS"] = ["Austin, TX", "Boston, MA", "Miami, FL"]
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-GROWS"]
+        assert (
+            _job_row(db_conn, "JR-GROWS")["location"]
+            == "Austin, TX; Boston, MA; Miami, FL"
+        )
+        assert await self._run(db_conn, monkeypatch, board) == []
+
+    async def test_a_reopened_job_is_read_again_even_with_the_same_count(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _seed_company(db_conn, self.company, self.company)
+        reposted = {"JR-MOVED": "2 Locations", "JR-RETRY": "2 Locations"}
+        board = _FakeBoard(
+            {"JR-STAYS": "Chicago, IL", **reposted},
+            {job_id: ["Austin, TX", "Boston, MA"] for job_id in reposted},
+        )
+        assert sorted(await self._run(db_conn, monkeypatch, board)) == sorted(reposted)
+
+        board.texts = {"JR-STAYS": "Chicago, IL"}
+        for _ in range(MISSED_RUN_THRESHOLD):
+            assert await self._run(db_conn, monkeypatch, board) == []
+        for job_id in reposted:
+            row = _job_row(db_conn, job_id)
+            assert (row["status"], row["location"]) == (
+                "CLOSED", "Austin, TX; Boston, MA",
+            )
+
+        board.texts.update(reposted)
+        board.pages = {"JR-MOVED": ["Reno, NV", "Rome"], "JR-RETRY": 500}
+        assert sorted(await self._run(db_conn, monkeypatch, board)) == sorted(reposted)
+        moved = _job_row(db_conn, "JR-MOVED")
+        assert (moved["status"], moved["location"]) == ("OPEN", "Reno, NV; Rome")
+        retry = _job_row(db_conn, "JR-RETRY")
+        assert (retry["status"], retry["location"]) == ("OPEN", None)
+
+        board.pages["JR-RETRY"] = ["Miami, FL", "Denver, CO"]
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-RETRY"]
+        assert _job_row(db_conn, "JR-RETRY")["location"] == "Miami, FL; Denver, CO"
+        assert await self._run(db_conn, monkeypatch, board) == []
+
+    async def test_open_rows_from_before_the_reads_wait_until_they_are_marked(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """Correcting stored rows is a separate, one-time decision."""
+        _seed_company(db_conn, self.company, self.company)
+        for job_id, status in (("JR-OLD", "OPEN"), ("JR-BACK", "CLOSED")):
+            _seed_job(db_conn, job_id, self.company, status=status)
+        db_conn.cursor().execute("UPDATE job_listings SET location = NULL")
+        db_conn.commit()
+        board = _FakeBoard(
+            {"JR-OLD": "2 Locations", "JR-BACK": "2 Locations"},
+            {"JR-OLD": ["Austin, TX", "Boston, MA"], "JR-BACK": ["Reno, NV", "Rome"]},
+        )
+
+        # A reopened job counts as new; the open one is left alone, run after run.
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-BACK"]
+        assert await self._run(db_conn, monkeypatch, board) == []
+        assert _job_row(db_conn, "JR-OLD")["location"] is None
+        assert _job_row(db_conn, "JR-BACK")["location"] == "Reno, NV; Rome"
+
+        # The one-time change: mark the row, and the next run reads it.
+        db_conn.cursor().execute(
+            "UPDATE job_listings SET details = details || "
+            "'{\"locations_text\": \"unread\"}' WHERE id = 'JR-OLD'"
+        )
+        db_conn.commit()
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-OLD"]
+        assert _job_row(db_conn, "JR-OLD")["location"] == "Austin, TX; Boston, MA"
+        assert await self._run(db_conn, monkeypatch, board) == []
 
 
 @pytest.mark.asyncio

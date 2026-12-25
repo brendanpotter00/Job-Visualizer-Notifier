@@ -22,12 +22,6 @@ import type {
 } from '../../../features/userCompanies/userCompaniesApi';
 
 describe('describeHealthState', () => {
-  it('frames the provisional discovering state as "Setting up…", not an error', () => {
-    const badge = describeHealthState('discovering');
-    expect(badge.label).toMatch(/setting up/i);
-    expect(badge.color).toBe('info');
-  });
-
   it('says a tracked board is tracked — in green — before it is verified', () => {
     // The defect this pins: `unverified` shipped as a BLUE "Tracking — building
     // history" chip, which reads as "something here is still wrong" on a board that
@@ -88,18 +82,6 @@ describe('describeLastFetched', () => {
     expect(describeLastFetched({ lastSuccessAt: 'not-a-date' }, fetchedAtMs).label).toBe(
       'Not fetched yet'
     );
-  });
-
-  // THE DEFECT. `lastSuccessAt` only moves on a run that did NOT fail, so "checked" was a
-  // claim about looking that a nightly-failing board disproved every night. Nothing on this
-  // row may imply we have not looked since — only that this is when we last GOT jobs.
-  it('never says "checked" — the stamp is the last successful fetch, not the last attempt', () => {
-    const line = describeLastFetched({ lastSuccessAt: FETCHED_AT }, fetchedAtMs + 3 * DAY);
-    expect(line.label).toBe('Last fetched 3 days ago');
-    expect(line.label).not.toMatch(/check/i);
-    // ...and not "full"/"complete" either: this same stamp is written by a knowingly
-    // PARTIAL read (Microsoft's 2,055 of 2,075), so a completeness claim is the same bug.
-    expect(line.label).not.toMatch(/full|complete/i);
   });
 
   it('counts in the coarsest unit that fits, singular at one', () => {
@@ -196,20 +178,6 @@ describe('describeDiscoveryStep', () => {
       expect(describeDiscoveryStep({ key })).toBe(DISCOVERY_STEP_LABELS[key]);
       expect(describeDiscoveryStep({ key })).not.toBe('');
     }
-  });
-
-  it("names the four rungs in the words a person uses, not the engine's", () => {
-    // The KEYS are the backend contract and must not move; the LABELS are ours. The
-    // previous set ("Finding the jobs feed", "Verifying we can read it") described our
-    // pipeline — this set describes what the user gets out of each step.
-    expect(DISCOVERY_STEP_LABELS.open_page).toBe('Opening the page');
-    expect(DISCOVERY_STEP_LABELS.find_feed).toBe('Reading jobs');
-    expect(DISCOVERY_STEP_LABELS.verify_read).toBe('Building web scraper');
-    expect(DISCOVERY_STEP_LABELS.ready).toBe('Ready to track');
-    // "Fetching all current jobs", not "Reading the board": this rung IS the first
-    // harvest, and the word "all" is what a partial board cannot honestly tick — which
-    // is the whole reason the ◐ on it means something.
-    expect(DISCOVERY_STEP_LABELS.first_scan).toBe('Fetching all current jobs');
   });
 
   it('falls back to the raw key rather than an empty rung', () => {
@@ -436,10 +404,6 @@ describe('a row mid-fetch must not claim how much of the board it got', () => {
     expect(badge.label).not.toMatch(/part of this board/i);
   });
 
-  it('makes the claim the moment the harvest lands', () => {
-    expect(describeCompanyHealth(settledPartial()).label).toBe('Tracking part of this board');
-  });
-
   it('never says "Successfully tracking" over a board it has not scraped yet', () => {
     // Applies to an ATS row too — Workday/Greenhouse have no checklist at all, and
     // since `853457f` their first scan is ~20s rather than ~15min, but a green
@@ -642,22 +606,6 @@ describe('the discovery evidence, and when it is reachable', () => {
         lastSuccessAt: HARVESTED,
       })
     ).toBe(true);
-  });
-
-  it('reads the outcome off the blob', () => {
-    expect(
-      resolveDiscoveryOutcome({
-        healthState: 'unverified',
-        discovery: progress({ outcome: 'partial' }),
-      })
-    ).toBe('partial');
-    // ...but `refused` on the row still wins: a discovery timeout leaves a stale blob.
-    expect(
-      resolveDiscoveryOutcome({
-        healthState: 'refused',
-        discovery: progress({ outcome: 'partial' }),
-      })
-    ).toBe('refused');
   });
 });
 

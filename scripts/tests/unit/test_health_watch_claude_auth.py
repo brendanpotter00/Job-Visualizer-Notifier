@@ -1,6 +1,6 @@
-"""claude_auth.sh: the Claude sign-in helper both launchd wrappers source.
+"""claude_auth.sh: the Claude sign-in helper the health-watch wrapper sources.
 
-The wrappers run `claude -p` unattended. The helper loads a long-lived token
+The wrapper runs `claude -p` unattended. The helper loads a long-lived token
 from the Keychain (never exporting an empty one), warns before the claude.ai
 sign-in ends, and names the cause of a failed run. Exercised through `sh` with
 stub `security` and `claude` binaries; no real Keychain, no real claude.

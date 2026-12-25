@@ -252,7 +252,7 @@ export function useRecentJobsSearch(): RecentJobsSearch {
   // the ids actually do. Sorted so a reordered response is not a change either.
   //
   // A space is a safe joiner: these are `u-<base36>` ids matched by
-  // `ENABLED_COMPANY_ID_PATTERN`, which admits no whitespace.
+  // `COMPANY_ID_PATTERN`, which admits no whitespace.
   const ownedIdsKey = (ownedCompaniesData?.companies ?? [])
     .map((company) => company.id)
     .sort()

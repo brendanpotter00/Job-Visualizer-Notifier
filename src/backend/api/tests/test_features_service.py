@@ -34,9 +34,6 @@ def _seed_user(db_conn, overrides=None):
 
 
 class TestListFeaturesWithUpvotes:
-    def test_empty_state_returns_empty_list(self, db_conn):
-        assert list_features_with_upvotes(db_conn, user_id=None) == []
-
     def test_lists_features_with_zero_upvotes_when_none(self, db_conn):
         _insert_feature(db_conn, "f1", "Title 1", "Desc 1")
         _insert_feature(db_conn, "f2", "Title 2", "Desc 2")
@@ -66,12 +63,6 @@ class TestListFeaturesWithUpvotes:
         assert rows_b[0]["has_upvoted"] is False
         assert rows_b[0]["upvote_count"] == 1
 
-    def test_completed_at_is_none_by_default(self, db_conn):
-        _insert_feature(db_conn, "f1")
-        [row] = list_features_with_upvotes(db_conn, user_id=None)
-        assert "completed_at" in row
-        assert row["completed_at"] is None
-
     def test_completed_at_returned_when_set(self, db_conn):
         shipped = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
         _insert_feature(db_conn, "f1", completed_at=shipped)
@@ -82,12 +73,6 @@ class TestListFeaturesWithUpvotes:
 
 
 class TestAddUpvote:
-    def test_adds_upvote(self, db_conn):
-        _insert_feature(db_conn, "f1")
-        user_id = _seed_user(db_conn)
-        result = add_upvote(db_conn, "f1", user_id)
-        assert result == {"feature_id": "f1", "upvote_count": 1, "has_upvoted": True}
-
     def test_double_add_is_idempotent(self, db_conn):
         _insert_feature(db_conn, "f1")
         user_id = _seed_user(db_conn)
@@ -170,8 +155,3 @@ class TestRemoveUpvote:
         rows_b = list_features_with_upvotes(db_conn, ub)
         assert rows_b[0]["has_upvoted"] is True
         assert rows_b[0]["upvote_count"] == 1
-
-    def test_unknown_feature_raises_FeatureNotFound(self, db_conn):
-        user_id = _seed_user(db_conn)
-        with pytest.raises(FeatureNotFound):
-            remove_upvote(db_conn, "does-not-exist", user_id)

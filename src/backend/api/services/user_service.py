@@ -102,6 +102,11 @@ def get_or_create_user(
     carry the claim: an insert stores NULL and an update leaves the stored
     value alone, so a known value is never overwritten with NULL.
 
+    Mirrors ``user_signed_up`` to PostHog (best-effort) when this call's own
+    INSERT created the row. A first page load sends several requests at once and
+    any of them can create the account, so the event belongs to the insert, not
+    to an endpoint: each account sends it exactly once, whichever request wins.
+
     Raises ``RuntimeError`` if the lookup matches more than one row (ambiguous
     identity). Retries once on ``UniqueViolation`` to tolerate concurrent
     first-login races.
@@ -224,6 +229,9 @@ def _lookup_and_upsert(
         raise RuntimeError(
             f"User upsert returned no rows for auth0_id={auth0_id}"
         )
+    if not matches:
+        # After the commit: the loser of a first-login race never gets here.
+        capture_user_event("user_signed_up", auth0_id, {"$set": {"email": email}})
     return cast(UserRow, dict(row))
 
 

@@ -1,13 +1,8 @@
 """The `0b546c556b05` migration: `finance_accounting` becomes `finance` + `accounting`.
 
-Two halves:
-
-* PURE (no database): the 40-row dimension against the previous
-  seed, and the helpers that rewrite saved filters and parse an r3 line.
-* ROUND TRIP (its own throwaway database, like
-  `test_migration_decider_subcategories.py`): stamp the parent, upgrade, check
-  the dimension, the job rows and the saved filters, run it a second time
-  (nothing changes), downgrade, upgrade again.
+One round trip in its own throwaway database: stamp the parent, upgrade, check
+the dimension, the job rows and the saved filters, run it a second time (nothing
+changes), downgrade, upgrade again.
 """
 
 from __future__ import annotations
@@ -52,109 +47,7 @@ MIG = _load("*split_finance_accounting*.py")
 PREVIOUS = _load("*decider_subcategories_for_every_category*.py")
 
 
-# --- the dimension rows -------------------------------------------------------
-def test_the_dimension_is_40_rows_with_nine_for_business_ops():
-    slugs = [row[0] for row in MIG.SUBCATEGORY_ROWS]
-    assert len(slugs) == len(set(slugs)) == 40
-    per_parent: dict[str, int] = {}
-    for _slug, _label, _order, parent in MIG.SUBCATEGORY_ROWS:
-        per_parent[parent] = per_parent.get(parent, 0) + 1
-    assert per_parent == {
-        "software_engineering": 19,
-        "hardware_engineer": 8,
-        "growth": 4,
-        "business_ops": 9,
-    }
-
-
-# These rows were rubrics r4 and r5's list. The live rubric is checked against
-# the newest seed (`test_migration_design_category.py`), and that seed against
-# these rows.
-
-
-def test_only_the_split_changes_from_the_previous_seed():
-    before = {s: (label, p) for s, label, _o, p in PREVIOUS.SUBCATEGORY_ROWS}
-    after = {s: (label, p) for s, label, _o, p in MIG.SUBCATEGORY_ROWS}
-    assert set(before) - set(after) == MIG.REMOVED_SLUGS == {"finance_accounting"}
-    assert set(after) - set(before) == MIG.ADDED_SLUGS == {"finance", "accounting"}
-    assert after["finance"] == ("Finance", "business_ops")
-    assert after["accounting"] == ("Accounting", "business_ops")
-    for slug in set(before) & set(after):
-        assert before[slug] == after[slug], slug
-    # Rows before Business Ops keep their place; only Business Ops renumbers.
-    assert [r for r in MIG.SUBCATEGORY_ROWS if r[3] != "business_ops"] == [
-        r for r in PREVIOUS.SUBCATEGORY_ROWS if r[3] != "business_ops"
-    ]
-    assert MIG._RETIRED_ROW in PREVIOUS.SUBCATEGORY_ROWS
-    assert MIG._PREVIOUS_BUSINESS_OPS_ORDER == {
-        s: o for s, _l, o, p in PREVIOUS.SUBCATEGORY_ROWS if p == "business_ops"
-    }
-
-
-def test_the_order_is_dense_and_alphabetical_within_each_category():
-    rows = sorted(MIG.SUBCATEGORY_ROWS, key=lambda row: row[2])
-    assert [row[2] for row in rows] == list(range(40))
-    business_ops = [row[0] for row in rows if row[3] == "business_ops"]
-    assert business_ops == sorted(business_ops)
-    assert business_ops[:3] == ["accounting", "customer_success_support", "finance"]
-
-
-# --- the helpers ----------------------------------------------------------------
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        (["finance_accounting"], ["finance", "accounting"]),
-        (["backend", "finance_accounting", "sales"], ["backend", "finance", "accounting", "sales"]),
-        (["finance", "finance_accounting"], ["finance", "accounting"]),
-        (["sales"], ["sales"]),
-        ([], []),
-    ],
-)
-def test_split_selection_keeps_every_job_the_filter_matched(before, after):
-    assert MIG.split_selection(before) == after
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        (["finance", "accounting"], ["finance_accounting"]),
-        (["accounting"], ["finance_accounting"]),
-        (["sales", "finance"], ["sales", "finance_accounting"]),
-        (["backend", "finance", "sales", "accounting"], ["backend", "finance_accounting", "sales"]),
-        (["sales"], ["sales"]),
-    ],
-)
-def test_merge_selection_folds_both_halves_back(before, after):
-    assert MIG.merge_selection(before) == after
-
-
 REASON = "decider r3: category {cat} 0.95; level mid 0.40; subcategories {subs}"
-
-
-@pytest.mark.parametrize(
-    ("line", "expected"),
-    [
-        (REASON.format(cat="business_ops", subs="finance_accounting 0.81"),
-         (["finance_accounting"], 0.81)),
-        (REASON.format(cat="business_ops", subs="finance_accounting 0.81 (shipped None)"),
-         (["finance_accounting"], 0.81)),
-        (REASON.format(cat="business_ops", subs="sales 0.60, finance_accounting 0.30"),
-         (["sales", "finance_accounting"], 0.60)),
-        (REASON.format(cat="business_ops", subs="finance_accounting ?"),
-         (["finance_accounting"], None)),
-        # Nothing of finance_accounting would ship: not this migration's row.
-        (REASON.format(cat="business_ops", subs="sales 0.90"), None),
-        (REASON.format(cat="business_ops", subs="none"), None),
-        (REASON.format(cat="business_ops", subs="optics 0.6, finance_accounting 0.3"), None),
-        (REASON.format(cat="growth", subs="finance_accounting 0.5"), None),
-        # An r4 line names the new slugs, never the old one.
-        (REASON.format(cat="business_ops", subs="finance 0.7, accounting 0.3"), None),
-        ("old model", None),
-        (None, None),
-    ],
-)
-def test_r3_business_ops_subcategories_restores_what_r3_stored(line, expected):
-    assert MIG.r3_business_ops_subcategories(line) == expected
 
 
 # --- the round trip ---------------------------------------------------------------

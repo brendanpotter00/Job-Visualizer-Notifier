@@ -1,7 +1,6 @@
-# Claude sign-in helpers for the launchd wrappers. SOURCED, never executed:
-#   . scripts/health_watch/claude_auth.sh
-# Shared by scripts/health_watch/wrapper.sh and scripts/north_star_loop/wrapper.sh
-# so the two cannot drift. POSIX sh; every function is safe under `set -u`.
+# Claude sign-in helpers for scripts/health_watch/wrapper.sh. SOURCED, never
+# executed: . scripts/health_watch/claude_auth.sh
+# POSIX sh; every function is safe under `set -u`.
 #
 # Why: `claude -p` under launchd used the interactive claude.ai sign-in, which
 # ends about every 30 days (2026-10-15/16: 21h blind, 2026-11-14, 2026-12-13).

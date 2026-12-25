@@ -151,39 +151,47 @@
       "destination": "/index.html"
     }
   ],
-  "redirects": [
+  "routes": [
     {
-      "source": "/landing",
-      "destination": "/",
-      "permanent": true
+      "src": "/landing",
+      "status": 308,
+      "headers": {
+        "Location": "/"
+      }
     },
     {
-      "source": "/recent-jobs",
-      "destination": "/jobs",
-      "permanent": true
-    }
-  ],
-  "headers": [
+      "src": "/recent-jobs",
+      "status": 308,
+      "headers": {
+        "Location": "/jobs"
+      }
+    },
     {
-      "source": "/api/(.*)",
-      "headers": [
-        {
-          "key": "Access-Control-Allow-Origin",
-          "value": "https://job-visualizer-notifier.vercel.app"
-        },
-        {
-          "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, PUT, DELETE, PATCH, OPTIONS"
-        },
-        {
-          "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization"
-        },
-        {
-          "key": "Access-Control-Expose-Headers",
-          "value": "X-Next-Cursor"
-        }
-      ]
+      "src": "/api/(.*)",
+      "headers": {
+        "Access-Control-Allow-Origin": "https://job-visualizer-notifier.vercel.app",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Expose-Headers": "X-Next-Cursor"
+      },
+      "continue": true
+    },
+    {
+      "handle": "hit"
+    },
+    {
+      "src": "/assets/.+-[A-Za-z0-9_-]{8}\\..+",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "src": "/logos/.+",
+      "headers": {
+        "Cache-Control": "public, max-age=259200"
+      },
+      "continue": true
     }
   ]
 }

@@ -357,12 +357,12 @@ The 2026-03-29 incident's modern form is a run that **succeeds, returns a plausi
 
 ### 9.1 The Workday 2,000 cap — the fix is `cap_hit` → UNVERIFIED
 
-Surface `cap_hit=True` from the client (custom path only) and let check 5 map it to UNVERIFIED. Both obvious alternatives were considered and **rejected**:
+Surface `cap_hit=True` from the client and let check 5 map it to UNVERIFIED. Both obvious alternatives were considered and **rejected**:
 
 - **Do NOT raise on cap-hit.** Raising means FAILED, which (a) discards the 2,000 rows we *did* get, (b) mislabels a legitimately-large board as a transport error, and (c) contradicts §8, which mandates **UNVERIFIED** + `guard_reason='unverified_harvest'`. A capped board is not a failure; it is an *incomplete but valid* harvest, and UNVERIFIED is exactly the ladder state for "harvested rows but couldn't prove completeness."
 - **Do NOT paginate past 2,000 in Phase 2.** Raising `WORKDAY_MAX_PAGES` high enough to fully harvest Target (**≥598 pages**) would also change the **public** Workday cron (the client is shared), risks the 120 s task timeout, and can only be validated at prod scale → `PROD-VERIFY`, deferred. It is explicitly **not** what makes the §8 regression pass; `cap_hit → UNVERIFIED` is.
 
-The public `fetch_jobs` delegator must preserve today's "return the partial, log ERROR" behaviour for the six public crons; only the custom path additionally reports `cap_hit`, so the gate can act on it. Net outcome for Target: 2,000 jobs shown with an *unverified* badge, and **nothing ever closes**.
+The public Workday cron reads `cap_hit` too, without the gate: see "Reads at the page cap" in `src/backend/api/tasks/fetch_workday_company.py`. Net outcome for Target on the custom path: 2,000 jobs shown with an *unverified* badge, and **nothing ever closes**.
 
 ---
 

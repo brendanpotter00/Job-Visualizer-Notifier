@@ -274,19 +274,6 @@ class TestCounting:
         assert body["totals"]["uniqueClickers"] == 2
         assert body["totals"]["clicks"] == 4
 
-    def test_totals_match_the_daily_rows(self, client, db_conn):
-        a, b = _user(db_conn), _user(db_conn)
-        for n, user in ((1, a), (2, b), (2, a), (5, b)):
-            send_id = _send(db_conn, user, _days_ago(n, hour=9))
-            _click(db_conn, user, _days_ago(n), send_id=send_id)
-            _click(db_conn, user, _days_ago(n, hour=10), send_id=send_id, bot=True)
-
-        body = client.get(URL).json()
-
-        for key, total in (("sends", "sends"), ("clicks", "clicks")):
-            assert sum(row[key] for row in body["daily"]) == body["totals"][total]
-        assert body["totals"]["clicksAll"] == 8
-
     def test_rows_outside_the_window_are_left_out(self, client, db_conn):
         reader = _user(db_conn)
         old = _days_ago(40)

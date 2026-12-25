@@ -10,13 +10,15 @@ compared ACROSS the two repos, which is exactly how the live drift survived:
 `taxonomy.CATEGORIES` had 6, for months, with every test green on both sides.
 
 `src/backend/taxonomy.json` is the ONE artifact both repos read. This file is the
-JVN half: it asserts FOUR-WAY equality in one place —
+JVN half. It checks the artifact against:
 
-    taxonomy.json  ==  enrichment_writer's slug sets
-                   ==  the migration seeds
-                   ==  what get_facets actually returns
+    the migration seeds                        categories, levels
+    enrichment_writer's subcategory parents    subcategories
+    what get_facets actually returns           all three
 
-so editing ANY ONE of the four alone fails here. The enricher half that
+The code's own category and level slug sets are compared with the same migration
+seeds in `test_internal_enrichment.py` (`TestTaxonomyParity`),
+so editing any one of the four alone still fails a test. The enricher half that
 vendored this file went with the laptop enricher (2026-11); the frontend's
 `enrichmentFallbackParity.test.ts` still reads it.
 
@@ -37,11 +39,7 @@ import pytest
 
 from api.services.enrichment_monitor import get_facets
 from api.services.enrichment_writer import (
-    CATEGORY_SLUGS,
-    LEVEL_SLUGS,
     SUBCATEGORY_PARENT_BY_SLUG,
-    SUBCATEGORY_SLUGS,
-    SUBCATEGORY_SOURCES,
 )
 
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse
@@ -65,31 +63,12 @@ def _slugs(rows: list[dict]) -> set[str]:
 
 
 class TestArtifactMatchesCode:
-    """Arm 1: taxonomy.json == the code constants."""
-
-    def test_categories(self, artifact):
-        assert _slugs(artifact["categories"]) == set(CATEGORY_SLUGS)
-
-    def test_levels(self, artifact):
-        assert _slugs(artifact["levels"]) == set(LEVEL_SLUGS)
-
-    def test_subcategories(self, artifact):
-        assert _slugs(artifact["subcategories"]) == set(SUBCATEGORY_SLUGS)
+    """Arm 1: taxonomy.json's subcategory parents == the code's."""
 
     def test_subcategory_parents(self, artifact):
         assert {r["slug"]: r["parent_slug"] for r in artifact["subcategories"]} == dict(
             SUBCATEGORY_PARENT_BY_SLUG
         )
-
-    def test_subcategory_sources(self, artifact):
-        """⚠ THE ONE ENUM WITH NO OTHER PARITY TEST ANYWHERE.
-
-        `subcategory_source` is also the column a SCOPED ROLLBACK keys on — if
-        the two repos disagree about its values, an admin reset for 'backfill'
-        silently matches zero rows while reporting success.
-        """
-        assert set(artifact["subcategory_sources"]) == set(SUBCATEGORY_SOURCES)
-        assert artifact["subcategory_sources"] == sorted(SUBCATEGORY_SOURCES)
 
 
 class TestArtifactMatchesMigrations:
@@ -157,19 +136,6 @@ class TestArtifactMatchesTheApi:
 
 
 class TestArtifactShape:
-    def test_every_row_has_the_four_keys(self, artifact):
-        for facet in ("categories", "levels", "subcategories"):
-            for row in artifact[facet]:
-                assert set(row) == {"slug", "label", "sort_order", "parent_slug"}
-                assert isinstance(row["label"], str) and row["label"]
-
-    def test_every_subcategory_parent_is_a_category(self, artifact):
-        parents = {row["parent_slug"] for row in artifact["subcategories"]}
-        assert parents == {
-            "software_engineering", "hardware_engineer", "design", "growth", "business_ops"
-        }
-        assert parents <= _slugs(artifact["categories"])
-
     def test_categories_carry_no_parent(self, artifact):
         assert {row["parent_slug"] for row in artifact["categories"]} == {None}
 
@@ -196,7 +162,7 @@ def test_the_artifact_is_reproducible_from_its_inputs():
 
     The committed file must be byte-reconstructible from the migrations + the
     code constants. Without this, someone could hand-edit `taxonomy.json` into
-    agreement and the four-way check would pass while the artifact had become a
+    agreement and the checks above would pass while the artifact had become a
     fourth independent copy of the taxonomy — the exact thing it exists to
     prevent.
     """

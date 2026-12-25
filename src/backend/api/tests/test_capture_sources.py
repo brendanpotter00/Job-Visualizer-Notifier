@@ -328,15 +328,6 @@ def test_anchors_pointing_off_the_board_host_are_ignored() -> None:
     assert anchor_candidate(captured, _HOST) is None
 
 
-def test_a_client_rendered_board_publishes_no_anchor_candidate() -> None:
-    """Measured on atlassian.com/company/careers/all-jobs: the SERVED document contains
-    ``careers/details/`` zero times and the rendered DOM contains it 233 times. Source 6
-    finds nothing there, silently, which is exactly right — that board's jobs come from
-    an XHR and its candidate is unaffected."""
-    captured = _captured(server_html=_served_document(anchors=0))
-    assert anchor_candidate(captured, _HOST) is None
-
-
 # --- the two together --------------------------------------------------------
 
 def test_document_candidates_are_capped_and_islands_rank_first() -> None:

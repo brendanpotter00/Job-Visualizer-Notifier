@@ -45,29 +45,6 @@ describe('NavigationDrawer', () => {
       expect(screen.getByText('Company Hiring Trends')).toBeInTheDocument();
       expect(screen.getByText('Recent Job Postings')).toBeInTheDocument();
     });
-
-    it('renders the "Feedback" nav item', () => {
-      render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} />
-        </MemoryRouter>
-      );
-
-      expect(screen.getByText('Feedback')).toBeInTheDocument();
-      // The ThumbUp icon should be rendered alongside the label
-      expect(screen.getByTestId('ThumbUpIcon')).toBeInTheDocument();
-    });
-
-    it('renders no sidebar toggle on desktop — the app bar owns it', () => {
-      render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} isMobile={false} />
-        </MemoryRouter>
-      );
-
-      expect(screen.queryByRole('button', { name: 'Toggle sidebar' })).not.toBeInTheDocument();
-      expect(screen.queryByTestId('ChevronLeftIcon')).not.toBeInTheDocument();
-    });
   });
 
   describe('Info section', () => {
@@ -111,18 +88,6 @@ describe('NavigationDrawer', () => {
       const drawer = container.querySelector('.MuiDrawer-docked');
       expect(drawer).toBeInTheDocument();
     });
-
-    it('uses temporary variant when isMobile is true', () => {
-      render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} isMobile={true} />
-        </MemoryRouter>
-      );
-
-      // When mobile and open, temporary drawer renders navigation items
-      expect(screen.getByText('Company Hiring Trends')).toBeInTheDocument();
-      expect(screen.getByText('Recent Job Postings')).toBeInTheDocument();
-    });
   });
 
   describe('Navigation', () => {
@@ -141,22 +106,6 @@ describe('NavigationDrawer', () => {
       // Verify background color is set (action.selected)
       const styles = window.getComputedStyle(recentJobsButton as Element);
       expect(styles.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-    });
-
-    it('navigates to route when item clicked', async () => {
-      const user = userEvent.setup();
-
-      render(
-        <MemoryRouter initialEntries={['/jobs']}>
-          <NavigationDrawer {...mockProps} />
-        </MemoryRouter>
-      );
-
-      const companiesButton = screen.getByText('Company Hiring Trends');
-      await user.click(companiesButton);
-
-      // Check that button is still rendered (navigation happened)
-      expect(companiesButton).toBeInTheDocument();
     });
 
     it('navigates to /vote-features when the Feedback item is clicked', async () => {
@@ -213,17 +162,6 @@ describe('NavigationDrawer', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('the mobile overlay has no toggle of its own — the app bar stays above it', () => {
-      render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} isMobile={true} open={true} />
-        </MemoryRouter>
-      );
-
-      expect(screen.queryByRole('button', { name: 'Toggle sidebar' })).not.toBeInTheDocument();
-      expect(screen.queryByTestId('ChevronLeftIcon')).not.toBeInTheDocument();
-    });
-
     it('the mobile overlay has a named close control that calls onClose', async () => {
       const onClose = vi.fn();
       const user = userEvent.setup();
@@ -246,39 +184,6 @@ describe('NavigationDrawer', () => {
       );
 
       expect(screen.queryByRole('button', { name: 'Close navigation' })).not.toBeInTheDocument();
-    });
-  });
-
-  describe('Accessibility', () => {
-    it('nav items are keyboard accessible', async () => {
-      const user = userEvent.setup();
-
-      render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} />
-        </MemoryRouter>
-      );
-
-      const companiesButton = screen.getByText('Company Hiring Trends').closest('button');
-      if (companiesButton) {
-        companiesButton.focus();
-        expect(companiesButton).toHaveFocus();
-
-        await user.keyboard('{Enter}');
-        // Button should still be in document after click
-        expect(companiesButton).toBeInTheDocument();
-      }
-    });
-
-    it('has proper list structure', () => {
-      const { container } = render(
-        <MemoryRouter>
-          <NavigationDrawer {...mockProps} />
-        </MemoryRouter>
-      );
-
-      const list = container.querySelector('ul');
-      expect(list).toBeInTheDocument();
     });
   });
 

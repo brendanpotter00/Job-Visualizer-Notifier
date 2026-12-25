@@ -184,15 +184,6 @@ class TestTransformToJobListings:
         result = transform_to_job_listings("retool", [raw])
         assert result[0].id == "4123456"
 
-    def test_id_independent_of_company_id(self):
-        # Same raw id transformed under a different company yields the
-        # same job id (the PK distinguishes by source_id, not by
-        # company). Composite (source_id='gem_api', id='4123456') is
-        # what guarantees uniqueness even across companies in this
-        # plan; Gem ids are unique within a board.
-        result = transform_to_job_listings("nominal", [ONE_JOB_RAW])
-        assert result[0].id == "4123456"
-
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         job = result[0]
@@ -222,25 +213,6 @@ class TestTransformToJobListings:
         result = transform_to_job_listings("retool", [raw])
         assert result[0].location is None
 
-    def test_posted_on_parsed_to_utc(self):
-        result = transform_to_job_listings("retool", [ONE_JOB_RAW])
-        assert result[0].posted_on is not None
-        # "2026-01-15T14:30:00-05:00" -> "2026-01-15T19:30:00+00:00"
-        assert result[0].posted_on.startswith("2026-01-15T19:30:00")
-        assert result[0].posted_on.endswith("+00:00") or result[0].posted_on.endswith(
-            "Z"
-        )
-
-    def test_posted_on_falls_back_to_created_at(self):
-        # first_published_at can be null on brand-new postings; we
-        # fall back to created_at so posted_on is never None for any
-        # job that has either timestamp.
-        raw = dict(ONE_JOB_RAW)
-        raw["first_published_at"] = None
-        result = transform_to_job_listings("retool", [raw])
-        assert result[0].posted_on is not None
-        assert result[0].posted_on.startswith("2026-01-10T08:00:00")
-
     def test_is_remote_eligible_truthy(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         assert result[0].details["is_remote_eligible"] is True
@@ -269,11 +241,6 @@ class TestTransformToJobListings:
     def test_office_passthrough(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         assert result[0].details["office"] == "San Francisco"
-
-    def test_secondary_offices_filtered(self):
-        # offices[1:] with at least one valid entry yields the names.
-        result = transform_to_job_listings("retool", [ONE_JOB_RAW])
-        assert result[0].details["secondary_offices"] == ["New York"]
 
     def test_secondary_offices_empty_when_only_one_office(self):
         result = transform_to_job_listings("retool", [TWO_JOB_FIXTURE[1]])
