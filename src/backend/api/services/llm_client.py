@@ -303,7 +303,8 @@ async def normalize_location_via_llm(raw: str) -> list[CanonicalLocation]:
     Raises:
         MissingAnthropicKeyError: no key configured. No client built, no call made.
         LocationLLMError: response unparseable into >=1 valid location.
-        anthropic.APIError / anthropic.APITimeoutError: propagate so Procrastinate retries.
+        anthropic.APIError: propagates (timeouts included). Procrastinate retries it,
+            unless Anthropic refused the request (``_NoRetryOnRefusal`` in the task).
     """
     api_key = settings.anthropic_api_key  # read at call time
     if not api_key:
