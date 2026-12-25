@@ -156,12 +156,9 @@ describe('App', () => {
         </Provider>
       );
 
-      await waitFor(
-        () => {
-          expect(screen.getByText(/Failed to load job data/i)).toBeInTheDocument();
-        },
-        { timeout: 3000 }
-      );
+      await waitFor(() => {
+        expect(screen.getByText(/Failed to load job data/i)).toBeInTheDocument();
+      });
     });
 
     it('should retry loading when retry button is clicked', async () => {
@@ -194,12 +191,9 @@ describe('App', () => {
       await user.click(retryButton);
 
       // Error should eventually disappear
-      await waitFor(
-        () => {
-          expect(screen.queryByText(/Failed to load job data/i)).not.toBeInTheDocument();
-        },
-        { timeout: 3000 }
-      );
+      await waitFor(() => {
+        expect(screen.queryByText(/Failed to load job data/i)).not.toBeInTheDocument();
+      });
     });
   });
 

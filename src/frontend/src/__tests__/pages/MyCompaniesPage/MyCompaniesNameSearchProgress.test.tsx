@@ -274,7 +274,9 @@ describe('MyCompaniesPage — the narrated name search', () => {
     const user = await submit('Cisco');
 
     expect(await screen.findByTestId('name-search-progress')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /track cisco-meraki on greenhouse/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /track cisco-meraki on greenhouse/i })
+    );
 
     await waitFor(() =>
       expect(screen.queryByTestId('name-search-progress')).not.toBeInTheDocument()
@@ -326,8 +328,10 @@ describe('MyCompaniesPage — the narrated name search', () => {
 
     await submit('Databricks');
 
-    expect(await screen.findByTestId('name-search-step-search')).toHaveTextContent(
-      'Asked the web for “Databricks”'
+    await waitFor(() =>
+      expect(screen.getByTestId('name-search-step-search')).toHaveTextContent(
+        'Asked the web for “Databricks”'
+      )
     );
     expect(screen.queryByTestId('name-search-detail-search')).not.toBeInTheDocument();
     expect(screen.queryByTestId('name-search-step-results')).not.toBeInTheDocument();

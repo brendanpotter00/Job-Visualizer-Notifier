@@ -518,6 +518,8 @@ describe('MyCompaniesPage — typed company name', () => {
     await waitFor(() => expect(callsTo('/users/companies').length).toBe(1));
 
     const field = screen.getByLabelText(/company name or careers page link/i);
+    // Off until the first add has its answer.
+    await waitFor(() => expect(field).toBeEnabled());
     await user.clear(field);
     await user.type(field, 'Another Co');
     await user.click(screen.getByRole('button', { name: /add company/i }));
