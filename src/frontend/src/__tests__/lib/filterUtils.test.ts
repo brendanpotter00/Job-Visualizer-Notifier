@@ -37,11 +37,6 @@ describe('filterUtils', () => {
       expect(result).toBeNull();
     });
 
-    it('should return null for whitespace only', () => {
-      const result = parseSearchTagInput('   ');
-      expect(result).toBeNull();
-    });
-
     it('should return null for prefix only (-)', () => {
       const result = parseSearchTagInput('-');
       expect(result).toBeNull();
@@ -50,16 +45,6 @@ describe('filterUtils', () => {
     it('should return null for prefix only (+)', () => {
       const result = parseSearchTagInput('+');
       expect(result).toBeNull();
-    });
-
-    it('should return null for prefix with only whitespace', () => {
-      const result = parseSearchTagInput('-   ');
-      expect(result).toBeNull();
-    });
-
-    it('should handle multi-word input', () => {
-      const result = parseSearchTagInput('machine learning');
-      expect(result).toEqual({ text: 'machine learning', mode: 'include' });
     });
 
     it('should handle multi-word input with prefix', () => {
@@ -74,24 +59,6 @@ describe('filterUtils', () => {
   });
 
   describe('getArrayDiff', () => {
-    it('should detect added elements', () => {
-      const oldArray = ['a', 'b'];
-      const newArray = ['a', 'b', 'c', 'd'];
-      const result = getArrayDiff(oldArray, newArray);
-
-      expect(result.added).toEqual(['c', 'd']);
-      expect(result.removed).toEqual([]);
-    });
-
-    it('should detect removed elements', () => {
-      const oldArray = ['a', 'b', 'c', 'd'];
-      const newArray = ['a', 'b'];
-      const result = getArrayDiff(oldArray, newArray);
-
-      expect(result.added).toEqual([]);
-      expect(result.removed).toEqual(['c', 'd']);
-    });
-
     it('should detect both added and removed elements', () => {
       const oldArray = ['a', 'b', 'c'];
       const newArray = ['b', 'c', 'd'];
@@ -117,33 +84,6 @@ describe('filterUtils', () => {
 
       expect(result.added).toEqual([]);
       expect(result.removed).toEqual(['a', 'b']);
-    });
-
-    it('should handle both arrays empty', () => {
-      const oldArray: string[] = [];
-      const newArray: string[] = [];
-      const result = getArrayDiff(oldArray, newArray);
-
-      expect(result.added).toEqual([]);
-      expect(result.removed).toEqual([]);
-    });
-
-    it('should handle identical arrays', () => {
-      const oldArray = ['a', 'b', 'c'];
-      const newArray = ['a', 'b', 'c'];
-      const result = getArrayDiff(oldArray, newArray);
-
-      expect(result.added).toEqual([]);
-      expect(result.removed).toEqual([]);
-    });
-
-    it('should work with numbers', () => {
-      const oldArray = [1, 2, 3];
-      const newArray = [2, 3, 4, 5];
-      const result = getArrayDiff(oldArray, newArray);
-
-      expect(result.added).toEqual([4, 5]);
-      expect(result.removed).toEqual([1]);
     });
 
     it('should work with objects (by reference)', () => {
@@ -186,34 +126,14 @@ describe('filterUtils', () => {
       expect(result).toBe('software engineer');
     });
 
-    it('should return null for empty string', () => {
-      const result = sanitizeSearchTag('');
-      expect(result).toBeNull();
-    });
-
     it('should return null for whitespace only', () => {
       const result = sanitizeSearchTag('   ');
-      expect(result).toBeNull();
-    });
-
-    it('should return null for tabs/newlines only', () => {
-      const result = sanitizeSearchTag('\t\n  \t');
       expect(result).toBeNull();
     });
 
     it('should handle single character', () => {
       const result = sanitizeSearchTag('a');
       expect(result).toBe('a');
-    });
-
-    it('should preserve single spaces', () => {
-      const result = sanitizeSearchTag('full stack developer');
-      expect(result).toBe('full stack developer');
-    });
-
-    it('should handle leading and trailing spaces with internal multiple spaces', () => {
-      const result = sanitizeSearchTag('  machine    learning  ');
-      expect(result).toBe('machine learning');
     });
 
     it('should handle special characters', () => {

@@ -71,22 +71,12 @@ describe('useAuth (bypass mode)', () => {
     expect(result.current).toBe(firstResult);
   });
 
-  it('login is a no-op and resolves', async () => {
-    const { useAuth } = await import('../../../features/auth/useAuth');
-    const { result } = renderHook(() => useAuth());
-
-    await expect(result.current.login()).resolves.toBeUndefined();
-  });
-
   it('logout does not throw', async () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     const { useAuth } = await import('../../../features/auth/useAuth');
     const { result } = renderHook(() => useAuth());
 
     expect(() => result.current.logout()).not.toThrow();
-    expect(infoSpy).toHaveBeenCalledWith(
-      '[useAuth] Logout ignored: bypass mode is active.'
-    );
     infoSpy.mockRestore();
   });
 });

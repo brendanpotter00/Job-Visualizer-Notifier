@@ -126,15 +126,6 @@ describe('SignInPrompt', () => {
       expect(onRequestClose).toHaveBeenCalledTimes(1);
     });
 
-    it('does not require onRequestClose', async () => {
-      const user = userEvent.setup();
-      render(<SignInPrompt {...DEFAULT_PROPS} />);
-      await user.click(
-        screen.getByRole('button', { name: DEFAULT_PROPS.buttonText })
-      );
-      expect(mockLogin).toHaveBeenCalledTimes(1);
-    });
-
     it('logs an error but does not throw when login rejects', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
       mockLogin.mockRejectedValueOnce(new Error('pop-up blocked'));

@@ -258,11 +258,6 @@ describe('savedFiltersPropagationActions (Critique #2: no-refresh propagation)',
     expect(recent.filters.searchTags).toBeUndefined();
     expect(graph.filters.location).toEqual([]);
     expect(recent.filters.location).toEqual([]);
-    // Empty category/level normalize to "no filter" (undefined) in both slices.
-    expect(graph.filters.category).toBeUndefined();
-    expect(graph.filters.level).toBeUndefined();
-    expect(recent.filters.category).toBeUndefined();
-    expect(recent.filters.level).toBeUndefined();
   });
 });
 

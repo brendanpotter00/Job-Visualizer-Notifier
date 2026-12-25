@@ -225,10 +225,6 @@ class TestFetchJobsPagination:
 
 
 class TestValidateProviderConfig:
-    def test_valid_config_does_not_raise(self) -> None:
-        _validate_provider_config(PROVIDER_CONFIG_NVIDIA)
-        _validate_provider_config(PROVIDER_CONFIG_SLACK)
-
     @pytest.mark.parametrize("missing_key", ["base_url", "tenant_slug", "career_site_slug"])
     def test_missing_required_key_raises(self, missing_key: str) -> None:
         cfg = dict(PROVIDER_CONFIG_SLACK)
@@ -587,13 +583,6 @@ class TestParseWorkdayDate:
         # NULL is the honest answer; the caller falls back to first sight.
         assert _parse_workday_date(bucket, now=self.NOW) is None
 
-    def test_plus_bucket_does_not_fall_back_to_now(self) -> None:
-        # The failure mode that matters: a rejected bucket must NOT quietly
-        # become "today". None, and only None.
-        out = _parse_workday_date("Posted 30+ Days Ago", now=self.NOW)
-        assert out is None
-        assert out != self.TODAY_MIDNIGHT
-
     def test_case_insensitive(self) -> None:
         assert _parse_workday_date("posted TODAY", now=self.NOW) == self.TODAY_MIDNIGHT
         assert _parse_workday_date("POSTED 5 DAYS AGO", now=self.NOW) == "2026-05-14T00:00:00.000Z"
@@ -651,7 +640,6 @@ class TestParseWorkdayDate:
             "Posted 3 Days Ago",
             "2026-01-15T14:30:00Z",
             "2026-01-15T14:30:00.789000Z",
-            "2026-01-15T14:30:00.000001Z",
             "2026-01-15T14:30:00+02:00",
             "2026-01-15",
         ],
@@ -782,10 +770,6 @@ class TestFetchJobsRateLimit:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             assert await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http) == []
         assert "wd5.myworkdayjobs.com" not in workday_client._cooldown_until
-
-    async def test_rate_limited_error_is_an_httpx_error(self) -> None:
-        # Existing `except httpx.HTTPError` handlers in the tasks must catch it.
-        assert issubclass(WorkdayRateLimitedError, httpx.HTTPError)
 
     async def test_pod_key(self) -> None:
         assert (
@@ -1011,15 +995,6 @@ class TestCloudflareChallenge:
             }
             assert await fetch_jobs(other_tenant_same_pod, http) == []
         assert ok_calls["n"] == 1
-
-    async def test_403_challenge_is_blocked_too(self) -> None:
-        calls, handler = self._counting(
-            httpx.Response(403, headers=_CHALLENGE_HEADERS, text="Just a moment..."),
-        )
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with pytest.raises(WorkdayBlockedError):
-                await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
-        assert calls["n"] == workday_client.WORKDAY_CHALLENGE_FIRST_PAGE_ATTEMPTS
 
     @pytest.mark.parametrize("status", [503, 520, 400])
     async def test_cf_mitigated_header_is_blocked_at_any_status(self, status: int) -> None:

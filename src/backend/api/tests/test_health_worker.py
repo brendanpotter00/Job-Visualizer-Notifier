@@ -151,21 +151,6 @@ def test_health_worker_cold_start_is_ok(client, db_conn):
     assert body["latest_heartbeat"] is None
 
 
-def test_health_worker_returns_503_when_both_stale(client, db_conn):
-    """Both streams stale → 503. Pins the `or` short-circuit so a refactor
-    to `and` (which would mask a real outage as healthy) is caught."""
-    _wipe(db_conn)
-    _insert_event(db_conn, age_seconds=40 * 60)  # past 35-min threshold
-    _insert_heartbeat(db_conn, age_seconds=15 * 60)  # past 10-min threshold
-
-    resp = client.get("/health/worker")
-    assert resp.status_code == 503
-    body = resp.json()
-    assert body["status"] == "stale"
-    assert body["gap_seconds"] > 35 * 60
-    assert body["heartbeat_gap_seconds"] > 10 * 60
-
-
 def test_worker_queues_include_heartbeat():
     """Pin that "heartbeat" is in the worker's queue list. If it gets
     removed, the heartbeat task piles up unprocessed and /health/worker

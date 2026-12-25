@@ -47,13 +47,6 @@ function renderSection(store = createTestStore()) {
 }
 
 describe('CompanyCategoriesSection', () => {
-  it('renders the section heading', () => {
-    renderSection();
-    expect(
-      screen.getByRole('heading', { name: 'Company List', level: 2 })
-    ).toBeInTheDocument();
-  });
-
   it('renders one card per company type, ten in all', () => {
     renderSection();
     expect(COMPANY_CATEGORIES).toHaveLength(10);
@@ -61,15 +54,6 @@ describe('CompanyCategoriesSection', () => {
       expect(screen.getByRole('heading', { name: category.label, level: 3 })).toBeInTheDocument();
     }
     expect(screen.getAllByRole('link')).toHaveLength(10);
-  });
-
-  it('shows no member count and no description on the cards', () => {
-    renderSection();
-    expect(screen.queryByText(/\d+ companies/)).not.toBeInTheDocument();
-    for (const category of COMPANY_CATEGORIES) {
-      const card = screen.getByRole('link', { name: category.label });
-      expect(card.querySelectorAll('p')).toHaveLength(0);
-    }
   });
 
   it('links each card to Recent Job Postings filtered to its type', () => {

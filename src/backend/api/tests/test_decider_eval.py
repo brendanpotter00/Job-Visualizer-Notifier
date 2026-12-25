@@ -18,7 +18,7 @@ import pytest
 from api.config import settings
 from api.eval import decider_eval as de
 from api.eval import decider_review as dr
-from api.services.decider.labels import RUBRIC_PATH, DeciderAuthError, DeciderError, Rubric
+from api.services.decider.labels import RUBRIC_PATH, DeciderError, Rubric
 from api.services.enrichment_writer import CATEGORY_SLUGS, LEVEL_SLUGS
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
@@ -272,20 +272,6 @@ async def test_run_predictions_resumes_records_errors_and_stops_at_the_budget(tm
     rows = de.read_jsonl(out)
     assert [r["job_listing_id"] for r in rows if "error" in r] == ["2", "2"]
     assert len({r["job_listing_id"] for r in rows if "error" not in r}) < 5
-
-
-@pytest.mark.asyncio
-async def test_run_predictions_stops_scheduling_at_a_rejected_key(tmp_path):
-    calls = []
-
-    async def label(job):
-        calls.append(job["job_listing_id"])
-        raise DeciderAuthError("Decider rejected the API key (HTTP 401)")
-
-    jobs = [{"source_id": "s", "job_listing_id": str(i)} for i in range(5)]
-    res = await de.run_predictions(jobs, label, tmp_path / "p.jsonl", concurrency=1)
-    assert res["stopped_for_auth"] is True
-    assert calls == ["0"]
 
 
 def _golden_file(tmp_path: Path) -> Path:

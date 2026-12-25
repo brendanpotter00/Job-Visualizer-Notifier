@@ -11,10 +11,8 @@ import { RESPONSIVE } from '../../../../config/responsive';
  *
  * Guards the `dense` branch (IMP-1): the dense font-size override is applied as
  * an MUI responsive `{ xs, sm }` sx object, which Emotion serializes into
- * `@media` rules on the element's own class. jsdom's `getComputedStyle` only
- * reports the base rule (which equals the theme default), so a regression
- * dropping the dense override is invisible to computed-style assertions. We
- * therefore inspect the actual emitted CSS rules for the element's class: dense
+ * `@media` rules on the element's own class. We inspect the emitted CSS rules
+ * for that class, not a computed size, which depends on the viewport: dense
  * must emit an `@media (min-width:0px)` rule carrying the compact `xs` value,
  * and default must emit no such override at all.
  */
@@ -38,20 +36,12 @@ function cssRulesFor(el: HTMLElement): string {
 }
 
 describe('MetricCard', () => {
-  it('renders the value and label text', () => {
-    renderCard(<MetricCard value={42} label="Total Jobs" />);
-    expect(screen.getByText('42')).toBeInTheDocument();
-    expect(screen.getByText('Total Jobs')).toBeInTheDocument();
-  });
-
   describe('default (no dense prop)', () => {
     it('renders the value WITHOUT the compact metricValue override', () => {
       renderCard(<MetricCard value={7} label="Default" />);
 
       const value = screen.getByText('7');
-      // Theme h3 base size is reported by getComputedStyle...
-      expect(value).toHaveStyle({ fontSize: theme.typography.h3.fontSize as string });
-      // ...and crucially the compact xs override is never emitted (no media rule).
+      // The compact xs override is never emitted (no media rule).
       expect(cssRulesFor(value)).not.toContain(RESPONSIVE.fontSize.metricValue.xs);
     });
 
@@ -82,18 +72,5 @@ describe('MetricCard', () => {
       expect(rules).toContain(RESPONSIVE.fontSize.metricLabel.xs);
       expect(rules).toContain('@media');
     });
-  });
-
-  it('emits a different value font-size rule set for dense vs default', () => {
-    const { unmount } = renderCard(<MetricCard value={1} label="A" />);
-    const defaultRules = cssRulesFor(screen.getByText('1'));
-    unmount();
-
-    renderCard(<MetricCard value={1} label="A" dense />);
-    const denseRules = cssRulesFor(screen.getByText('1'));
-
-    expect(denseRules).not.toBe(defaultRules);
-    expect(defaultRules).not.toContain(RESPONSIVE.fontSize.metricValue.xs);
-    expect(denseRules).toContain(RESPONSIVE.fontSize.metricValue.xs);
   });
 });

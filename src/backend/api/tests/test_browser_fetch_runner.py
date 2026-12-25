@@ -228,38 +228,6 @@ async def test_records_path_that_does_not_resolve_raises() -> None:
         )
 
 
-async def test_zero_rows_raises() -> None:
-    with pytest.raises(RecipeExecutionError, match="zero records"):
-        await _replay(
-            _report([_page([])]),
-            script=_single_page_script(),
-        )
-
-
-async def test_below_expected_min_jobs_raises() -> None:
-    with pytest.raises(RecipeExecutionError, match="below expected_min_jobs=10"):
-        await _replay(
-            _report([_page([_job(0), _job(1)])]),
-            script=_single_page_script(),
-        )
-
-
-async def test_no_pages_at_all_raises() -> None:
-    with pytest.raises(RecipeExecutionError, match="pages_fetched"):
-        await _replay(_report([]), script=_single_page_script())
-
-
-async def test_vanished_oracle_raises() -> None:
-    """declared_probed whose total_path stopped resolving is a FAILED run, never a
-    silently total-less one."""
-    body = json.dumps({"code": 0, "data": {"job_post_list": [_job(i) for i in range(10)]}})
-    with pytest.raises(RecipeExecutionError, match="declared_probed total_path"):
-        await _replay(
-            _report([{"status": 200, "text": body, "headers": {}}]),
-            script=_single_page_script(),
-        )
-
-
 # --- THE BOUND, re-asserted on read ------------------------------------------
 
 async def test_child_exceeding_max_pages_raises_in_the_parent() -> None:

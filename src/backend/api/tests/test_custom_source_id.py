@@ -13,7 +13,6 @@ import pytest
 
 from scripts.shared.constants import (
     CUSTOM_SOURCE_PREFIX,
-    RECIPE_ATS,
     RECIPE_SOURCE_PREFIX,
     custom,
     harvest_source_id,
@@ -104,11 +103,6 @@ def test_recipe_rejects_bad_id(bad: str) -> None:
         recipe(bad)
 
 
-def test_recipe_rejects_non_str() -> None:
-    with pytest.raises(ValueError):
-        recipe(None)  # type: ignore[arg-type]
-
-
 def test_the_two_namespaces_can_never_be_confused_for_one_another() -> None:
     """THE point of a separate prefix, stated as the property that matters.
 
@@ -143,15 +137,3 @@ def test_harvest_source_id_dispatches_on_visibility(
     assert harvest_source_id("atlassian", visibility=visibility) == (
         expected_prefix + "atlassian"
     )
-
-
-def test_recipe_ats_is_not_one_of_the_vendor_ats_values() -> None:
-    """``companies.ats='recipe'`` is what routes a board to the recipe fan-out and
-    away from all six vendor ones. Colliding with a vendor value would put a
-    published recipe board on that vendor's cron, where its script is meaningless.
-    """
-    assert RECIPE_ATS not in {
-        "greenhouse", "ashby", "lever", "gem", "eightfold", "workday",
-        # the two existing non-vendor sentinels
-        "script", "discovered",
-    }

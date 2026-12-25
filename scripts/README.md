@@ -283,7 +283,7 @@ scripts/
 - **Deduplication**: Jobs appearing in multiple search queries are automatically deduplicated by URL
 - **Database mode** (NEW): Stores jobs in SQLite or PostgreSQL with incremental tracking
 - **Incremental scraping** (NEW): 5-phase algorithm only fetches details for new jobs, dramatically reducing scrape time
-- **Env-agnostic tables**: Table names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`) are identical across every environment; test isolation is handled via per-worker Postgres schemas, not table suffixes.
+- **Env-agnostic tables**: Table names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`) are identical across every environment; test isolation is handled via throwaway Postgres schemas, not table suffixes.
 
 ## Examples
 

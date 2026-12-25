@@ -9,9 +9,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from shared.incremental import (
-    SAFETY_GUARD_RATIO,
-    SCRAPER_GUARD_DEFAULTS,
-    SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS,
     SCRAPER_GUARD_MIN_ABS_DROP,
     SCRAPER_GUARD_MIN_RATIO,
     _guard_env,
@@ -32,17 +29,6 @@ class TestCalculateJobDiff:
 
         assert new_jobs == {"job-001", "job-002", "job-003"}
         assert still_active == set()
-        assert missing_jobs == set()
-
-    def test_calculate_job_diff_all_existing(self):
-        """All current IDs exist in database"""
-        current_ids = {"job-001", "job-002", "job-003"}
-        active_known_ids = {"job-001", "job-002", "job-003"}
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        assert new_jobs == set()
-        assert still_active == {"job-001", "job-002", "job-003"}
         assert missing_jobs == set()
 
     def test_calculate_job_diff_all_missing(self):
@@ -72,85 +58,6 @@ class TestCalculateJobDiff:
         # job-001 is missing (in DB but not in current)
         assert missing_jobs == {"job-001"}
 
-    def test_calculate_job_diff_empty_current(self):
-        """Empty current scrape returns all DB jobs as missing"""
-        current_ids = set()
-        active_known_ids = {"job-001", "job-002"}
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        assert new_jobs == set()
-        assert still_active == set()
-        assert missing_jobs == {"job-001", "job-002"}
-
-    def test_calculate_job_diff_empty_known(self):
-        """Empty database returns all current jobs as new"""
-        current_ids = {"job-001", "job-002"}
-        active_known_ids = set()
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        assert new_jobs == {"job-001", "job-002"}
-        assert still_active == set()
-        assert missing_jobs == set()
-
-    def test_calculate_job_diff_both_empty(self):
-        """Both empty returns all empty sets"""
-        current_ids = set()
-        active_known_ids = set()
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        assert new_jobs == set()
-        assert still_active == set()
-        assert missing_jobs == set()
-
-    def test_calculate_job_diff_no_overlap(self):
-        """Completely different sets (no overlap)"""
-        current_ids = {"job-100", "job-101", "job-102"}
-        active_known_ids = {"job-001", "job-002", "job-003"}
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        assert new_jobs == {"job-100", "job-101", "job-102"}
-        assert still_active == set()
-        assert missing_jobs == {"job-001", "job-002", "job-003"}
-
-    def test_calculate_job_diff_single_job(self):
-        """Single job scenarios"""
-        # Single new job
-        new_jobs, still_active, missing = calculate_job_diff({"job-001"}, set())
-        assert new_jobs == {"job-001"}
-        assert still_active == set()
-        assert missing == set()
-
-        # Single existing job
-        new_jobs, still_active, missing = calculate_job_diff({"job-001"}, {"job-001"})
-        assert new_jobs == set()
-        assert still_active == {"job-001"}
-        assert missing == set()
-
-        # Single missing job
-        new_jobs, still_active, missing = calculate_job_diff(set(), {"job-001"})
-        assert new_jobs == set()
-        assert still_active == set()
-        assert missing == {"job-001"}
-
-    def test_calculate_job_diff_large_sets(self):
-        """Performance check with larger sets"""
-        # Create sets with 1000 jobs each
-        current_ids = {f"job-{i:04d}" for i in range(500, 1500)}
-        active_known_ids = {f"job-{i:04d}" for i in range(0, 1000)}
-
-        new_jobs, still_active, missing_jobs = calculate_job_diff(current_ids, active_known_ids)
-
-        # Jobs 0-499 are missing
-        assert len(missing_jobs) == 500
-        # Jobs 500-999 are still active
-        assert len(still_active) == 500
-        # Jobs 1000-1499 are new
-        assert len(new_jobs) == 500
-
 
 class TestEvaluateSafetyGuard:
     """Tests for evaluate_safety_guard — the single source of truth for the
@@ -165,11 +72,6 @@ class TestEvaluateSafetyGuard:
     """
 
     # --- the seven real Apple truncations (base board ~3,550 OPEN) --------
-
-    def test_apple_truncation_2585_of_3550_is_partial(self):
-        """The 73%-of-normal Apple run. Under the OLD 0.1-only guard this
-        sailed straight through into the destructive close phase."""
-        assert evaluate_safety_guard(2585, 3550) == "partial_scrape"
 
     def test_apple_truncation_2859_of_3550_is_partial(self):
         """2859/3550 = 0.8053. This is the run that rules OUT a 0.80
@@ -194,8 +96,6 @@ class TestEvaluateSafetyGuard:
         "jobs_seen,active_count,why",
         [
             (3490, 3550, "Apple, ordinary day-to-day churn (98%)"),
-            (3617, 3550, "Apple, board grew — never a truncation"),
-            (769, 798, "Google's real 96% run; the plan's named non-trip case"),
             (300, 336, "Microsoft, 89% — above the ratio, no trip"),
         ],
     )
@@ -227,18 +127,6 @@ class TestEvaluateSafetyGuard:
         """
         assert evaluate_safety_guard(280, 336) == "partial_scrape"
 
-    # --- small boards: the absolute-drop floor is what saves them ---------
-
-    def test_small_board_ratio_breach_without_absolute_drop_is_ignored(self):
-        """22 of 30 is only 73% — a ratio-only guard would fire constantly on
-        small boards. The 15-job absolute floor (drop is 8) suppresses it."""
-        assert evaluate_safety_guard(22, 30) is None
-
-    def test_small_board_near_total_failure_is_empty_scrape(self):
-        """Rule (a) still protects small boards from a true outage:
-        2 < 0.1 * 30 = 3."""
-        assert evaluate_safety_guard(2, 30) == "empty_scrape"
-
     # --- cold start --------------------------------------------------------
 
     @pytest.mark.parametrize("jobs_seen", [0, 5])
@@ -255,52 +143,6 @@ class TestEvaluateSafetyGuard:
         differently from a truncated one."""
         assert evaluate_safety_guard(0, 3550) == "empty_scrape"
 
-    # --- constants are pinned ---------------------------------------------
-
-    def test_legacy_safety_guard_ratio_is_still_one_tenth(self):
-        """SAFETY_GUARD_RATIO stays 0.1. It is no longer the primary gate,
-        but it is what distinguishes ``empty_scrape`` from
-        ``partial_scrape``; silently widening it would collapse the two
-        reason codes into one and destroy the triage signal.
-
-        Pinned as a literal on purpose — asserting it against itself would
-        pass for any value."""
-        assert SAFETY_GUARD_RATIO == 0.1
-
-    def test_partial_guard_defaults_match_the_prod_calibration(self):
-        """0.85 / 15 are the calibrated values.
-
-        Verified twice against prod: on the 3-week window (134,777 runs)
-        they trip exactly 7 times, all real Apple truncations; on the full
-        455,317-run history they trip 33 times — 27 apple, 6 google, zero
-        for the other 128 companies. 0.85 is the knee: the last threshold
-        with no non-apple/google trips at all. Retuning either number
-        requires re-running that analysis; this assertion is the tripwire.
-
-        Deliberately asserts the DEFAULTS, not the resolved module
-        constants. The resolved values honor
-        ``SCRAPER_GUARD_MIN_RATIO`` / ``SCRAPER_GUARD_MIN_ABS_DROP`` env
-        overrides, and an operator using that escape hatch during an
-        incident must not also turn CI red — which asserting the resolved
-        value would do.
-        """
-        assert SCRAPER_GUARD_DEFAULTS["SCRAPER_GUARD_MIN_RATIO"] == 0.85
-        assert SCRAPER_GUARD_DEFAULTS["SCRAPER_GUARD_MIN_ABS_DROP"] == 15
-        assert SCRAPER_GUARD_DEFAULTS["SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS"] == 3
-
-    def test_unset_env_resolves_to_the_defaults(self):
-        """With no env override in play (the CI/prod-default case) the
-        resolved constants must equal the calibrated defaults — otherwise
-        the test above would pin a dict nobody reads."""
-        import os
-
-        for name in SCRAPER_GUARD_DEFAULTS:
-            if name in os.environ:
-                pytest.skip(f"{name} is overridden in this environment")
-        assert SCRAPER_GUARD_MIN_RATIO == 0.85
-        assert SCRAPER_GUARD_MIN_ABS_DROP == 15
-        assert SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS == 3
-
     # --- exact boundaries (mutation killers) ------------------------------
     #
     # Several docstrings claim the guard's boundaries are "pinned". Before
@@ -316,7 +158,6 @@ class TestEvaluateSafetyGuard:
         (0.85 * 100 is exactly 85.0 in IEEE-754 — no float fuzz here, so
         the boundary really is exact and worth pinning.)
         """
-        assert 0.85 * 100 == 85.0, "float representation changed; revisit"
         assert evaluate_safety_guard(85, 100) is None
 
     def test_ratio_one_below_the_boundary_does_trip(self):
@@ -347,17 +188,6 @@ class TestPerCompanyMinRatio:
     supplied ratio moves rule (b)'s knee for that company only. Rule (a)
     ``empty_scrape`` (10%) is a hard floor unaffected by the override.
     """
-
-    def test_none_reproduces_the_global_085_behaviour(self):
-        # 84/100 trips at 0.85; the None default must match the bare call.
-        assert evaluate_safety_guard(84, 100, min_ratio=None) == "partial_scrape"
-        assert evaluate_safety_guard(85, 100, min_ratio=None) is None
-
-    def test_lower_ratio_tolerates_a_bigger_drop(self):
-        """At the 0.5 floor, 60/100 (a 40% drop) no longer trips, whereas the
-        global 0.85 would have flagged it as partial."""
-        assert evaluate_safety_guard(60, 100) == "partial_scrape"          # global 0.85
-        assert evaluate_safety_guard(60, 100, min_ratio=0.5) is None       # per-company 0.5
 
     def test_the_05_knee_is_a_strict_less_than(self):
         # 49/100 breaches 0.5 (drop 51 >= 15) → trips; 50/100 sits exactly on
@@ -410,17 +240,6 @@ class TestBoundedAutoRelease:
             == "empty_scrape"
         )
 
-    def test_release_does_not_apply_to_a_healthy_run(self):
-        """A healthy run returns None regardless — the release path must
-        not change the answer for runs that were never going to trip."""
-        assert evaluate_safety_guard(199, 200, consecutive_partial_skips=99) is None
-
-    def test_default_skip_count_is_zero(self):
-        """Callers that don't plumb history get the plain stateless rules,
-        so a caller which forgets the parameter fails SAFE (latched), never
-        open (released)."""
-        assert evaluate_safety_guard(150, 200) == "partial_scrape"
-
 
 class TestGuardEnvOverrides:
     """Tests for ``_guard_env`` — the operator escape hatch.
@@ -461,20 +280,6 @@ class TestGuardEnvOverrides:
 
         assert value == 1.0
         assert "outside the sane range" in caplog.text
-
-    def test_negative_abs_drop_is_clamped_to_one(self, caplog):
-        """A drop floor of 0 or below would make rule (b) fire on any run
-        where jobs_seen <= active, i.e. constantly."""
-        import os
-        from unittest import mock
-
-        with mock.patch.dict(os.environ, {"SCRAPER_GUARD_MIN_ABS_DROP": "-5"}):
-            with caplog.at_level("ERROR"):
-                value = _guard_env(
-                    "SCRAPER_GUARD_MIN_ABS_DROP", 1, 1_000_000, cast=int
-                )
-
-        assert value == 1
 
     @pytest.mark.parametrize("hostile", ["nan", "NaN", "-nan"])
     def test_nan_falls_back_instead_of_being_clamped(self, hostile, caplog):

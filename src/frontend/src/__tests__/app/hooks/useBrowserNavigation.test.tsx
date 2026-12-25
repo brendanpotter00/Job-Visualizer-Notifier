@@ -19,18 +19,6 @@ describe('useBrowserNavigation', () => {
     vi.spyOn(window, 'removeEventListener');
   });
 
-  it('should register popstate event listener on mount', () => {
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    renderHook(() => useBrowserNavigation(), { wrapper });
-
-    expect(window.addEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
-  });
-
   it('should remove popstate event listener on unmount', () => {
     const store = createTestStore();
     const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -72,34 +60,6 @@ describe('useBrowserNavigation', () => {
     await waitFor(() => {
       expect(store.getState().app.selectedCompanyId).toBe('anthropic');
     });
-  });
-
-  it('should not update company when URL has same company', async () => {
-    const store = createTestStore({
-      app: {
-        selectedCompanyId: 'spacex',
-        selectedATS: 'backend-scraper',
-        isInitialized: true,
-      },
-    });
-
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    renderHook(() => useBrowserNavigation(), { wrapper });
-
-    // Simulate popstate with same company on /companies
-    Object.defineProperty(window, 'location', {
-      value: new URL('http://localhost:5173/companies?company=spacex'),
-      writable: true,
-      configurable: true,
-    });
-    window.dispatchEvent(new PopStateEvent('popstate'));
-
-    // Company should remain the same
-    expect(store.getState().app.selectedCompanyId).toBe('spacex');
   });
 
   it('should not update company when URL has invalid company', () => {

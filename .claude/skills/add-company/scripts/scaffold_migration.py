@@ -50,8 +50,6 @@ rule). Adds one company to the ``companies`` table:
 - ``{id}`` ({ats}) — board_token ``{board_token}``
 
 Chains off the current head ``{down}`` so the alembic chain keeps a single head.
-Single-company seeds land after the frozen per-ATS seed migrations, so the
-per-ATS counts asserted in ``test_migration_companies.py`` are unaffected.
 
 Source of truth for the frontend entry:
   src/frontend/src/config/companies.ts (``{id}`` row)
@@ -101,8 +99,6 @@ rule). Adds one {ats} company to the ``companies`` table with its
 - ``{id}`` ({ats}) — board_token ``{board_token}``
 
 Chains off the current head ``{down}`` so the alembic chain keeps a single head.
-Single-company seeds land after the frozen per-ATS seed migrations, so the
-per-ATS counts asserted in ``test_migration_companies.py`` are unaffected.
 
 Source of truth for the frontend entry:
   src/frontend/src/config/companies.ts (``{id}`` row)

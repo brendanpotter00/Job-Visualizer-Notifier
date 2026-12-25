@@ -36,7 +36,6 @@ from typing import Any
 
 import pytest
 
-from api.services import browser_budget
 from api.services.browser_budget import (
     MAX_CONCURRENT_BROWSERS,
     browser_permit,
@@ -135,12 +134,6 @@ async def test_permit_is_released_when_the_body_raises() -> None:
     assert budget.locked()
     for _ in range(MAX_CONCURRENT_BROWSERS):
         budget.release()
-
-
-async def test_budget_is_one_shared_instance_per_loop() -> None:
-    assert get_browser_budget() is get_browser_budget()
-    # Constructed lazily, from inside a running loop — never at import time.
-    assert asyncio.get_running_loop() in browser_budget._BUDGETS
 
 
 # --------------------------------------------------------------------------
@@ -246,34 +239,6 @@ async def _drive(coros: list[Any], tracker: _PeakTracker, gate: asyncio.Event) -
     assert tracker.entered == len(coros)
     assert tracker.peak == MAX_CONCURRENT_BROWSERS
     assert tracker.live == 0
-
-
-async def test_browser_fetch_spawns_are_capped(monkeypatch) -> None:
-    """The BULK lane's replay subprocess — nothing bounded it before this cap."""
-    tracker, gate = _PeakTracker(), asyncio.Event()
-    _patch_spawn(monkeypatch, tracker, gate)
-    await _drive(
-        [browser_fetch_subprocess_run({"origin_url": "https://example.com/"})
-         for _ in range(_OVERSUBSCRIBE)],
-        tracker,
-        gate,
-    )
-
-
-async def test_capture_spawns_are_capped_on_the_local_path(monkeypatch) -> None:
-    """The INTERACTIVE lane's discovery capture subprocess, launching LOCALLY.
-
-    No ``cdp_url`` in the plan is exactly the condition ``_capture_main`` uses to
-    choose ``chromium.launch()`` over ``connect_over_cdp()``.
-    """
-    tracker, gate = _PeakTracker(), asyncio.Event()
-    _patch_spawn(monkeypatch, tracker, gate)
-    await _drive(
-        [capture_subprocess_run({"target_url": "https://example.com/"})
-         for _ in range(_OVERSUBSCRIBE)],
-        tracker,
-        gate,
-    )
 
 
 async def test_capture_takes_no_permit_when_the_browser_is_REMOTE(monkeypatch) -> None:

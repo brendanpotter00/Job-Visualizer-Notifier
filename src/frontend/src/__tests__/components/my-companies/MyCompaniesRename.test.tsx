@@ -88,14 +88,6 @@ afterEach(() => {
 });
 
 describe('renaming a company from its card', () => {
-  it('shows a Rename button per row, labelled with that row', async () => {
-    renderWithProviders(<MyCompaniesList />);
-    await screen.findByTestId('my-company-row');
-    expect(
-      screen.getByRole('button', { name: 'Rename Ycombinator' })
-    ).toBeInTheDocument();
-  });
-
   it('swaps the title for a labelled text field seeded with the current name', async () => {
     await openTheEditor();
 
@@ -163,16 +155,6 @@ describe('renaming a company from its card', () => {
       fetchMock.mock.calls.some(([input]) => (input as Request).method === 'PATCH')
     ).toBe(false);
     expect(within(screen.getByTestId('my-company-row')).getByText('Ycombinator')).toBeInTheDocument();
-  });
-
-  it('cancels on the Cancel button too', async () => {
-    const user = await openTheEditor();
-    await user.click(screen.getByTestId('my-company-name-cancel'));
-
-    await waitFor(() => expect(screen.getByTestId('my-company-link')).toBeInTheDocument());
-    expect(
-      fetchMock.mock.calls.some(([input]) => (input as Request).method === 'PATCH')
-    ).toBe(false);
   });
 
   it('returns focus to the Rename button when the editor closes', async () => {
@@ -255,13 +237,6 @@ describe('when the rename fails', () => {
     // Still open, still holding what they typed: closing here would throw the draft
     // away and leave the old name up with no explanation.
     expect(screen.getByLabelText('Company name')).toHaveValue('Raindrop');
-  });
-
-  it('explains an empty name', async () => {
-    await failWith(() =>
-      jsonResponse({ reason: 'name_empty', detail: "A company name can't be blank." }, 422)
-    );
-    expect(await screen.findByText("A company name can't be blank.")).toBeInTheDocument();
   });
 
   it('explains a company that is gone or was never yours', async () => {

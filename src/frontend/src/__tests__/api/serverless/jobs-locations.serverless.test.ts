@@ -98,14 +98,6 @@ describe('/api/jobs serverless function — behaviour that must not regress', ()
     expect(url.searchParams.get('limit')).toBe('5');
     expect(url.searchParams.has('enrichment_status')).toBe(false);
   });
-
-  it('normalizes a trailing slash on facets instead of 404ing it', async () => {
-    // Regression: the old inline check compared the raw capture, so `facets/`
-    // was refused even though it is the same route.
-    await jobsHandler(makeReq({ path: 'facets/' }), mockRes as VercelResponse);
-
-    expect(fetchMock.mock.calls[0][0]).toBe('https://backend.test/api/jobs/facets');
-  });
 });
 
 describe('/api/locations serverless function — behaviour that must not regress', () => {

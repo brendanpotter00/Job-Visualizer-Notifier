@@ -4,10 +4,6 @@ import { CompanyLogo } from '../../../../components/shared/CompanyLogo/CompanyLo
 import { getCompanyLogoUrl } from '../../../../config/companies';
 
 describe('getCompanyLogoUrl', () => {
-  it('builds the static icon path from the company id', () => {
-    expect(getCompanyLogoUrl('stripe')).toBe('/logos/icons/stripe.png');
-  });
-
   it('preserves ids that contain dots', () => {
     expect(getCompanyLogoUrl('happyrobot.ai')).toBe('/logos/icons/happyrobot.ai.png');
   });

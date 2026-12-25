@@ -21,6 +21,9 @@ globalThis.Request = TestRequest as unknown as typeof Request;
 const flag = vi.hoisted(() => ({ showAccountPlanCard: false }));
 vi.mock('../../../config/billing', () => ({ BILLING_CONFIG: flag }));
 
+// One function for every render, like the real hook: AccountPage reloads the
+// profile whenever `getToken` changes, which swaps the content for a skeleton.
+const getToken = vi.hoisted(() => async () => 'tok');
 vi.mock('../../../features/auth/useAuth', () => ({
   useAuth: () => ({
     isEnabled: true,
@@ -29,7 +32,7 @@ vi.mock('../../../features/auth/useAuth', () => ({
     login: vi.fn(),
     loginWithReturnTo: vi.fn(),
     logout: vi.fn(),
-    getToken: vi.fn().mockResolvedValue('tok'),
+    getToken,
     user: null,
   }),
 }));

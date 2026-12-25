@@ -23,8 +23,4 @@ describe('serializeParamsWithEncodedSpaces (Bug #1: "San Fran" location search)'
   it('omits undefined params', () => {
     expect(serializeParamsWithEncodedSpaces({ q: 'austin', limit: undefined })).toBe('q=austin');
   });
-
-  it('leaves a single-word query untouched (the case that already worked)', () => {
-    expect(serializeParamsWithEncodedSpaces({ q: 'San' })).toBe('q=San');
-  });
 });

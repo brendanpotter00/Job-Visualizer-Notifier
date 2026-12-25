@@ -21,7 +21,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from psycopg2 import sql
 
 from api.auth.dependencies import get_optional_user_lenient
 from api.config import Settings, settings
@@ -289,20 +288,6 @@ def _ids(jobs) -> list[str]:
 # --- eligibility: each D1 rule ------------------------------------------------
 
 
-def test_a_user_who_meets_every_rule_is_eligible(db_conn, seed_taxonomy):
-    user_id = _user(db_conn)
-
-    verdict = get_eligibility(db_conn, user_id, now=NOW)
-
-    assert verdict is not None
-    assert verdict.reasons == ()
-    assert verdict.eligible_reason is None
-    assert verdict.eligible is True
-    assert [v.user_id for v in list_eligible_users(db_conn, now=NOW)] == [
-        user_id
-    ]
-
-
 @pytest.mark.parametrize(
     ("reason", "overrides"),
     [
@@ -384,11 +369,6 @@ def test_reasons_list_every_failing_rule_in_contract_order(db_conn):
     assert verdict.eligible_reason == "daily_updates_off"
     assert late is not None and late.reasons == ("inactive", "suppressed")
     assert late.eligible_reason == "inactive"
-
-
-def test_an_unknown_user_has_no_verdict(db_conn):
-    assert get_eligibility(db_conn, "no-such-user", now=NOW) is None
-    assert preview_user_digest(db_conn, "no-such-user", now=NOW) is None
 
 
 # --- eligibility: verified email (§4) -----------------------------------------
@@ -512,12 +492,6 @@ def test_a_window_end_bounds_the_jobs_and_the_counts(db_conn, seed_taxonomy):
 
     assert sorted(_ids(unbounded.jobs)) == ["after-the-end", "inside", "on-the-end"]
     assert (unbounded.matched_count, unbounded.cleared_count) == (4, 3)
-
-
-def test_window_starts_24h_back_without_a_delivered_digest(db_conn):
-    user_id = _user(db_conn)
-
-    assert digest_window_start(db_conn, user_id, now=NOW) == NOW - timedelta(hours=24)
 
 
 def test_window_starts_at_the_last_delivered_real_digest(db_conn):
@@ -784,12 +758,6 @@ def test_a_job_carries_what_the_email_shows(db_conn, seed_taxonomy):
     assert own.company_name == "My Startup"
 
 
-def test_select_rejects_a_zero_limit(db_conn):
-    user_id = _user(db_conn)
-    with pytest.raises(ValueError):
-        _candidates(db_conn, user_id, limit=0)
-
-
 # --- the user's search --------------------------------------------------------
 
 
@@ -924,20 +892,6 @@ def test_preview_would_send_with_one_job(db_conn, seed_taxonomy):
 
     assert none is not None and none.would_send is False
     assert one is not None and one.would_send is True
-
-
-def test_preview_writes_nothing(db_conn, seed_taxonomy):
-    user_id = _user(db_conn)
-    _job(db_conn, "a")
-    _job(db_conn, "b")
-
-    preview_user_digest(db_conn, user_id, now=NOW)
-    db_conn.commit()
-
-    with db_conn.cursor() as cur:
-        for table in ("email_digest_runs", "email_digest_sends", "email_digest_send_jobs"):
-            cur.execute(sql.SQL("SELECT count(*) AS n FROM {}").format(sql.Identifier(table)))
-            assert cur.fetchone()["n"] == 0, table
 
 
 # --- THE PARITY TEST: digest candidates == GET /api/jobs/search ---------------

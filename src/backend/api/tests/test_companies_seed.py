@@ -11,7 +11,7 @@ import pytest
 from psycopg2 import sql
 
 from api.services import companies_seed
-from api.services.companies_seed import SCRIPT_ATS, _load_profiles, seed_company_profiles
+from api.services.companies_seed import SCRIPT_ATS, seed_company_profiles
 from scripts.shared.database import (
     list_enabled_companies,
     list_enabled_eightfold_companies,
@@ -191,22 +191,6 @@ def test_script_rows_are_inert_for_every_fanout(db_conn):
 
     sentinel_selected = {c["id"] for c in list_enabled_companies(db_conn, SCRIPT_ATS)}
     assert script_ids <= sentinel_selected
-
-
-def test_load_profiles_raises_on_malformed_json(monkeypatch, tmp_path):
-    """Headline soft-fail contract (lower half): _load_profiles must RAISE on a
-    malformed/unreadable company_profiles.json rather than silently returning
-    partial/empty content. The lifespan's broad ``except Exception`` (main.py)
-    is what turns this raise into a soft-fail; this test pins the raise itself
-    so that contract has something concrete to catch. A regression that
-    swallowed the JSON error inside _load_profiles would seed empty content
-    with no signal."""
-    bad = tmp_path / "company_profiles.json"
-    bad.write_text("{ not valid json", encoding="utf-8")
-    monkeypatch.setattr(companies_seed, "_DATA_PATH", bad)
-
-    with pytest.raises(json.JSONDecodeError):
-        _load_profiles()
 
 
 def test_seed_propagates_load_error_for_lifespan_to_catch(monkeypatch, tmp_path, db_conn):

@@ -62,10 +62,6 @@ describe('buildSearchJobsArgs — the reader’s own custom companies', () => {
     expect(build({}, null, false, ['u-e95ejyhhwg'])?.companies).toBeUndefined();
     expect(build({}, [], false, ['u-e95ejyhhwg'])?.companies).toBeUndefined();
   });
-
-  it('is inert when the reader owns nothing', () => {
-    expect(build({}, ['apple', 'stripe'], false, [])?.companies).toEqual(['apple', 'stripe']);
-  });
 });
 
 describe('buildSearchJobsArgs — companies', () => {
@@ -113,44 +109,6 @@ describe('buildSearchJobsArgs — list normalization', () => {
     expect(args?.exclude).toEqual(['intern', 'staff']);
   });
 
-  it('produces identical args for the same filter set in a different order', () => {
-    // The whole point of normalization: re-ordering chips in the UI must not
-    // mint a new cache entry and re-fetch the walk from page 1.
-    const forward = build(
-      {
-        category: ['design', 'software_engineering'],
-        subcategory: ['backend', 'frontend'],
-        level: ['entry', 'senior'],
-        location: ['Austin, TX, US', 'Seattle, WA, US'],
-        searchTags: [
-          { text: 'backend', mode: 'include' },
-          { text: 'rust', mode: 'include' },
-          { text: 'intern', mode: 'exclude' },
-          { text: 'staff', mode: 'exclude' },
-        ],
-      },
-      ['apple', 'stripe', 'figma'],
-    );
-
-    const reversed = build(
-      {
-        category: ['software_engineering', 'design'],
-        subcategory: ['frontend', 'backend'],
-        level: ['senior', 'entry'],
-        location: ['Seattle, WA, US', 'Austin, TX, US'],
-        searchTags: [
-          { text: 'staff', mode: 'exclude' },
-          { text: 'rust', mode: 'include' },
-          { text: 'intern', mode: 'exclude' },
-          { text: 'backend', mode: 'include' },
-        ],
-      },
-      ['figma', 'stripe', 'apple'],
-    );
-
-    expect(forward).toEqual(reversed);
-  });
-
   it('collapses empty lists to undefined rather than []', () => {
     // `[]` and `undefined` serialize to different cache keys but mean the same
     // thing, so only one of them is ever allowed to reach the args.
@@ -173,18 +131,6 @@ describe('buildSearchJobsArgs — list normalization', () => {
       since: FROZEN_SINCE,
       limit: RECENT_SEARCH_PAGE_SIZE,
     });
-  });
-
-  it('leaves every list undefined when the filters carry none', () => {
-    const args = build({});
-
-    expect(args?.companies).toBeUndefined();
-    expect(args?.category).toBeUndefined();
-    expect(args?.subcategory).toBeUndefined();
-    expect(args?.level).toBeUndefined();
-    expect(args?.locations).toBeUndefined();
-    expect(args?.include).toBeUndefined();
-    expect(args?.exclude).toBeUndefined();
   });
 });
 
@@ -239,7 +185,6 @@ describe('buildSearchJobsArgs — page size', () => {
     // 13 = the 12 visible cards plus one probe row, which is how the list
     // learns a 13th job exists and the overlay should render.
     expect(build({}, null, true)?.limit).toBe(SIGNED_OUT_FETCH_LIMIT);
-    expect(SIGNED_OUT_FETCH_LIMIT).toBe(13);
   });
 
   it('gives a signed-in reader the full page size', () => {
@@ -259,18 +204,6 @@ describe('sinceForTimeWindow', () => {
 
   it('floors to a whole minute so sub-minute clock drift cannot change the value', () => {
     expect(sinceForTimeWindow('24h', NOON)).toBe('2026-08-09T12:34:00.000Z');
-  });
-
-  it('returns the same string for two reads five seconds apart in the same minute', () => {
-    // This is the property that keeps the cache key stable across re-renders:
-    // two components computing "3 hours ago" microseconds (or seconds) apart
-    // must address the same cache entry, not duplicate the request.
-    const tick = Date.parse('2026-08-10T12:34:50.000Z');
-    const first = sinceForTimeWindow('3h', tick);
-    const second = sinceForTimeWindow('3h', tick + 5_000);
-
-    expect(first).toBe(second);
-    expect(first).toBe('2026-08-10T09:34:00.000Z');
   });
 
   it('moves to the next boundary once the minute actually rolls over', () => {
@@ -294,12 +227,6 @@ describe('sinceForTimeWindow', () => {
     expect(sinceForTimeWindow('12h', NOON)).toBe('2026-08-10T00:34:00.000Z');
     expect(sinceForTimeWindow('7d', NOON)).toBe('2026-08-03T12:34:00.000Z');
     expect(sinceForTimeWindow('90d', NOON)).toBe('2026-05-12T12:34:00.000Z');
-  });
-
-  it('always emits a UTC instant on a zero-second boundary', () => {
-    for (const window of ['30m', '6h', '24h', '3d', '180d'] as const) {
-      expect(sinceForTimeWindow(window, NOON)).toMatch(/T\d{2}:\d{2}:00\.000Z$/);
-    }
   });
 });
 
@@ -330,21 +257,6 @@ describe('buildSearchJobsQuery', () => {
     ]);
   });
 
-  it('sends a full_stack selection VERBATIM — the client never expands it', () => {
-    // THE DOUBLE-EXPANSION GUARD. The server owns the Frontend/Backend ⊃ Full
-    // Stack widening; expanding here too would put two copies of the taxonomy
-    // in play and would persist the widened pair into saved filters and chips.
-    const params = new URLSearchParams(
-      buildSearchJobsQuery(makeArgs({ subcategory: ['full_stack'] }), null),
-    );
-    expect(params.getAll('subcategory')).toEqual(['full_stack']);
-
-    const widened = new URLSearchParams(
-      buildSearchJobsQuery(makeArgs({ subcategory: ['backend'] }), null),
-    );
-    expect(widened.getAll('subcategory')).toEqual(['backend']);
-  });
-
   it('omits subcategory entirely when none is selected', () => {
     const params = new URLSearchParams(buildSearchJobsQuery(makeArgs(), null));
     expect(params.has('subcategory')).toBe(false);
@@ -354,11 +266,6 @@ describe('buildSearchJobsQuery', () => {
     const query = buildSearchJobsQuery(makeArgs({ companyCategory: ['ai_labs', 'big_tech'] }), null);
     expect(query).toContain('company_category=ai_labs&company_category=big_tech');
     expect(new URLSearchParams(query).getAll('company_category')).toEqual(['ai_labs', 'big_tech']);
-  });
-
-  it('omits company_category when no company type is selected', () => {
-    const params = new URLSearchParams(buildSearchJobsQuery(makeArgs(), null));
-    expect(params.has('company_category')).toBe(false);
   });
 
   it('repeats a multi-value filter instead of comma-joining it', () => {

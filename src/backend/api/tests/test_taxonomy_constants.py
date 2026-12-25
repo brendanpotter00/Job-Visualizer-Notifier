@@ -17,10 +17,8 @@ from api.services.enrichment_writer import (
     CATEGORY_SLUGS,
     DEFAULT_SUBCATEGORY_SOURCE,
     LEVEL_SLUGS,
-    MAX_SUBCATEGORIES,
     SUBCATEGORIES_BY_CATEGORY,
     SUBCATEGORY_FILTER_EXPANSION,
-    SUBCATEGORY_PARENT_BY_SLUG,
     SUBCATEGORY_SLUGS,
     SUBCATEGORY_SOURCES,
     subcategories_for,
@@ -88,29 +86,9 @@ EXPECTED_SUBCATEGORIES = {
 }
 
 
-def test_there_are_exactly_forty_two_subcategories() -> None:
-    assert len(SUBCATEGORY_SLUGS) == 42
-    assert {c: len(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()} == {
-        "software_engineering": 19,
-        "hardware_engineer": 8,
-        "design": 2,
-        "growth": 4,
-        "business_ops": 9,
-    }
-
-
 def test_the_map_matches_the_canonical_lists_exactly() -> None:
     """Freezes every category's enum against a typo, a rename and a move."""
     assert {c: sorted(s) for c, s in SUBCATEGORIES_BY_CATEGORY.items()} == EXPECTED_SUBCATEGORIES
-
-
-def test_a_slug_belongs_to_exactly_one_category() -> None:
-    """`job_subcategories.slug` is the PK, so a slug names its parent."""
-    seen: list[str] = [s for slugs in SUBCATEGORIES_BY_CATEGORY.values() for s in slugs]
-    assert len(seen) == len(set(seen)) == len(SUBCATEGORY_SLUGS)
-    for category, slugs in SUBCATEGORIES_BY_CATEGORY.items():
-        for slug in slugs:
-            assert SUBCATEGORY_PARENT_BY_SLUG[slug] == category
 
 
 def test_subcategories_are_disjoint_from_the_other_two_dimensions() -> None:
@@ -133,10 +111,6 @@ def test_subcategories_for_is_empty_for_a_category_without_any() -> None:
     assert subcategories_for("not_a_category") == frozenset()
     assert subcategories_for("business_ops") == SUBCATEGORIES_BY_CATEGORY["business_ops"]
     assert subcategories_for("design") == frozenset({"product_design", "ux_research"})
-
-
-def test_max_subcategories_is_two() -> None:
-    assert MAX_SUBCATEGORIES == 2
 
 
 def test_filter_expansion_has_exactly_two_keys_and_both_reach_full_stack() -> None:

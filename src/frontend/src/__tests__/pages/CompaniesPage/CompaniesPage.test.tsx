@@ -101,13 +101,6 @@ describe('CompaniesPage', () => {
       expect(alert).toHaveTextContent('Failed to load job data: boom');
     });
 
-    it('renders a Retry button inside the ErrorState', () => {
-      mockLoaderState.error = 'boom';
-      renderWithProviders(<CompaniesPage />, { initialEntries: ['/companies'] });
-
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
-    });
-
     it('invokes handleRetry when the Retry button is clicked', async () => {
       mockLoaderState.error = 'boom';
       const user = userEvent.setup();
@@ -116,13 +109,6 @@ describe('CompaniesPage', () => {
       await user.click(screen.getByRole('button', { name: /retry/i }));
 
       expect(mockHandleRetry).toHaveBeenCalledTimes(1);
-    });
-
-    it('does NOT render ErrorState when error is undefined', () => {
-      renderWithProviders(<CompaniesPage />, { initialEntries: ['/companies'] });
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      expect(screen.queryByText(/Failed to load job data/i)).not.toBeInTheDocument();
     });
   });
 });

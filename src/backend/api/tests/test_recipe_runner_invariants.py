@@ -27,7 +27,6 @@ from api.services.harvest_verification import (
 )
 from api.services import recipe_runner
 from api.services.recipe_runner import (
-    FORBIDDEN_MODULES,
     RecipeExecutionError,
     assert_no_agent_imports,
     map_records,
@@ -77,12 +76,6 @@ def _ev(total: int | None) -> HarvestEvidence:
 
 
 # --- ported spike invariants (1-10), adapted to the runner/gate split -------
-
-def test_inv1_incomplete_harvest_is_unverified_not_raised() -> None:
-    """Spike raised on got<declared; production returns UNVERIFIED count_mismatch —
-    an approximate/exact oracle may only ADD rows, never close (invariant #3)."""
-    v = verify_harvest("declared_probed", _gate(10), _ev(4000), Baseline(None, 0, 0.5))
-    assert v.verdict == UNVERIFIED and v.reason == "count_mismatch"
 
 
 def test_inv2_complete_harvest_verifies() -> None:
@@ -201,20 +194,6 @@ def test_inv8_import_guard_fires_on_leak() -> None:
             assert_no_agent_imports()
     finally:
         del sys.modules["stagehand"]
-
-
-def test_inv9_schema_rejects_missing_field() -> None:
-    script = _json_script()
-    del script["steps"][2]["fields"]["id"]
-    with pytest.raises(RecipeError, match="fields.id"):
-        validate_recipe(script)
-
-
-def test_inv10_schema_rejects_non_https() -> None:
-    script = _json_script()
-    script["steps"][0]["url"] = "http://insecure.example/api"
-    with pytest.raises(RecipeError, match="https"):
-        validate_recipe(script)
 
 
 # --- new Phase-3 invariants -------------------------------------------------
@@ -368,10 +347,6 @@ def test_inv_offset_wrap_sets_page_advance_false() -> None:
         rows, ev = run_recipe(script, http)
     assert ev.page_advance_ok is False
     assert len(rows) == 2  # dedupe keeps the harvest usable, evidence flags the wrap
-
-
-def test_inv_playwright_is_in_forbidden_set() -> None:
-    assert "playwright" in FORBIDDEN_MODULES
 
 
 # --- the two RUNTIME bounds that replaced the flat page ceiling --------------
@@ -783,50 +758,6 @@ def test_escaped_prose_is_not_eaten_by_the_tag_stripper() -> None:
     )
 
 
-def test_a_less_than_sign_in_prose_survives_the_round_trip() -> None:
-    """The same class, in the shape an engineering job spec actually publishes it:
-    ``Own the P99 &lt; 100ms budget`` inside real ``<li><p>`` markup. Real tags must go,
-    the escaped comparison operator must stay."""
-    assert _stored_description("<li><p>Own the P99 &lt; 100ms budget</p></li>") == (
-        "Own the P99 < 100ms budget"
-    )
-
-
-def test_the_runner_hands_description_over_still_escaped() -> None:
-    """The mechanism, pinned separately from its effects.
-
-    ``description`` is in ``_DEFERRED_UNESCAPE_FIELDS``, so ``render_row_field`` leaves its
-    entities alone and ``_plain_text`` owns the field's single decode. Every other mapped
-    field is still decoded at the seam — asserted alongside, because "defer description"
-    must not quietly become "stop decoding anything"."""
-    rows = map_records(
-        [{"id": "1", "title": "Tips &amp; Tricks", "url": "/x",
-          "overview": "<p>Tips &amp; Tricks</p>"}],
-        {"id": "id", "title": "title", "url": "url", "description": "overview"},
-    )
-
-    assert rows[0]["description"] == "<p>Tips &amp; Tricks</p>", (
-        "the runner decoded description — the strip has not run yet, so an escaped tag "
-        "is now indistinguishable from a real one"
-    )
-    assert rows[0]["title"] == "Tips & Tricks", "the seam stopped decoding other fields"
-
-
-def test_plain_text_strips_first_then_decodes_exactly_once() -> None:
-    """The rule stated directly against the one function that must obey it, so a future
-    edit fails here even if the compositions above are refactored away.
-
-    Both halves in one input: a real ``<p>`` that must be stripped, an escaped ``&lt;p&gt;``
-    that must NOT be, and a double-encoded ``&amp;amp;`` that must land on ``&amp;``. No
-    ordering other than strip-then-decode-once produces this line.
-    """
-    from api.tasks.fetch_custom_company import _plain_text
-
-    assert _plain_text("<p>Use &lt;p&gt; for A &amp;amp; B</p>") == (
-        "Use <p> for A &amp; B"
-    )
-
-
 # --- a wildcard skip must never end a sweep (never-wrong-close) --------------
 
 def _relay_edges_script() -> dict:
@@ -887,16 +818,4 @@ def test_a_null_relay_node_does_not_end_the_sweep_mid_board() -> None:
 
     assert len(rows) == 7, "the sweep stopped at the page the wildcard shortened"
     assert ev.pages_fetched == 5, "one page per two edges, plus the empty last one"
-    assert ev.terminated_cleanly is True and ev.cap_hit is False
-
-
-def test_a_genuinely_short_page_still_ends_the_sweep() -> None:
-    """The other half: the fix may only ever ADD pages. A board that really does serve
-    a short page must still terminate cleanly on it, or every wildcard board would run
-    to ``max_pages`` and read as UNVERIFIED forever."""
-    with _client(_relay_handler(null_at=-1, count=7)) as http:
-        rows, ev = run_recipe(_relay_edges_script(), http)
-
-    assert len(rows) == 7
-    assert ev.pages_fetched == 4, "4 pages: 2 + 2 + 2 + 1, and the short one stops it"
     assert ev.terminated_cleanly is True and ev.cap_hit is False

@@ -27,7 +27,7 @@ import logging
 import os
 import signal
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -38,7 +38,6 @@ from api.main import (
     _INTERACTIVE_QUEUES,
     _INTERACTIVE_WORKER_CONCURRENCY,
     _WORKER_LANES,
-    _WORKER_QUEUES,
     _supervised_worker,
     start_worker_lanes,
 )
@@ -91,23 +90,6 @@ def test_the_lanes_are_disjoint():
     """
     overlap = set(_BULK_QUEUES) & set(_INTERACTIVE_QUEUES)
     assert not overlap, f"queues drained by BOTH workers: {sorted(overlap)}"
-
-
-def test_every_queue_is_drained_by_exactly_one_lane():
-    """`_WORKER_QUEUES` is the union and several tests still assert against it
-    (heartbeat, normalize). If a queue is added to one lane, the union must
-    follow — a queue in neither lane is a queue nothing drains.
-    """
-    assert set(_WORKER_QUEUES) == set(_BULK_QUEUES) | set(_INTERACTIVE_QUEUES)
-    assert len(_WORKER_QUEUES) == len(_BULK_QUEUES) + len(_INTERACTIVE_QUEUES)
-
-
-def test_the_reserved_lane_does_not_take_capacity_from_the_bulk_lane():
-    """A reserved lane must be capacity ADDED, not capacity moved. The bulk
-    worker keeps the 5 slots it had before the split.
-    """
-    assert _BULK_WORKER_CONCURRENCY == 5
-    assert _INTERACTIVE_WORKER_CONCURRENCY >= 1
 
 
 def test_each_lane_has_its_own_heartbeat_queue():

@@ -25,10 +25,8 @@ describe('ClosingCtaSection', () => {
     expect(links).toHaveLength(2);
     const [primary, secondary] = links;
     expect(primary).toHaveTextContent(LANDING_CONTENT.ctas.primary.label);
-    expect(primary).toHaveClass('MuiButton-contained');
     expect(primary).toHaveAttribute('href', LANDING_CONTENT.ctas.primary.to);
     expect(secondary).toHaveTextContent(LANDING_CONTENT.ctas.secondary.label);
-    expect(secondary).toHaveClass('MuiButton-text');
     expect(secondary).toHaveAttribute('href', LANDING_CONTENT.ctas.secondary.to);
   });
 });

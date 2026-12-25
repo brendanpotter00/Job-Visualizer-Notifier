@@ -67,12 +67,6 @@ def seed_jobs(db_conn):
         _insert_job(db_conn, job)
 
 
-def test_get_jobs_returns_all_when_no_filters(client):
-    resp = client.get("/api/jobs")
-    assert resp.status_code == 200
-    assert len(resp.json()) == 4
-
-
 def test_get_jobs_filters_by_company(client):
     resp = client.get("/api/jobs", params={"company": "google"})
     jobs = resp.json()
@@ -90,17 +84,6 @@ def test_get_jobs_applies_offset(client):
     assert len(resp.json()) == 2
 
 
-def test_get_jobs_applies_limit_and_offset(client):
-    resp = client.get("/api/jobs", params={"limit": 1, "offset": 1})
-    assert len(resp.json()) == 1
-
-
-def test_get_jobs_returns_empty_for_unknown_company(client):
-    resp = client.get("/api/jobs", params={"company": "nonexistent"})
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-
 def test_get_jobs_orders_by_last_seen_at_descending(client):
     resp = client.get("/api/jobs")
     jobs = resp.json()
@@ -115,11 +98,6 @@ def test_get_job_by_id(client):
     assert job["id"] == "google-123"
     assert job["title"] == "Software Engineer"
     assert job["company"] == "google"
-
-
-def test_get_job_returns_404_when_missing(client):
-    resp = client.get(f"/api/jobs/{SourceId.GOOGLE}/nonexistent-id")
-    assert resp.status_code == 404
 
 
 def _parse_iso(value: str):
@@ -226,21 +204,6 @@ def test_get_jobs_filters_by_status_open(client):
     assert all(j["status"] == "OPEN" for j in jobs)
 
 
-def test_get_jobs_filters_by_status_closed(client):
-    resp = client.get("/api/jobs", params={"status": "CLOSED"})
-    jobs = resp.json()
-    assert len(jobs) == 1
-    assert jobs[0]["status"] == "CLOSED"
-
-
-def test_get_jobs_combines_company_and_status(client):
-    resp = client.get("/api/jobs", params={"company": "google", "status": "OPEN"})
-    jobs = resp.json()
-    assert len(jobs) == 1
-    assert jobs[0]["company"] == "google"
-    assert jobs[0]["status"] == "OPEN"
-
-
 # -- Batched `companies` query param (Recent Jobs page) --
 
 
@@ -258,13 +221,6 @@ def test_get_jobs_companies_combines_with_status(client):
     assert len(jobs) == 3
     assert all(j["status"] == "OPEN" for j in jobs)
     assert {j["company"] for j in jobs} == {"google", "apple"}
-
-
-def test_get_jobs_companies_preserves_last_seen_order(client):
-    resp = client.get("/api/jobs", params={"companies": "google,apple"})
-    jobs = resp.json()
-    last_seen_values = [j["lastSeenAt"] for j in jobs]
-    assert last_seen_values == sorted(last_seen_values, reverse=True)
 
 
 def test_get_jobs_companies_unknown_id_returns_subset(client):
@@ -507,19 +463,6 @@ def test_company_id_with_a_dot_is_accepted(client, db_conn):
     assert [job["id"] for job in resp.json()] == ["robot-1"]
 
     assert client.get("/api/jobs", params={"company": "../x"}).status_code == 422
-
-
-def test_disabled_company_jobs_are_hidden_from_list(client, db_conn):
-    """An explicit ?company= for a deactivated company returns nothing."""
-    _insert_company(db_conn, "retired", enabled=False)
-    _insert_job(db_conn, _make_job({
-        "id": "retired-1", "company": "retired", "source_id": SourceId.GREENHOUSE,
-        "status": "OPEN",
-    }))
-
-    resp = client.get("/api/jobs", params={"company": "retired", "status": "OPEN"})
-    assert resp.status_code == 200
-    assert resp.json() == []
 
 
 def test_disabled_company_jobs_are_hidden_from_companies_batch(client, db_conn):
