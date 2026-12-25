@@ -26,6 +26,7 @@ from api.tasks.procrastinate_app import (
     procrastinate_app,
 )
 from scripts.shared.constants import SourceId
+from scripts.shared.incremental import MISSED_RUN_THRESHOLD
 
 
 pytestmark = pytest.mark.asyncio
@@ -909,6 +910,39 @@ class TestJobsInSeveralPlaces:
             _job_row(db_conn, "JR-GROWS")["location"]
             == "Austin, TX; Boston, MA; Miami, FL"
         )
+        assert await self._run(db_conn, monkeypatch, board) == []
+
+    async def test_a_reopened_job_is_read_again_even_with_the_same_count(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _seed_company(db_conn, self.company, self.company)
+        reposted = {"JR-MOVED": "2 Locations", "JR-RETRY": "2 Locations"}
+        board = _FakeBoard(
+            {"JR-STAYS": "Chicago, IL", **reposted},
+            {job_id: ["Austin, TX", "Boston, MA"] for job_id in reposted},
+        )
+        assert sorted(await self._run(db_conn, monkeypatch, board)) == sorted(reposted)
+
+        board.texts = {"JR-STAYS": "Chicago, IL"}
+        for _ in range(MISSED_RUN_THRESHOLD):
+            assert await self._run(db_conn, monkeypatch, board) == []
+        for job_id in reposted:
+            row = _job_row(db_conn, job_id)
+            assert (row["status"], row["location"]) == (
+                "CLOSED", "Austin, TX; Boston, MA",
+            )
+
+        board.texts.update(reposted)
+        board.pages = {"JR-MOVED": ["Reno, NV", "Rome"], "JR-RETRY": 500}
+        assert sorted(await self._run(db_conn, monkeypatch, board)) == sorted(reposted)
+        moved = _job_row(db_conn, "JR-MOVED")
+        assert (moved["status"], moved["location"]) == ("OPEN", "Reno, NV; Rome")
+        retry = _job_row(db_conn, "JR-RETRY")
+        assert (retry["status"], retry["location"]) == ("OPEN", None)
+
+        board.pages["JR-RETRY"] = ["Miami, FL", "Denver, CO"]
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-RETRY"]
+        assert _job_row(db_conn, "JR-RETRY")["location"] == "Miami, FL; Denver, CO"
         assert await self._run(db_conn, monkeypatch, board) == []
 
     async def test_open_rows_from_before_the_reads_wait_until_they_are_marked(

@@ -684,10 +684,11 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   - Move a pod in or out by editing `WORKDAY_PROXY_PODS` in Railway; no deploy.
 - **A job in several places costs one extra read, once.** The list says only
   "3 Locations" for these, so `read_locations` gets the job's own page (~5 KB
-  gzipped, through the same proxy and retries) for a new job, a changed count, or a
-  read that failed before. `details.locations_text` keeps the list's text, and
-  `_keep_stored_locations` uses it to tell which jobs are already read. Reads stop
-  60s into a run and the rest wait for the next one. Each run with reads logs one
+  gzipped, through the same proxy and retries) for a new or reopened job, a changed
+  count, or a read that failed before. `details.locations_text` keeps the list's text, and
+  `_keep_stored_locations` uses it to tell which jobs are already read. Reads
+  start after the main work has committed and get their own 60s; the rest wait for
+  the next run. Each run with reads logs one
   `workday_location_reads` line (wanted, read, kb) and sets
   `scrape_runs.details_fetched`. Only `fetch_workday_company` does this, not the
   Workday branch of `fetch_custom_company`.

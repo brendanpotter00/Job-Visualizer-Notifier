@@ -157,10 +157,12 @@ def _keep_stored_locations(
     jobs, so without this every run would erase what an earlier read found.
     Edits ``jobs`` in place.
 
-    A job is read when it is new, when its last read failed, or when the list's
-    count changed since ("Austin" or "2 Locations" is now "3 Locations"). Until
-    a read succeeds it keeps the old location with the old ``locations_text``,
-    so the next run sees the difference and tries again.
+    A job is read when it is new or reopened, when its last read failed, or when
+    the list's count changed since ("Austin" or "2 Locations" is now "3
+    Locations"). After a changed count it keeps the old location with the old
+    ``locations_text`` until a read succeeds, so the next run sees the difference
+    and tries again. A reopened job does not keep its old location: it may have
+    come back in other places with the same count.
 
     Open rows from before these reads existed have neither a location nor a
     ``locations_text``. They are left as they are. To fill them in, set any
@@ -175,14 +177,11 @@ def _keep_stored_locations(
     to_read: list[JobListing] = []
     for job in multi_place:
         row = stored.get(job.id)
-        never_read = row is None or (
-            row["location"] is None and row["locations_text"] is None
-        )
-        if never_read:
-            if row is not None and row["status"] == "OPEN":
-                del job.details["locations_text"]
-            else:
-                to_read.append(job)
+        if row is None or row["status"] != "OPEN":
+            to_read.append(job)
+            continue
+        if row["location"] is None and row["locations_text"] is None:
+            del job.details["locations_text"]
             continue
         if (
             row["location"] is None
