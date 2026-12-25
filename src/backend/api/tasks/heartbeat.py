@@ -117,7 +117,7 @@ def _cleanup_heartbeats_sync(database_url: str) -> int:
             )
 
 
-# priority=9 (well above the default 0 of every fetch/normalize task): the
+# priority=9 (well above the fetches' 0 and the 0 or 1 of normalize tasks): the
 # worker fetches jobs `ORDER BY priority DESC, id ASC`, so without this the
 # heartbeat — which is deferred with a higher id than the per-company fetches a
 # fan-out just enqueued — would queue BEHIND the entire fetch backlog and go

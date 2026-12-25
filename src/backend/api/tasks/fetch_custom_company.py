@@ -76,7 +76,7 @@ from ..services.harvest_verification import (
     run_gate,
     verify_harvest,
 )
-from .normalize_location import normalize_location
+from .normalize_location import normalize_location, tagging_priority
 from .procrastinate_app import procrastinate_app
 
 logger = logging.getLogger(__name__)
@@ -1142,6 +1142,7 @@ async def fetch_custom_company(
                 try:
                     await normalize_location.configure(
                         queueing_lock=f"normalize:{job_id}",
+                        priority=tagging_priority(len(new_ids)),
                     ).defer_async(job_id=job_id)
                     normalize_deferred += 1
                 except procrastinate_exceptions.AlreadyEnqueued:

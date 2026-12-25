@@ -52,6 +52,21 @@ _STATEMENT_TIMEOUT_MS = 60_000
 # retrying once attempts >= max_attempts — so the run where
 # attempts == _RETRY_MAX_ATTEMPTS is the last one (no retry will follow).
 _RETRY_MAX_ATTEMPTS = 5
+# A board with more new jobs than this queues their tagging behind the boards still waiting.
+_TAG_FIRST_MAX_NEW_JOBS = 50
+
+
+def tagging_priority(new_jobs: int) -> int:
+    """Queue priority for tagging the new and reopened jobs of one board fetch.
+
+    1 goes ahead of the board fetches still waiting (0) and stays behind the
+    heartbeat (9): until its location is tagged, a new job matches no location
+    filter. A big board gets 0, or its tagging would hold up every other board.
+
+    The task's own default stays 0, so whatever else queues it (the
+    scan_unnormalized backlog, the admin button) never goes ahead of the boards.
+    """
+    return 1 if new_jobs <= _TAG_FIRST_MAX_NEW_JOBS else 0
 
 
 class _NoRetryOnRefusal(RetryStrategy):
@@ -60,6 +75,10 @@ class _NoRetryOnRefusal(RetryStrategy):
     Asking again within seconds gets the same answer: with no credits on
     2026-12-18..23, every job the scan queued made 6 refused calls. The row stays
     NULL, so the next scan_unnormalized tick is the retry.
+
+    Any other retry goes back to priority 0. It would keep the job's priority
+    otherwise, and while Anthropic hangs, a few jobs would go ahead of the
+    waiting boards again and again.
     """
 
     def get_retry_decision(
@@ -67,7 +86,10 @@ class _NoRetryOnRefusal(RetryStrategy):
     ) -> RetryDecision | None:
         if is_refusal(exception):
             return None
-        return super().get_retry_decision(exception=exception, job=job)
+        decision = super().get_retry_decision(exception=exception, job=job)
+        if decision is not None:
+            decision.priority = 0
+        return decision
 
 
 # Sentinel distinguishing "tx1 reached a terminal state" from "proceed to Tier-2".

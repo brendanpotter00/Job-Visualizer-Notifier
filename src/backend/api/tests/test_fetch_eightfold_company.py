@@ -731,7 +731,7 @@ class TestFetchEightfoldCompany:
         }
         assert deferred_ids == {"444"}
         assert defer_mock.await_count == 1
-        assert configure_calls == [{"queueing_lock": "normalize:444"}]
+        assert configure_calls == [{"queueing_lock": "normalize:444", "priority": 1}]
 
         runs = _scrape_runs(db_conn, company)
         assert len(runs) == 1

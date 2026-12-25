@@ -30,7 +30,7 @@ from scripts.shared.models import JobListing, ScrapeRun
 from scripts.shared.utils import get_iso_timestamp
 
 from ..config import settings
-from .normalize_location import normalize_location
+from .normalize_location import normalize_location, tagging_priority
 
 FETCH_RETRY = RetryStrategy(max_attempts=5, exponential_wait=2)
 FAN_OUT_RETRY = RetryStrategy(max_attempts=3, exponential_wait=2)
@@ -208,6 +208,7 @@ async def _defer_location_tagging(
         try:
             await normalize_location.configure(
                 queueing_lock=f"normalize:{job_id}",
+                priority=tagging_priority(len(new_ids)),
             ).defer_async(job_id=job_id)
             deferred += 1
         except procrastinate_exceptions.AlreadyEnqueued:

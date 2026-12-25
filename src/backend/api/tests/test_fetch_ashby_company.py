@@ -624,7 +624,7 @@ class TestFetchAshbyCompany:
         }
         assert deferred_ids == {"uuid-ddd"}
         assert defer_mock.await_count == 1
-        assert configure_calls == [{"queueing_lock": "normalize:uuid-ddd"}]
+        assert configure_calls == [{"queueing_lock": "normalize:uuid-ddd", "priority": 1}]
 
         runs = _scrape_runs(db_conn, company)
         assert len(runs) == 1
