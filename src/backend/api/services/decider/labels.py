@@ -67,7 +67,8 @@ _MAX_BACKOFF_S = 30.0
 _FULL_STACK_CONFLICTS = frozenset({"frontend", "backend"})
 
 # The level the rubric falls back to when a posting states neither a seniority
-# word nor years of experience.
+# word nor years of experience. It must follow the fallback in
+# decider_rubric.json (`shared.level`).
 UNSTATED_LEVEL = "mid"
 # A row whose source captured no description is labelled from its title alone. A
 # title that states a level ("Intern", "Senior") is enough to trust it. The

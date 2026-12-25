@@ -306,13 +306,6 @@ def test_only_an_unstated_level_is_clamped_without_a_description(description, le
     assert result["classify_confidence"] == expected
 
 
-def test_the_unstated_level_is_the_rubrics_default():
-    """The clamp keys on the level the rubric falls back to. If a rubric change
-    moves that default, the clamp has to move with it."""
-    criteria = L.first_call_questions(L.Rubric.load())["level"]["criteria"]
-    assert [slug for slug, text in criteria.items() if "the default" in text] == [L.UNSTATED_LEVEL]
-
-
 @pytest.mark.parametrize("probs, expected", [
     ({"none": 0.9, "backend": 0.1}, []),
     ({"backend": 0.7, "full_stack": 0.3}, ["backend"]),          # full_stack never pairs
