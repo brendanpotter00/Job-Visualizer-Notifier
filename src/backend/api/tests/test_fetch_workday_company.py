@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -31,6 +32,10 @@ from scripts.shared.incremental import MISSED_RUN_THRESHOLD
 
 
 pytestmark = pytest.mark.asyncio
+
+_HEALTH_WATCH_SKILL = (
+    Path(__file__).resolve().parents[4] / ".claude/skills/scraper-health-watch/SKILL.md"
+)
 
 
 _PROVIDER_CONFIG: dict[str, Any] = {
@@ -1271,6 +1276,38 @@ async def test_challenge_on_a_later_page_stores_the_pages_before_it(
         assert (row["status"], row["consecutive_misses"]) == (
             "OPEN", MISSED_RUN_THRESHOLD,
         )
+
+
+def _health_watch_sql(check: str) -> str:
+    """The query the daily health watch runs for ``check``, from its skill file."""
+    text = _HEALTH_WATCH_SKILL.read_text()
+    section = text.split(f"**Check {check} ", 1)[1]
+    return section.split("```sql\n", 1)[1].split("```", 1)[0]
+
+
+async def test_a_blocked_run_that_stored_jobs_still_counts_as_failed(
+    procrastinate_open, db_conn, monkeypatch
+):
+    """The guard's release count and the daily health watch must see a failure,
+    not a healthy read of 40 jobs."""
+    import api.tasks.fetch_workday_company as task_mod
+
+    company = "nvidia"
+    _seed_company(db_conn, company, company)
+    cur = db_conn.cursor()
+    # Past the health watch's warm-up time for new companies.
+    cur.execute("UPDATE companies SET created_at = now() - interval '1 day'")
+    db_conn.commit()
+
+    await _run_blocked_on_page_3(db_conn, monkeypatch, company)
+
+    assert len(_stored_ids(db_conn)) == 40
+    assert task_mod.db._is_failed_fetch(_scrape_runs(db_conn, company)[0])
+    for check in ("A1", "A2"):  # stale, and nothing but zeros
+        cur.execute(_health_watch_sql(check))
+        assert [row["company"] for row in cur.fetchall()] == [company], check
+    cur.execute(_health_watch_sql("D"))  # share of companies read in 24 hours
+    assert dict(cur.fetchone()) == {"enabled": 1, "scraped_ok_24h": 0}
 
 
 def _database_error(conn, jobs):
