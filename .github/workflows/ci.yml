@@ -35,9 +35,11 @@ jobs:
           node-version: 22
 
       # The installed packages are cached whole, so a job skips `npm ci` unless
-      # package-lock.json changed: the key is its hash, with no fallback key, so
-      # a cache for other versions is never used. Saved right after `npm ci`,
-      # before any check can write into node_modules, and only by this job.
+      # package-lock.json or a package.json changed: the key is their hash, with
+      # no fallback key, so a cache for other versions is never used. The
+      # package.json files are in it because `npm ci` is also the check that they
+      # match the lock file. Saved right after `npm ci`, before any check can
+      # write into node_modules, and only by this job.
       - name: Restore installed packages
         id: packages
         uses: actions/cache/restore@v4
@@ -45,7 +47,7 @@ jobs:
           path: &package_dirs |
             node_modules
             src/frontend/node_modules
-          key: &package_key node_modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}
+          key: &package_key node_modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json', 'package.json', 'src/frontend/package.json') }}
 
       - if: steps.packages.outputs.cache-hit != 'true'
         run: npm ci
