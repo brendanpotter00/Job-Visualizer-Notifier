@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, render, renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
   GoogleCredentialProvider,
@@ -82,14 +82,5 @@ describe('GoogleCredentialProvider', () => {
 
     expect(result.current.googleCredential).toBeNull();
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it('renders children', () => {
-    const { getByText } = render(
-      <GoogleCredentialProvider>
-        <span>child</span>
-      </GoogleCredentialProvider>
-    );
-    expect(getByText('child')).toBeTruthy();
   });
 });

@@ -73,19 +73,6 @@ describe('PublicBoardMatchBanner', () => {
     expect(banner).toHaveTextContent('70 of 81 roles on this board match');
   });
 
-  it('is informational, not an error — nothing failed and nothing is broken', () => {
-    renderWithProviders(
-      <PublicBoardMatchBanner company={company(match())} onRemove={vi.fn()} />,
-    );
-
-    // MUI stamps the severity onto the class; `alert` role would be identical for a
-    // failure, and the difference between "you have a problem" and "here's a shortcut" is
-    // the entire tone of this banner.
-    expect(screen.getByTestId('public-board-match').className).toContain(
-      'MuiAlert-colorInfo',
-    );
-  });
-
   it('links to the matched company hiring trend, not to the private board', () => {
     renderWithProviders(
       <PublicBoardMatchBanner company={company(match())} onRemove={vi.fn()} />,

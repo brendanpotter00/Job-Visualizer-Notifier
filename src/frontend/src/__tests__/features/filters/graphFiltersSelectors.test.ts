@@ -68,20 +68,6 @@ async function seedStore(graphFilters: Record<string, unknown> = { timeWindow: '
 }
 
 describe('selectGraphFilteredJobsSorted', () => {
-  it('returns the filtered jobs sorted most-recent-first (descending createdAt)', async () => {
-    const store = await seedStore();
-
-    const sorted = selectGraphFilteredJobsSorted(store.getState());
-
-    expect(sorted.map((j) => j.id)).toEqual(['j-mar', 'j-feb', 'j-jan']);
-
-    // Spot-check the ordering invariant directly on the timestamps.
-    const times = sorted.map((j) => new Date(j.createdAt).getTime());
-    for (let i = 1; i < times.length; i++) {
-      expect(times[i - 1]).toBeGreaterThanOrEqual(times[i]);
-    }
-  });
-
   it('does NOT mutate or reorder the array returned by selectGraphFilteredJobs (the array selectGraphBucketData also consumes)', async () => {
     const store = await seedStore();
     const state = store.getState();

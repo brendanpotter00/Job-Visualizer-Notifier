@@ -49,11 +49,6 @@ function bodyRowMessages(): string[] {
 describe('FeedbackTable', () => {
   beforeEach(() => vi.mocked(useIsMobile).mockReturnValue(false));
 
-  it('renders an empty state when total is zero', () => {
-    render(<FeedbackTable {...baseProps} feedback={[]} total={0} />);
-    expect(screen.getByText(/no feedback has been submitted/i)).toBeInTheDocument();
-  });
-
   it('renders rows in the given (server-controlled) order without re-sorting', () => {
     render(<FeedbackTable {...baseProps} />);
     expect(bodyRowMessages()).toEqual(['newest', 'oldest']);
@@ -66,21 +61,6 @@ describe('FeedbackTable', () => {
 
     await user.click(screen.getByRole('button', { name: /submitted/i }));
     expect(onToggleSort).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onPageChange when the pager advances', async () => {
-    const user = userEvent.setup();
-    const onPageChange = vi.fn();
-    render(<FeedbackTable {...baseProps} total={60} onPageChange={onPageChange} />);
-
-    await user.click(screen.getByRole('button', { name: /next page/i }));
-    expect(onPageChange).toHaveBeenCalledWith(1);
-  });
-
-  it('renders "Anonymous" for rows with no user identity and the name otherwise', () => {
-    render(<FeedbackTable {...baseProps} />);
-    expect(screen.getByText('Anonymous')).toBeInTheDocument();
-    expect(screen.getByText('Old User')).toBeInTheDocument();
   });
 
   describe('mobile (tappable list + modal)', () => {

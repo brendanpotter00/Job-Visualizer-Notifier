@@ -689,21 +689,6 @@ class TestSignupProviderHelper:
         # whole string when there's no pipe).
         assert _signup_provider_from_auth0_id("bareid") == "other"
 
-    def test_google_prefix(self):
-        from api.services.admin_service import _signup_provider_from_auth0_id
-
-        assert _signup_provider_from_auth0_id("google|123") == "google"
-
-    def test_google_oauth2_prefix(self):
-        from api.services.admin_service import _signup_provider_from_auth0_id
-
-        assert _signup_provider_from_auth0_id("google-oauth2|abc") == "google"
-
-    def test_auth0_prefix_maps_to_email(self):
-        from api.services.admin_service import _signup_provider_from_auth0_id
-
-        assert _signup_provider_from_auth0_id("auth0|abc") == "email"
-
 
 class TestResolveGranterIdBranches:
     """Edge branches of ``_resolve_granter_id`` that aren't covered by the

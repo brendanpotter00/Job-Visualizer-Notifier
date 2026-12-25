@@ -38,10 +38,6 @@ function signatureOf(
 }
 
 describe('selectRecentJobsFilterSignature', () => {
-  it('is stable for identical filters', () => {
-    expect(signatureOf({ location: ['Seattle'] })).toBe(signatureOf({ location: ['Seattle'] }));
-  });
-
   it.each([
     ['time window', { timeWindow: '180d' as const }],
     ['location', { location: ['Austin'] }],

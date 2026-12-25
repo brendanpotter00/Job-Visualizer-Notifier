@@ -27,13 +27,6 @@ SECRET = "test-link-secret"
 JOB_URL = "https://boards.example.com/acme/jobs/123?gh_src=abc&x=1"
 
 
-# No database here: replace conftest's autouse table truncation (and the
-# Postgres schema it would pull in) with a no-op.
-@pytest.fixture(autouse=True)
-def clean_tables():
-    yield
-
-
 @pytest.fixture(autouse=True)
 def link_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "email_link_secret", SECRET)

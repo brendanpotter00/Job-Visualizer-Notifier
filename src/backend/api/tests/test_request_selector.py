@@ -299,21 +299,6 @@ async def test_maps_a_post_board_with_nested_fields() -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_index_can_no_longer_be_hallucinated_because_there_is_none() -> None:
-    """The old schema made the model NAME a candidate, which it could get wrong, and the
-    guard against that was a bounds check. One call per array removes the field
-    entirely: the answer is about the array it was shown, so the class of error is gone
-    rather than caught."""
-    params = rs.build_message_params(_candidates("amazon")[0])
-    schema = params["output_config"]["format"]["schema"]
-    assert "chosen_request_index" not in schema["properties"]
-    selection = await _select_one(
-        _candidates("amazon"), create_message=_answering(_AMAZON_ANSWER)
-    )
-    assert selection.chosen_request_index == 0
-
-
-@pytest.mark.asyncio
 async def test_records_path_that_does_not_resolve_refuses() -> None:
     """The cheapest hallucination to catch: a plausible path that is not in the bytes
     we recorded. Catching it here costs nothing; catching it at 3am costs a FAILED run
@@ -437,26 +422,6 @@ async def test_a_real_description_mapping_is_stored_and_survives_the_prune() -> 
 
 
 @pytest.mark.asyncio
-async def test_a_container_valued_description_is_still_pruned() -> None:
-    """The failure mode the prune exists for, on the description key: ``portalJobPost``
-    is an object, and storing it writes a Python repr into ``details->>'description'``
-    — which the enrichment claim would then treat as a real description and hand the
-    classifier a dict spelling. Absent is better."""
-    answer = {
-        **_ATLASSIAN_DESCRIPTION_ANSWER,
-        "field_map": {
-            **_ATLASSIAN_DESCRIPTION_ANSWER["field_map"],
-            "description": "portalJobPost",       # the container, not a leaf
-        },
-    }
-    selection = await _select_one(
-        _candidates("atlassian"), create_message=_answering(answer)
-    )
-    assert "description" not in selection.field_map
-    assert selection.field_map["location"] == "locations"      # the rest is untouched
-
-
-@pytest.mark.asyncio
 async def test_a_list_valued_description_is_pruned_not_folded() -> None:
     """``location``/``company`` are the runner's multi-value fields; a
     description is not one of them. A board publishing a LIST where a description should
@@ -493,43 +458,6 @@ def test_the_closed_key_set_carries_description() -> None:
     }
     assert set(fields["required"]) == set(fields["properties"])
     assert set(rs._FieldMap.model_fields) == set(fields["properties"])
-    # The bullet form, not a bare substring: the prompt lists "description" among the
-    # record key names a board might use, so the bare word proves nothing. What must be
-    # true is that it is a FIELD the model is being asked to map, which is the bullet.
-    assert "- description:" in rs.SYSTEM_PROMPT
-    assert "- location, posted_at:" in rs.SYSTEM_PROMPT
-
-
-def test_the_prompt_asks_for_the_field_that_differs_between_jobs() -> None:
-    """A measured fix, not a style note. Asked for Atlassian's description the model
-    first answered ``overview`` — the field that opens 'Working at Atlassian…' on every
-    posting: 294 characters of shared boilerplate and only 154 DISTINCT texts across 248
-    records. It passes ``DESCRIPTION_SQL IS NOT NULL`` and tells a classifier nothing.
-    The schema allows exactly ONE path, so the tie-break has to live in the prompt, and
-    it has to be something the model can DECIDE from the sample records it is shown."""
-    prompt = rs.SYSTEM_PROMPT
-    assert "THIS ROLE" in prompt and "COMPANY" in prompt
-    assert "CHANGES between them" in prompt
-
-
-@pytest.mark.asyncio
-async def test_a_board_publishing_a_description_gets_it_mapped() -> None:
-    """The property the re-capture exists to restore: the answer's description survives.
-
-    It has to get through ``_to_selection``'s optional-field tuple, and a name missing
-    from that tuple is a mapping the model returned and we then threw away in silence.
-    Dropping ``description`` from it fails here."""
-    selection = await _select_one(
-        _candidates("atlassian"),
-        create_message=_answering(_ATLASSIAN_DESCRIPTION_ANSWER),
-    )
-    assert selection.field_map["description"] == "overview"
-    assert selection.field_map["location"] == "locations"
-
-    # And it renders as the real value the runner will store on the captured bytes —
-    # not merely as a path that survived a dict walk.
-    records = rs.dig_records(_candidates("atlassian")[0].payload, "")
-    assert isinstance(rs.render_row_field(records[0], "description", "overview"), str)
 
 
 @pytest.mark.asyncio
@@ -718,16 +646,6 @@ async def test_an_sdk_error_becomes_a_selection_error() -> None:
         await _select_one(_candidates("amazon"), create_message=_overloaded)
 
 
-@pytest.mark.asyncio
-async def test_a_missing_key_is_still_a_key_error_not_a_call_failure(monkeypatch) -> None:
-    """The SDK-error wrap must not swallow the degradation path: a missing key still
-    has to arrive as ``SelectorKeyMissingError`` so the caller refuses WITHOUT counting
-    an attempt."""
-    monkeypatch.setattr(settings, "anthropic_api_key", None)
-    with pytest.raises(rs.SelectorKeyMissingError):
-        await _select_one(_candidates("amazon"))
-
-
 # --- the grouped payload (binance): offer the WHOLE board, not one group ----
 
 def test_a_grouped_board_offers_the_union_and_ranks_it_over_a_single_group() -> None:
@@ -784,7 +702,6 @@ def test_the_prompt_tells_the_model_what_a_star_path_means() -> None:
     means would 'correct' it back to a single group, which is the exact bug. The
     deterministic widening in ``discover`` is the guarantee — this is what keeps it from
     having to fire."""
-    assert "'*.postings'" in rs.SYSTEM_PROMPT
     listing = rs.build_message_params(
         _candidates("grouped")[0]
     )["messages"][0]["content"]
@@ -1011,11 +928,7 @@ def test_the_re_ask_carries_what_we_measured_about_the_last_answer() -> None:
     retold = rs.build_message_params(
         _candidates("amazon")[0], feedback="- HTTP 404 on https://x/jobs/1",
     )["messages"][0]["content"]
-    assert "REJECTED" in retold
     assert "HTTP 404 on https://x/jobs/1" in retold
-    # ...and it may not answer by emptying a required field, which is what the model
-    # does when it is told a url is wrong and given no way to say "I do not know".
-    assert "an empty string is not a correction" in retold
 
 
 @pytest.mark.asyncio

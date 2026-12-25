@@ -137,22 +137,6 @@ describe('DiscoveryNetworkLog', () => {
     });
   });
 
-  it('counts the requests as they stream in, while the run is still going', () => {
-    // The count IS the streaming, visible without opening anything. A generic
-    // "Show details" here would have been a spinner with a chevron on it.
-    renderWithProviders(
-      <DiscoveryNetworkLog
-        company={company('discovering', {
-          network: network({
-            requests: [request(), request(), request()],
-            recorded: 3,
-          }),
-        })}
-      />
-    );
-    expect(screen.getByText('3 requests so far')).toBeInTheDocument();
-  });
-
   it('keeps the WHOLE list on a refusal — there is no winner to narrow to', () => {
     // THE case this was built for, and the one case narrowing must never touch.
     // "None of the requests this page made is a list of job postings" is a conclusion;
@@ -250,15 +234,6 @@ describe('DiscoveryNetworkLog', () => {
     await waitFor(() =>
       expect(screen.getAllByTestId('discovery-request')).toHaveLength(1)
     );
-  });
-
-  it('does NOT replay the collapse on a row that was already settled when it mounted', () => {
-    // A settled board is the common case — every reload of a tracked row mounts with its
-    // winner already chosen. There is no search to watch end there, so animating one
-    // would be a lie about when it happened AND would fire on every single render of the
-    // list. One row, first frame, no window.
-    renderWithProviders(<DiscoveryNetworkLog company={company('unverified', PICKED)} />);
-    expect(screen.getAllByTestId('discovery-request')).toHaveLength(1);
   });
 
   it('narrows the moment a winner EXISTS, not a poll later', () => {

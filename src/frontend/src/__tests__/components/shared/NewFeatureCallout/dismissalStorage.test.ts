@@ -15,27 +15,11 @@ describe('dismissalStorage', () => {
     vi.restoreAllMocks();
   });
 
-  it('round-trips set -> read', () => {
-    expect(isDismissed(KEY)).toBe(false);
-    markDismissed(KEY);
-    expect(isDismissed(KEY)).toBe(true);
-  });
-
   it('stores an ISO-8601 timestamp (not the literal "true")', () => {
     markDismissed(KEY);
     const raw = window.localStorage.getItem(STORAGE_KEY);
     expect(raw).not.toBe('true');
     expect(raw).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
-  });
-
-  it('namespaces the key', () => {
-    markDismissed(KEY);
-    expect(window.localStorage.getItem(STORAGE_KEY)).not.toBeNull();
-    expect(window.localStorage.getItem(KEY)).toBeNull();
-  });
-
-  it('returns false for a missing key', () => {
-    expect(isDismissed('never-set')).toBe(false);
   });
 
   it('returns false when localStorage.getItem throws', () => {

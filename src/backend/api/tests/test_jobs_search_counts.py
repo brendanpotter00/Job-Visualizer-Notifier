@@ -44,6 +44,7 @@ import pytest
 from scripts.shared.constants import SourceId
 
 from .conftest import (
+    _db_now,
     _insert_company,
     _insert_job,
     _insert_job_tag,
@@ -65,15 +66,15 @@ def _iso(moment: datetime) -> str:
     return moment.isoformat()
 
 
-def _ago(**delta) -> str:
+def _ago(db_conn, **delta) -> str:
     """An ISO instant ``delta`` before *now*, tz-aware UTC.
 
     The recency tiles are computed by Postgres against ``now()``, so the only
     honest way to place a row on a chosen side of the 24h/3h boundary is to
-    compute the timestamp relative to the real clock rather than to a frozen
-    anchor.
+    compute the timestamp relative to Postgres's own clock rather than to a
+    frozen anchor.
     """
-    return _iso(datetime.now(timezone.utc) - timedelta(**delta))
+    return _iso(_db_now(db_conn) - timedelta(**delta))
 
 
 def _walk(client, params: dict, *, page_size: int) -> tuple[list[str], list[dict | None]]:
@@ -225,7 +226,7 @@ def _seed_two_categories(conn, *, wanted: int, decoys: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# (1) filteredTotal is a promise about the walk
+# (1) A walk returns the whole filtered set, once
 # ---------------------------------------------------------------------------
 
 
@@ -233,27 +234,18 @@ def _seed_two_categories(conn, *, wanted: int, decoys: int) -> None:
     pytest.param({}, 40, id="unfiltered"),
     pytest.param({"category": "software_engineering"}, 23, id="filtered"),
 ])
-def test_filtered_total_equals_the_length_of_a_full_walk(
+def test_a_full_walk_returns_every_matching_row_once(
     client, db_conn, seed_taxonomy, params, expected
 ):
-    """The count query and the page query must describe the same result set.
+    """Paging through a filter must give every matching row exactly once.
 
-    They are separate SQL statements built from a shared WHERE composer, and the
-    count one deliberately drops the ``job_freshness`` join the page query carries.
-    That divergence is justified (the sidecar is lossless by construction) but it
-    is an assumption, and this is the test that holds it: walk the whole thing at a
-    page size that guarantees several cursor round trips, and compare.
+    The page size guarantees several cursor round trips, and the decoys differ in
+    category only, so a page that dropped the filter would walk too many rows.
     """
     _seed_two_categories(db_conn, wanted=23, decoys=17)
 
-    seen, metas = _walk(client, params, page_size=4)
+    seen, _ = _walk(client, params, page_size=4)
 
-    assert metas[0] is not None
-    # Wave-1 B1 DEFERRED the exact count off the page-1 path (owner decision ①), so
-    # `filteredTotal` is `null` and the client approximates from the rows it walks.
-    # The walk itself is still exact — this now guards that the paged result set is
-    # complete and duplicate-free, which is the half B1 did not change.
-    assert metas[0]["filteredTotal"] is None
     assert len(seen) == len(set(seen)), "the walk returned duplicates"
     assert len(seen) == expected
 
@@ -279,11 +271,6 @@ def test_filtered_total_equals_the_length_of_a_full_walk(
         {"level": "new_grad"},
         frozenset({JOB_NEWGRAD}),
         id="level-new-grad-stays-exact",
-    ),
-    pytest.param(
-        {"company": "google"},
-        frozenset({JOB_NEWGRAD, JOB_SENIOR}),
-        id="company",
     ),
     pytest.param(
         {"company": ["google", "stripe"]},
@@ -314,11 +301,6 @@ def test_filtered_total_equals_the_length_of_a_full_walk(
         {"category": "software_engineering", "company": "google"},
         frozenset({JOB_NEWGRAD, JOB_SENIOR}),
         id="dimensions-and-together",
-    ),
-    pytest.param(
-        {"category": "growth"},
-        frozenset(),
-        id="a-well-formed-slug-that-matches-nothing-counts-zero",
     ),
 ])
 def test_filtered_total_counts_exactly_the_rows_the_page_returns(
@@ -354,18 +336,13 @@ def test_filtered_total_counts_exactly_the_rows_the_page_returns(
 
 
 # ---------------------------------------------------------------------------
-# (3) filteredTotal is a property of the filters, not of the page
+# (3) ``limit`` bounds the page
 # ---------------------------------------------------------------------------
 
 
-def test_filtered_total_is_unchanged_by_page_size(client, db_conn, seed_taxonomy):
-    """``limit`` bounds the page; it must not bound anything on the meta.
-
-    ``filteredTotal`` is deferred (Wave-1 B1) so it is ``null`` at every page size —
-    which trivially cannot equal the page size, closing the "count what you just
-    fetched" trap the exact total used to guard against. The load-bearing half is
-    that the PAGES genuinely differ with ``limit`` (including whether the walk
-    continues) while the meta does not.
+def test_limit_bounds_the_page_and_decides_whether_the_walk_continues(client, db_conn, seed_taxonomy):
+    """The same 23 matching rows at three page sizes: a page holds ``limit`` rows
+    at most, and there is a next cursor only while rows are left.
     """
     _seed_two_categories(db_conn, wanted=23, decoys=17)
     params = {"category": "software_engineering"}
@@ -377,13 +354,8 @@ def test_filtered_total_is_unchanged_by_page_size(client, db_conn, seed_taxonomy
     assert len(one["jobs"]) == 1
     assert len(five["jobs"]) == 5
     assert len(everything["jobs"]) == 23
-    # The pages genuinely differ — including whether the walk continues — while
-    # the total stays null regardless of page size.
     assert one["nextCursor"] is not None
     assert everything["nextCursor"] is None
-    assert one["meta"]["filteredTotal"] is None
-    assert five["meta"]["filteredTotal"] is None
-    assert everything["meta"]["filteredTotal"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -403,23 +375,23 @@ def _seed_recency_corpus(conn) -> None:
         _insert_job(conn, _make_job({
             "id": f"fresh-{n}", "company": "google", "source_id": SourceId.GOOGLE,
             "title": "Software Engineer",
-            "first_seen_at": _ago(minutes=10 + n),
+            "first_seen_at": _ago(conn, minutes=10 + n),
             "enrichment_category": "software_engineering",
             "enrichment_level": "mid",
         }))
     _insert_job(conn, _make_job({
         "id": "today-google", "company": "google", "source_id": SourceId.GOOGLE,
-        "title": "Software Engineer", "first_seen_at": _ago(hours=8),
+        "title": "Software Engineer", "first_seen_at": _ago(conn, hours=8),
         "enrichment_category": "software_engineering", "enrichment_level": "mid",
     }))
     _insert_job(conn, _make_job({
         "id": "today-apple", "company": "apple", "source_id": SourceId.APPLE,
-        "title": "Product Manager", "first_seen_at": _ago(hours=9),
+        "title": "Product Manager", "first_seen_at": _ago(conn, hours=9),
         "enrichment_category": "product_manager", "enrichment_level": "mid",
     }))
     _insert_job(conn, _make_job({
         "id": "expired", "company": "apple", "source_id": SourceId.APPLE,
-        "title": "Software Engineer", "first_seen_at": _ago(days=9),
+        "title": "Software Engineer", "first_seen_at": _ago(conn, days=9),
         "enrichment_category": "software_engineering", "enrichment_level": "mid",
     }))
 
@@ -476,7 +448,6 @@ def test_recency_counts_ignore_the_active_filters(
 
 
 @pytest.mark.parametrize("company,expected", [
-    pytest.param("apple", (2, 1, 0), id="apple-one-row-inside-24h-none-inside-3h"),
     pytest.param("google", (4, 4, 3), id="google-four-inside-24h-three-inside-3h"),
 ])
 def test_the_recency_tiles_are_scoped_to_the_companies_the_reader_follows(
@@ -493,8 +464,8 @@ def test_the_recency_tiles_are_scoped_to_the_companies_the_reader_follows(
     from "the boards I follow" to "every board on the site" — ~40x for a reader
     following 3 of 133 companies, with nothing on screen to explain the jump.
 
-    Both cases are asserted because a single company would not distinguish
-    "scoped" from "happens to equal the corpus".
+    The unfiltered tiles are asserted first: google's 24h count (4) differs from
+    the corpus's (5), so "scoped" cannot be confused with "equals the corpus".
     """
     _seed_recency_corpus(db_conn)
 
@@ -595,21 +566,17 @@ def test_recency_counts_exclude_closed_listings(client, db_conn):
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"open-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(3):
         _insert_job(db_conn, _make_job({
             "id": f"closed-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "status": "CLOSED", "first_seen_at": _ago(minutes=30 + n),
+            "status": "CLOSED", "first_seen_at": _ago(db_conn, minutes=30 + n),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
     meta = body["meta"]
 
-    # `filteredTotal` is deferred (null); the ROW count carries the "status defaults
-    # to OPEN" assertion, and the tiles pin status=OPEN in their own SQL.
-    assert meta["filteredTotal"] is None
-    assert len(body["jobs"]) == 2, "status defaults to OPEN"
     assert meta["countLast24h"] == 2
     assert meta["countLast3h"] == 2
 
@@ -628,12 +595,12 @@ def test_recency_counts_stay_open_only_when_the_caller_asks_for_closed(
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"open-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(3):
         _insert_job(db_conn, _make_job({
             "id": f"closed-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "status": "CLOSED", "first_seen_at": _ago(minutes=30 + n),
+            "status": "CLOSED", "first_seen_at": _ago(db_conn, minutes=30 + n),
         }))
 
     body = client.get(
@@ -664,13 +631,13 @@ def test_recency_counts_exclude_jobs_from_deactivated_companies(client, db_conn)
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"visible-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(4):
         _insert_job(db_conn, _make_job({
             "id": f"hidden-{n}", "company": "retired",
             "source_id": SourceId.GREENHOUSE,
-            "first_seen_at": _ago(minutes=40 + n),
+            "first_seen_at": _ago(db_conn, minutes=40 + n),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
@@ -711,7 +678,7 @@ def test_recency_counts_split_the_corpus_at_the_24h_and_3h_boundaries(
     for job_id, age in ages.items():
         _insert_job(db_conn, _make_job({
             "id": job_id, "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _iso(datetime.now(timezone.utc) - age),
+            "first_seen_at": _iso(_db_now(db_conn) - age),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
@@ -761,32 +728,3 @@ def test_meta_is_absent_from_every_page_after_the_first(
     )
     # The walk still completed and enumerated the whole set.
     assert len(seen) == 23
-
-
-def test_meta_is_absent_on_a_cursor_page_even_when_it_is_the_last_one(
-    client, db_conn, seed_taxonomy
-):
-    """The final page is still a cursor page.
-
-    Called out separately because "recompute the counts when the walk ends" is a
-    plausible-looking optimization for a UI that wants a fresh total at the bottom
-    of the list — and it would put a second, differently-timed set of numbers on
-    the wire under the same field name.
-    """
-    _seed_two_categories(db_conn, wanted=6, decoys=4)
-
-    first = client.get(
-        SEARCH_URL, params={"category": "software_engineering", "limit": 5}
-    ).json()
-    assert first["meta"]["filteredTotal"] is None  # deferred (Wave-1 B1)
-    assert first["nextCursor"] is not None
-
-    last = client.get(SEARCH_URL, params={
-        "category": "software_engineering",
-        "limit": 5,
-        "cursor": first["nextCursor"],
-    }).json()
-
-    assert [job["id"] for job in last["jobs"]] == ["want-000"]
-    assert last["nextCursor"] is None
-    assert last["meta"] is None

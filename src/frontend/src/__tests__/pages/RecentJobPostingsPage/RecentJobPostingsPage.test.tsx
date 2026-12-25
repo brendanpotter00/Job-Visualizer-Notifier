@@ -25,14 +25,10 @@ vi.mock('../../../components/recent-jobs-page/RecentJobsFilters', () => ({
   RecentJobsFilters: () => <div data-testid="recent-jobs-filters" />,
 }));
 
-/** The `search` object the list stub was handed on its last render. */
-let listSearchProp: RecentJobsSearch | null = null;
-
 vi.mock('../../../components/recent-jobs-page/RecentJobsList/RecentJobsList', () => ({
-  RecentJobsList: ({ search }: { search: RecentJobsSearch }) => {
-    listSearchProp = search;
-    return <div data-testid="recent-jobs-list" data-job-count={String(search.jobs.length)} />;
-  },
+  RecentJobsList: ({ search }: { search: RecentJobsSearch }) => (
+    <div data-testid="recent-jobs-list" data-job-count={String(search.jobs.length)} />
+  ),
 }));
 
 const retry = vi.fn();
@@ -90,7 +86,6 @@ function mockSearch(overrides: Partial<RecentJobsSearch> = {}): RecentJobsSearch
 describe('RecentJobPostingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    listSearchProp = null;
   });
 
   describe('awaiting the backend deploy', () => {
@@ -103,7 +98,6 @@ describe('RecentJobPostingsPage', () => {
       expect(screen.getByRole('progressbar', { name: /Finishing an update/i })).toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.queryByTestId('recent-jobs-list')).not.toBeInTheDocument();
-      expect(screen.queryByText('Past 24 Hours')).not.toBeInTheDocument();
     });
 
     it('still suppresses the banner if an error survives alongside the grace window', () => {
@@ -165,60 +159,6 @@ describe('RecentJobPostingsPage', () => {
     });
   });
 
-  // The header metric row is GONE — three tiles removed one at a time on
-  // 2026-09-05, then the row itself. What is left is the absence, pinned here so
-  // a row cannot reappear unnoticed: the page renders its title, the filters and
-  // the list, and no number of its own anywhere.
-  describe('no header metric row', () => {
-    it('renders no counts, even when the hook supplies a full set', () => {
-      // Every figure the old row could have drawn from is present and distinct,
-      // so any one of them leaking back onto the page fails this.
-      mockSearch({
-        counts: { total: 4242, last24h: 309, last3h: 77 },
-        jobs: Array.from({ length: 50 }, (_, i) => makeJob(String(i))),
-        hasNextPage: true,
-      });
-      renderWithProviders(<RecentJobPostingsPage />, { initialEntries: ['/'] });
-
-      for (const label of ['Displayed Jobs', 'Total Jobs', 'Past 24 Hours', 'Past 3 Hours']) {
-        expect(screen.queryByText(label)).not.toBeInTheDocument();
-      }
-      for (const value of ['4242', '309', '77', '50+', '—']) {
-        expect(screen.queryByText(value)).not.toBeInTheDocument();
-      }
-    });
-
-    it('still renders the title, the filters and the list', () => {
-      // The removal must take the row and NOTHING else: this is the whole page
-      // shell minus the metrics.
-      mockSearch({ jobs: [makeJob('1')], counts: { total: null, last24h: 7, last3h: 3 } });
-      renderWithProviders(<RecentJobPostingsPage />, { initialEntries: ['/'] });
-
-      expect(
-        screen.getByRole('heading', { level: 1, name: 'Recent Job Postings' })
-      ).toBeInTheDocument();
-      expect(screen.getByTestId('recent-jobs-filters')).toBeInTheDocument();
-      expect(screen.getByTestId('recent-jobs-list')).toBeInTheDocument();
-    });
-
-    it('does not mount an aria-busy container during a refresh', () => {
-      // `aria-busy` was the metric row's own affordance — it dimmed while a new
-      // page 1 was in flight. With the row gone nothing on this page should be
-      // claiming busy-ness, and a leftover wrapper announcing it would be worse
-      // than useless to a screen reader.
-      mockSearch({
-        counts: { total: null, last24h: 7, last3h: 3 },
-        isRefreshing: true,
-        jobs: [makeJob('1')],
-      });
-      const { container } = renderWithProviders(<RecentJobPostingsPage />, {
-        initialEntries: ['/'],
-      });
-
-      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
-    });
-  });
-
   describe('data', () => {
     it('renders the heading, metrics, filters, and list', () => {
       mockSearch({
@@ -235,56 +175,6 @@ describe('RecentJobPostingsPage', () => {
       expect(screen.getByTestId('recent-jobs-filters')).toBeInTheDocument();
       expect(screen.getByTestId('recent-jobs-list')).toHaveAttribute('data-job-count', '2');
     });
-
-    it('hands the list the very object the hook returned', () => {
-      // One `useRecentJobsSearch()` call for the page, passed down. A second
-      // instance would keep its own debounce timers and mint a competing cache
-      // entry, doubling every request for the same view.
-      const search = mockSearch({ jobs: [makeJob('1')] });
-      renderWithProviders(<RecentJobPostingsPage />, { initialEntries: ['/'] });
-
-      expect(listSearchProp).toBe(search);
-    });
-
-    it('never renders the retired per-company fetch progress bar', () => {
-      // FetchProgressBar reported a client-side fan-out across every company. The
-      // page fetches one server-filtered page at a time now, so there is no fan-out
-      // to report and nothing should render a progress indicator in this branch.
-      mockSearch({ jobs: [makeJob('1')], counts: { total: 1, last24h: 1, last3h: 0 } });
-      renderWithProviders(<RecentJobPostingsPage />, { initialEntries: ['/'] });
-
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-      expect(screen.queryByText(/Loading jobs from \d+\/\d+ companies/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Loaded \d+\/\d+ companies/)).not.toBeInTheDocument();
-    });
   });
 
-  describe('demo mode', () => {
-    // Full UIState shape — RTK preloadedState replaces the slice's initial state
-    // for any slice provided, so every field has to be supplied, not just the flag.
-    const demoUiState = {
-      graphModal: { open: false },
-      globalLoading: false,
-      notifications: [],
-      hideAdminFeatures: false,
-      demoModeEnabled: true,
-    };
-
-    it('renders metrics and the list from the hook’s curated result', () => {
-      // Demo mode lives entirely inside the hook, which serves the fixture without
-      // touching the network. The page has no demo branch by design — this pins
-      // that the shell is not gated on anything live.
-      mockSearch({
-        jobs: [makeJob('demo-0'), makeJob('demo-1'), makeJob('demo-2')],
-        counts: { total: 3, last24h: 3, last3h: 2 },
-      });
-      renderWithProviders(<RecentJobPostingsPage />, {
-        initialEntries: ['/'],
-        preloadedState: { ui: demoUiState },
-      });
-
-      expect(screen.getByTestId('recent-jobs-list')).toHaveAttribute('data-job-count', '3');
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-  });
 });

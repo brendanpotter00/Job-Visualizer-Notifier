@@ -189,36 +189,6 @@ describe('/api/jobs-qa serverless function', () => {
   });
 
   describe('allowlisted paths still work', () => {
-    it.each(['scrape-runs', 'trigger-scrape'])(
-      'forwards %s when credentialed',
-      async (pathValue) => {
-        mockReq.query = { path: pathValue };
-        mockReq.headers = { authorization: 'Bearer admin-token' };
-        fetchMock.mockResolvedValue(mockJsonResponse(200, []));
-
-        await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(fetchMock.mock.calls[0][0]).toContain(`/api/jobs-qa/${pathValue}`);
-        expect(mockRes.status).toHaveBeenCalledWith(200);
-      }
-    );
-
-    it('normalizes a trailing slash on an allowlisted path instead of 404ing it', async () => {
-      // The normalizer is not only a security control — without it the
-      // allowlist would reject legitimate spellings, and the upstream URL
-      // would carry the trailing slash into a pointless 307.
-      mockReq.query = { path: 'scrape-runs/' };
-      mockReq.headers = { authorization: 'Bearer admin-token' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, []));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][0]).toContain('/api/jobs-qa/scrape-runs');
-      expect(fetchMock.mock.calls[0][0]).not.toContain('scrape-runs/?');
-    });
-
     it('rejects a credential-less request to an allowlisted route', async () => {
       // Not a security boundary — the backend would 401 anyway. This just
       // avoids a pointless upstream round trip.

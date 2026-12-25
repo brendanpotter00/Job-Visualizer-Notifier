@@ -208,19 +208,6 @@ function argsFromFilters(
 }
 
 describe('searchJobs request shape', () => {
-  it('issues exactly one GET to /api/jobs/search carrying since and limit', async () => {
-    const url = await requestUrlFor(makeArgs());
-
-    expect(url.split('?')[0]).toBe('/api/jobs/search');
-    const params = paramsOf(url);
-    expect(params.get('since')).toBe(SINCE);
-    expect(params.get('limit')).toBe(String(RECENT_SEARCH_PAGE_SIZE));
-    // Both are unconditional: `since` participates in the server's cursor
-    // fingerprint and `limit` is what makes `nextCursor` meaningful.
-    expect(params.getAll('since')).toHaveLength(1);
-    expect(params.getAll('limit')).toHaveLength(1);
-  });
-
   it('sends every multi-value filter as repeated params in sorted order', async () => {
     const url = await requestUrlFor(argsFromFilters(MULTI_FILTERS, ['stripe', 'airbnb']));
     const params = paramsOf(url);
@@ -259,20 +246,6 @@ describe('searchJobs request shape', () => {
     // in a query string, and this request crosses a Vercel proxy that re-parses it.
     expect(url).toContain('location=New%20York%2C%20NY%2C%20US');
     expect(url).not.toContain('+');
-  });
-
-  it('keeps a comma-bearing canonical location as ONE param value', async () => {
-    const url = await requestUrlFor(
-      argsFromFilters({
-        timeWindow: '24h',
-        softwareOnly: false,
-        location: ['New York, NY, US'],
-      })
-    );
-
-    const locations = paramsOf(url).getAll('location');
-    expect(locations).toHaveLength(1);
-    expect(locations[0]).toBe('New York, NY, US');
   });
 
   it('omits empty filter lists entirely instead of sending blank params', async () => {

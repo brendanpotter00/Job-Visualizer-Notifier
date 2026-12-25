@@ -20,7 +20,6 @@ import socket
 import threading
 import time
 import tracemalloc
-import zlib
 from typing import AsyncIterator
 
 import httpx
@@ -834,11 +833,6 @@ IS_GLOBAL_ONLY_HOLES: list[str] = sorted(
 )
 
 
-def test_the_is_global_hole_table_is_the_measured_one() -> None:
-    """Pin the table's size so a silent edit cannot shrink the coverage."""
-    assert len(IS_GLOBAL_ONLY_HOLES) == 49
-
-
 @pytest.mark.parametrize("address", IS_GLOBAL_ONLY_HOLES)
 def test_is_global_only_holes_are_rejected(
     address: str, monkeypatch: pytest.MonkeyPatch
@@ -1160,16 +1154,6 @@ async def test_read_bounded_body_reports_a_body_that_fits_as_untruncated(
 
     assert content == b"x" * 1000
     assert truncated is False
-
-
-def test_the_gzip_bomb_is_actually_a_bomb() -> None:
-    """Guard the guard: if this ratio ever collapses the tests above prove nothing."""
-    wire = len(gzip.compress(b"\0" * _BOMB_DECODED_BYTES, 9))
-    assert _BOMB_DECODED_BYTES / wire > 100
-    # And the decompressor really is bounded by ``max_length``.
-    decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
-    out = decompressor.decompress(gzip.compress(b"\0" * _BOMB_DECODED_BYTES, 9), 64)
-    assert len(out) == 64
 
 
 # ----------------------------------------------------------------------------

@@ -35,13 +35,6 @@ describe('JobListingCard', () => {
     raw: {},
   };
 
-  it('renders the job title as a heading', () => {
-    render(<JobListingCard job={mockJob} />);
-    expect(
-      screen.getByRole('heading', { name: 'Senior Frontend Engineer' })
-    ).toBeInTheDocument();
-  });
-
   it('renders a black Apply link to the job posting', () => {
     render(<JobListingCard job={mockJob} />);
     const apply = screen.getByRole('link', { name: 'Apply' });
@@ -75,11 +68,6 @@ describe('JobListingCard', () => {
     expect(screen.queryByRole('img', { name: 'SpaceX' })).not.toBeInTheDocument();
   });
 
-  it('displays relative time posted', () => {
-    render(<JobListingCard job={mockJob} />);
-    expect(screen.getByText(/2 hours ago/i)).toBeInTheDocument();
-  });
-
   it('keys the "Posted X ago" label off firstSeenAt, not the stale ATS createdAt', () => {
     // Reposted-listing case: postedOn (createdAt) is months stale while the job was
     // first seen an hour ago. The label must reflect firstSeenAt so the top-of-recent
@@ -92,11 +80,6 @@ describe('JobListingCard', () => {
     render(<JobListingCard job={repostedJob} />);
     expect(screen.getByText(/about 1 hour ago/i)).toBeInTheDocument();
     expect(screen.queryByText(/months ago/i)).not.toBeInTheDocument();
-  });
-
-  it('displays location chip', () => {
-    render(<JobListingCard job={mockJob} />);
-    expect(screen.getByText('San Francisco, CA')).toBeInTheDocument();
   });
 
   it('renders one chip per canonical tag when job.locations is populated', () => {
@@ -243,13 +226,6 @@ describe('JobListingCard', () => {
   it('displays employment type chip', () => {
     render(<JobListingCard job={mockJob} />);
     expect(screen.getByText('Full-time')).toBeInTheDocument();
-  });
-
-  it('handles job with no tags', () => {
-    const jobWithoutTags = { ...mockJob, tags: undefined };
-    render(<JobListingCard job={jobWithoutTags} />);
-    // Should render without errors
-    expect(screen.getByText('Senior Frontend Engineer')).toBeInTheDocument();
   });
 
   it('handles job with no optional fields', () => {

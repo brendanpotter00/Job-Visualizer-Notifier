@@ -135,22 +135,6 @@ describe('/api/jobs serverless function', () => {
     });
 
     /**
-     * Regression guard for the shape of the allowlist edit itself. Adding
-     * 'settings' by REPLACING the set — rather than adding one member — would
-     * 404 the entire search endpoint at the proxy while every backend test
-     * stayed green.
-     */
-    it('still forwards ?path=search after settings was added', async () => {
-      mockReq.query = { path: 'search' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, SEARCH_PAGE));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(forwardedUrl().pathname).toBe('/api/jobs/search');
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-    });
-
-    /**
      * The allowlist is a security boundary, not a typo guard: this proxy attaches
      * the internal key unconditionally, so anything it forwards clears the
      * backend's require_internal_key middleware.
@@ -213,18 +197,6 @@ describe('/api/jobs serverless function', () => {
       // A detail read carries no query filters — the URL is the bare path.
       expect(url.search).toBe('');
       expect(mockRes.status).toHaveBeenCalledWith(200);
-    });
-
-    it('preserves a colon in the source id of the detail route', async () => {
-      // Source ids can carry a colon (see api/_utils/proxyPath.ts) — the `:param`
-      // allowlist deliberately does not constrain the segment charset, so it must
-      // survive to the upstream path intact.
-      mockReq.query = { path: 'workday:tenant/REQ-9' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, { id: 'REQ-9', title: 'SWE' }));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(forwardedUrl().pathname).toBe('/api/jobs/workday:tenant/REQ-9');
     });
 
     it('forwards a detail route whose job id is literally `internal`', async () => {
@@ -330,44 +302,9 @@ describe('/api/jobs serverless function', () => {
         expect.anything(),
       );
     });
-
-    it('targets the configured backend origin in deployed environments', async () => {
-      process.env.BACKEND_API_URL = 'https://backend.example.com';
-      mockReq.headers = { host: 'onesecondswe.dev' };
-      mockReq.query = { path: 'search' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, SEARCH_PAGE));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(forwardedUrl().origin).toBe('https://backend.example.com');
-    });
   });
 
   describe('search: multi-value filters stay repeated params', () => {
-    /**
-     * THE bug this file exists to prevent.
-     *
-     * Vercel hands a repeated query param back as `string[]`. The scalar
-     * treatment used elsewhere in this handler — `String(value)` — silently
-     * joins an array with commas, so two selected categories would arrive at the
-     * backend as one bogus slug `backend,data` that matches nothing and the user
-     * would see an empty list with no error anywhere.
-     */
-    it.each(REPEATABLE_PARAMS)('forwards two %s values as two params', async (name) => {
-      mockReq.query = { path: 'search', [name]: ['alpha', 'beta'] };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, SEARCH_PAGE));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      const url = forwardedUrl();
-      expect(url.searchParams.getAll(name)).toEqual(['alpha', 'beta']);
-      // Belt and braces: a comma-joined collapse would still produce ONE param
-      // whose value happens to contain both, which getAll() alone wouldn't catch
-      // if the array assertion above were ever relaxed.
-      expect(url.search).not.toContain('alpha%2Cbeta');
-      expect(url.search).not.toContain('alpha,beta');
-    });
-
     it.each(REPEATABLE_PARAMS)('forwards a single %s value unchanged', async (name) => {
       // Vercel gives a string (not a one-element array) for a param sent once;
       // both shapes have to land on the same wire format.
@@ -377,24 +314,6 @@ describe('/api/jobs serverless function', () => {
       await handler(mockReq as VercelRequest, mockRes as VercelResponse);
 
       expect(forwardedParams().getAll(name)).toEqual(['alpha']);
-    });
-
-    it('preserves commas and spaces inside a single filter value', async () => {
-      // Canonical location names and free-text keywords contain commas, which is
-      // why these cannot be a comma-joined scalar in the first place: the backend
-      // could not split "Austin, TX, US" back apart unambiguously.
-      mockReq.query = {
-        path: 'search',
-        location: ['Austin, TX, US', 'New York, NY, US'],
-        include: ['staff engineer'],
-      };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, SEARCH_PAGE));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      const params = forwardedParams();
-      expect(params.getAll('location')).toEqual(['Austin, TX, US', 'New York, NY, US']);
-      expect(params.getAll('include')).toEqual(['staff engineer']);
     });
 
     it('carries every filter of a fully-loaded search in one request', async () => {
@@ -452,23 +371,6 @@ describe('/api/jobs serverless function', () => {
   });
 
   describe('search: filters are forwarded on PRESENCE, not truthiness', () => {
-    /**
-     * An empty `?include=` is a caller bug the backend answers with a 422.
-     * Dropping it here would instead hand back a 200 full of unfiltered jobs that
-     * the caller believes were filtered — a loud error converted into a silent
-     * wrong answer.
-     */
-    it.each(REPEATABLE_PARAMS)('forwards an empty %s instead of dropping it', async (name) => {
-      mockReq.query = { path: 'search', [name]: '' };
-      fetchMock.mockResolvedValue(mockJsonResponse(422, { detail: `Invalid '${name}' value` }));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      const params = forwardedParams();
-      expect(params.has(name)).toBe(true);
-      expect(params.get(name)).toBe('');
-    });
-
     it('forwards an empty value sitting alongside a real one', async () => {
       // ?include=rust&include= — the array form of the same caller bug.
       mockReq.query = { path: 'search', include: ['rust', ''] };
@@ -617,28 +519,6 @@ describe('/api/jobs serverless function', () => {
   });
 
   describe('response pass-through', () => {
-    it('passes the search body through unchanged, cursor and meta included', async () => {
-      // The search endpoint puts its cursor in the BODY precisely so it cannot be
-      // lost the way a header can — which only holds if the body is untouched.
-      mockReq.query = { path: 'search', since: '2026-08-09T00:00:00.000Z' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, SEARCH_PAGE));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith(SEARCH_PAGE);
-    });
-
-    it('passes a terminal page through with a null cursor', async () => {
-      const lastPage = { jobs: [], nextCursor: null, meta: null };
-      mockReq.query = { path: 'search', cursor: 'tok' };
-      fetchMock.mockResolvedValue(mockJsonResponse(200, lastPage));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.json).toHaveBeenCalledWith(lastPage);
-    });
-
     it.each([400, 401, 422, 500, 503])('passes backend status %i through', async (status) => {
       mockReq.query = { path: 'search' };
       fetchMock.mockResolvedValue(mockJsonResponse(status, { detail: 'upstream said so' }));

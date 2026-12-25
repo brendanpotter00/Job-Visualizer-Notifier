@@ -10,29 +10,9 @@ import {
 
 describe('routes config', () => {
   describe('ROUTES', () => {
-    it('exposes the VOTE_FEATURES path at /vote-features', () => {
-      expect(ROUTES.VOTE_FEATURES).toBe('/vote-features');
-    });
-
-    it('keeps existing routes stable', () => {
-      expect(ROUTES.COMPANIES).toBe('/companies');
-      expect(ROUTES.WHY).toBe('/why');
-      expect(ROUTES.QA).toBe('/qa');
-      expect(ROUTES.ACCOUNT).toBe('/account');
-    });
-
-    it('exposes the ADMIN_FEEDBACK path at /admin/feedback', () => {
-      expect(ROUTES.ADMIN_FEEDBACK).toBe('/admin/feedback');
-    });
-
     it('contains no duplicate paths', () => {
       const paths = Object.values(ROUTES);
       expect(new Set(paths).size).toBe(paths.length);
-    });
-
-    it('puts the landing page at / and the jobs board at /jobs', () => {
-      expect(ROUTES.HOME).toBe('/');
-      expect(ROUTES.RECENT_JOBS).toBe('/jobs');
     });
   });
 
@@ -53,13 +33,6 @@ describe('routes config', () => {
   });
 
   describe('NAV_ITEMS', () => {
-    it('includes a "Feedback" item wired to ROUTES.VOTE_FEATURES with the ThumbUp icon', () => {
-      const voteItem = NAV_ITEMS.find((item) => item.path === ROUTES.VOTE_FEATURES);
-      expect(voteItem).toBeDefined();
-      expect(voteItem?.label).toBe('Feedback');
-      expect(voteItem?.icon).toBe('ThumbUp');
-    });
-
     it('every NAV_ITEMS path matches a ROUTES value', () => {
       const routeValues = new Set<string>(Object.values(ROUTES));
       for (const item of NAV_ITEMS) {

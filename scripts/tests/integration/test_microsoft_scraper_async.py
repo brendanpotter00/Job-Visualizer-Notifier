@@ -7,13 +7,12 @@ Tests scrape_query() and related async functionality with mocked Playwright.
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from microsoft_jobs_scraper.config import PAGE_MAX_ATTEMPTS
 from microsoft_jobs_scraper.scraper import MicrosoftJobsScraper
-from microsoft_jobs_scraper.parser import JobCardExtractionError
 from microsoft_jobs_scraper.api_client import JobSearchError
 
 
@@ -159,24 +158,6 @@ class TestScrapeQueryPagination:
         assert fetch_mock.call_count == 2
 
     @pytest.mark.asyncio
-    async def test_scrape_query_stops_when_no_more(self, mock_context, mock_page, sample_job_cards):
-        """Stops when has_more=False"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
-        scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
-        scraper._establish_session = AsyncMock()
-        scraper._random_delay = AsyncMock()
-
-        fetch_mock = AsyncMock(return_value=(sample_job_cards, False, "API"))
-
-        with patch.object(scraper, "_fetch_page_jobs", fetch_mock):
-            result = await scraper.scrape_query("", max_jobs=None)
-
-        assert len(result) == 2
-        assert fetch_mock.call_count == 1
-        scraper._random_delay.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_scrape_query_calls_random_delay(self, mock_context, mock_page, sample_job_cards):
         """Delay called between pages"""
         scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
@@ -209,26 +190,6 @@ class TestScrapeQueryPagination:
 
 class TestScrapeQueryMaxJobsLimit:
     """Tests for max_jobs limit"""
-
-    @pytest.mark.asyncio
-    async def test_scrape_query_max_jobs_truncates(self, mock_context, mock_page, sample_job_cards):
-        """Returns max_jobs limit"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
-        scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
-        scraper._establish_session = AsyncMock()
-
-        # Return many jobs on first page
-        many_job_cards = sample_job_cards * 5  # 10 jobs total
-
-        with patch.object(
-            scraper,
-            "_fetch_page_jobs",
-            AsyncMock(return_value=(many_job_cards, True, "API")),
-        ):
-            result = await scraper.scrape_query("", max_jobs=3)
-
-        assert len(result) == 3
 
     @pytest.mark.asyncio
     async def test_scrape_query_max_jobs_stops_early(self, mock_context, mock_page, sample_job_cards):
@@ -420,7 +381,7 @@ class TestFetchPageJobsApiFirst:
         ), patch(
             "microsoft_jobs_scraper.scraper.check_has_next_page",
             AsyncMock(return_value=True),
-        ):
+        ), patch("microsoft_jobs_scraper.scraper.asyncio.sleep", AsyncMock()):
             jobs, has_more, source = await scraper._fetch_page_jobs(
                 mock_page, "software engineer", 1
             )

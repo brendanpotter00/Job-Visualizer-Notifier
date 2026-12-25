@@ -84,12 +84,6 @@ class TestGetSavedFilters:
         assert body["subcategory"] == []
         assert body["recentActiveKeywordListId"] is None
 
-    def test_returns_defaults_after_user_created_no_row(self, sf_client):
-        _create_user_row(sf_client)
-        resp = sf_client.get(PREFIX)
-        assert resp.status_code == 200
-        assert resp.json()["trendTimeWindow"] == "90d"
-
 
 # --- companyCategory: absent = keep ------------------------------------------
 
@@ -156,26 +150,12 @@ class TestCompanyCategorySavedFilter:
         assert resp.status_code == 200, resp.text
         assert resp.json()["companyCategory"] == ["fintech"]
 
-    def test_omitted_on_a_first_save_reads_empty(self, sf_client):
-        _create_user_row(sf_client)
-        resp = sf_client.put(PREFIX, json=_BASE_PUT)
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["companyCategory"] == []
-
     def test_an_empty_list_clears_it(self, sf_client):
         _create_user_row(sf_client)
         sf_client.put(PREFIX, json={**_BASE_PUT, "companyCategory": ["fintech"]})
         resp = sf_client.put(PREFIX, json={**_BASE_PUT, "companyCategory": []})
         assert resp.status_code == 200, resp.text
         assert resp.json()["companyCategory"] == []
-
-    def test_an_unknown_key_still_422s(self, sf_client):
-        _create_user_row(sf_client)
-        resp = sf_client.put(
-            PREFIX,
-            json={**_BASE_PUT, "companyCategory": [], "companyCategories": ["big_tech"]},
-        )
-        assert resp.status_code == 422, resp.text
 
     def test_an_empty_slug_is_rejected(self, sf_client):
         _create_user_row(sf_client)

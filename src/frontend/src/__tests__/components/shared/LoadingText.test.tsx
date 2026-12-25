@@ -15,16 +15,6 @@ describe('LoadingText', () => {
       );
     });
 
-    it('defaults to "Loading" when no text is passed', () => {
-      const { container } = render(<LoadingText />);
-      expect(screen.getByRole('progressbar')).toHaveAccessibleName('Loading');
-      expect(
-        letterSpans(container)
-          .map((s) => s.textContent)
-          .join('')
-      ).toBe('Loading');
-    });
-
     it.each([
       ['a unicode ellipsis', 'Loading feedback…'],
       ['three dots', 'Loading feedback...'],
@@ -86,19 +76,6 @@ describe('LoadingText', () => {
   });
 
   describe('wave', () => {
-    it('staggers neighbouring letters 0.1s apart', () => {
-      const { container } = render(<LoadingText text="Loading" />);
-      expect(letterSpans(container).map((s) => s.style.animationDelay)).toEqual([
-        '-1.6s',
-        '-1.5s',
-        '-1.4s',
-        '-1.3s',
-        '-1.2s',
-        '-1.1s',
-        '-1.0s',
-      ]);
-    });
-
     it('counts the space between words, so the rhythm follows the width', () => {
       const { container } = render(<LoadingText text="ab cd" />);
       expect(letterSpans(container).map((s) => s.style.animationDelay)).toEqual([

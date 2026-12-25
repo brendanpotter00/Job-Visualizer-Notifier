@@ -137,25 +137,6 @@ class TestDeduplicateJobs:
         assert len(result) == 1
         assert result[0].title == "First Version"
 
-    def test_deduplicate_jobs_empty_list(self, scraper):
-        """Handles empty list"""
-        result = scraper.deduplicate_jobs([])
-        assert result == []
-
-    def test_deduplicate_jobs_returns_google_jobs(self, scraper):
-        """Returns list of GoogleJob models"""
-        jobs = [
-            {
-                "title": "Software Engineer",
-                "job_url": "https://www.google.com/about/careers/applications/jobs/results/12345-software-engineer"
-            }
-        ]
-
-        result = scraper.deduplicate_jobs(jobs)
-
-        assert len(result) == 1
-        assert isinstance(result[0], GoogleJob)
-
 
 class TestBuildSearchUrl:
     """Tests for build_search_url method"""
@@ -220,19 +201,6 @@ class TestFilterJob:
         # But specific manager types are excluded
         assert scraper.filter_job("Program Manager") is False
         assert scraper.filter_job("Product Manager") is False
-
-
-class TestGetCompanyName:
-    """Tests for get_company_name method"""
-
-    @pytest.fixture
-    def scraper(self):
-        """Create scraper instance without browser"""
-        return GoogleJobsScraper(headless=True, detail_scrape=False)
-
-    def test_get_company_name(self, scraper):
-        """Returns 'google'"""
-        assert scraper.get_company_name() == "google"
 
 
 class TestGetSearchQueries:

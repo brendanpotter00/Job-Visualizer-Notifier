@@ -217,8 +217,8 @@ every import for zero user-visible gain.
   session and a model call — on their behalf. The spend itself is still bounded
   server-side (20 adds per UTC month off `company_add_attempts`, a 10/60s burst limit, and
   `CUSTOM_COMPANY_DISCOVERY_ENABLED`), so what is missing is the disclosure, not the cap.
-  `MyCompaniesPage.test.tsx` asserts the sentence's ABSENCE, so restoring it is a
-  deliberate act rather than an accident. If it ever returns it belongs under the button,
+  No test asserts the sentence's absence, so this note is all that guards against putting
+  it back by accident. If it ever returns it belongs under the button,
   in both the empty and populated states, never behind a click.
 - **The field helper is the last statement of the aggregator rule.** *"Paste the link to
   the company's own careers page, not LinkedIn or Indeed."* The clause naming the

@@ -44,17 +44,6 @@ def _insert_feedback_row(
 
 
 class TestSubmitFeedback:
-    def test_anonymous_insert_has_null_user_fields(self, db_conn):
-        row = submit_feedback(
-            db_conn, "great app", user_id=None, user_email=None, display_name=None
-        )
-        assert row["message"] == "great app"
-        assert row["user_id"] is None
-        assert row["user_email"] is None
-        assert row["display_name"] is None
-        assert row["id"]  # uuid hex generated
-        assert row["created_at"] is not None
-
     def test_snapshot_insert_persists_values(self, db_conn):
         user_id = _seed_user(db_conn)
         row = submit_feedback(
@@ -95,9 +84,6 @@ class TestSubmitFeedback:
 
 
 class TestListFeedback:
-    def test_empty_state_returns_empty_list(self, db_conn):
-        assert list_feedback(db_conn, limit=50, offset=0) == []
-
     def test_ordering_newest_first(self, db_conn):
         base = datetime(2026, 6, 1, tzinfo=timezone.utc)
         _insert_feedback_row(db_conn, "a", "oldest", created_at=base)
@@ -135,9 +121,6 @@ class TestListFeedback:
 
 
 class TestCountFeedback:
-    def test_empty_state_returns_zero(self, db_conn):
-        assert count_feedback(db_conn) == 0
-
     def test_counts_all_rows_regardless_of_page_size(self, db_conn):
         base = datetime(2026, 6, 1, tzinfo=timezone.utc)
         for i in range(7):

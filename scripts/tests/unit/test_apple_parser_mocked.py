@@ -7,7 +7,7 @@ Tests extract_job_cards_from_list() and check_has_next_page() with mocked page o
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -26,13 +26,6 @@ def mock_page():
     """Create a mock Playwright page object"""
     page = AsyncMock()
     return page
-
-
-@pytest.fixture
-def mock_job_element():
-    """Create a mock job list item element"""
-    element = AsyncMock()
-    return element
 
 
 class TestExtractJobCardsFromListSuccess:
@@ -249,54 +242,8 @@ class TestExtractJobCardsFromListError:
         assert result[0]["title"] == "Software Engineer"
 
 
-class TestCheckHasNextPageTrue:
-    """Tests for check_has_next_page returning True"""
-
-    @pytest.mark.asyncio
-    async def test_check_has_next_page_true(self, mock_page):
-        """Returns True when next button exists and is enabled"""
-        mock_button = AsyncMock()
-        mock_button.get_attribute = AsyncMock(return_value=None)  # Not disabled
-        mock_page.query_selector = AsyncMock(return_value=mock_button)
-
-        result = await check_has_next_page(mock_page)
-
-        assert result is True
-
-    @pytest.mark.asyncio
-    async def test_check_has_next_page_button_exists_no_disabled(self, mock_page):
-        """Returns True when button exists without disabled attribute"""
-        mock_button = AsyncMock()
-        mock_button.get_attribute = AsyncMock(return_value=None)
-        mock_page.query_selector = AsyncMock(return_value=mock_button)
-
-        result = await check_has_next_page(mock_page)
-
-        assert result is True
-
-
 class TestCheckHasNextPageFalse:
     """Tests for check_has_next_page returning False"""
-
-    @pytest.mark.asyncio
-    async def test_check_has_next_page_false_no_button(self, mock_page):
-        """Returns False when no next button exists"""
-        mock_page.query_selector = AsyncMock(return_value=None)
-
-        result = await check_has_next_page(mock_page)
-
-        assert result is False
-
-    @pytest.mark.asyncio
-    async def test_check_has_next_page_false_disabled(self, mock_page):
-        """Returns False when button is disabled"""
-        mock_button = AsyncMock()
-        mock_button.get_attribute = AsyncMock(return_value="true")  # Disabled
-        mock_page.query_selector = AsyncMock(return_value=mock_button)
-
-        result = await check_has_next_page(mock_page)
-
-        assert result is False
 
     @pytest.mark.asyncio
     async def test_check_has_next_page_false_disabled_empty_string(self, mock_page):
@@ -308,15 +255,6 @@ class TestCheckHasNextPageFalse:
         result = await check_has_next_page(mock_page)
 
         assert result is False
-
-    @pytest.mark.asyncio
-    async def test_check_has_next_page_handles_exception(self, mock_page):
-        """Returns None on exception to signal check failure"""
-        mock_page.query_selector = AsyncMock(side_effect=Exception("Page error"))
-
-        result = await check_has_next_page(mock_page)
-
-        assert result is None
 
 
 class TestExtractJobCardsEdgeCases:

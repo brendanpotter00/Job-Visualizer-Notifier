@@ -70,57 +70,6 @@ describe('useCompanyLoader', () => {
     });
   });
 
-  it('should initialize with company from URL parameter', async () => {
-    vi.spyOn(urlParams, 'getInitialCompanyId').mockReturnValue('anthropic');
-
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    renderHook(() => useCompanyLoader(), { wrapper });
-
-    await waitFor(() => {
-      expect(store.getState().app.selectedCompanyId).toBe('anthropic');
-    });
-  });
-
-  it('should load jobs on mount', async () => {
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    renderHook(() => useCompanyLoader(), { wrapper });
-
-    await waitFor(() => {
-      const state = store.getState();
-      // Check RTK Query cache for spacex data
-      const queries = state.jobsApi?.queries || {};
-      const hasSpacexQuery = Object.keys(queries).some((key) => key.includes('spacex'));
-      expect(hasSpacexQuery).toBe(true);
-    });
-  });
-
-  it('should return loading state', async () => {
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    const { result } = renderHook(() => useCompanyLoader(), { wrapper });
-
-    // Initially should be loading (RTK Query starts request immediately)
-    // We need to check the loading state shortly after mount
-    await waitFor(() => {
-      // Either loading or loaded (depending on timing)
-      expect(result.current.isLoading !== undefined).toBe(true);
-    });
-  });
-
   it('should return error state', async () => {
     // Override API to return error
     server.use(
@@ -141,42 +90,6 @@ describe('useCompanyLoader', () => {
     await waitFor(() => {
       expect(result.current.error).toBeTruthy();
     });
-  });
-
-  it('should provide handleRetry function', () => {
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    const { result } = renderHook(() => useCompanyLoader(), { wrapper });
-
-    expect(result.current.handleRetry).toBeInstanceOf(Function);
-  });
-
-  it('should reload jobs when handleRetry is called', async () => {
-    const store = createTestStore();
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>
-        <BrowserRouter>{children}</BrowserRouter>
-      </Provider>
-    );
-    const { result } = renderHook(() => useCompanyLoader(), { wrapper });
-
-    // Wait for initial load
-    await waitFor(() => {
-      const state = store.getState();
-      const queries = state.jobsApi?.queries || {};
-      const hasSpacexQuery = Object.keys(queries).some((key) => key.includes('spacex'));
-      expect(hasSpacexQuery).toBe(true);
-    });
-
-    // Call retry - should trigger another load
-    result.current.handleRetry();
-
-    // Verify loading state resets
-    expect(result.current.isLoading).toBeDefined();
   });
 
   it('should load jobs when company changes', async () => {

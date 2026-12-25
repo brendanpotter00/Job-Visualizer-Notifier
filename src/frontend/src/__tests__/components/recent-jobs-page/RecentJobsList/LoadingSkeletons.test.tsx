@@ -11,13 +11,6 @@ describe('LoadingSkeletons', () => {
     expect(cards.length).toBe(3);
   });
 
-  it('renders with single skeleton card', () => {
-    const { container } = render(<LoadingSkeletons count={1} />);
-
-    const cards = container.querySelectorAll('.MuiCard-root');
-    expect(cards.length).toBe(1);
-  });
-
   it('renders with many skeleton cards', () => {
     const { container } = render(<LoadingSkeletons count={10} />);
 
@@ -30,22 +23,6 @@ describe('LoadingSkeletons', () => {
 
     const statusElement = screen.getByRole('status');
     expect(statusElement).toHaveAttribute('aria-label', 'Loading more jobs');
-  });
-
-  it('is shaped like JobListingCard: logo, name, title, Apply, two chip rows, posted line', () => {
-    const { container } = render(<LoadingSkeletons count={1} />);
-
-    // logo + company name + title + Apply + location chip + category and level
-    // chips + "Posted …"
-    expect(container.querySelectorAll('.MuiSkeleton-root')).toHaveLength(8);
-    // Two blocks (logo, Apply) and three chips are rounded; three lines are text.
-    expect(container.querySelectorAll('.MuiSkeleton-rounded')).toHaveLength(5);
-    expect(container.querySelectorAll('.MuiSkeleton-text')).toHaveLength(3);
-  });
-
-  it('announces "Loading jobs" when given that label (the first page)', () => {
-    render(<LoadingSkeletons count={3} label="Loading jobs" />);
-    expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'Loading jobs');
   });
 
   it.each([

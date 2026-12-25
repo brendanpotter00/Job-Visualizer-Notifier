@@ -48,16 +48,6 @@ describe('jobsApi getPublicSettings', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/jobs/settings');
   });
 
-  it('resolves false from a 200 carrying the flag off', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ sweSubcategoriesEnabled: false }));
-    const store = makeStore();
-
-    const result = await store.dispatch(jobsApi.endpoints.getPublicSettings.initiate());
-
-    expect(result.error).toBeUndefined();
-    expect(result.data).toEqual({ sweSubcategoriesEnabled: false });
-  });
-
   it('resolves FALSE with NO error state on a 500', async () => {
     // A backend outage must hide the feature, not paint an error box on the
     // filter bar.

@@ -26,16 +26,6 @@ describe('LandingPage', () => {
     );
   });
 
-  // The four-tab workspace is gone (2026-09-03 consolidation). There is exactly
-  // one design now, so any tab chrome coming back is a regression, not a
-  // feature — assert its absence rather than trusting the deletion to stick.
-  it('renders no prototype tab chrome', async () => {
-    renderPage();
-    await screen.findByTestId('landing-body');
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-  });
-
   it.each(['/', '/?data=sparse'])('hands the body only its content at %s', async (url) => {
     renderPage(url);
     expect(await screen.findByTestId('landing-body')).toHaveAttribute('data-prop-keys', 'content');

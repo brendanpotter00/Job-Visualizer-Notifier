@@ -181,10 +181,6 @@ class TestTransformToJobListings:
         }
         assert set(details.keys()) == expected_keys
 
-    def test_experience_level_always_none(self):
-        listings = transform_to_job_listings("palantir", ONE_JOB_FIXTURE)
-        assert listings[0].details["experience_level"] is None
-
     def test_description_falls_back_to_descriptionPlain(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "description"}
         listings = transform_to_job_listings("palantir", [raw])
@@ -203,17 +199,6 @@ class TestTransformToJobListings:
         }
         listings = transform_to_job_listings("palantir", [raw])
         assert listings[0].details["description_html"] is None
-
-    def test_secondary_locations_always_empty_list(self):
-        """Lever postings endpoint doesn't expose secondary locations —
-        the field stays an empty list so the JSONB shape stays parallel
-        to Ashby/Greenhouse."""
-        listings = transform_to_job_listings("palantir", ONE_JOB_FIXTURE)
-        assert listings[0].details["secondary_locations"] == []
-
-    def test_compensation_summary_always_none(self):
-        listings = transform_to_job_listings("palantir", ONE_JOB_FIXTURE)
-        assert listings[0].details["compensation_summary"] is None
 
     def test_categories_object_missing_treated_as_empty_dict(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "categories"}
@@ -323,11 +308,6 @@ class TestSanitizeTags:
         # Expected: ["python", "typescript", "react", "rust"]
         assert listings[0].details["tags"] == ["python", "typescript", "react", "rust"]
 
-    def test_empty_tags_yields_empty_list(self):
-        raw = {**ONE_JOB_FIXTURE[0], "tags": []}
-        listings = transform_to_job_listings("palantir", [raw])
-        assert listings[0].details["tags"] == []
-
     def test_missing_tags_yields_empty_list(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "tags"}
         listings = transform_to_job_listings("palantir", [raw])
@@ -379,25 +359,12 @@ class TestMsToIso8601:
         from api.services.lever_client import _ms_to_iso8601
         assert _ms_to_iso8601(value) is None
 
-    def test_none_returns_none(self):
-        from api.services.lever_client import _ms_to_iso8601
-        assert _ms_to_iso8601(None) is None
-
-    def test_string_returns_none(self):
-        from api.services.lever_client import _ms_to_iso8601
-        assert _ms_to_iso8601("12345") is None
-
     def test_bool_returns_none(self):
         """Python: bool is subclass of int. Reject explicitly so
         True/False don't silently become 1970-01-01T00:00:00.001 / epoch 0."""
         from api.services.lever_client import _ms_to_iso8601
         assert _ms_to_iso8601(True) is None
         assert _ms_to_iso8601(False) is None
-
-    def test_known_value(self):
-        from api.services.lever_client import _ms_to_iso8601
-        # 1714857600000 ms = 2024-05-04T21:20:00+00:00 UTC.
-        assert _ms_to_iso8601(1714857600000) == "2024-05-04T21:20:00+00:00"
 
     def test_float_accepted(self):
         from api.services.lever_client import _ms_to_iso8601

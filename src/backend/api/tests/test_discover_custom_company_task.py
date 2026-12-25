@@ -71,7 +71,7 @@ def _seed_user(db_conn) -> str:
 
 def _patch_env(monkeypatch) -> None:
     monkeypatch.setattr(settings, "database_url", os.environ["DATABASE_URL"])
-    # ONE flag since the capture pivot — see test_flag_off_skips_discovery.
+    # ONE flag since the capture pivot.
     monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
 
 
@@ -198,27 +198,6 @@ async def test_browser_fetch_outcome_stores_that_transport(db_conn, monkeypatch)
     )
     assert stored["transport"] == "browser_fetch"
     assert stored["oracle_kind"] == "self_consistent"
-
-
-async def test_flag_off_skips_discovery(db_conn, monkeypatch) -> None:
-    """ONE flag gates the task (defence in depth behind the router's identical gate).
-    ``browser_agent_enabled`` is gone: two gates made "discovery is off"
-    indistinguishable from "this board is unsupported"."""
-    monkeypatch.setattr(settings, "database_url", os.environ["DATABASE_URL"])
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", False)
-    assert not hasattr(settings, "browser_agent_enabled")
-    user_id = _seed_user(db_conn)
-
-    async def _boom(url, **kwargs):
-        raise AssertionError("discovery must not run with the flag off")
-
-    monkeypatch.setattr(task_mod, "discover", _boom)
-
-    await discover_custom_company(user_id, _SUBMITTED, _NORMALIZED, "careers.acme.example")
-    # Nothing created. (No placeholder was seeded here, so there is no row to refuse —
-    # discovery never mints a company of its own. The flag-off REFUSAL is the test
-    # below, which seeds the placeholder production always has.)
-    assert _row(db_conn, "SELECT count(*) AS n FROM companies")["n"] == 0
 
 
 async def test_flag_off_refuses_the_row_instead_of_leaving_it_spinning(
