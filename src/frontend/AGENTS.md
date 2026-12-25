@@ -107,7 +107,8 @@ early-returns.
   is the intended GDPR posture; revisit if requirements change.)
 - **Hooks (`features/analytics/`):** `usePostHogPageview` fires `$pageview` on every
   route change; `usePostHogIdentify` calls `posthog.identify(providerSubject)` when a user
-  is authenticated and `posthog.reset()` on sign-out; `useSignupFunnel` owns the top of
+  is authenticated and `resetTrackingIdentity()` on sign-out only. That keeps the
+  visitor's Accept or Decline choice, which a bare `posthog.reset()` erases; `useSignupFunnel` owns the top of
   the conversion funnel + the `is_authenticated` super-property.
 
 ### Signup-conversion funnel (events)
