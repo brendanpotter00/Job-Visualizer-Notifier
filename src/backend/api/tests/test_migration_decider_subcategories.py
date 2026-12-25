@@ -1,13 +1,6 @@
-"""The `61cdca34a549` migration: 22 more subcategories + the reasoning backfill.
+"""The `61cdca34a549` migration: its frozen reasoning parser (no database).
 
-Two halves:
-
-* PURE (no database): the frozen reasoning parser, the writer-rules mapping
-  (`shippable`) and the backfill planner, against every line shape
-  `labels.reasoning()` writes plus garbage.
-* ROUND TRIP (its own throwaway database): stamp the parent, upgrade, check the
-  39 rows and what the backfill wrote and skipped, run the migration a second
-  time (nothing changes), downgrade.
+The parser must read the lines the live `labels.reasoning()` writes.
 """
 
 from __future__ import annotations
@@ -54,6 +47,3 @@ def test_parse_matches_what_labels_reasoning_writes():
         assert P(L.reasoning(label, shipped, "r3")) == (
             "business_ops", [("sales", 0.7), ("recruiting", 0.29)]
         )
-
-
-# --- the round trip ---------------------------------------------------------------

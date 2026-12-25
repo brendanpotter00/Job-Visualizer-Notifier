@@ -19,8 +19,8 @@ wrong:
 2. **A user's term is a literal, never a pattern.** The term is compiled to a
    Postgres regex, and job titles are full of regex syntax ("C++ 100% Remote",
    "Engineer (Remote)", "Node.js"). An unescaped ``.`` matches any character, an
-   unescaped ``+`` or ``(`` changes the pattern's shape or errors. The ``%``/``_``/
-   ``\\`` cases from the LIKE era are kept: they must still be literals.
+   unescaped ``+`` or ``(`` changes the pattern's shape or errors. A
+   backslash must stay a literal too.
 
 3. **A term matches WHOLE words, never a fragment of one** (strict: no plural or
    stem tolerance, by the owner's call). As a substring, ``− intern`` hid
@@ -339,8 +339,3 @@ def test_accented_terms_match_case_insensitively_in_both_directions(client, db_c
     assert _search(client, include="INGÉNIEUR") == accented
     assert _search(client, include="ingénieur") == accented
     assert _search(client, include="café") == set()
-
-
-# ---------------------------------------------------------------------------
-# (6) The empty result is a first-class answer, not an error
-# ---------------------------------------------------------------------------

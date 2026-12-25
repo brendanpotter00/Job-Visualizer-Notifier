@@ -2,7 +2,8 @@
 
 Three things are pinned here:
 
-* **The migration round-trips**: build the pre-migration shape of `users` + `job_apply_clicks` in a fresh database,
+* **The migration round-trips**: build the pre-migration shape of `users` +
+  `job_apply_clicks` in a fresh database,
   seed rows that exist "today", stamp the parent revision, upgrade through THIS
   revision, check the new columns' values on old rows and every number
   `metrics.email_clicks_daily` produces, downgrade, check it is all gone, and
@@ -15,19 +16,38 @@ Three things are pinned here:
 
 from __future__ import annotations
 
+import os
 import sys
+import uuid
 from pathlib import Path
 
 import psycopg2
 import psycopg2.errors
 import pytest
+from psycopg2.extras import RealDictCursor
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
+_ALEMBIC_INI = _REPO_ROOT / "alembic.ini"
+_SCRIPT_LOCATION = _REPO_ROOT / "src" / "backend" / "alembic"
 _SRC_BACKEND = _REPO_ROOT / "src" / "backend"
 
 if str(_SRC_BACKEND) not in sys.path:
     sys.path.insert(0, str(_SRC_BACKEND))
 
+TEST_DB_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql://postgres:postgres@localhost:5432/jobscraper",
+)
+
+_EMAIL_DIGEST_REV = "8ff1b6f1018e"
+
+_NEW_TABLES = (
+    "email_digest_runs",
+    "email_digest_sends",
+    "email_digest_send_jobs",
+    "email_suppressions",
+    "resend_events",
+)
 
 # (day, sends, clicks, unique_clickers, clicks_all) for the fixture below.
 _EXPECTED_DAYS = [
@@ -41,6 +61,11 @@ _EXPECTED_DAYS = [
     # A click on an older digest and no send.
     ("2026-12-03", 0, 1, 1, 1),
 ]
+
+
+def _is_prod_like(url: str) -> bool:
+    lowered = url.lower()
+    return ".railway." in lowered or "prod" in lowered
 
 
 def _seed_users_and_onsite_click(cur) -> None:
@@ -104,6 +129,170 @@ def _view_rows(cur) -> list[tuple]:
         )
         for r in cur.fetchall()
     ]
+
+
+def _column(cur, table: str, column: str):
+    cur.execute(
+        "SELECT data_type, is_nullable, column_default FROM information_schema.columns"
+        " WHERE table_schema = 'public' AND table_name = %s AND column_name = %s",
+        (table, column),
+    )
+    return cur.fetchone()
+
+
+def _regclass(cur, name: str):
+    cur.execute("SELECT to_regclass(%s) AS oid", (name,))
+    return cur.fetchone()["oid"]
+
+
+@pytest.mark.skipif(
+    _is_prod_like(TEST_DB_URL),
+    reason="refusing to run migration roundtrip against a prod-like TEST_DATABASE_URL",
+)
+def test_email_digest_migration_upgrade_view_and_downgrade(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PYTEST_SCHEMA", raising=False)
+
+    roundtrip_db = f"email_digest_{uuid.uuid4().hex[:8]}"
+    maintenance_url = TEST_DB_URL.rsplit("/", 1)[0] + "/postgres"
+    maint = psycopg2.connect(maintenance_url, cursor_factory=RealDictCursor)
+    maint.autocommit = True
+    maint.cursor().execute(f'CREATE DATABASE "{roundtrip_db}"')
+    maint.close()
+    roundtrip_url = TEST_DB_URL.rsplit("/", 1)[0] + f"/{roundtrip_db}"
+
+    try:
+        # The two tables this revision alters, in their pre-migration shape
+        # (only the columns it touches or reads). job_apply_clicks is exactly
+        # what bcbc67dbd87e created.
+        seed = psycopg2.connect(roundtrip_url, cursor_factory=RealDictCursor)
+        seed.autocommit = True
+        try:
+            cur = seed.cursor()
+            cur.execute(
+                "CREATE TABLE users ("
+                " id TEXT PRIMARY KEY, auth0_id TEXT NOT NULL UNIQUE,"
+                " email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,"
+                " updated_at TEXT NOT NULL,"
+                " is_internal BOOLEAN NOT NULL DEFAULT false)"
+            )
+            cur.execute(
+                "CREATE TABLE job_apply_clicks ("
+                " id BIGSERIAL PRIMARY KEY,"
+                " clicked_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+                " user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,"
+                " session_id TEXT, source_id TEXT NOT NULL, job_id TEXT NOT NULL,"
+                " job_age_seconds INTEGER, surface TEXT NOT NULL)"
+            )
+            _seed_users_and_onsite_click(cur)
+        finally:
+            seed.close()
+
+        from alembic import command
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        cfg = Config(str(_ALEMBIC_INI))
+        cfg.set_main_option("sqlalchemy.url", roundtrip_url)
+        cfg.set_main_option("script_location", str(_SCRIPT_LOCATION))
+        cfg.config_file_name = None
+
+        # The parent is read from the revision rather than hard-coded, so
+        # re-parenting the revision onto a newer main head keeps this test valid.
+        revision = ScriptDirectory.from_config(cfg).get_revision(_EMAIL_DIGEST_REV)
+        assert revision is not None
+        prior = revision.down_revision
+        assert isinstance(prior, str)
+
+        command.stamp(cfg, prior)
+        command.upgrade(cfg, _EMAIL_DIGEST_REV)
+
+        conn = psycopg2.connect(roundtrip_url, cursor_factory=RealDictCursor)
+        conn.autocommit = True
+        try:
+            cur = conn.cursor()
+
+            col = _column(cur, "users", "email_verified")
+            assert col["data_type"] == "boolean" and col["is_nullable"] == "YES"
+            assert col["column_default"] is None
+            col = _column(cur, "users", "daily_updates_enabled")
+            assert col["data_type"] == "boolean" and col["is_nullable"] == "NO"
+            assert "true" in (col["column_default"] or "")
+            col = _column(cur, "job_apply_clicks", "email_send_id")
+            assert col["data_type"] == "bigint" and col["is_nullable"] == "YES"
+            col = _column(cur, "job_apply_clicks", "suspected_bot")
+            assert col["data_type"] == "boolean" and col["is_nullable"] == "NO"
+            for table in _NEW_TABLES:
+                assert _regclass(cur, f"public.{table}") is not None, table
+
+            # Accounts that existed before: daily updates ON (D5), verification
+            # not seen yet. The old click: not a bot, not from an email.
+            cur.execute("SELECT DISTINCT daily_updates_enabled, email_verified FROM users")
+            assert cur.fetchall() == [{"daily_updates_enabled": True, "email_verified": None}]
+            cur.execute("SELECT suspected_bot, email_send_id FROM job_apply_clicks")
+            assert cur.fetchall() == [{"suspected_bot": False, "email_send_id": None}]
+
+            _seed_sends_and_email_clicks(cur)
+            assert _view_rows(cur) == _EXPECTED_DAYS
+
+            # The read-only grant is guarded on the role existing: without it
+            # the upgrade above still ran; with it the role can read the view
+            # and the new tables.
+            cur.execute("SELECT 1 FROM pg_roles WHERE rolname = 'claude_readonly'")
+            if cur.fetchone() is not None:
+                cur.execute(
+                    "SELECT has_schema_privilege('claude_readonly', 'metrics', 'USAGE') AS s,"
+                    " has_table_privilege('claude_readonly',"
+                    " 'metrics.email_clicks_daily', 'SELECT') AS v,"
+                    " has_table_privilege('claude_readonly', 'email_digest_sends', 'SELECT') AS t"
+                )
+                assert cur.fetchone() == {"s": True, "v": True, "t": True}
+        finally:
+            conn.close()
+
+        command.downgrade(cfg, prior)
+
+        conn = psycopg2.connect(roundtrip_url, cursor_factory=RealDictCursor)
+        try:
+            cur = conn.cursor()
+            assert _regclass(cur, "metrics.email_clicks_daily") is None
+            for table in _NEW_TABLES:
+                assert _regclass(cur, f"public.{table}") is None, table
+            for table, column in (
+                ("users", "email_verified"),
+                ("users", "daily_updates_enabled"),
+                ("job_apply_clicks", "email_send_id"),
+                ("job_apply_clicks", "suspected_bot"),
+            ):
+                assert _column(cur, table, column) is None, (table, column)
+            # The accounts and the click log survive.
+            cur.execute("SELECT count(*) AS n FROM users")
+            assert cur.fetchone()["n"] == 4
+            cur.execute("SELECT count(*) AS n FROM job_apply_clicks")
+            assert cur.fetchone()["n"] == 8
+        finally:
+            conn.close()
+
+        # And it upgrades again from there.
+        command.upgrade(cfg, _EMAIL_DIGEST_REV)
+        conn = psycopg2.connect(roundtrip_url, cursor_factory=RealDictCursor)
+        try:
+            cur = conn.cursor()
+            assert _regclass(cur, "metrics.email_clicks_daily") is not None
+        finally:
+            conn.close()
+    finally:
+        maint = psycopg2.connect(maintenance_url, cursor_factory=RealDictCursor)
+        maint.autocommit = True
+        maint_cur = maint.cursor()
+        maint_cur.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = %s AND pid <> pg_backend_pid()",
+            (roundtrip_db,),
+        )
+        maint_cur.execute(f'DROP DATABASE IF EXISTS "{roundtrip_db}"')
+        maint.close()
 
 
 # ---------------------------------------------------------------------------

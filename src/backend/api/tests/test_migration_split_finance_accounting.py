@@ -1,13 +1,8 @@
 """The `0b546c556b05` migration: `finance_accounting` becomes `finance` + `accounting`.
 
-Two halves:
-
-* PURE (no database): the 40-row dimension against the previous
-  seed, and the helpers that rewrite saved filters and parse an r3 line.
-* ROUND TRIP (its own throwaway database, like
-  `test_migration_decider_subcategories.py`): stamp the parent, upgrade, check
-  the dimension, the job rows and the saved filters, run it a second time
-  (nothing changes), downgrade, upgrade again.
+One round trip in its own throwaway database: stamp the parent, upgrade, check
+the dimension, the job rows and the saved filters, run it a second time (nothing
+changes), downgrade, upgrade again.
 """
 
 from __future__ import annotations
@@ -50,9 +45,6 @@ def _load(pattern: str):
 
 MIG = _load("*split_finance_accounting*.py")
 PREVIOUS = _load("*decider_subcategories_for_every_category*.py")
-
-
-# --- the helpers ----------------------------------------------------------------
 
 
 REASON = "decider r3: category {cat} 0.95; level mid 0.40; subcategories {subs}"

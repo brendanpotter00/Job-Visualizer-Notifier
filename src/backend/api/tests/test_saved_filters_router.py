@@ -456,8 +456,21 @@ class TestAuthRequired:
         )
         assert resp.status_code == 401
 
+    def test_get_keyword_lists_401(self, no_auth_client):
+        assert no_auth_client.get(f"{PREFIX}/keyword-lists").status_code == 401
+
     def test_post_keyword_list_401(self, no_auth_client):
         resp = no_auth_client.post(
             f"{PREFIX}/keyword-lists", json={"name": "X", "tags": []}
         )
+        assert resp.status_code == 401
+
+    def test_patch_keyword_list_401(self, no_auth_client):
+        resp = no_auth_client.patch(
+            f"{PREFIX}/keyword-lists/some-id", json={"name": "X"}
+        )
+        assert resp.status_code == 401
+
+    def test_delete_keyword_list_401(self, no_auth_client):
+        resp = no_auth_client.delete(f"{PREFIX}/keyword-lists/some-id")
         assert resp.status_code == 401
