@@ -12,8 +12,9 @@ following are broken, this test fails:
 
 The existing module-scoped ``db_conn`` fixture provides the per-worker
 Postgres schema isolation; this test rides on top of it. Procrastinate's
-own schema lands inside that test schema because we set ``PGOPTIONS`` to
-pin ``search_path`` for the connector's pool BEFORE ``open_async`` runs.
+own schema lands inside that test schema, unless ``public`` already has one,
+because we set ``PGOPTIONS`` to pin ``search_path`` for the connector's pool
+BEFORE ``open_async`` runs.
 psycopg honors ``PGOPTIONS`` at connection time, so the per-pool connection
 inherits the same per-test schema as the rest of the fixture.
 """
@@ -34,6 +35,10 @@ from api.tasks.procrastinate_app import (
 
 
 pytestmark = pytest.mark.asyncio
+
+# A queue only this test uses, so the worker leaves alone any jobs that another
+# test file, or a developer's own backend, left in the shared table.
+_QUEUE = "bootstrap_test"
 
 
 @pytest_asyncio.fixture
@@ -56,11 +61,6 @@ async def procrastinate_open(db_conn):
         await procrastinate_app.open_async()
         try:
             await ensure_schema_async(procrastinate_app)
-            # Every file on this pytest worker shares one queue. Without this, the
-            # worker below also runs the fetches another file left behind, against
-            # the real job boards, and times out.
-            db_conn.cursor().execute("DELETE FROM procrastinate_jobs")
-            db_conn.commit()
             yield
         finally:
             await procrastinate_app.close_async()
@@ -101,7 +101,7 @@ async def _drain_one_job(timeout: float = 10.0) -> None:
     try:
         worker_task = asyncio.create_task(
             procrastinate_app.run_worker_async(
-                queues=["greenhouse_fetch"],
+                queues=[_QUEUE],
                 concurrency=1,
                 wait=False,
                 install_signal_handlers=False,
@@ -123,7 +123,9 @@ async def _drain_one_job(timeout: float = 10.0) -> None:
 class TestProcrastinateBootstrap:
     async def test_noop_task_runs_to_completion(self, procrastinate_open, db_conn):
         # Defer the no-op task.
-        job_id = await bootstrap_noop.defer_async(payload="hello")
+        job_id = await bootstrap_noop.configure(queue=_QUEUE).defer_async(
+            payload="hello"
+        )
         assert job_id is not None
 
         # Drain via a one-shot worker.

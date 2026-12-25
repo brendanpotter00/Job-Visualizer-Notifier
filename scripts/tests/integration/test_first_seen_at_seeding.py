@@ -24,8 +24,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from shared import database as db
@@ -112,27 +110,17 @@ class TestSeedAtInsert:
         row = _row(in_memory_db, "seed-none")
         assert row["first_seen_at"] == datetime(2026, 8, 26, 12, 0, tzinfo=timezone.utc)
 
-    @pytest.mark.parametrize(
-        "label,posted_on",
-        [
-            ("ancient", "2009-04-01T00:00:00Z"),
-        ],
-    )
-    def test_first_seen_at_is_never_null(self, in_memory_db, label, posted_on):
-        """The column is NOT NULL and it is the keyset sort key. A provider value
-        the parser rejects must degrade to first sight, never to a failed INSERT
-        that the row-by-row fallback then loses (batch_writer.py:120-128).
+    def test_a_very_old_provider_date_never_leaves_it_null(self, in_memory_db):
+        """``first_seen_at`` is NOT NULL and it is the keyset sort key. A date from
+        years ago is odd but real, so it must reach the row and not fail the INSERT.
 
-        The inputs here are all values Postgres can actually store: ``posted_on``
-        is a TIMESTAMPTZ, so a junk STRING never gets as far as this code — it
-        fails the INSERT first. That is the live Microsoft bug in §7 and it
-        belongs to U5e; the junk-string half of this rule is pinned without a DB
-        in ``test_batch_writer.py`` and ``test_posted_date.py``.
+        Values the parser rejects are covered elsewhere: a far-future date in
+        ``TestParseSafetyReachesTheDatabase`` below, junk strings without a DB in
+        ``test_batch_writer.py`` and ``test_posted_date.py``.
         """
-        job_id = f"notnull-{label}"
-        _write(in_memory_db, job_id, posted_on, RUN_TIMESTAMP)
+        _write(in_memory_db, "notnull-ancient", "2009-04-01T00:00:00Z", RUN_TIMESTAMP)
 
-        assert _row(in_memory_db, job_id)["first_seen_at"] is not None
+        assert _row(in_memory_db, "notnull-ancient")["first_seen_at"] is not None
 
     def test_created_at_holds_the_true_insert_time(self, in_memory_db):
         """``created_at`` keeps the literal meaning ``first_seen_at`` gave up

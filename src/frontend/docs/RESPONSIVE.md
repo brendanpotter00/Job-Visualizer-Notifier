@@ -31,12 +31,12 @@ import { RESPONSIVE } from '../config/responsive';
 
 MUI `sx` is **mobile-first**: an `xs` value applies at every width unless a larger
 breakpoint overrides it. So **every token's `sm` slot restates the current desktop
-value** → applying a token is a *no-op at >= 600px* by construction. This invariant
-is compiler-enforced for the homogeneous token groups (via `satisfies Record<string,
-ResponsiveValue>`), and asserted for ALL `{ xs, sm }` tokens (including the
-mixed-shape groups, which carry no `satisfies`) by the pin-completeness test in
-`__tests__/config/responsive.test.ts`. When you add an `{ xs, sm }` token, the `sm`
-slot **must** equal whatever the call site renders today.
+value** → applying a token is a *no-op at >= 600px* by construction. That both slots
+are present is compiler-enforced for the homogeneous token groups (via `satisfies
+Record<string, ResponsiveValue>`), and checked for ALL `{ xs, sm }` tokens (including
+the mixed-shape groups, which carry no `satisfies`) by the shape test in
+`__tests__/config/responsive.test.ts`. Neither checks the `sm` value itself. When you add an `{ xs, sm }` token, the `sm` slot **must** equal whatever the
+call site renders today.
 
 ### 2. `{ compact, default }` numbers — for raw-number/object props
 
@@ -99,8 +99,9 @@ sx={{ ...(isMobile && { '& .MuiChip-root': { height: RESPONSIVE.jobCard.chipHeig
    Add one to `RESPONSIVE` in `config/responsive.ts` (with its `sm`/`default` slot set to
    the *current desktop value*) and a doc comment — then consume it. Never inline the number.
 3. Keep desktop a **no-op**: `{ xs, sm }` with `sm` = today's value, or `useIsMobile()`-gated.
-4. Add/extend a test: assert the new token's `sm` equals the desktop value, and (where it
-   matters) assert the component's mobile branch (`vi.mock('@mui/material/useMediaQuery')`).
+4. The shape test picks up a new token by itself; step 5 is what checks its `sm` value.
+   Where it matters, add a test for the component's mobile branch
+   (`vi.mock('@mui/material/useMediaQuery')`).
 5. Re-screenshot at **390** (fixed) **and 1280** (must match the before). Gates: `npm run
    type-check`, `npm run lint`, `npm test`.
 

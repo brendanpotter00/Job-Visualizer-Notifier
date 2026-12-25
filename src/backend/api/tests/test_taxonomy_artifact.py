@@ -10,13 +10,15 @@ compared ACROSS the two repos, which is exactly how the live drift survived:
 `taxonomy.CATEGORIES` had 6, for months, with every test green on both sides.
 
 `src/backend/taxonomy.json` is the ONE artifact both repos read. This file is the
-JVN half: it asserts FOUR-WAY equality in one place —
+JVN half. It checks the artifact against:
 
-    taxonomy.json  ==  enrichment_writer's slug sets
-                   ==  the migration seeds
-                   ==  what get_facets actually returns
+    the migration seeds                        categories, levels
+    enrichment_writer's subcategory parents    subcategories
+    what get_facets actually returns           all three
 
-so editing ANY ONE of the four alone fails here. The enricher half that
+The code's own category and level slug sets are compared with the same migration
+seeds in `test_internal_enrichment.py` (`TestTaxonomyParity`),
+so editing any one of the four alone still fails a test. The enricher half that
 vendored this file went with the laptop enricher (2026-11); the frontend's
 `enrichmentFallbackParity.test.ts` still reads it.
 
@@ -61,7 +63,7 @@ def _slugs(rows: list[dict]) -> set[str]:
 
 
 class TestArtifactMatchesCode:
-    """Arm 1: taxonomy.json == the code constants."""
+    """Arm 1: taxonomy.json's subcategory parents == the code's."""
 
     def test_subcategory_parents(self, artifact):
         assert {r["slug"]: r["parent_slug"] for r in artifact["subcategories"]} == dict(
@@ -160,7 +162,7 @@ def test_the_artifact_is_reproducible_from_its_inputs():
 
     The committed file must be byte-reconstructible from the migrations + the
     code constants. Without this, someone could hand-edit `taxonomy.json` into
-    agreement and the four-way check would pass while the artifact had become a
+    agreement and the checks above would pass while the artifact had become a
     fourth independent copy of the taxonomy — the exact thing it exists to
     prevent.
     """

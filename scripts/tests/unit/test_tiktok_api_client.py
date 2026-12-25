@@ -43,10 +43,17 @@ class TestFetchJs:
 
     def test_website_path_header_present(self):
         """Without this header the edge answers HTTP 400."""
+        assert api_client._JSON_HEADERS["website-path"] == "tiktok"
         assert api_client._JSON_HEADERS["content-type"] == "application/json"
 
 
 class TestBuildSearchBody:
+    def test_shape(self):
+        body = build_search_body("software engineer", 300)
+        assert body["limit"] == 100
+        assert body["offset"] == 300
+        assert body["keyword"] == "software engineer"
+
     def test_all_filter_lists_empty(self):
         """location_code_list must stay empty — it takes city codes, not countries."""
         body = build_search_body("x", 0)

@@ -226,7 +226,7 @@ def _seed_two_categories(conn, *, wanted: int, decoys: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# (1) filteredTotal is a promise about the walk
+# (1) A walk returns the whole filtered set, once
 # ---------------------------------------------------------------------------
 
 
@@ -234,20 +234,17 @@ def _seed_two_categories(conn, *, wanted: int, decoys: int) -> None:
     pytest.param({}, 40, id="unfiltered"),
     pytest.param({"category": "software_engineering"}, 23, id="filtered"),
 ])
-def test_filtered_total_equals_the_length_of_a_full_walk(
+def test_a_full_walk_returns_every_matching_row_once(
     client, db_conn, seed_taxonomy, params, expected
 ):
-    """The count query and the page query must describe the same result set.
+    """Paging through a filter must give every matching row exactly once.
 
-    They are separate SQL statements built from a shared WHERE composer, and the
-    count one deliberately drops the ``job_freshness`` join the page query carries.
-    That divergence is justified (the sidecar is lossless by construction) but it
-    is an assumption, and this is the test that holds it: walk the whole thing at a
-    page size that guarantees several cursor round trips, and compare.
+    The page size guarantees several cursor round trips, and the decoys differ in
+    category only, so a page that dropped the filter would walk too many rows.
     """
     _seed_two_categories(db_conn, wanted=23, decoys=17)
 
-    seen, metas = _walk(client, params, page_size=4)
+    seen, _ = _walk(client, params, page_size=4)
 
     assert len(seen) == len(set(seen)), "the walk returned duplicates"
     assert len(seen) == expected
@@ -339,18 +336,13 @@ def test_filtered_total_counts_exactly_the_rows_the_page_returns(
 
 
 # ---------------------------------------------------------------------------
-# (3) filteredTotal is a property of the filters, not of the page
+# (3) ``limit`` bounds the page
 # ---------------------------------------------------------------------------
 
 
-def test_filtered_total_is_unchanged_by_page_size(client, db_conn, seed_taxonomy):
-    """``limit`` bounds the page; it must not bound anything on the meta.
-
-    ``filteredTotal`` is deferred (Wave-1 B1) so it is ``null`` at every page size —
-    which trivially cannot equal the page size, closing the "count what you just
-    fetched" trap the exact total used to guard against. The load-bearing half is
-    that the PAGES genuinely differ with ``limit`` (including whether the walk
-    continues) while the meta does not.
+def test_limit_bounds_the_page_and_decides_whether_the_walk_continues(client, db_conn, seed_taxonomy):
+    """The same 23 matching rows at three page sizes: a page holds ``limit`` rows
+    at most, and there is a next cursor only while rows are left.
     """
     _seed_two_categories(db_conn, wanted=23, decoys=17)
     params = {"category": "software_engineering"}
@@ -472,8 +464,8 @@ def test_the_recency_tiles_are_scoped_to_the_companies_the_reader_follows(
     from "the boards I follow" to "every board on the site" — ~40x for a reader
     following 3 of 133 companies, with nothing on screen to explain the jump.
 
-    Both cases are asserted because a single company would not distinguish
-    "scoped" from "happens to equal the corpus".
+    The unfiltered tiles are asserted first: google's 24h count (4) differs from
+    the corpus's (5), so "scoped" cannot be confused with "equals the corpus".
     """
     _seed_recency_corpus(db_conn)
 

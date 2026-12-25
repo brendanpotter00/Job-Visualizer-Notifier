@@ -96,6 +96,22 @@ def test_job_freshness_composite_fk_to_job_listings_cascade():
     assert (ondelete or "").upper() == "CASCADE", f"Expected ondelete=CASCADE, got {ondelete!r}"
 
 
+def test_job_freshness_last_seen_index_absent():
+    """rev a1f7c9d2e8b4 dropped ``idx_job_freshness_last_seen``.
+
+    Re-adding it here would make ``last_seen_at`` re-stamps non-HOT again on the
+    write-hottest table in the schema (~69.5 M updates/scrape-history) and
+    reintroduce the ~62 MB / ~30x index bloat, for NO hot read path — the only
+    ``ORDER BY last_seen_at DESC`` consumers (no-company legacy ``/api/jobs``,
+    admin problem-jobs) are cold and sort fine without it.
+    """
+    table = db_models.Base.metadata.tables["job_freshness"]
+    index_names = {ix.name for ix in table.indexes}
+    assert "idx_job_freshness_last_seen" not in index_names, (
+        f"idx_job_freshness_last_seen must stay dropped; present: {index_names}"
+    )
+
+
 def test_expected_indexes_on_job_listings():
     table = db_models.Base.metadata.tables["job_listings"]
     index_names = {ix.name for ix in table.indexes}
@@ -108,6 +124,9 @@ def test_expected_indexes_on_job_listings():
     }
     missing = expected - index_names
     assert not missing, f"Missing indexes: {missing}; present: {index_names}"
+    # Unit 4 contract (18fe9c20a8fd): the bloated parent freshness index is
+    # gone for good. Its sidecar replacement is asserted separately above.
+    assert "idx_job_listings_last_seen" not in index_names
 
 
 def test_job_listings_has_no_freshness_columns():
@@ -116,24 +135,23 @@ def test_job_listings_has_no_freshness_columns():
     Re-adding either column here would silently re-create the write
     amplification that caused the 2026-07-13 /api/jobs outage.
     """
+    table = db_models.Base.metadata.tables["job_listings"]
+    assert "last_seen_at" not in table.c
+    assert "consecutive_misses" not in table.c
     sidecar = db_models.Base.metadata.tables["job_freshness"]
     assert "last_seen_at" in sidecar.c
     assert "consecutive_misses" in sidecar.c
 
 
-def test_users_duplicate_indexes_dropped_but_unique_lookups_kept():
-    """rev a1f7c9d2e8b4 dropped the two standalone btrees on users.
+def test_users_auth0_id_and_email_are_unique():
+    """The two UNIQUE constraints on users also serve the auth0_id / email lookups.
 
-    ``idx_users_auth0_id`` / ``idx_users_email`` merely duplicated the unique
-    index Postgres already maintains behind each UNIQUE constraint, so the
-    equality lookups these tests care about are still served — by
-    ``auth0_id``'s column-level ``unique=True`` and the ``users_email_key``
-    constraint. Re-adding either standalone index is pure write-amplification.
+    rev a1f7c9d2e8b4 dropped the standalone btrees that duplicated them, so the
+    index behind ``auth0_id``'s column-level ``unique=True`` and the one behind
+    ``users_email_key`` are the only ones left for those lookups.
     """
     table = db_models.Base.metadata.tables["users"]
 
-    # The backing UNIQUE constraints must remain — they are what serve the
-    # auth0_id / email equality lookups now.
     assert db_models.User.__table__.c.auth0_id.unique is True
     unique_names = {
         c.name for c in table.constraints if isinstance(c, UniqueConstraint)

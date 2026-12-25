@@ -117,9 +117,6 @@ class TestCancellation:
                 await auto_scraper_loop(config)
 
 
-# -- Startup delay --
-
-
 # -- Exponential backoff --
 
 

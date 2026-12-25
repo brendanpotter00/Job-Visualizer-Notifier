@@ -223,13 +223,9 @@ describe('custom company sources — feature flag gate', () => {
   });
 
   describe('flag ON', () => {
-    it('shows the "Add Companies" nav entry with no beta marker', async () => {
+    it('shows the "Add Companies" nav entry', async () => {
       await renderAppAt('/jobs', true);
 
-      // The nav row is plain text now — the beta marker was removed from the
-      // sidebar (it still lives on the page's own `<h1>`, covered by
-      // MyCompaniesPage.test.tsx, which this file does not render — the page
-      // is mocked above).
       expect(await screen.findByText('Add Companies')).toBeInTheDocument();
     }, FULL_APP_RENDER_TIMEOUT_MS);
 
