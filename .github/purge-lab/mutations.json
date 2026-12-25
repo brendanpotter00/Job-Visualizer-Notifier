@@ -1,0 +1,317 @@
+[
+ {
+  "id": 0,
+  "name": "time window comparison flipped",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "return jobDate.getTime() >= cutoffTime;",
+  "new": "return jobDate.getTime() <= cutoffTime;"
+ },
+ {
+  "id": 1,
+  "name": "include keywords need all, not any",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "includeTags.some((tag) =>",
+  "new": "includeTags.every((tag) =>"
+ },
+ {
+  "id": 2,
+  "name": "exclude keywords ignored",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "if (matchesAnyExcludeTag) {",
+  "new": "if (false && matchesAnyExcludeTag) {"
+ },
+ {
+  "id": 3,
+  "name": "keyword matches inside a word",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "source = `(?:^|${NON_WORD_CHAR})${source}`;",
+  "new": "source = `${source}`;"
+ },
+ {
+  "id": 4,
+  "name": "country filter lets remote jobs in",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "return tag.tier !== 'remote' && tag.country != null && tag.country === want.country;",
+  "new": "return tag.country != null && tag.country === want.country;"
+ },
+ {
+  "id": 5,
+  "name": "region ignores country",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "tag.region === want.region &&\n            tag.country === want.country\n          );\n        case 'city':",
+  "new": "tag.region === want.region\n          );\n        case 'city':"
+ },
+ {
+  "id": 6,
+  "name": "remote scope ignored",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "return want.remoteScope == null || tag.remoteScope === want.remoteScope;",
+  "new": "return true;"
+ },
+ {
+  "id": 7,
+  "name": "employment type inverted",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "return job.employmentType === employmentType;",
+  "new": "return job.employmentType !== employmentType;"
+ },
+ {
+  "id": 8,
+  "name": "unclassified jobs pass a category filter",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "return job.category != null && categories.includes(job.category);",
+  "new": "return job.category == null || categories.includes(job.category);"
+ },
+ {
+  "id": 9,
+  "name": "level expansion dropped",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "(LEVEL_FILTER_EXPANSION[level] ?? [level]).includes(jobLevel)",
+  "new": "[level].includes(jobLevel)"
+ },
+ {
+  "id": 10,
+  "name": "subcategory expansion dropped",
+  "file": "src/frontend/src/features/filters/utils/jobFilteringUtils.ts",
+  "old": "(SUBCATEGORY_FILTER_EXPANSION[selected] ?? [selected]).some(",
+  "new": "[selected].some("
+ },
+ {
+  "id": 11,
+  "name": "malformed percent-encoding goes through",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "return null; // malformed percent-encoding",
+  "new": "return [joined];"
+ },
+ {
+  "id": 12,
+  "name": "double-encoded path allowed",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "if (decoded.includes('%')) return null;",
+  "new": ""
+ },
+ {
+  "id": 13,
+  "name": "dot segments allowed",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "    STRUCTURAL_HAZARDS.test(folded) ||\n    isDotSegment(segment)",
+  "new": "    STRUCTURAL_HAZARDS.test(folded)"
+ },
+ {
+  "id": 14,
+  "name": "unlisted routes forwarded",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "if (!routes.some((route) => matchesRoute(segments, route))) return null;",
+  "new": ""
+ },
+ {
+  "id": 15,
+  "name": "internal router reachable",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "if (targetsInternalRouter(actualPath, apiRoot)) return null;",
+  "new": ""
+ },
+ {
+  "id": 16,
+  "name": "wildcard matches too little",
+  "file": "api/_utils/proxyPath.ts",
+  "old": "if (segments.length < pattern.length) return false;",
+  "new": ""
+ },
+ {
+  "id": 17,
+  "name": "features proxy drops the sign-in header",
+  "file": "api/features.ts",
+  "old": "headers['Authorization'] = req.headers.authorization;",
+  "new": ""
+ },
+ {
+  "id": 18,
+  "name": "users proxy drops the sign-in header",
+  "file": "api/users.ts",
+  "old": "headers['Authorization'] = req.headers.authorization;",
+  "new": ""
+ },
+ {
+  "id": 19,
+  "name": "features proxy drops the body",
+  "file": "api/features.ts",
+  "old": "if (METHODS_WITH_BODY.has(req.method ?? '') && req.body != null) {",
+  "new": "if (false) {"
+ },
+ {
+  "id": 20,
+  "name": "features proxy follows redirects",
+  "file": "api/features.ts",
+  "old": "redirect: 'manual',",
+  "new": "redirect: 'follow',"
+ },
+ {
+  "id": 21,
+  "name": "features proxy answers 200 when the backend is down",
+  "file": "api/features.ts",
+  "old": "res.status(502)",
+  "new": "res.status(200)"
+ },
+ {
+  "id": 22,
+  "name": "bucket start rounds up",
+  "file": "src/frontend/src/lib/date.ts",
+  "old": "Math.floor(timestamp / bucketSizeMs)",
+  "new": "Math.ceil(timestamp / bucketSizeMs)"
+ },
+ {
+  "id": 23,
+  "name": "oldest and newest swapped",
+  "file": "src/frontend/src/lib/date.ts",
+  "old": "oldestJobDate: new Date(Math.min(",
+  "new": "oldestJobDate: new Date(Math.max("
+ },
+ {
+  "id": 24,
+  "name": "duplicate keyword added",
+  "file": "src/frontend/src/features/filters/utils/filterReducerUtils.ts",
+  "old": "if (!exists && canAddSearchTag(filters.searchTags)) {",
+  "new": "if (canAddSearchTag(filters.searchTags)) {"
+ },
+ {
+  "id": 25,
+  "name": "last location removed leaves an empty list",
+  "file": "src/frontend/src/features/filters/utils/filterReducerUtils.ts",
+  "old": "if (filters.location.length === 0) {",
+  "new": "if (false) {"
+ },
+ {
+  "id": 26,
+  "name": "saved filters overwrite a user's edit",
+  "file": "src/frontend/src/features/filters/slices/createFilterSlice.ts",
+  "old": "if (state.userModified) return;",
+  "new": ""
+ },
+ {
+  "id": 27,
+  "name": "saved filters applied twice",
+  "file": "src/frontend/src/features/filters/slices/createFilterSlice.ts",
+  "old": "if (state.hydrated) return;",
+  "new": ""
+ },
+ {
+  "id": 28,
+  "name": "reset keeps the edited flag",
+  "file": "src/frontend/src/features/filters/slices/createFilterSlice.ts",
+  "old": "treating the slice as touched.\n        state.userModified = false;",
+  "new": "treating the slice as touched."
+ },
+ {
+  "id": 29,
+  "name": "empty category list kept",
+  "file": "src/frontend/src/features/filters/slices/createFilterSlice.ts",
+  "old": "state.filters.category = action.payload?.length ? action.payload : undefined;",
+  "new": "state.filters.category = action.payload;"
+ },
+ {
+  "id": 30,
+  "name": "infinite scroll never loads more",
+  "file": "src/frontend/src/hooks/useInfiniteScroll.ts",
+  "old": "if (entries[0].isIntersecting) {",
+  "new": "if (!entries[0].isIntersecting) {"
+ },
+ {
+  "id": 31,
+  "name": "infinite scroll loads past the end",
+  "file": "src/frontend/src/hooks/useInfiniteScroll.ts",
+  "old": "if (!sentinel || !hasMore || isLoadingMore) {",
+  "new": "if (!sentinel || isLoadingMore) {"
+ },
+ {
+  "id": 32,
+  "name": "empty board closes everything",
+  "file": "scripts/shared/incremental.py",
+  "old": "if jobs_seen < SAFETY_GUARD_RATIO * active_count:",
+  "new": "if False:"
+ },
+ {
+  "id": 33,
+  "name": "guard release off by one",
+  "file": "scripts/shared/incremental.py",
+  "old": "if consecutive_partial_skips >= SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS:",
+  "new": "if consecutive_partial_skips > SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS:"
+ },
+ {
+  "id": 34,
+  "name": "released run closes too early",
+  "file": "scripts/shared/incremental.py",
+  "old": "return RELEASED_RUN_MISS_THRESHOLD if self.released else MISSED_RUN_THRESHOLD",
+  "new": "return MISSED_RUN_THRESHOLD"
+ },
+ {
+  "id": 35,
+  "name": "missing and new jobs swapped",
+  "file": "scripts/shared/incremental.py",
+  "old": "missing_jobs = active_known_ids - current_ids",
+  "new": "missing_jobs = current_ids - active_known_ids"
+ },
+ {
+  "id": 36,
+  "name": "small drop treated as partial",
+  "file": "scripts/shared/incremental.py",
+  "old": "and (active_count - jobs_seen) >= SCRAPER_GUARD_MIN_ABS_DROP",
+  "new": "and True"
+ },
+ {
+  "id": 37,
+  "name": "last seen not refreshed",
+  "file": "scripts/shared/incremental.py",
+  "old": "db.update_last_seen(db_conn, source_id, list(still_active_ids), timestamp)",
+  "new": "pass"
+ },
+ {
+  "id": 38,
+  "name": "intern matches internal",
+  "file": "scripts/shared/utils.py",
+  "old": "r\"\\bintern(?:ship)?s?\\b\"",
+  "new": "r\"intern\""
+ },
+ {
+  "id": 39,
+  "name": "millisecond timestamps read as seconds",
+  "file": "scripts/shared/posted_date.py",
+  "old": "numeric = numeric / 1000.0",
+  "new": "numeric = numeric"
+ },
+ {
+  "id": 40,
+  "name": "future posting dates accepted",
+  "file": "scripts/shared/posted_date.py",
+  "old": "if parsed > horizon:",
+  "new": "if False:"
+ },
+ {
+  "id": 41,
+  "name": "naive dates not treated as UTC",
+  "file": "scripts/shared/posted_date.py",
+  "old": "parsed = parsed.replace(tzinfo=timezone.utc)",
+  "new": "return None"
+ },
+ {
+  "id": 42,
+  "name": "Meta truncation never noticed",
+  "file": "scripts/meta_jobs_scraper/parser.py",
+  "old": "return parsed < advertised * MIN_COMPLETENESS_RATIO",
+  "new": "return False"
+ },
+ {
+  "id": 43,
+  "name": "Meta duplicates kept",
+  "file": "scripts/meta_jobs_scraper/parser.py",
+  "old": "if card is None or card[\"id\"] in seen:",
+  "new": "if card is None:"
+ },
+ {
+  "id": 44,
+  "name": "Meta featured jobs dropped",
+  "file": "scripts/meta_jobs_scraper/parser.py",
+  "old": "*(featured if isinstance(featured, list) else []),",
+  "new": ""
+ }
+]

@@ -1,0 +1,50 @@
+name: Purge planted bugs
+
+# Temporary, only on this branch: plants one bug at a time to check that the
+# tests that stayed still notice. Removed before the PR opens.
+on:
+  push:
+    branches: [claude/project-thread-xq2idx]
+    paths: [.github/purge-mut.ref]
+
+permissions:
+  contents: read
+
+jobs:
+  mut:
+    name: bugs ${{ matrix.lane }}
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [0, 1, 2, 3, 4, 5]
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobscraper
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: npm ci
+      - run: pip install -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - run: python .github/purge-lab/mutate.py ${{ matrix.lane }} 6
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
