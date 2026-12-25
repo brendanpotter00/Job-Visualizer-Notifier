@@ -95,10 +95,9 @@ RECIPE_FETCH_QUEUE = "recipe_fetch"
 
 # The daily email digest (``tasks.send_email_digest``). Its own queue in the BULK
 # lane (``api.main._BULK_QUEUES``): one job a day that nobody watches. It takes no
-# lane or concurrency of its own; the task's Procrastinate ``lock`` keeps two
-# digest jobs from running together, and ``email_digest_runs`` keeps a day's
-# digest from running twice. Named here, not in ``api.main``, for the same
-# circular-import reason as ``CUSTOM_ATS_FIRST_FETCH_QUEUE``.
+# lane or concurrency of its own; ``email_digest_runs`` keeps a day's digest from
+# running twice. Named here, not in ``api.main``, for the same circular-import
+# reason as ``CUSTOM_ATS_FIRST_FETCH_QUEUE``.
 EMAIL_DIGEST_QUEUE = "email_digest"
 
 # Backend Decider labelling (``tasks.enrich_pending``). Its own queue on the BULK
