@@ -259,10 +259,11 @@ MONITOR_DATABASE_URL='postgresql://readonly:...@host:port/db' PYTHONPATH=. \
     `api/eval/monitor_prod.py` (`_INDEX_WARN_BYTES*`); unit-tested in
     `api/tests/test_monitor_prod.py`.
 - **S2 is info-only by design.** Read the **HOT ratio, not the update count**:
-  `job_listings` is *not* idle post-cutover — ~25 k updates/hour continue from
-  enrichment, status and `normalization_status` writes — but they touch no indexed
-  column, so they run ~91 % HOT against a 0.115 % lifetime figure (§1d). What froze is
-  the freshness stamping, not all writes. One point-in-time read of a cumulative counter
+  `job_listings` was *not* idle right after the cutover: the residual updates ran
+  ~91 % HOT against a 0.115 % lifetime figure (§1d). What froze then is the freshness
+  stamping, not all writes. The batch upsert has since stopped rewriting unchanged jobs
+  (`_UPSERT_CHANGED`), so the update rate drops against older snapshots; that is
+  expected. One point-in-time read of a cumulative counter
   cannot establish a trend, so the check asserts nothing; a human diffs it against §1c
   and the previous run's `--json` snapshot.
 - **S3/S4 are the load-bearing ones.** The `/api/jobs` read path **INNER JOINs**

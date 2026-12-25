@@ -149,7 +149,7 @@ first_seen_at = the board's posted date, when the board gives us a real one
 | --- | --- | --- |
 | **`first_seen_at`** | the **effective posted date** | everything a person sees, keyset pagination, the enrichment claim |
 | **`created_at`** | **the true insert time** — the only column that still means "when this row entered the DB" | the audit trail: deploy correlation, onboarding-batch/bulk-insert forensics |
-| **`posted_on`** | the **raw** board value, re-stamped on every upsert | diagnostics only — never sort or filter by it |
+| **`posted_on`** | the **raw** board value, overwritten whenever the board's value changes | diagnostics only — never sort or filter by it |
 
 **A board that gives a bucket instead of a date has given us no date.** Workday's `"Posted 30+ Days Ago"` is a bucket boundary, so `_parse_workday_date` returns `None` for it and the row falls back to first sight — while `"Posted Today"` / `"Yesterday"` / `"N Days Ago"` are real dates and are kept. Same rule on the custom/recipe path: a humanized string (`"about 12 hours"`) parses to `None` (`recipe_runner.py::_parse_date_value`). **Never synthesise a date from a bucket** — nothing downstream can tell a fabricated timestamp from a real one. Rationale, the measured per-board accuracy, and the per-source table: `docs/implementations/custom-company-sources/POSTED-DATE-PLAN.md`.
 

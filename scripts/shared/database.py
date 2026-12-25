@@ -234,10 +234,10 @@ _UPSERT_CHANGED = f"""
 # for every *genuinely new* listing (seeded from now(), NOT first_seen_at — U2 made
 # that a date that can be months old), so plain INSERT paths need no freshness write. The upsert
 # paths, however, cover two cases the trigger does NOT fire for:
-#   * an existing OPEN listing re-scraped (ON CONFLICT DO UPDATE) — advance its
-#     last_seen_at and clear misses, and
-#   * a previously-CLOSED listing reappearing and being reactivated by the same
-#     ON CONFLICT — same thing.
+#   * an existing OPEN listing re-scraped, whether or not its job_listings row
+#     needed a write — advance its last_seen_at and clear misses, and
+#   * a previously-CLOSED listing reappearing and being reactivated by
+#     ON CONFLICT DO UPDATE — same thing.
 # So after upserting job_listings we upsert job_freshness in the SAME transaction
 # (the composite FK requires the job_listings row to exist first). ON CONFLICT DO
 # UPDATE makes this idempotent against the trigger's just-inserted row.
