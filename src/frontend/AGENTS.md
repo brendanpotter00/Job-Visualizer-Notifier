@@ -761,7 +761,7 @@ The following `eslint-disable` directives are allowed; all others must be justif
 **`react-hooks/*` family:**
 
 - `hooks/useFetchWithStatus.ts:141` — `react-hooks/exhaustive-deps`. The hook spreads the caller-provided `deps` array into its internal `useEffect` dep list. ESLint's exhaustive-deps rule cannot prove the spread is stable-by-convention across renders. The hook contract requires callers to pass a stable `fetcher` (via `useCallback`) and a deps array, mirroring `useEffect` semantics. The disable is localized to the single `useEffect` line.
-- `components/layout/RootLayout.tsx:56` — `react-hooks/set-state-in-effect`. Auto-syncs `drawerOpen` local state with the `isMobile` MUI `useMediaQuery` breakpoint. `isMobile` is an external subscription (MUI wraps `matchMedia`), so mirroring it into local state via an effect is the React-recommended pattern. A `useSyncExternalStore` rewrite against `matchMedia` would be net-neutral for behavior and adds visual-regression risk around drawer-width transitions.
+- `components/layout/RootLayout.tsx:84` — `react-hooks/set-state-in-effect`. Auto-syncs `drawerOpen` local state with the `isMobile` MUI `useMediaQuery` breakpoint. `isMobile` is an external subscription (MUI wraps `matchMedia`), so mirroring it into local state via an effect is the React-recommended pattern. A `useSyncExternalStore` rewrite against `matchMedia` would be net-neutral for behavior and adds visual-regression risk around drawer-width transitions.
 - `components/companies-page/MetricsDashboard/hooks/useTimeBasedJobCounts.ts:25` — `react-hooks/purity`. Samples `Date.now()` inside `useMemo` to compute rolling time-window counts (last 12h / 24h / 3d). Injecting `now` as an argument would relocate the `Date.now()` call into every caller in `MetricsDashboard/*`. Keeping the disable localizes the impurity to one line.
 
 **Other disables:**
@@ -832,6 +832,7 @@ All paths relative to `src/frontend/src/`:
 - Company categories: `config/companyCategories.ts` imports the backend's `src/backend/api/data/company_categories.json` (the one source; the backend seeds its tables from the same file). It feeds the landing cards (each links to `/jobs?company_type=<slug>` and sets the slice on click, because `useRecentJobsUrlSync` reads the URL once per mount), the "Just Posted" Big Tech slot, the fallback dropdown options and the demo-mode filter
 - Time Bucketing: `lib/timeBucketing.ts`
 - Main App: `app/App.tsx`
+- Jobs page loading: `app/jobsPage.ts` (on a direct visit to `/jobs` the page's file is fetched before the app renders; `PageOutlet` in `RootLayout.tsx` then makes one plain state update, because React holds a lazy page back until its skeleton has been up for 300 ms)
 
 ## Vercel Serverless Functions
 
