@@ -558,7 +558,7 @@ class TestEnabledCompanies:
         assert resp.status_code == 422
 
     def test_put_rejects_empty_string_company_id(self, client):
-        """Empty strings must not be accepted — COMPANY_PATTERN requires min_length=1."""
+        """Empty strings must not be accepted — COMPANY_ID_PATTERN requires min_length=1."""
         client.get("/api/users")
         resp = client.put(
             "/api/users/enabled-companies",
@@ -567,7 +567,7 @@ class TestEnabledCompanies:
         assert resp.status_code == 422
 
     def test_put_rejects_malformed_company_id(self, client):
-        """Company IDs must match ENABLED_COMPANY_ID_PATTERN.
+        """Company IDs must match COMPANY_ID_PATTERN.
 
         Interior dots are allowed (e.g. ``happyrobot.ai``) but leading/
         trailing dots, consecutive dots, and other non-alphanumeric chars

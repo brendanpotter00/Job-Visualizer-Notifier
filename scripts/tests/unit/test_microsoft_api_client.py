@@ -328,6 +328,33 @@ class TestFetchSearchResults:
         assert result["has_more"] is False
 
     @pytest.mark.asyncio
+    async def test_fetch_search_results_empty_nested(self, mock_playwright_page):
+        """An empty list under the 'data' wrapper is the normal end of the list"""
+        mock_playwright_page.evaluate = AsyncMock(
+            return_value={"status": 200, "data": {"positions": [], "count": 470}}
+        )
+
+        result = await fetch_search_results(mock_playwright_page, "", 470)
+
+        assert result["jobs"] == []
+        assert result["has_more"] is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("response", [
+        {},
+        {"status": 200, "error": {"errorCode": "THROTTLED"}},
+        {"status": 200, "data": {}},
+        {"positions": None},
+        {"positions": [{"name": "Software Engineer"}, "not a position"]},
+    ])
+    async def test_fetch_search_results_unreadable_page_raises(self, mock_playwright_page, response):
+        """A page we cannot read must not look like the end of the list"""
+        mock_playwright_page.evaluate = AsyncMock(return_value=response)
+
+        with pytest.raises(JobSearchError):
+            await fetch_search_results(mock_playwright_page, "", 10)
+
+    @pytest.mark.asyncio
     async def test_fetch_search_results_network_error(self, mock_playwright_page):
         """Raises JobSearchError on network error"""
         mock_playwright_page.evaluate = AsyncMock(side_effect=Exception("Network timeout"))

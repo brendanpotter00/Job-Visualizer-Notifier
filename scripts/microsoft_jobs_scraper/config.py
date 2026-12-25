@@ -58,6 +58,7 @@ SESSION_ESTABLISH_DELAY = 2.0  # seconds to wait after page load for session
 # Pagination
 JOBS_PER_PAGE = 10  # Microsoft's API returns 10 jobs per page
 MAX_PAGES = 500  # Safety limit (500 * 10 = 5000 jobs max)
+PAGE_MAX_ATTEMPTS = 3  # Tries per page before the run fails
 
 # Retry configuration
 MAX_RETRIES = 3

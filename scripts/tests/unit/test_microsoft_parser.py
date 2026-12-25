@@ -233,14 +233,14 @@ class TestCheckHasNextPage:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_check_has_next_page_returns_false_when_no_button(self):
-        """Returns False when no next page button found"""
+    async def test_check_has_next_page_returns_none_when_no_button(self):
+        """A missing control is unknown, not the end of the list"""
         mock_page = AsyncMock()
         mock_page.query_selector.return_value = None
 
         result = await check_has_next_page(mock_page)
 
-        assert result is False
+        assert result is None
 
     @pytest.mark.asyncio
     async def test_check_has_next_page_returns_none_on_error(self):
