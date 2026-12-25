@@ -13,6 +13,15 @@ import { transformBackendJob } from '../transformers/backendScraperTransformer';
 const DEFAULT_BACKEND_JOBS_URL = '/api/jobs';
 
 /**
+ * Jobs per request. At about 1 KB a job, a full page stays under the 4.5 MB
+ * Vercel documents as the most a function may return.
+ */
+const JOBS_PER_PAGE = 4000;
+
+/** Earlier than any job. The backend only pages when it is given a `since`. */
+const ALL_TIME = '1970-01-01T00:00:00Z';
+
+/**
  * Backend scraper client - fetches jobs from backend API for scraped companies
  *
  * Works for any company whose jobs are scraped and stored in PostgreSQL
@@ -38,47 +47,58 @@ export const backendScraperClient: JobAPIClient = {
     const params = new URLSearchParams({
       company: backendConfig.companyId,
       status: 'OPEN',
-      limit: (options.limit ?? 5000).toString(),
+      since: ALL_TIME,
+      limit: (options.limit ?? JOBS_PER_PAGE).toString(),
     });
-    const url = `${apiBase}?${params}`;
-
-    logger.debug(`[Backend Scraper Client] Fetching ${backendConfig.companyId} jobs from:`, url);
 
     try {
-      // 3. Fetch from backend API
-      const response = await fetch(url, {
-        signal: options.signal,
-        headers: {
-          Accept: 'application/json',
-        },
-      });
+      // 3. Fetch pages until the backend stops sending a cursor. A page that
+      // fails fails the whole load: a partial list would show wrong counts.
+      const data: BackendJobListing[] = [];
+      let cursor: string | null = null;
+      do {
+        if (cursor) params.set('cursor', cursor);
+        const url = `${apiBase}?${params}`;
 
-      logger.debug('[Backend Scraper Client] Response status:', response.status);
-
-      // 4. Handle HTTP errors
-      if (!response.ok) {
-        logger.error('[Backend Scraper Client] Response not OK:', response.statusText);
-
-        // Determine if error is retryable
-        const retryable = response.status >= 500 || response.status === 429;
-
-        throw new APIError(
-          `Backend Scraper API error: ${response.statusText}`,
-          response.status,
-          'backend-scraper',
-          retryable
+        logger.debug(
+          `[Backend Scraper Client] Fetching ${backendConfig.companyId} jobs from:`,
+          url
         );
-      }
 
-      // 5. Parse JSON response
-      const data: BackendJobListing[] = await response.json();
+        const response = await fetch(url, {
+          signal: options.signal,
+          headers: {
+            Accept: 'application/json',
+          },
+        });
+
+        logger.debug('[Backend Scraper Client] Response status:', response.status);
+
+        // 4. Handle HTTP errors
+        if (!response.ok) {
+          logger.error('[Backend Scraper Client] Response not OK:', response.statusText);
+
+          // Determine if error is retryable
+          const retryable = response.status >= 500 || response.status === 429;
+
+          throw new APIError(
+            `Backend Scraper API error: ${response.statusText}`,
+            response.status,
+            'backend-scraper',
+            retryable
+          );
+        }
+
+        // 5. Parse JSON response
+        data.push(...((await response.json()) as BackendJobListing[]));
+        cursor = response.headers.get('X-Next-Cursor');
+        // An explicit limit is a maximum, so it never needs a second page.
+      } while (cursor && options.limit === undefined);
       logger.debug('[Backend Scraper Client] Received jobs:', data.length);
 
       // Enhanced diagnostic logging for debugging zero-results issues
       if (data.length === 0) {
-        logger.warn(
-          `[Backend Scraper Client] Zero jobs returned for ${backendConfig.companyId} from ${url}`
-        );
+        logger.warn(`[Backend Scraper Client] Zero jobs returned for ${backendConfig.companyId}`);
       }
 
       // 6. Transform to internal model (passing companyId for dynamic source)
