@@ -242,6 +242,23 @@ class TestFilterJob:
         assert scraper.filter_job("Store Manager") is False
 
 
+class TestGetSearchQueries:
+    """Tests for get_search_queries method"""
+
+    @pytest.fixture
+    def scraper(self):
+        """Create scraper instance without browser"""
+        return AppleJobsScraper(headless=True, detail_scrape=False)
+
+    def test_get_search_queries(self, scraper):
+        """Returns list with empty query (Apple uses location filter only)"""
+        queries = scraper.get_search_queries()
+
+        assert isinstance(queries, list)
+        assert len(queries) == 1
+        assert queries[0] == ""  # Apple uses empty query, filters by location
+
+
 class TestScraperInit:
     """Tests for scraper initialization"""
 

@@ -36,6 +36,11 @@ class TestIdentity:
         assert amazon_scraper.get_search_queries() == SEARCH_QUERIES
         assert amazon_scraper.get_search_queries() == ["software engineer"]
 
+    def test_custom_init(self):
+        s = AmazonJobsScraper(headless=False, detail_scrape=True)
+        assert s.headless is False
+        assert s.detail_scrape is True
+
 
 class TestBuildSearchUrl:
 
