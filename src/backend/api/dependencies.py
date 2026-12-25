@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+import select
 import threading
 import uuid
 from contextlib import contextmanager
@@ -10,6 +11,7 @@ from typing import Generator, Iterator
 
 import psycopg2
 import psycopg2.extensions
+from fastapi import Depends
 from psycopg2.pool import PoolError, ThreadedConnectionPool
 from psycopg2.extras import RealDictCursor
 
@@ -65,15 +67,24 @@ def pool_is_healthy() -> bool:
 
 
 def _is_alive(conn: psycopg2.extensions.connection) -> bool:
-    """Whether a pooled connection still answers. Leaves no transaction open.
+    """Whether a pooled connection is still alive. Leaves no transaction open.
 
-    ``conn.closed`` still reads 0 on a connection the server dropped (a database
-    restart), so only a query can tell.
+    A quiet socket means yes, and looking costs no round trip. When Postgres drops
+    a connection (a restart), an error or a hang-up waits on the socket, while
+    ``conn.closed`` still reads 0. A live connection can have something waiting too
+    (a notification, a TLS message), so then a query decides, and reads it.
+
+    A frozen database looks quiet: the caller's first query hangs, not this check.
+    Where that would stop the event loop, use :func:`get_db_awake`.
     """
     if conn.closed:
         return False
     try:
         conn.rollback()  # sends nothing unless a transaction is open
+        poller = select.poll()
+        poller.register(conn.fileno(), select.POLLIN)  # hang-ups and errors always report
+        if not poller.poll(0):
+            return True
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
         conn.rollback()
@@ -173,6 +184,24 @@ def get_db() -> Generator[psycopg2.extensions.connection, None, None]:
             _give_back(pool, conn, key)
     finally:
         semaphore.release()
+
+
+def get_db_awake(
+    conn: psycopg2.extensions.connection = Depends(get_db),
+) -> psycopg2.extensions.connection:
+    """:func:`get_db` for routes with ``async def`` code that queries.
+
+    Such code runs on the event loop, so on a frozen database its first query would
+    stop every request. This asks Postgres first, in a worker thread. It costs the
+    round trips ``get_db`` saves, so a route with only plain ``def`` code takes ``get_db``.
+
+    The rollback leaves no transaction open, because the route may call other sites
+    for seconds before it queries.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1")
+    conn.rollback()
+    return conn
 
 
 @contextmanager

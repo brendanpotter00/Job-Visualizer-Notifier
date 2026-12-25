@@ -9,7 +9,7 @@ from psycopg2.extensions import connection as Connection
 from ..auth.claims import email_verified_claim
 from ..auth.dependencies import TokenClaims, get_current_user
 from ..auth.jwt import get_normalized_subject
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     ApplyClickRequest,
     EmailPreferencesResponse,
@@ -365,7 +365,7 @@ def get_enabled_companies(
 @router.put("/enabled-companies", response_model=EnabledCompaniesResponse)
 async def update_enabled_companies(
     body: EnabledCompaniesUpdateRequest,
-    conn: Connection = Depends(get_db),
+    conn: Connection = Depends(get_db_awake),
     user: TokenClaims = Depends(get_current_user),
 ) -> EnabledCompaniesResponse:
     """Replace the authenticated user's enabled-companies set."""

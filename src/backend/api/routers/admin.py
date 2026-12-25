@@ -13,7 +13,7 @@ from psycopg2.extensions import connection as Connection
 
 from ..auth.dependencies import TokenClaims, require_admin
 from ..config import settings
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     AdminAliasListResponse,
     AdminAliasOriginal,
@@ -127,7 +127,8 @@ from ..tasks.scan_unnormalized import scan_unnormalized
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# Every route here goes through require_admin, which is async and queries.
+router = APIRouter(dependencies=[Depends(get_db_awake)])
 
 # Hard cap on the alias-inspect page size. The root AGENTS.md memory rule
 # forbids unbounded reads, so the GET endpoint enforces this both via the

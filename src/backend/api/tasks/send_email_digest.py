@@ -6,12 +6,15 @@ and ``services.email_digest_service.run_scheduled_digest`` acts only on the tick
 whose scheduled time is 17:00 in Chicago: exactly one real run a day, across
 daylight saving, with nothing to change twice a year.
 
-NEVER TWO AT ONCE. The task carries a Procrastinate ``lock`` (no two digest
-jobs run simultaneously) and a ``queueing_lock`` (at most one waits in the
-queue). Inside, the run claims that day's ``email_digest_runs`` row before it
-sends anything, which is what makes a retry, the second tick or an admin
-run-now on the same day a no-op. Those two together are the guarantee; no lane
-of its own and no concurrency change were needed.
+ONE RUN A DAY. The run claims that day's ``email_digest_runs`` row before it
+sends anything, so a retry or an admin run-now on the same day sends nothing,
+even while the first run is still sending. ``queueing_lock`` only keeps a second
+job from waiting in the queue.
+
+Deliberately NO Procrastinate ``lock``. Nothing in this app recovers a job whose
+worker was killed mid-run: it stays 'doing' forever, and a 'doing' job holding a
+``lock`` blocks every later job with that lock. One badly timed restart would
+silently stop the digest for good. (``enrich_pending`` has none either.)
 
 Rides ``EMAIL_DIGEST_QUEUE`` in the BULK lane (``api.main._BULK_QUEUES``). It
 opens its own psycopg2 connection (not the API pool, not Procrastinate's) for
@@ -38,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 # UTC hours that can be 17:00 in Chicago (CDT: 22, CST: 23).
 EMAIL_DIGEST_CRON = "0 22,23 * * *"
-EMAIL_DIGEST_LOCK = "email_digest"
+EMAIL_DIGEST_QUEUEING_LOCK = "email_digest"
 
 # One statement past this is broken; the run's own queries are small.
 _STATEMENT_TIMEOUT_MS = 60_000
@@ -56,8 +59,7 @@ def _connect() -> Connection:
 @procrastinate_app.task(
     queue=EMAIL_DIGEST_QUEUE,
     name="send_email_digest",
-    lock=EMAIL_DIGEST_LOCK,
-    queueing_lock=EMAIL_DIGEST_LOCK,
+    queueing_lock=EMAIL_DIGEST_QUEUEING_LOCK,
     # A transient DB blip before the day's run row is claimed would otherwise
     # lose the whole day. Retrying is always safe: once the row is claimed, a
     # retry finds it and does nothing.
