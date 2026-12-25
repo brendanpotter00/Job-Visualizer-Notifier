@@ -12,7 +12,9 @@ logger = logging.getLogger(__name__)
 # Keywords matched as whole words instead of substrings, to avoid false friends.
 # "intern" must not match "internet" / "international" / "internal"; the pattern
 # still accepts the real forms "intern", "interns", "internship", "internships".
+# "hr" must not match "Chrome", "Threat" or "Synchronization".
 _WHOLE_WORD_KEYWORD_PATTERNS = {
+    "hr": re.compile(r"\bhr\b", re.IGNORECASE),
     "intern": re.compile(r"\bintern(?:ship)?s?\b", re.IGNORECASE),
 }
 

@@ -31,6 +31,7 @@ from .config import (
     MAX_PAGES,
     JOBS_PER_PAGE,
     PAGE_LOAD_TIMEOUT,
+    PAGE_MAX_ATTEMPTS,
     REQUEST_DELAY_MIN,
     REQUEST_DELAY_MAX,
     SESSION_ESTABLISH_DELAY,
@@ -162,8 +163,38 @@ class MicrosoftJobsScraper(BaseScraper):
             await self.navigate_to_page(page, url, PAGE_LOAD_TIMEOUT)
             await asyncio.sleep(1)
             job_cards = await self.extract_job_cards(page)
-            has_more = await check_has_next_page(page) or False
+            if not job_cards:
+                # Only the API can say the list has ended: past the last page it
+                # answers with zero jobs. No cards here is just a failed page.
+                raise JobSearchError(f"API failed and the page showed no jobs: {e}") from e
+            # None means the check itself failed, so keep walking.
+            has_more = await check_has_next_page(page) is not False
             return job_cards, has_more, "HTML"
+
+    async def _fetch_page_with_retry(
+        self, page: Page, search_query: str, page_num: int
+    ) -> tuple[List[Dict[str, Any]], bool, str]:
+        """
+        Fetch one page, trying up to PAGE_MAX_ATTEMPTS times.
+
+        Raises JobSearchError instead of skipping the page. The close phase cannot
+        tell a missing page from closed jobs, so a short list would close live ones.
+        Raising records a failed run, which closes nothing.
+        """
+        for attempt in range(1, PAGE_MAX_ATTEMPTS + 1):
+            try:
+                return await self._fetch_page_jobs(page, search_query, page_num)
+            except Exception as e:
+                logger.warning(
+                    f"Error on page {page_num} (attempt {attempt}/{PAGE_MAX_ATTEMPTS}): {e}"
+                )
+                if attempt == PAGE_MAX_ATTEMPTS:
+                    raise JobSearchError(
+                        f"Page {page_num} failed all {PAGE_MAX_ATTEMPTS} attempts; "
+                        f"refusing to return a partial list: {e}"
+                    ) from e
+                await self._random_delay()
+        raise AssertionError("unreachable")
 
     async def scrape_query(
         self, search_query: str, max_jobs: Optional[int] = None
@@ -177,11 +208,13 @@ class MicrosoftJobsScraper(BaseScraper):
 
         Returns:
             List of job dictionaries
+
+        Raises:
+            JobSearchError: If a page fails every attempt
         """
         logger.info(f"Scraping Microsoft jobs for query: '{search_query}'")
         all_jobs: List[Dict[str, Any]] = []
         page_num = 1
-        consecutive_errors = 0
 
         page = await self.context.new_page()
 
@@ -191,20 +224,9 @@ class MicrosoftJobsScraper(BaseScraper):
             while page_num <= MAX_PAGES:
                 logger.info(f"Scraping page {page_num}")
 
-                try:
-                    job_cards, has_more, source = await self._fetch_page_jobs(
-                        page, search_query, page_num
-                    )
-                    consecutive_errors = 0
-                except Exception as e:
-                    consecutive_errors += 1
-                    logger.warning(f"Error on page {page_num} ({consecutive_errors}/3): {e}")
-                    if consecutive_errors >= 3:
-                        logger.error(f"Too many errors, stopping. Collected {len(all_jobs)} jobs.")
-                        break
-                    page_num += 1
-                    await self._random_delay()
-                    continue
+                job_cards, has_more, source = await self._fetch_page_with_retry(
+                    page, search_query, page_num
+                )
 
                 if not job_cards:
                     logger.info(f"No more jobs found from {source}")
