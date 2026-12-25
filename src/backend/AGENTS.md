@@ -121,7 +121,7 @@ All configuration via environment variables:
 | `RESEND_WEBHOOK_SECRET` | Svix signing secret of the Resend webhook. Unset: the webhook answers 503 (`settings.email_webhook_configured`) | *(optional)* |
 | `EMAIL_FROM` | The digest's From address | `onesecondswe <jobs@onesecondswe.dev>` |
 | `EMAIL_LINK_SECRET` | HMAC key for the click (`/c/<token>`) and unsubscribe (`/u/<token>`) tokens. Unset: sending refuses to run (also part of `email_sending_configured`) | *(optional)* |
-| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1). A job with no description can reach it only when its title states a level (`services/decider/labels.py` clamps the others to 0.5) | `0.9` |
 | `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` | D2: when the user filters by subcategory, a job is listed only if the confidence of its main (first) subcategory is at least this (0-1), or NULL. A job can also match through its second subcategory, whose own confidence is not stored or checked (accepted 2026-12-25, so some weaker matches get through). `0.9` restores the single bar used until 2026-12-25 | `0.6` |
 | `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar (one or more) | `1` |
 | `EMAIL_DIGEST_MAX_JOBS` | Jobs listed per email; the rest are behind "See all your matches" | `10` |

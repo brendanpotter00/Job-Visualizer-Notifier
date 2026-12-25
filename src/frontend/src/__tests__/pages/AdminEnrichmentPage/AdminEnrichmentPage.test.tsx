@@ -120,7 +120,8 @@ const GROWTH_ROW = {
 };
 
 // Both probabilities are high but the score is 0.5: the job had no description,
-// so the labeller capped it.
+// so the labeller capped it. New labels are capped only when the title states no
+// level; stored ones like this keep the old cap.
 const SWE_ROW = {
   sourceId: 'greenhouse_api',
   jobListingId: 'j-2',

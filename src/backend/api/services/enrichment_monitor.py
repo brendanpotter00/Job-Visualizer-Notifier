@@ -91,9 +91,10 @@ def _regclass(cur: Any, name: str) -> bool:
 DECIDER_TAXONOMY_PREFIX = "pplx-"
 
 # A labelled row whose `classify_confidence` is BELOW this is low confidence.
-# 0.7 itself is not. Note the Decider clamps every title-only label (no
-# description) to 0.5, so a row can sit here with confident category and level
-# probabilities; `parse_decider_confidences` is how the page tells them apart.
+# 0.7 itself is not. Note the Decider clamps a label made without a
+# description to 0.5 when the title states no level, so a row can sit here with
+# confident category and level probabilities; `parse_decider_confidences` is how
+# the page tells them apart.
 LOW_CONFIDENCE_THRESHOLD = 0.7
 
 _LABELLED_FROM = (
@@ -271,7 +272,7 @@ def _job_order_by(sort: str, direction: str, prefix: str = "") -> str:
 
     NULLS LAST in both directions, so a row with nothing to sort on (no
     subcategory, no parsed probability) always sits at the end. The tail is
-    the composite primary key: scores tie constantly (every title-only label
+    the composite primary key: scores tie constantly (every clamped label
     is exactly 0.5), and OFFSET paging over an unspecified order repeats some
     rows and hides others. Score and subcategory sorts break ties newest
     posted first."""
