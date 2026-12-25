@@ -11,7 +11,7 @@ import { POSTHOG_CONFIG } from '../../config/posthog';
  *     → signin_cta_clicked (engagement: clicked a sign-in CTA, attributed by `location`)
  *       → user_signed_up   (conversion: fired server-side, only for brand-new accounts)
  *
- * `user_signed_up` is captured by the backend (src/backend/api/routers/users.py) with
+ * `user_signed_up` is captured by the backend (src/backend/api/services/user_service.py) with
  * `distinct_id = auth0_id`, and the frontend `identify(providerSubject)` uses that same
  * subject. The PRIMARY metric is the aggregate count ratio (number of
  * `signup_funnel_landing` events vs number of `user_signed_up` events), which needs no

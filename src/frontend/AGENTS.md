@@ -132,7 +132,8 @@ own eventual signup. Event taxonomy (custom events live in `features/analytics/e
   `POST /api/users/onboarding` only from the call that stamped the account.
 - `signin_overlay_viewed` — mid-funnel. Fired when the signed-out job-list overlay becomes
   visible, with `page` of `recent | companies | bucket_modal`.
-- `user_signed_up` — **conversion.** Fired **server-side** (`src/backend/api/routers/users.py`)
+- `user_signed_up` — **conversion.** Fired **server-side** (`get_or_create_user` in
+  `src/backend/api/services/user_service.py`, by whichever request creates the account)
   with `distinct_id = auth0_id`, only for brand-new accounts. The frontend identifies with
   the same `providerSubject` (= that `auth0_id`). Per-person stitching of a landing to its own
   signup is **best-effort, not guaranteed**: with `persistence: 'memory'` the anonymous
