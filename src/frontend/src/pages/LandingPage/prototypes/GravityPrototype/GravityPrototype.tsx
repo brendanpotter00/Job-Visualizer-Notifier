@@ -1,7 +1,8 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Box, Container } from '@mui/material';
 import { RESPONSIVE } from '../../../../config/responsive';
 import { COMPANIES } from '../../../../config/companies';
+import { ErrorBoundary } from '../../../../components/shared/ErrorBoundary';
 import type { LandingPrototypeProps } from '../../types';
 import { LandingHeader } from '../../sections/LandingHeader';
 import { HeroCopy } from '../../sections/HeroCopy';
@@ -14,6 +15,7 @@ import { CompanyCategoriesSection } from '../../sections/CompanyCategoriesSectio
 import { FeatureMatrixSection } from '../../sections/FeatureMatrixSection';
 import { FAQSection } from '../../sections/FAQSection';
 import { ClosingCtaSection } from '../../sections/ClosingCtaSection';
+import { CONSTRAINED_BODY_COUNT } from '../shared3d/experienceTier';
 import { useExperienceTier } from '../shared3d/useExperienceTier';
 import { useAfterFirstPaint } from '../shared3d/useAfterFirstPaint';
 import { selectLogoRoster } from '../shared3d/logoRoster';
@@ -40,7 +42,7 @@ const HERO_HEADING_ID = 'landing-hero-heading';
  * Phones get the same pile with the camera pulled back (`tier.compact`), so the
  * tiles render at the static grid's size and settle under the CTAs.
  * Reduced-motion / no-WebGL tiers render the pre-settled LogoGridFallback grid
- * instead.
+ * instead, and so does a scene that fails.
  *
  * Page order below the hero: live proof (three real cards) → the LinkedIn
  * comparison → the curated companies → the feature matrix → FAQ → the
@@ -59,6 +61,8 @@ const HERO_HEADING_ID = 'landing-hero-heading';
 export function GravityPrototype({ content }: LandingPrototypeProps) {
   const tier = useExperienceTier();
   const sceneReady = useAfterFirstPaint();
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const showGrid = tier.tier === 'fallback' || sceneFailed;
   const roster = useMemo(
     () => selectLogoRoster(COMPANIES, tier.bodyCount, ROSTER_SEED),
     [tier.bodyCount]
@@ -77,16 +81,18 @@ export function GravityPrototype({ content }: LandingPrototypeProps) {
           aria-labelledby={HERO_HEADING_ID}
           sx={{ position: 'relative', overflow: 'hidden' }}
         >
-          {tier.tier === 'full' && sceneReady && (
+          {!showGrid && sceneReady && (
             <Box aria-hidden sx={{ position: 'absolute', inset: 0 }}>
-              <Suspense fallback={null}>
-                <GravityScene
-                  key={tier.compact ? 'compact' : 'default'}
-                  roster={roster}
-                  maxDpr={tier.maxDpr}
-                  compact={tier.compact}
-                />
-              </Suspense>
+              <ErrorBoundary onError={() => setSceneFailed(true)}>
+                <Suspense fallback={null}>
+                  <GravityScene
+                    key={tier.compact ? 'compact' : 'default'}
+                    roster={roster}
+                    maxDpr={tier.maxDpr}
+                    compact={tier.compact}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </Box>
           )}
           <Container
@@ -101,9 +107,9 @@ export function GravityPrototype({ content }: LandingPrototypeProps) {
             <Box sx={{ mt: 5, pointerEvents: 'auto', ...heroRiseIn(HERO_RISE_STAGGER_MS) }}>
               <CTAButtons ctas={content.ctas} showSecondary />
             </Box>
-            {tier.tier === 'fallback' ? (
+            {showGrid ? (
               <Box sx={{ mt: 6, pointerEvents: 'auto' }}>
-                <LogoGridFallback roster={roster} />
+                <LogoGridFallback roster={roster.slice(0, CONSTRAINED_BODY_COUNT)} />
               </Box>
             ) : (
               <Box sx={{ mt: 6, height: RESPONSIVE.landingProto.heroSceneHeight }} />
