@@ -93,6 +93,7 @@ def owner_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "email_digest_min_jobs", 2)
     monkeypatch.setattr(settings, "email_digest_max_jobs", 10)
     monkeypatch.setattr(settings, "email_digest_min_confidence", 0.9)
+    monkeypatch.setattr(settings, "email_digest_min_subcategory_confidence", 0.6)
     monkeypatch.setattr(settings, "posthog_project_token", None)
 
 
@@ -131,6 +132,7 @@ def _account(
     auth0_id: str | None = None,
     last_visit_at: datetime | None = None,
     daily_updates_enabled: bool = True,
+    subcategory: list[str] | None = None,
 ) -> str:
     """An account meeting every D1 rule, saved filters = Software Engineering."""
     user_id = uuid.uuid4().hex
@@ -158,7 +160,7 @@ def _account(
         locations=[],
         category=["software_engineering"],
         level=[],
-        subcategory=[],
+        subcategory=subcategory or [],
         recent_active_keyword_list_id=None,
         trend_active_keyword_list_id=None,
         company_category=[],
@@ -170,7 +172,15 @@ def _owner(conn, **kwargs: Any) -> str:
     return _account(conn, OWNER, auth0_id=OWNER_SUB, **kwargs)
 
 
-def _job(conn, job_id: str, created_at: datetime, *, confidence: float = 0.95) -> str:
+def _job(
+    conn,
+    job_id: str,
+    created_at: datetime,
+    *,
+    confidence: float = 0.95,
+    subcategories: list[str] | None = None,
+    subcategory_confidence: float | None = None,
+) -> str:
     _insert_job(
         conn,
         _make_job(
@@ -186,14 +196,15 @@ def _job(conn, job_id: str, created_at: datetime, *, confidence: float = 0.95) -
                 "last_seen_at": created_at.isoformat(),
                 "enrichment_category": "software_engineering",
                 "enrichment_level": "mid",
+                "enrichment_subcategories": subcategories,
             }
         ),
     )
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO job_enrichment (source_id, job_listing_id, classify_confidence)"
-            " VALUES (%s, %s, %s)",
-            ("greenhouse_api", job_id, confidence),
+            "INSERT INTO job_enrichment (source_id, job_listing_id,"
+            " classify_confidence, subcategory_confidence) VALUES (%s, %s, %s, %s)",
+            ("greenhouse_api", job_id, confidence, subcategory_confidence),
         )
     conn.commit()
     return job_id
@@ -287,6 +298,20 @@ def test_the_dry_run_prints_the_digest_and_writes_nothing(db_conn, capsys, resen
     assert _user(db_conn, owner) == before
     assert resend_api.sent == []
     assert posthog.captures == []
+
+
+@pytest.mark.parametrize(("subcategory_bar", "listed"), [(0.6, ["sc-70"]), (0.9, [])])
+def test_the_dry_run_applies_the_configured_subcategory_bar(
+    db_conn, capsys, monkeypatch, subcategory_bar, listed
+):
+    monkeypatch.setattr(settings, "email_digest_min_subcategory_confidence", subcategory_bar)
+    _owner(db_conn, subcategory=["backend"])
+    _job(db_conn, "sc-70", WINDOW_END - timedelta(hours=1),
+         subcategories=["backend"], subcategory_confidence=0.7)
+
+    _, [line] = _simulate(capsys)
+
+    assert [job["job_id"] for job in line["jobs"]] == listed
 
 
 # --- the window ---------------------------------------------------------------------------

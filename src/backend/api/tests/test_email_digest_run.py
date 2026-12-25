@@ -135,6 +135,7 @@ def _reader(
     auth0_id: str | None = None,
     last_visit_at: datetime = NOW - timedelta(days=1),
     category: list[str] | None = None,
+    subcategory: list[str] | None = None,
 ) -> str:
     """A user who meets every D1 rule, with saved filters (all SWE jobs by default)."""
     user_id = uuid.uuid4().hex
@@ -160,7 +161,7 @@ def _reader(
         locations=[],
         category=category if category is not None else ["software_engineering"],
         level=[],
-        subcategory=[],
+        subcategory=subcategory or [],
         recent_active_keyword_list_id=None,
         trend_active_keyword_list_id=None,
         company_category=[],
@@ -175,6 +176,8 @@ def _job(
     created_at: datetime = NOW - timedelta(hours=1),
     first_seen_at: datetime | None = None,
     confidence: float = 0.95,
+    subcategories: list[str] | None = None,
+    subcategory_confidence: float | None = None,
     company: str = "acme",
     title: str | None = None,
     url: str | None = None,
@@ -195,14 +198,15 @@ def _job(
                 "last_seen_at": seen.isoformat(),
                 "enrichment_category": "software_engineering",
                 "enrichment_level": "mid",
+                "enrichment_subcategories": subcategories,
             }
         ),
     )
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO job_enrichment (source_id, job_listing_id, classify_confidence)"
-            " VALUES (%s, %s, %s)",
-            ("greenhouse_api", job_id, confidence),
+            "INSERT INTO job_enrichment (source_id, job_listing_id,"
+            " classify_confidence, subcategory_confidence) VALUES (%s, %s, %s, %s)",
+            ("greenhouse_api", job_id, confidence, subcategory_confidence),
         )
     conn.commit()
     return job_id
@@ -370,6 +374,19 @@ def test_one_job_clearing_the_bar_is_enough(db_conn, seed_taxonomy):
 
     assert (result.sent, result.skipped_below_min, result.dropped_by_confidence) == (1, 0, 1)
     assert len(sender.sent) == 1
+
+
+@pytest.mark.parametrize(("subcategory_bar", "sent"), [(0.6, 1), (0.9, 0)])
+def test_the_run_applies_the_configured_subcategory_bar(
+    db_conn, seed_taxonomy, subcategory_bar, sent
+):
+    _reader(db_conn, "solo@example.com", subcategory=["backend"])
+    _job(db_conn, "sc-70", subcategories=["backend"], subcategory_confidence=0.7)
+    config = _config(email_digest_min_subcategory_confidence=subcategory_bar)
+
+    result = _run(db_conn, FakeSender(), config=config)
+
+    assert (result.sent, result.dropped_by_confidence) == (sent, 1 - sent)
 
 
 def test_min_jobs_is_configurable(db_conn, seed_taxonomy):
@@ -832,6 +849,11 @@ def test_http_preview_shows_the_dry_run_and_writes_nothing(
     assert [job["jobId"] for job in body["matched"]] == ["unsure", "sure-2", "sure-1"]
     assert [job["jobId"] for job in body["cleared"]] == ["sure-2", "sure-1"]
     assert body["matched"][0]["clearsBar"] is False
+    # Both bars, the old field unchanged.
+    assert (body["minConfidence"], body["minSubcategoryConfidence"]) == (
+        settings.email_digest_min_confidence,
+        settings.email_digest_min_subcategory_confidence,
+    )
     assert body["subject"].startswith("2 new jobs · posted ")
     assert body["filters"]["categories"] == ["software_engineering"]
     assert {t: _count(db_conn, t) for t in before} == before

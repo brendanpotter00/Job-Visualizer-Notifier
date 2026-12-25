@@ -244,6 +244,7 @@ def digest_env(
     monkeypatch.setattr(settings, "email_digest_test_recipients", "")
     # PLAN §2's numbers, pinned so a developer's .env cannot move the oracle.
     monkeypatch.setattr(settings, "email_digest_min_confidence", 0.9)
+    monkeypatch.setattr(settings, "email_digest_min_subcategory_confidence", 0.6)
     monkeypatch.setattr(settings, "email_digest_min_jobs", 2)
     monkeypatch.setattr(settings, "email_digest_max_jobs", 10)
     monkeypatch.setattr(settings, "email_digest_max_sends_per_run", 90)

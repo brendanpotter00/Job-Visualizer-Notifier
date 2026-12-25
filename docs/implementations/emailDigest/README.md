@@ -13,7 +13,7 @@ STRATEGY.md sets the bar: an email goes out only when enough new jobs clear a hi
   - hasn't unsubscribed, bounced or complained.
 - **Verified email:** Google sign-ins count as verified. Email/password sign-ups need Auth0's `email_verified` claim to be true.
 - **Which jobs:** jobs that are open in our database, created in our database since that user's last digest (`created_at`, not `first_seen_at`), matching their saved filters (category, level, subcategory, location, keywords), with a web (`http(s)://`) link, and not sent to them before. Open in the database counts as open; there's no re-check.
-- **Quality bar:** a job counts only if the labels it matched on have confidence of at least 0.9.
+- **Quality bar:** a job counts only if its category and level have confidence of at least 0.9. If the user filters by subcategory, its main (first) subcategory also needs at least 0.6 (changed from 0.9 on 2026-12-25; see D2 in [PLAN.md](PLAN.md)). A job can also match through its second subcategory, whose own confidence isn't stored or checked. We accepted that on 2026-12-25, so some weaker matches get through.
 - **When to send:** when at least 1 job clears the bar (changed from 2 on 2026-12-04). Otherwise nothing goes out that day.
 - **Cadence:** at most one email a day, at 5pm CT for everyone. We don't store anyone's timezone.
 - **What's in it:** the 10 newest jobs, a "+N more" link to the site, and one-click unsubscribe.

@@ -1080,6 +1080,7 @@ def admin_email_digest_preview(
         would_send=preview.would_send and not sent_today,
         window_start=candidates.window_start,
         min_confidence=candidates.min_confidence,
+        min_subcategory_confidence=candidates.min_subcategory_confidence,
         min_jobs=preview.min_jobs,
         max_jobs=settings.email_digest_max_jobs,
         matched_count=candidates.matched_count,
