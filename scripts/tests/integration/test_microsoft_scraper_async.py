@@ -315,7 +315,7 @@ class TestFetchPageJobsApiFirst:
         ), patch(
             "microsoft_jobs_scraper.scraper.check_has_next_page",
             AsyncMock(return_value=True),
-        ):
+        ), patch("microsoft_jobs_scraper.scraper.asyncio.sleep", AsyncMock()):
             jobs, has_more, source = await scraper._fetch_page_jobs(
                 mock_page, "software engineer", 1
             )

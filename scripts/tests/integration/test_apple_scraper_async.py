@@ -72,7 +72,7 @@ class TestScrapeQuerySinglePage:
     """Tests for scrape_query with single page of results"""
 
     @pytest.mark.asyncio
-    async def test_scrape_query_single_page(self, mock_context, mock_page, sample_job_cards):
+    async def test_scrape_query_single_page(self, mock_context, mock_page, sample_job_cards, no_sleep):
         """Single page of results returns jobs"""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
@@ -97,7 +97,7 @@ class TestScrapeQueryPagination:
     """Tests for scrape_query pagination handling"""
 
     @pytest.mark.asyncio
-    async def test_scrape_query_pagination(self, mock_context, mock_page, sample_job_cards):
+    async def test_scrape_query_pagination(self, mock_context, mock_page, sample_job_cards, no_sleep):
         """Multiple pages collected correctly"""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
@@ -513,7 +513,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_raises_when_walk_truncated_below_advertised_pages(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """total-pages says 226, walk stops after page 1 -> JobSearchError."""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
@@ -536,7 +536,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_no_raise_when_total_pages_unknown(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """No advertised page count -> cannot assert truncation -> return, no raise.
 
@@ -564,7 +564,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_max_jobs_stop_does_not_raise(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """A deliberate max_jobs stop on a large board is not a truncation."""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)

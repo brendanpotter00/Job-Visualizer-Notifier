@@ -117,98 +117,98 @@ def sample_scrape_run() -> ScrapeRun:
     )
 
 
-@pytest.fixture
-def postgres_db():
-    """PostgreSQL database connection with per-test schema isolation.
+@pytest.fixture(scope="session")
+def _postgres_schema():
+    """Build one `test_<hex>` schema for the whole run and drop it at the end.
 
-    Creates `test_<hex>` schema, points `search_path` via `PYTEST_SCHEMA`,
-    runs Alembic (populates bare-named tables + alembic_version inside the
-    schema). Yields the psycopg2 connection tests use. Teardown DROP SCHEMA
-    CASCADE — no per-table loop.
+    Building it takes about a third of a second, so the tests share it and
+    `postgres_db` empties it before each one. Yields the schema's name.
     """
     import secrets
 
+    from sqlalchemy import create_engine, event
+
+    import api.db_models as _db_models
+    from api.migrations import stamp_alembic_head
+
     schema = "test_" + secrets.token_hex(4)
 
-    prev_database_url = os.environ.get("DATABASE_URL")
-    prev_pytest_schema = os.environ.get("PYTEST_SCHEMA")
+    def _run(statement: str) -> None:
+        conn = psycopg2.connect(TEST_DB_URL)
+        try:
+            conn.autocommit = True
+            with conn.cursor() as cur:
+                cur.execute(statement)
+        finally:
+            conn.close()
 
-    os.environ["DATABASE_URL"] = TEST_DB_URL
-    os.environ["PYTEST_SCHEMA"] = schema
-
-    # Create the schema on a one-off connection before Alembic runs.
-    bootstrap_conn = psycopg2.connect(TEST_DB_URL)
+    _run(f'CREATE SCHEMA "{schema}"')
     try:
-        bootstrap_conn.autocommit = True
-        with bootstrap_conn.cursor() as cur:
-            cur.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
-    finally:
-        bootstrap_conn.close()
+        # The Alembic baseline revision is empty; the user tables must be
+        # materialized via Base.metadata.create_all. Pin search_path on each
+        # engine connection so the DDL lands inside the test schema, not public.
+        engine = create_engine(TEST_DB_URL)
 
-    # The Alembic baseline revision is empty; the user tables must be
-    # materialized via Base.metadata.create_all. Pin search_path on each
-    # engine connection so the DDL lands inside the test schema, not public.
-    from sqlalchemy import create_engine, event
+        @event.listens_for(engine, "connect")
+        def _set_search_path(dbapi_conn, _conn_record):
+            cur = dbapi_conn.cursor()
+            try:
+                cur.execute(f'SET search_path TO "{schema}", public')
+            finally:
+                cur.close()
+
+        # checkfirst=False is critical: SQLAlchemy's default existence probe
+        # sees `public.job_listings` in shared dev DBs and skips creation,
+        # leaving the test schema empty. search_path pins where DDL LANDS, but
+        # the probe query looks across all schemas.
+        _db_models.Base.metadata.create_all(engine, checkfirst=False)
+        engine.dispose()
+
+        # create_all already materialized every ORM table; stamp (not upgrade)
+        # avoids re-running each migration body against tables that already exist.
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("DATABASE_URL", TEST_DB_URL)
+            env.setenv("PYTEST_SCHEMA", schema)
+            stamp_alembic_head(TEST_DB_URL)
+
+        yield schema
+    finally:
+        _run(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+
+
+@pytest.fixture
+def postgres_db(_postgres_schema, monkeypatch):
+    """PostgreSQL connection to the app's tables, empty at the start of the test.
+
+    `DATABASE_URL` and `PYTEST_SCHEMA` point code under test that opens its own
+    connection at the same schema.
+    """
     import api.db_models as _db_models
 
-    engine = create_engine(TEST_DB_URL)
-
-    @event.listens_for(engine, "connect")
-    def _set_search_path(dbapi_conn, _conn_record):
-        cur = dbapi_conn.cursor()
-        try:
-            cur.execute(f'SET search_path TO "{schema}", public')
-        finally:
-            cur.close()
-
-    # checkfirst=False is critical: SQLAlchemy's default existence probe
-    # sees `public.job_listings` in shared dev DBs and skips creation,
-    # leaving the test schema empty. search_path pins where DDL LANDS, but
-    # the probe query looks across all schemas.
-    _db_models.Base.metadata.create_all(engine, checkfirst=False)
-    engine.dispose()
-
-    # create_all already materialized every ORM table; stamp (not upgrade)
-    # avoids re-running each migration body against tables that already exist.
-    from api.migrations import stamp_alembic_head
-    stamp_alembic_head(TEST_DB_URL)
+    schema = _postgres_schema
+    monkeypatch.setenv("DATABASE_URL", TEST_DB_URL)
+    monkeypatch.setenv("PYTEST_SCHEMA", schema)
 
     conn = psycopg2.connect(TEST_DB_URL, cursor_factory=RealDictCursor)
-    with conn.cursor() as cur:
-        cur.execute(f'SET search_path TO "{schema}", public')
-    conn.commit()
-
     try:
+        with conn.cursor() as cur:
+            cur.execute(f'SET search_path TO "{schema}", public')
+            # Always name the schema here: a bare table name could reach the
+            # developer's own rows in `public`. `replica` skips the foreign-key
+            # triggers, so the order does not matter; LOCAL ends with the commit.
+            cur.execute(
+                "SET LOCAL session_replication_role = replica; "
+                + "; ".join(
+                    f'DELETE FROM "{schema}"."{table}"'
+                    for table in _db_models.Base.metadata.tables
+                )
+            )
+        conn.commit()
         yield conn
     finally:
-        # Close the test connection BEFORE DROP SCHEMA — otherwise the DROP
-        # blocks on this session's reference to the schema (search_path +
-        # any open transactions). A leaked open conn → teardown deadlock.
-        try:
-            if not conn.closed:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
-                conn.close()
-        finally:
-            try:
-                drop_conn = psycopg2.connect(TEST_DB_URL)
-                drop_conn.autocommit = True
-                try:
-                    with drop_conn.cursor() as cur:
-                        cur.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
-                finally:
-                    drop_conn.close()
-            finally:
-                if prev_pytest_schema is None:
-                    os.environ.pop("PYTEST_SCHEMA", None)
-                else:
-                    os.environ["PYTEST_SCHEMA"] = prev_pytest_schema
-                if prev_database_url is None:
-                    os.environ.pop("DATABASE_URL", None)
-                else:
-                    os.environ["DATABASE_URL"] = prev_database_url
+        if not conn.closed:
+            conn.rollback()
+            conn.close()
 
 
 # Alias for backwards compatibility
