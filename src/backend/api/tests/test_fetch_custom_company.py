@@ -154,6 +154,22 @@ def _job_status(
     return {r["id"]: r for r in cur.fetchall()}
 
 
+def backdate_last_seen(
+    db_conn, company_id: str, job_id: str, hours: float, *,
+    source_id: str | None = None,
+) -> None:
+    """Push a job's ``job_freshness.last_seen_at`` back by ``hours`` so the
+    ``1.5 * cadence_hours`` close floor can be satisfied in a test without
+    waiting. ``source_id`` defaults to the private ``custom:<id>`` namespace."""
+    cur = db_conn.cursor()
+    cur.execute(
+        "UPDATE job_freshness SET last_seen_at = now() - (%s * interval '1 hour') "
+        "WHERE source_id = %s AND id = %s",
+        (hours, source_id or custom(company_id), job_id),
+    )
+    db_conn.commit()
+
+
 async def test_two_runs_dropping_a_job_verifies_but_does_not_close_early(db_conn, monkeypatch):
     """A Greenhouse custom company graduates to VERIFIED (D2 — derived from the
     provider even though ``oracle_kind='none'`` was seeded), but a job dropped on
