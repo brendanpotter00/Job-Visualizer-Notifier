@@ -111,7 +111,7 @@ def test_two_requests_are_inside_the_handler_at_once(
     assert [r.status_code for r in responses] == [status, status]
 
 
-def test_parallel_first_requests_make_one_user_and_at_most_one_sign_up_event(
+def test_parallel_first_requests_make_one_user_and_one_sign_up_event(
     db_conn, monkeypatch
 ):
     """A first page load sends ``GET /api/users`` and ``/visit`` together, and either may
@@ -134,7 +134,7 @@ def test_parallel_first_requests_make_one_user_and_at_most_one_sign_up_event(
     assert [(row["id"], row["visit_count"]) for row in rows] == [(responses[0].json()["id"], 1)]
     events = [call.args[0] for call in posthog.capture.call_args_list]
     assert events.count("user_visited") == 1
-    assert events.count("user_signed_up") <= 1
+    assert events.count("user_signed_up") == 1
 
 
 def test_overlapping_saves_of_one_company_list_keep_one_of_the_lists(db_conn):
