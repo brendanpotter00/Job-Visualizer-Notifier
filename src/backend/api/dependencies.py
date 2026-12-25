@@ -8,8 +8,9 @@ import uuid
 from contextlib import contextmanager
 from typing import Generator, Iterator
 
+import psycopg2
 import psycopg2.extensions
-from psycopg2.pool import ThreadedConnectionPool
+from psycopg2.pool import PoolError, ThreadedConnectionPool
 from psycopg2.extras import RealDictCursor
 
 from scripts.shared.database import augment_db_url
@@ -63,15 +64,70 @@ def pool_is_healthy() -> bool:
     return _pool is not None and not _pool.closed
 
 
+def _is_alive(conn: psycopg2.extensions.connection) -> bool:
+    """Whether a pooled connection still answers. Leaves no transaction open.
+
+    ``conn.closed`` still reads 0 on a connection the server dropped (a database
+    restart), so only a query can tell.
+    """
+    if conn.closed:
+        return False
+    try:
+        conn.rollback()  # sends nothing unless a transaction is open
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        conn.rollback()
+    except psycopg2.Error:
+        return False
+    return True
+
+
+def _checkout(pool: ThreadedConnectionPool, key: str) -> psycopg2.extensions.connection:
+    """Take a live connection, dropping dead ones until one answers.
+
+    A database restart kills every idle connection at once, so the replacement
+    for a dead one can be dead too. The pool keeps at most ``minconn`` idle, so
+    the try after that many opens a new connection.
+    """
+    for _ in range(pool.minconn + 1):
+        conn = pool.getconn(key=key)
+        if _is_alive(conn):
+            return conn
+        logger.warning("Stale connection detected, replacing")
+        pool.putconn(conn, key=key, close=True)
+    raise RuntimeError("Pool unable to provide a healthy connection")
+
+
+def _give_back(
+    pool: ThreadedConnectionPool, conn: psycopg2.extensions.connection, key: str
+) -> None:
+    """Roll back and return a connection, dead or alive.
+
+    A dead one goes back too: the pool counts it as in use until then, and drops
+    it on return. The rollback runs here because ``putconn`` would run it while
+    holding the pool's lock, making every other checkout wait for the round trip.
+    """
+    try:
+        if not conn.closed:
+            conn.rollback()
+    except psycopg2.Error:
+        logger.warning("Connection died before it was returned", exc_info=True)
+        conn.close()
+    try:
+        pool.putconn(conn, key=key)
+    except PoolError:
+        if not pool.closed:  # shutdown closes the pool, and this connection with it
+            raise
+
+
 def get_db() -> Generator[psycopg2.extensions.connection, None, None]:
     """FastAPI dependency that yields a connection from the pool.
 
     Uses a semaphore so requests wait for a free connection instead of
     getting an immediate PoolError when the pool is exhausted.
 
-    Checks for stale connections before yielding. Rolls back on error to
-    prevent leaving the connection in an aborted transaction state, then
-    returns it to the pool.
+    Checks for stale connections before yielding. Always rolls back, returns
+    the connection to the pool and releases the semaphore, whatever failed.
 
     When PYTEST_SCHEMA is set, pins the connection's search_path to the
     test schema before yielding. `SET search_path` persists on the psycopg2
@@ -89,61 +145,33 @@ def get_db() -> Generator[psycopg2.extensions.connection, None, None]:
     if not semaphore.acquire(timeout=_pool_timeout):
         raise RuntimeError("Timed out waiting for a database connection")
 
-    # Use an explicit key instead of the default thread-id key.
-    # FastAPI runs __enter__ and __exit__ of sync generators in different
-    # threads via run_in_threadpool, so thread-based keying leaks connections.
-    key = str(uuid.uuid4())
-    conn = pool.getconn(key=key)
     try:
-        if conn.closed:
-            logger.warning("Pool returned a closed connection, replacing")
-            pool.putconn(conn, key=key, close=True)
-            conn = pool.getconn(key=key)
-            if conn.closed:
-                pool.putconn(conn, key=key, close=True)
-                raise RuntimeError("Pool unable to provide a healthy connection")
-        elif conn.info.transaction_status != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
-            logger.warning("Connection in unexpected transaction state, resetting")
-            conn.rollback()
-        # Probe for stale connections whose TCP socket is broken but
-        # conn.closed still reads as 0 (e.g. after a database restart).
+        # Use an explicit key instead of the default thread-id key.
+        # FastAPI runs __enter__ and __exit__ of sync generators in different
+        # threads via run_in_threadpool, so thread-based keying leaks connections.
+        key = str(uuid.uuid4())
+        conn = _checkout(pool, key)
         try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-            conn.rollback()
-        except Exception:
-            logger.warning("Stale connection detected, replacing")
-            pool.putconn(conn, key=key, close=True)
-            conn = pool.getconn(key=key)
-            if conn.closed:
-                pool.putconn(conn, key=key, close=True)
-                raise RuntimeError("Pool unable to provide a healthy connection")
+            # Test-isolation hook: pin search_path per checkout when pytest
+            # owns this process. Unset in prod and normal local dev.
+            pytest_schema = os.environ.get("PYTEST_SCHEMA")
+            if pytest_schema is not None:
+                if not _PYTEST_SCHEMA_RE.match(pytest_schema):
+                    raise ValueError(
+                        f"PYTEST_SCHEMA={pytest_schema!r} does not match expected "
+                        f"pattern 'test_<hex>' or 'public'."
+                    )
+                with conn.cursor() as cur:
+                    cur.execute(f'SET search_path TO "{pytest_schema}", public')
+                # SET opens a transaction; COMMIT it. A rollback would close the
+                # transaction too, but it also UNDOES the SET, leaving the
+                # connection on the default search_path.
+                conn.commit()
 
-        # Test-isolation hook: pin search_path per checkout when pytest
-        # owns this process. Unset in prod and normal local dev.
-        pytest_schema = os.environ.get("PYTEST_SCHEMA")
-        if pytest_schema is not None:
-            if not _PYTEST_SCHEMA_RE.match(pytest_schema):
-                pool.putconn(conn, key=key, close=True)
-                raise ValueError(
-                    f"PYTEST_SCHEMA={pytest_schema!r} does not match expected "
-                    f"pattern 'test_<hex>' or 'public'."
-                )
-            with conn.cursor() as cur:
-                cur.execute(f'SET search_path TO "{pytest_schema}", public')
-            # SET opens a transaction; COMMIT it. A rollback would close the
-            # transaction too, but it also UNDOES the SET, leaving the
-            # connection on the default search_path.
-            conn.commit()
-
-        yield conn
-    except Exception:
-        if not conn.closed:
-            conn.rollback()
-        raise
+            yield conn
+        finally:
+            _give_back(pool, conn, key)
     finally:
-        if not conn.closed:
-            pool.putconn(conn, key=key)
         semaphore.release()
 
 

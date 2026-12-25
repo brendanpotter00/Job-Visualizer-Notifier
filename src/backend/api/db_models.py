@@ -726,7 +726,7 @@ class EmailDigestRun(Base):
     skipped_below_min = Column(Integer, nullable=False, server_default=text("0"))
     failed = Column(Integer, nullable=False, server_default=text("0"))
     # Candidate jobs the confidence bar removed, summed over users. For tuning
-    # EMAIL_DIGEST_MIN_CONFIDENCE.
+    # EMAIL_DIGEST_MIN_CONFIDENCE and EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE.
     dropped_by_confidence = Column(
         Integer, nullable=False, server_default=text("0")
     )

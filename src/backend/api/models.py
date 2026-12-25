@@ -2371,6 +2371,7 @@ class AdminEmailDigestPreviewResponse(BaseModel):
     would_send: bool
     window_start: datetime
     min_confidence: float
+    min_subcategory_confidence: float
     min_jobs: int
     max_jobs: int
     matched_count: int

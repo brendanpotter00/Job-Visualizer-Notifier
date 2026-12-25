@@ -258,16 +258,11 @@ async def extract_about_section(page: Page) -> Optional[str]:
         for heading in headings:
             text = await heading.inner_text()
             if "about the job" in text.lower():
-                # Get all paragraphs in the same parent container
-                parent = await heading.evaluate_handle("el => el.parentElement")
-                paragraphs = await parent.query_selector_all("p")
-
-                about_texts = []
-                for p in paragraphs:
-                    p_text = await p.inner_text()
-                    about_texts.append(p_text.strip())
-
-                return "\n\n".join(about_texts) if about_texts else None
+                # Google puts this text in <p> tags on some pages and straight in
+                # the section on others, so read the section, not its tags.
+                section = await heading.evaluate_handle("el => el.parentElement")
+                section_text = await section.inner_text()
+                return section_text.strip().removeprefix(text.strip()).strip() or None
     except Exception as e:
         logger.warning(f"Error extracting about section: {e}")
 
@@ -342,7 +337,7 @@ def check_remote_eligible(job_details: Dict[str, Any]) -> bool:
 
     return any(
         keyword in text_to_check
-        for keyword in ["remote", "work from home", "telecommute", "distributed"]
+        for keyword in ["remote", "work from home", "telecommute"]
     )
 
 

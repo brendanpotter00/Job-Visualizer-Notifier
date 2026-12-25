@@ -26,7 +26,7 @@ No secrets are needed. Each run makes up its own `EMAIL_LINK_SECRET`, `RESEND_WE
    - dave: an `auth0|` user who isn't verified.
    - erin: a `google-oauth2|` user, so verified.
 
-   The jobs sit on both sides of every rule: confidence above and below 0.9 (including a subcategory confidence that only counts when the user filters by subcategory), inside and outside the window, OPEN and CLOSED, and an http(s) or a relative URL. Each job and user in the runner has a short note saying why it should or shouldn't go out.
+   The jobs sit on both sides of every rule: category and level confidence above and below 0.9, subcategory confidence above and below 0.6 (which only counts when the user filters by subcategory), inside and outside the window, OPEN and CLOSED, and an http(s) or a relative URL. Each job and user in the runner has a short note saying why it should or shouldn't go out.
 3. **The 5pm run.** Calls the real Procrastinate task in `tasks/send_email_digest.py` (the runner leaves `EMAIL_DIGEST_TEST_RECIPIENTS` unset, so a developer's env cannot leak in):
    - The other cron tick (16:00 or 18:00 in Chicago) does nothing.
    - The 17:00 tick sends exactly to alice, carol and erin, with the expected subjects (the next day: carol and erin; alice bounced).

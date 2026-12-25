@@ -17,6 +17,7 @@ _ENV_NAMES = (
     "EMAIL_FROM",
     "EMAIL_LINK_SECRET",
     "EMAIL_DIGEST_MIN_CONFIDENCE",
+    "EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE",
     "EMAIL_DIGEST_MIN_JOBS",
     "EMAIL_DIGEST_MAX_JOBS",
     "EMAIL_DIGEST_MAX_SENDS_PER_RUN",
@@ -40,6 +41,7 @@ def test_defaults_leave_the_digest_unconfigured(clean_env):
     assert s.email_link_secret is None
     assert s.email_from == "onesecondswe <jobs@onesecondswe.dev>"
     assert s.email_digest_min_confidence == 0.9
+    assert s.email_digest_min_subcategory_confidence == 0.6
     assert s.email_digest_min_jobs == 1
     assert s.email_digest_max_jobs == 10
     assert s.email_digest_max_sends_per_run == 90
@@ -56,6 +58,7 @@ def test_every_setting_is_read_from_its_env_var(clean_env):
         "EMAIL_FROM": "Jobs <no-reply@example.com>",
         "EMAIL_LINK_SECRET": "link-secret",
         "EMAIL_DIGEST_MIN_CONFIDENCE": "0.75",
+        "EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE": "0.85",
         "EMAIL_DIGEST_MIN_JOBS": "3",
         "EMAIL_DIGEST_MAX_JOBS": "12",
         "EMAIL_DIGEST_MAX_SENDS_PER_RUN": "40",
@@ -70,6 +73,7 @@ def test_every_setting_is_read_from_its_env_var(clean_env):
     assert s.email_from == "Jobs <no-reply@example.com>"
     assert s.email_link_secret == "link-secret"
     assert s.email_digest_min_confidence == 0.75
+    assert s.email_digest_min_subcategory_confidence == 0.85
     assert s.email_digest_min_jobs == 3
     assert s.email_digest_max_jobs == 12
     assert s.email_digest_max_sends_per_run == 40
@@ -118,6 +122,8 @@ def test_public_site_url_trailing_slash_is_stripped(clean_env):
     [
         {"email_digest_min_confidence": 1.5},
         {"email_digest_min_confidence": -0.1},
+        {"email_digest_min_subcategory_confidence": 1.5},
+        {"email_digest_min_subcategory_confidence": -0.1},
         {"email_digest_min_jobs": 0},
         {"email_digest_max_jobs": 0},
         {"email_digest_max_sends_per_run": -1},
