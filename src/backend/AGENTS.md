@@ -652,7 +652,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
 - **A blocked run stores the pages it got.** `_store_blocked_read` upserts the jobs from
   the pages before the refused one. It closes nothing, counts no misses, skips the guard
   and sends Workday nothing more. The run always ends with the original
-  `WorkdayBlockedError`, even if storing fails: Procrastinate re-runs any other error,
+  `WorkdayBlockedError`, even if storing fails: Procrastinate would re-run a storing error,
   and each re-run reads the whole board again through the paid proxy. Its `scrape_runs`
   row keeps `jobs_seen = 0` and `new_jobs = 0`, which is how the guard's release count and
   the health watch know a failed fetch. The number stored is only in the log
