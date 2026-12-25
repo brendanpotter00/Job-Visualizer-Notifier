@@ -1,7 +1,6 @@
 """REPLAY SIDE — the deterministic, agent-free recipe executor (E7 Phase 3a).
 
-Executes a stored
-``company_scripts.script`` (the multi-primitive ``steps`` list validated by
+Executes a stored ``company_scripts.script`` (the multi-primitive ``steps`` list validated by
 :mod:`api.services.recipe_schema`) over plain ``httpx`` and emits the same
 :class:`~api.services.harvest_meta.HarvestEvidence` the Phase-2 gate already
 consumes — so ``run_gate`` / ``verify_harvest`` need no rewrite.
@@ -623,7 +622,7 @@ def _request(
     else:
         # MERGE the cursor into the URL's existing query rather than passing
         # params= — httpx replaces the whole query string, which silently drops
-        # every filter and turns a 76-job search into the global 10,000-job one
+        # every filter and turns a 76-job search into the global 10,000-job one.
         # Silent scope change is the failure class this exists to eliminate.
         # ...and SET it inside a composite value where the board already carries it —
         # see :func:`merge_query_params`. A flat cursor merges exactly as before.
