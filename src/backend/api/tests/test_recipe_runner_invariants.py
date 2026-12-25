@@ -1,7 +1,6 @@
 """E7 Phase 3a — the ported spike safety invariants + the new Phase-3 ones. $0.
 
-Ports ``scripts/one_off/recipe_spike/test_invariants.py`` (10 offline invariants),
-adapted to the production runner/gate SPLIT: the spike's ``check_completeness``
+The 10 offline invariants from the discovery spike, adapted to the production runner/gate SPLIT: the spike's ``check_completeness``
 *raised* on an incomplete harvest; in production the runner computes the oracle
 total onto ``HarvestEvidence.declared_total`` and the GATE decides
 (``count_mismatch`` → UNVERIFIED, never a close — invariant #3, tolerance 0). The

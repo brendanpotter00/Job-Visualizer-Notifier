@@ -349,7 +349,7 @@ export const RESPONSIVE = {
   /**
    * The first-sign-in questions (`components/onboarding/`). A NEW surface, so
    * each `sm` slot IS the desktop design value (the prototype in
-   * `docs/implementations/onboardingFlow/proto-lab.js`). A full-screen page at
+   * `docs/implementations/onboardingFlow/plan.packed.html`). A full-screen page at
    * every size: the phone layout runs full width, the desktop one centers a
    * single `columnMaxWidth` column.
    */

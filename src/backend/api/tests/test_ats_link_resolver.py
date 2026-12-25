@@ -24,8 +24,7 @@ import pytest
 
 from api.services.ats_link_resolver import AtsCandidate, resolve_ats_url
 
-# Mirrors ``scripts/one_off/recipe_spike/replay.py:34``, plus ``playwright``
-# (D8 — the browser never enters this codebase).
+# Agent libraries, plus ``playwright`` (D8 — the browser never enters this codebase).
 FORBIDDEN_MODULES = (
     "anthropic",
     "openai",
