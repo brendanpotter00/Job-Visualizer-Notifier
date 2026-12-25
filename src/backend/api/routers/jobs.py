@@ -105,10 +105,11 @@ def list_jobs(
         default=None, pattern=r"^[a-z_]{1,20}$",
         description="Enrichment level slug; 'entry' also matches new_grad (new_grad⊂entry).",
     ),
-    # Cap accommodates the Recent Jobs page's batched fetch across all
-    # backend-scraper companies (~16k+ OPEN rows at the time of writing) in
-    # one round trip. The per-company default remains 5000.
-    limit: int = Query(default=5000, ge=1, le=50000),
+    # This endpoint is public and builds the whole answer in memory. The ceiling
+    # was 50,000 rows, and one such call added over 300 MB in local tests, so a
+    # handful at once could use up the API's memory. The site reads pages of
+    # 4,000 rows; a longer walk pages with ``since`` / ``cursor``.
+    limit: int = Query(default=5000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
     since: str | None = Query(
         default=None,

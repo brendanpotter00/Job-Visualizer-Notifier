@@ -1150,8 +1150,7 @@ def get_all_owned_jobs(
 
     Same ``since``/``cursor``/``X-Next-Cursor`` contract as ``GET /api/jobs`` so
     the frontend's existing keyset walk drives both halves of the feed with one
-    implementation. ``limit`` is capped lower (5000) than the public endpoint's
-    50000: one user's private boards are a handful, not the whole corpus.
+    implementation. ``limit`` is capped at 5000, as on the public endpoint.
     """
     _require_flag()
     email = user.get("email")
