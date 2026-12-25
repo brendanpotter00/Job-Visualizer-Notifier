@@ -133,7 +133,7 @@ Cross-cutting business logic you otherwise have to reassemble from `shared/datab
 | Step | Trigger | `job_listings` | `job_freshness` |
 | --- | --- | --- | --- |
 | **First seen** | id has no row → `INSERT` | `created_at` = scrape time; `first_seen_at` = the **effective posted date** (see below); `status='OPEN'` | AFTER INSERT trigger `job_freshness_sync` seeds `last_seen_at = now()`, `consecutive_misses = 0` |
-| **Seen again** | id is in this run's results | content columns refreshed *only on paths that upsert the whole board* (the backend `fetch_*` tasks). `shared/incremental.py` upserts only `new_ids`, so a still-OPEN job's content is not rewritten. | `update_last_seen` → `last_seen_at = now`, `consecutive_misses = 0` |
+| **Seen again** | id is in this run's results | content columns refreshed *only on paths that upsert the whole board* (the backend `fetch_*` tasks), and only when one of them differs: `upsert_jobs_batch` does not write a job that is stored exactly as the board shows it. `shared/incremental.py` upserts only `new_ids`, so a still-OPEN job's content is not rewritten. | `update_last_seen` → `last_seen_at = now`, `consecutive_misses = 0` |
 | **Missed a run** | id was OPEN and is absent from this run. Not counted when a `fetch_eightfold_company` walk had pages that repeated jobs (`page_advance_ok` is `False`): the next clean walk decides. Also not counted when a `fetch_workday_company` read hits its 2,000-job cap | — | `increment_consecutive_misses` → `+1` |
 | **Closed** | `consecutive_misses >= MISSED_RUN_THRESHOLD` (2; 3 on an auto-released run) | `mark_jobs_closed` → `status='CLOSED'`, `closed_on = now` | untouched — misses stay frozen at the closing value |
 | **Reopened** | a CLOSED id reappears. It is not in `get_active_job_ids` (`status='OPEN'` only), so it lands in `new_ids` and goes through the **same** upsert a new job does — there is no separate reopen branch. | `_UPSERT_ON_CONFLICT` → `status='OPEN'`, `closed_on = NULL`, content columns refreshed | `_upsert_freshness` → `last_seen_at = now`, `consecutive_misses = 0` |
@@ -151,7 +151,7 @@ first_seen_at = the board's posted date, when the board gives us a real one
 | --- | --- | --- |
 | **`first_seen_at`** | the **effective posted date** | everything a person sees, keyset pagination, the enrichment claim |
 | **`created_at`** | **the true insert time** — the only column that still means "when this row entered the DB" | the audit trail: deploy correlation, onboarding-batch/bulk-insert forensics |
-| **`posted_on`** | the **raw** board value, re-stamped on every upsert | diagnostics only — never sort or filter by it |
+| **`posted_on`** | the **raw** board value, overwritten whenever the board's value changes | diagnostics only — never sort or filter by it |
 
 **A board that gives a bucket instead of a date has given us no date.** Workday's `"Posted 30+ Days Ago"` is a bucket boundary, so `_parse_workday_date` returns `None` for it and the row falls back to first sight — while `"Posted Today"` / `"Yesterday"` / `"N Days Ago"` are real dates and are kept. Same rule on the custom/recipe path: a humanized string (`"about 12 hours"`) parses to `None` (`recipe_runner.py::_parse_date_value`). **Never synthesise a date from a bucket** — nothing downstream can tell a fabricated timestamp from a real one. Rationale, the measured per-board accuracy, and the per-source table: `docs/implementations/custom-company-sources/POSTED-DATE-PLAN.md`.
 

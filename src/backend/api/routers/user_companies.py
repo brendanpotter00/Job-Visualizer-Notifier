@@ -41,7 +41,7 @@ from ..auth.claims import TokenClaims, email_verified_claim
 from ..auth.dependencies import get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..config import settings
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     AddUserCompanyRequest,
     AlreadyPublicResponse,
@@ -492,7 +492,7 @@ async def _start_first_harvest(conn: Connection, company_id: str) -> None:
 async def add_company(
     payload: AddUserCompanyRequest,
     response: Response,
-    conn: Connection = Depends(get_db),
+    conn: Connection = Depends(get_db_awake),
     user: TokenClaims = Depends(get_current_user),
 ) -> UserCompanyResponse | JSONResponse:
     """Resolve a pasted careers URL, probe it, and create a private company.
@@ -1150,8 +1150,7 @@ def get_all_owned_jobs(
 
     Same ``since``/``cursor``/``X-Next-Cursor`` contract as ``GET /api/jobs`` so
     the frontend's existing keyset walk drives both halves of the feed with one
-    implementation. ``limit`` is capped lower (5000) than the public endpoint's
-    50000: one user's private boards are a handful, not the whole corpus.
+    implementation. ``limit`` is capped at 5000, as on the public endpoint.
     """
     _require_flag()
     email = user.get("email")

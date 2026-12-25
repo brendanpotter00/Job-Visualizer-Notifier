@@ -10,6 +10,7 @@ import { PageSkeleton } from '../shared/Skeletons';
 import { LoadingState } from '../shared/LoadingIndicator';
 import { OnboardingGate } from '../onboarding/OnboardingGate';
 import { useOnboardingHold } from '../onboarding/useOnboardingHold';
+import { onJobsPageLoaded } from '../../app/jobsPage';
 
 const DRAWER_WIDTH = 240;
 export const MINI_DRAWER_WIDTH = 65; // Match NavigationDrawer's calculated width
@@ -24,6 +25,24 @@ const DrawerHeader = styled('div')(({ theme }) => ({
   padding: theme.spacing(0, 1),
   ...theme.mixins.toolbar,
 }));
+
+/**
+ * The routed page, or a skeleton while its file loads.
+ *
+ * React keeps a skeleton up for at least 300 ms when a lazy page's arrival is the only news. It does
+ * not hold back an ordinary state update, so the jobs page makes one when its file is in. This is its
+ * own component so that it mounts with the skeleton, after the onboarding hold.
+ */
+function PageOutlet() {
+  const [, setJobsPageLoaded] = useState(false);
+  useEffect(() => onJobsPageLoaded(() => setJobsPageLoaded(true)), []);
+
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Outlet />
+    </Suspense>
+  );
+}
 
 /**
  * Root layout component for the entire application
@@ -114,9 +133,7 @@ export function RootLayout() {
             child of a column flex container still stretches to full width and keeps its
             natural height, because nothing here sets `flexGrow` on it. */}
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <Suspense fallback={<PageSkeleton />}>
-            <Outlet />
-          </Suspense>
+          <PageOutlet />
         </Box>
         {/* First-sign-in questions (full screen) and their "Saved filters" toast.
             Here, not around the routes, so `/` and `/pricing` (outside this

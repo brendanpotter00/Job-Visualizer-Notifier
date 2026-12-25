@@ -251,8 +251,6 @@ describe('PricingPage', () => {
       await within(proCard()).findByRole('button', { name: 'Turning on Pro…' })
     ).toBeDisabled();
     isPro = true;
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You’re on Pro.'), {
-      timeout: 4000,
-    });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You’re on Pro.'));
   });
 });
