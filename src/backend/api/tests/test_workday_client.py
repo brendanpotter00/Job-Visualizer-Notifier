@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import ssl
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ from api.services.workday_client import (
     _parse_workday_date,
     _validate_provider_config,
     fetch_jobs,
+    read_locations,
     transform_to_job_listings,
     workday_http_client,
 )
@@ -364,6 +366,9 @@ class TestTransform:
         assert result[0].location is None
         assert result[1].location is None
         assert result[2].location == "Mountain View, CA"
+        # The count is kept aside: it marks a job whose own page has the places.
+        assert result[0].details["locations_text"] == "3 Locations"
+        assert "locations_text" not in result[2].details
 
     def test_details_jsonb_has_all_keys_with_documented_defaults(self) -> None:
         raw = [_job(1)]
@@ -1076,6 +1081,99 @@ class TestCloudflareChallenge:
 
     async def test_blocked_error_is_a_rate_limited_error(self) -> None:
         assert issubclass(WorkdayBlockedError, WorkdayRateLimitedError)
+
+
+class TestReadLocations:
+    """A job in several places: the list says "3 Locations", its page names them."""
+
+    @pytest.fixture(autouse=True)
+    def _no_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def _instant_sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr(workday_client.asyncio, "sleep", _instant_sleep)
+        workday_client._cooldown_until.clear()
+
+    @staticmethod
+    def _listings(*ids: int) -> list[Any]:
+        return transform_to_job_listings(
+            "nvidia", [_job(i, locationsText="3 Locations") for i in ids],
+            PROVIDER_CONFIG_NVIDIA,
+        )
+
+    @staticmethod
+    def _job_page(*places: str) -> httpx.Response:
+        # Shape of a real CXS job page (Salesforce JR373810, 2026-12-24).
+        return httpx.Response(200, json={"jobPostingInfo": {
+            "title": "Software Engineer",
+            "location": places[0],
+            "additionalLocations": list(places[1:]),
+        }})
+
+    async def test_reads_every_place_with_one_get_of_the_jobs_own_page(self) -> None:
+        requests: list[tuple[str, str]] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            requests.append((req.method, str(req.url)))
+            return self._job_page("Austin, TX", "New York, NY", "Remote - US")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(PROVIDER_CONFIG_NVIDIA, self._listings(1), http)
+
+        assert found == {"JR0001": "Austin, TX; New York, NY; Remote - US"}
+        assert requests == [(
+            "GET",
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/"
+            "NVIDIAExternalCareerSite/job/Software-Engineer-1_JR0001",
+        )]
+
+    @pytest.mark.parametrize("bad", [
+        httpx.Response(404, json={"errorCode": "S21"}),
+        httpx.Response(200, text="<html>Workday is currently unavailable</html>"),
+        httpx.Response(200, json={"jobPostingInfo": {"title": "No places"}}),
+        httpx.Response(200, json=[]),
+    ])
+    async def test_one_bad_page_skips_only_that_job(self, bad: httpx.Response) -> None:
+        def handler(req: httpx.Request) -> httpx.Response:
+            return bad if "JR0001" in str(req.url) else self._job_page("Austin, TX")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2), http
+            )
+        assert found == {"JR0002": "Austin, TX"}
+
+    async def test_a_challenge_that_lasts_ends_the_reads_and_keeps_what_was_read(
+        self,
+    ) -> None:
+        asked: list[str] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            asked.append(str(req.url)[-6:])
+            return self._job_page("Austin, TX") if len(asked) == 1 else _challenge()
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2, 3), http
+            )
+        assert found == {"JR0001": "Austin, TX"}
+        assert "JR0003" not in asked
+
+    async def test_reads_stop_when_their_time_is_up(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(workday_client, "WORKDAY_LOCATION_READ_SECONDS", 0.05)
+
+        async def handler(req: httpx.Request) -> httpx.Response:
+            if "JR0002" in str(req.url):
+                await asyncio.Event().wait()  # hangs until cancelled
+            return self._job_page("Austin, TX")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            found = await read_locations(
+                PROVIDER_CONFIG_NVIDIA, self._listings(1, 2, 3), http
+            )
+        assert found == {"JR0001": "Austin, TX"}
 
 
 def _page(offset: int, total: int) -> httpx.Response:
