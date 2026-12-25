@@ -122,8 +122,7 @@ _BULK_QUEUES: tuple[str, ...] = (
     # The daily email digest (`tasks.send_email_digest`): one job a day at 5pm
     # America/Chicago that nobody watches, so bulk by definition. It takes one
     # of this lane's slots for about a minute and adds no lane or concurrency;
-    # the task's Procrastinate `lock` plus the `email_digest_runs` row keep two
-    # digest runs from ever overlapping.
+    # the `email_digest_runs` row keeps a day's digest from running twice.
     EMAIL_DIGEST_QUEUE,
     # Backend Decider labelling (`tasks/enrich_pending.py`): one run a minute,
     # one at a time, a no-op until PERPLEXITY_API_KEY is set.
