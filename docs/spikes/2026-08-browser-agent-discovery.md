@@ -21,8 +21,8 @@ Meta's entire 801-job catalogue comes back from one forgeable HTTP POST in
 | **Caveat** | Durability is proven over **hours, not the planned 48 h**. Rounds 2–3 are pending (§7) |
 
 Date: 2026-08-05 · Repo: Job-Visualizer-Notifier · Branch:
-`feat/custom-company-sources-spike` · Harness: `scripts/one_off/recipe_spike/`
-· ClickUp: E7 / 7.2 (`wdwb1cbnc4`)
+`feat/custom-company-sources-spike` · Harness: deleted, see
+`scripts/one_off/recipe_spike/README.md` to read it · ClickUp: E7 / 7.2 (`wdwb1cbnc4`)
 
 ---
 
@@ -55,8 +55,7 @@ across every re-run so far.
 
 ## 2. Method, and why the numbers are trustworthy
 
-Discovery and replay are two code paths that never meet
-(`scripts/one_off/recipe_spike/README.md`). `replay.py` calls
+Discovery and replay are two code paths that never meet. `replay.py` calls
 `assert_no_agent_imports()` before every run and refuses to execute if
 `anthropic`, `openai`, `stagehand`, `browserbase`, or `langchain` is in
 `sys.modules`. If replay could reach an agent, none of the above would mean
@@ -107,8 +106,8 @@ import guard fires if an LLM client leaks in            non-https entrypoint rej
 
 ## 4. Frozen recipe schema v1
 
-Implemented and validated by `scripts/one_off/recipe_spike/recipe_schema.py`,
-which is the authoritative definition. 7.3 implements this contract.
+This is the spike's version, from its deleted `recipe_schema.py`. The authoritative
+definition is now `src/backend/api/services/recipe_schema.py`.
 
 ```jsonc
 {
@@ -264,8 +263,7 @@ never produces jobs. See §8.
 1. **Durability is measured in hours, not 48 h.** Round 1 is recorded and every
    re-run so far agrees (max drift 0.03%). Rounds 2 and 3 were never run, and the
    `replay_round.sh` / `drift.py` harness that would have run them was deleted with
-   the rest of the spike scratch (see `scripts/one_off/recipe_spike/README.md` —
-   recover from git history at `a2fcd3c` if it is ever wanted). Replaying a round by
+   the rest of the spike scratch (recover from git history at `a2fcd3c` if it is ever wanted). Replaying a round by
    hand is `replay.py --all`; the drift verdict was "flag anything over 5% against
    round 1". **This limitation was overtaken rather than closed:** the production
    port replays these recipes nightly behind the completeness gate, which is a

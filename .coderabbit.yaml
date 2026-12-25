@@ -97,7 +97,7 @@ reviews:
 
     - path: "src/backend/api/**/*.py"
       instructions: >-
-        mypy runs in CI ahead of pytest and a type error fails the build. Every
+        mypy runs in CI as its own job and a type error fails the build. Every
         function in production code under api/ needs typed parameters and a
         return type (disallow_untyped_defs + disallow_incomplete_defs). Database
         rows that cross into routers must be carried as TypedDict via

@@ -17,7 +17,7 @@ pip install -r src/backend/api/requirements.txt  # Install API dependencies
 cd src/backend && pytest                                 # Run all backend tests
 cd src/backend && pytest -v                              # Verbose output
 cd src/backend && pytest api/tests/test_jobs_router.py   # Single file
-cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as CI runs it (pytest-xdist)
+cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as each CI shard runs it (pytest-xdist)
 
 # Type checking (from src/backend/) — run before committing; CI gates on it
 cd src/backend && mypy                                   # Static type check (config in pyproject.toml)
@@ -25,8 +25,8 @@ cd src/backend && mypy                                   # Static type check (co
 
 ## Tests run in parallel in CI
 
-CI runs the suite with **pytest-xdist** (`pytest -n 4 --dist loadfile`). Two things make
-that safe, and new tests must not break either:
+CI splits the test files over three jobs, and each job runs its share with **pytest-xdist**
+(`pytest -n 4 --dist loadfile`). Two things make that safe, and new tests must not break either:
 
 - **A file never splits across workers** (`loadfile`), so a module-scoped fixture — every
   `db_conn` schema — stays in one process.
@@ -49,7 +49,7 @@ those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`)
 ## Type checking
 
 Static type checking is enforced by **mypy** (config in `src/backend/pyproject.toml`)
-and runs in CI ahead of `pytest` — a type error fails the build, so `mypy` must be
+and runs in CI as its own job, "Backend types" — a type error fails the build, so `mypy` must be
 clean before committing (mirrors the frontend's "Zero TypeScript Errors Required").
 
 - **Baseline** (over `api/`): `disallow_untyped_defs` + `disallow_incomplete_defs` +
@@ -215,7 +215,7 @@ All configuration via environment variables:
 - `DELETE /api/users/saved-filters/keyword-lists/{list_id}` - Delete a list (204; NULLs any active pointer referencing it); 404 if not owned, 422 on the built-in id
 - `GET /api/users/saved-filters/locations/search` - Substring autocomplete over canonical location names (params: `q`, `limit`, `openOnly`)
 
-**Jobs facets:** `GET /api/jobs/facets` - enrichment dropdown catalog with THREE dimensions (categories + levels + subcategories, each carrying labels/order/parent) from the seeded tables. All three row shapes match because the categories query selects `NULL AS parent_slug`, so `FacetOption` needs no per-dimension variant. The `subcategories` array carries 42 seeded rows across five categories (Software Engineering 19, Hardware 8, Design 2, Growth 4, Business Ops 9; Product Manager and Data Scientist have none), one dense `sortOrder` grouped by category; the client still normalizes a MISSING key to `[]`, so an older backend renders exactly today's flat dropdown. A fourth key, **`companyCategories`**, carries the company types (Big Tech, YC Alumni, ...) in display order with `parentSlug: null`. It comes from `company_categories` (seeded on boot from `api/data/company_categories.json`, not part of `taxonomy.json`), and a missing table or failed read gives `[]`, not a 500. The SPA falls back to its bundled copy of the same JSON when the key is missing or empty.
+**Jobs facets:** `GET /api/jobs/facets` - enrichment dropdown catalog with THREE dimensions (categories + levels + subcategories, each carrying labels/order/parent) from the seeded tables. All three row shapes match because the categories query selects `NULL AS parent_slug`, so `FacetOption` needs no per-dimension variant. The `subcategories` array carries 42 seeded rows across five categories (Software Engineering 19, Hardware 8, Design 2, Growth 4, Business Ops 9; Product Manager and Data Scientist have none), one dense `sortOrder` grouped by category; the client still normalizes a MISSING key to `[]`, so an older backend renders exactly today's flat dropdown. A fourth key, **`companyCategories`**, carries the company types (Big Tech, YC Alumni, ...) in display order with `parentSlug: null`. It comes from `company_categories` (seeded on boot from `api/data/company_categories.json`, not part of `taxonomy.json`), and a missing table or failed read gives `[]`, not a 500. All four lists come from ONE `UNION ALL` statement (`enrichment_monitor.get_facets`); if it fails, a warning is logged and the lists are read one by one. The SPA falls back to its bundled copy of the same JSON when the key is missing or empty.
 
 ⚠ **`parentSlug` carries TWO different meanings and they must never be confused.** On `levels` it is a FILTER-EXPANSION edge (`new_grad` sits under `entry`, so selecting Entry also matches New Grad) — that is what the client's level-expansion builder consumes. On `subcategories` it is a GROUPING edge only (the category the row belongs to), naming which parent the option renders under. Feeding the subcategory edges into the level-expansion builder would turn one category selection into all of its subcategories, silently, with a 200. The subcategory FILTER expansion is a separate, static map (`enrichment_writer.SUBCATEGORY_FILTER_EXPANSION`) precisely because `full_stack` has two expansion parents that one self-FK column cannot express.
 

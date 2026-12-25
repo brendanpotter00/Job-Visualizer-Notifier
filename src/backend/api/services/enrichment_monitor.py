@@ -4,8 +4,9 @@ Backs the admin enrichment endpoints (summary / labelled-jobs listing / correct
 / re-enrich / subcategory reset), the jobs facets catalog (``get_facets``) and
 the Decider task's tick (``record_tick``). Read functions are SELECT-only and
 never commit (``conn.rollback()`` in a ``finally`` so the pooled connection is
-never left mid-transaction); the mutation functions own their commit/rollback
-like ``location_admin``.
+never left mid-transaction; ``get_facets`` leaves that to ``get_db``, see its
+docstring); the mutation functions own their commit/rollback like
+``location_admin``.
 
 Search-path correctness: table-existence guards use ``to_regclass`` so they
 behave identically inside the per-worker test schema and prod (mirrors
@@ -19,10 +20,12 @@ import logging
 import re
 from typing import Any
 
+import psycopg2
 from psycopg2.extensions import connection as Connection
 
 from scripts.shared.database import recompute_search_text_for
 
+from .company_categories import list_company_category_facets
 from .custom_companies_service import EFFECTIVE_DISPLAY_NAME_SQL
 from .db_rows import scalar
 from .enrichment_writer import (
@@ -942,12 +945,60 @@ def _jsonb(value: Any) -> Any:
     return Json(value)
 
 
-def get_facets(conn: Connection) -> dict[str, list[dict[str, Any]]]:
-    """Dropdown catalog from the seeded dimensions (GET /api/jobs/facets).
+# All four dropdown lists in one round trip. ``kind`` says which list a row is in.
+_FACETS_SQL = """
+SELECT 1 AS kind, slug, label, sort_order, NULL::text AS parent_slug FROM job_categories
+UNION ALL SELECT 2, slug, label, rank, parent_slug FROM job_levels
+UNION ALL SELECT 3, slug, label, sort_order, parent_slug FROM job_subcategories
+UNION ALL SELECT 4, slug, label, sort_order, NULL FROM company_categories
+ORDER BY kind, sort_order, slug
+"""
+_FACET_LISTS = {
+    1: "categories",
+    2: "levels",
+    3: "subcategories",
+    4: "company_categories",
+}
 
-    THREE dimensions since phase 2: categories, levels and subcategories. All
-    three row shapes match — the categories query selects `NULL AS parent_slug`
-    — so `FacetOption` needs no per-dimension variant.
+
+def get_facets(conn: Connection) -> dict[str, list[dict[str, Any]]]:
+    """The four dropdown lists behind GET /api/jobs/facets, in ONE statement.
+
+    The filter bar on /jobs stays grey until this answers, and each round trip
+    to the production database takes about 60 ms.
+
+    One missing or unreadable table fails the whole statement. The lists are
+    then read one by one, so a missing ``job_subcategories`` or
+    ``company_categories`` still gives ``[]`` for that list only.
+
+    No rollback on success, because it would be one more round trip before the
+    answer: ``get_db`` ends the transaction after the response.
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_FACETS_SQL)
+            rows = [dict(r) for r in cur.fetchall()]
+    except psycopg2.Error:
+        logger.warning(
+            "Facets statement failed, reading the lists one by one", exc_info=True
+        )
+        conn.rollback()
+        return {
+            **_get_facets_separately(conn),
+            "company_categories": list_company_category_facets(conn),
+        }
+    facets: dict[str, list[dict[str, Any]]] = {name: [] for name in _FACET_LISTS.values()}
+    for row in rows:
+        facets[_FACET_LISTS[row.pop("kind")]].append(row)
+    return facets
+
+
+def _get_facets_separately(conn: Connection) -> dict[str, list[dict[str, Any]]]:
+    """``get_facets``' fallback: categories, levels and subcategories, one
+    query each.
+
+    All three row shapes match — the categories query selects
+    `NULL AS parent_slug` — so `FacetOption` needs no per-dimension variant.
     """
     cur = conn.cursor()
     try:

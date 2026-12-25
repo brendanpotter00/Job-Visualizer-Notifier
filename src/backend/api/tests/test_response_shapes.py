@@ -100,8 +100,15 @@ def test_jobs_rejects_negative_limit(client):
 
 
 def test_jobs_rejects_limit_above_max(client):
-    resp = client.get("/api/jobs", params={"limit": 99999})
+    resp = client.get("/api/jobs", params={"limit": 5001})
     assert resp.status_code == 422
+
+
+def test_jobs_accepts_limit_at_max(client, db_conn):
+    _insert_job(db_conn, _make_job({"id": "limit-at-max"}))
+    resp = client.get("/api/jobs", params={"limit": 5000})
+    assert resp.status_code == 200
+    assert [job["id"] for job in resp.json()] == ["limit-at-max"]
 
 
 def test_jobs_rejects_negative_offset(client):

@@ -44,7 +44,7 @@ export interface FetchMyCustomJobsPageOptions {
   since: string;
   /** Opaque keyset token, verbatim from a previous page's `X-Next-Cursor`. */
   cursor?: string;
-  /** Rows per page. The backend caps this endpoint at 5000 (not 50000). */
+  /** Rows per page. The backend caps this endpoint at 5000. */
   limit?: number;
   signal?: AbortSignal;
 }
