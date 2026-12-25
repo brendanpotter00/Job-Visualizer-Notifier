@@ -3,96 +3,74 @@ on:
   push:
     branches: [claude/project-thread-y31p32]
 concurrency:
-  group: ci-lab
+  group: ci-lab-small
   cancel-in-progress: true
-# Everything combined, on ARM.
 jobs:
-  frontend-checks:
-    name: Frontend checks
+  checks:
+    name: parallel steps
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v4
-      - run: lscpu | grep -E "Model name"
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - name: Lint, types and bundle
-        run: |
-          npx -w src/frontend eslint src --max-warnings 149 & lint=$!
-          npm run type-check & types=$!
-          npx -w src/frontend vite build & bundle=$!
-          rc=0; for p in $lint $types $bundle; do wait $p || rc=1; done; exit $rc
-  frontend-tests:
-    name: Frontend tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    timeout-minutes: 10
+      - parallel:
+          - run: npx -w src/frontend eslint src --max-warnings 149
+
+          - run: npm run type-check
+
+          - run: npx -w src/frontend vite build
+      - run: ls src/frontend/dist | head -3
+  must-fail:
+    name: parallel steps, one fails (red is right)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - parallel:
+          - run: sleep 5; echo fine
+          - run: echo broken; exit 1
+          - run: sleep 3; echo fine
+      - run: echo "THIS STEP MUST NOT RUN"
+  npm:
+    name: npm install variants
     runs-on: ubuntu-26.04-arm
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6] }
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: lscpu | grep -E "Model name"
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm test -w src/frontend -- --run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-  backend-types:
-    name: Backend types
+      - name: cached node_modules
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            src/frontend/node_modules
+          key: lab-nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}
+      - run: rm -rf node_modules src/frontend/node_modules
+      - name: plain npm ci
+        run: time npm ci
+      - run: rm -rf node_modules src/frontend/node_modules
+      - name: quiet npm ci
+        run: time npm ci --prefer-offline --no-audit --no-fund
+  uv:
+    name: uv on x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: pip install -q uv
-      - run: uv pip install --system -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
-      - run: cd src/backend && mypy
-  backend:
-    name: Backend API (${{ matrix.shard }}/${{ strategy.job-total }})
-    timeout-minutes: 15
-    runs-on: ubuntu-26.04-arm
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2] }
-    services: &pg
-      postgres:
-        image: postgres:15
-        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
-        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: jobscraper }
-        ports: ["5432:5432"]
-        options: >-
-          --tmpfs /var/lib/postgresql/data
-          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: lscpu | grep -E "Model name"
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install -q uv
-      - run: uv pip install --system --compile-bytecode -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
-      - name: pytest
+      - name: backend
         run: |
-          cd src/backend
-          ls api/tests/test_*.py | awk 'NR % ${{ strategy.job-total }} == ${{ strategy.job-index }}' \
-            | PYTHONPATH=../../.github/lab xargs pytest -p phaseplug -n 4 --dist loadfile
-        env:
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
-  scripts:
-    name: Scraper Scripts
-    timeout-minutes: 10
-    runs-on: ubuntu-26.04-arm
-    services: *pg
-    steps:
-      - uses: actions/checkout@v4
-      - run: lscpu | grep -E "Model name"
+          pip install uv
+          uv pip install --system --compile-bytecode -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - run: pip list --format=freeze | sort > "$RUNNER_TEMP/uv.txt"; wc -l "$RUNNER_TEMP/uv.txt"
       - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install -q uv
-      - run: uv pip install --system --compile-bytecode -r scripts/requirements.txt -r scripts/requirements-dev.txt
-      - run: cd scripts && pytest
-        env:
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+        with: { python-version: "3.12" }
+      - name: same with pip, on a clean 3.12
+        run: |
+          pip install -q -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+          pip list --format=freeze | sort > "$RUNNER_TEMP/pip.txt"
+          diff "$RUNNER_TEMP/uv.txt" "$RUNNER_TEMP/pip.txt" && echo "LAB same versions" || true
