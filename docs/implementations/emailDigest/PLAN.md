@@ -15,7 +15,7 @@ All backend paths below are under `src/backend/api/` unless they start with `src
 | # | Decision |
 |---|---|
 | D1 | **Who gets it:** visited in the last 60 days, verified email, saved filters, daily updates on, and not suppressed (bounced or complained). |
-| D2 | **Which jobs:** open in our DB, new since this user's last digest, matching their saved filters (the same matching as the Recent Jobs page), with label confidence of at least 0.9, and never sent to this user before. |
+| D2 | **Which jobs:** open in our DB, new since this user's last digest, matching their saved filters (the same matching as the Recent Jobs page), with category and level confidence of at least 0.9 and, for users who filter by subcategory, subcategory confidence of at least 0.6, and never sent to this user before. The subcategory bar was 0.9 too until 2026-12-25: a job can fit two subcategories, and then neither gets a high confidence, so one shared 0.9 bar dropped many jobs that matched. The number comes from a two-week replay of one account; setting `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` to `0.9` goes back. |
 | D3 | **When to send:** only when **at least one** job clears the bar (was "more than one" until 2026-12-04). |
 | D4 | **Cadence:** at most one email a day, at **5pm America/Chicago**, the same time for everyone. |
 | D5 | **Consent:** daily updates are **on by default**, with one-click unsubscribe. The owner accepted the EU, UK and Canada consent risk. |
@@ -64,7 +64,8 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
 | `RESEND_WEBHOOK_SECRET` | unset | The Svix signing secret. If unset, the webhook returns 503. |
 | `EMAIL_FROM` | `onesecondswe <jobs@onesecondswe.dev>` | The sender address. |
 | `EMAIL_LINK_SECRET` | unset | The HMAC key for click and unsubscribe tokens. If unset, sending refuses to run. |
-| `EMAIL_DIGEST_MIN_CONFIDENCE` | `0.9` | The D2 confidence bar. |
+| `EMAIL_DIGEST_MIN_CONFIDENCE` | `0.9` | The D2 confidence bar for category and level. |
+| `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` | `0.6` | The D2 confidence bar for the subcategory, only when the user filters by subcategory. |
 | `EMAIL_DIGEST_MIN_JOBS` | `1` | The D3 minimum (one or more). |
 | `EMAIL_DIGEST_MAX_JOBS` | `10` | Jobs listed per email; the rest go behind "See all". |
 | `EMAIL_DIGEST_MAX_SENDS_PER_RUN` | `90` | **The named cost cap.** It keeps a run under Resend's free 100 a day. |
@@ -91,7 +92,7 @@ Also add `"email"` to `ApplyClickSurface` (`models.py:183`) and to its frontend 
         - **`created_at > window_start`**. Use `created_at`, not `first_seen_at`, which holds the board's posting date (`src/backend/AGENTS.md:554`);
         - a job URL starting `http://` or `https://`, the only kind the click redirect signs (a custom-board row can store an empty url, and an unsignable job would fail the user's whole send every day);
         - `NOT EXISTS` a previous `email_digest_send_jobs` row for this user and job.
-     3. **Confidence bar:** join `job_enrichment` on `je.source_id = jl.source_id AND je.job_listing_id = jl.id` (`services/enrichment_monitor.py:153`). Keep jobs where `classify_confidence >= MIN_CONFIDENCE`. If the user filters by subcategory, also require `subcategory_confidence >= MIN_CONFIDENCE` (or NULL when the subcategory came from a rule). Count what the bar drops into `dropped_by_confidence`.
+     3. **Confidence bar:** join `job_enrichment` on `je.source_id = jl.source_id AND je.job_listing_id = jl.id` (`services/enrichment_monitor.py:153`). Keep jobs where `classify_confidence >= MIN_CONFIDENCE`. If the user filters by subcategory, also require `subcategory_confidence >= MIN_SUBCATEGORY_CONFIDENCE` (or NULL when the subcategory came from a rule). Count what the bar drops into `dropped_by_confidence`.
      4. **Minimum:** if fewer than `MIN_JOBS` jobs remain, count it as skipped and send nothing.
      5. **Otherwise:** take the newest `MAX_JOBS`, render (§5), send with the Resend Python SDK (add `resend` to `requirements.txt`), and record `email_digest_sends` plus the jobs in one transaction. Capture PostHog `email_digest_sent` (`distinct_id` is the user's normalized sub; properties `job_count`, `run_date`, `test_mode`).
      6. **Stop** at `MAX_SENDS_PER_RUN`.

@@ -345,8 +345,11 @@ class Settings(BaseSettings):
     # Unset means sending refuses to run: a link we cannot sign is a link we
     # cannot honour.
     email_link_secret: str | None = None
-    # D2: a job is listed only if its labels' confidence is at least this.
+    # D2: a job is listed only if its category / level confidence is at least this.
     email_digest_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    # D2: and, when the user filters by subcategory, only if its subcategory
+    # confidence is at least this. Lower since 2026-12-25; 0.9 restores one bar.
+    email_digest_min_subcategory_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
     # D3: send only when at least this many jobs clear the bar (one or more).
     email_digest_min_jobs: int = Field(default=1, ge=1)
     # Jobs listed per email; the rest are behind "See all your matches".
