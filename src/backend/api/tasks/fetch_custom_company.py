@@ -469,7 +469,7 @@ async def _fetch_and_transform(
         # confirm_terminus=True: for the self_consistent completeness proof, a
         # full-page count-break must be confirmed with one extra page (Finding 5)
         # — Eightfold's `count` may under-report. The public cron does NOT set
-        # this, so its fetch_jobs stays byte-identical.
+        # this, so it does not pay for the extra page.
         raw, evidence = await eightfold_client.fetch_jobs_with_meta(
             tenant_host, domain, http, confirm_terminus=True
         )
