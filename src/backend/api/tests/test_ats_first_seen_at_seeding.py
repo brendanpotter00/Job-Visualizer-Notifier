@@ -49,6 +49,7 @@ WORKDAY_CONFIG = {
 RUN_ONE = "2026-08-26T12:00:00+00:00"
 RUN_TWO = "2026-08-27T12:00:00+00:00"
 RUN_ONE_DT = datetime(2026, 8, 26, 12, 0, tzinfo=timezone.utc)
+NEXT_TICK = "2026-08-26T12:30:00+00:00"
 
 
 def _pin_clock(module, now: str):
@@ -295,3 +296,24 @@ class TestBoardDateReachesTheDatabase:
 
         row = _row(db_conn, jobs[0].source_id, f"{provider}-future")
         assert row["first_seen_at"] == RUN_ONE_DT, "a date 400 days out was accepted as the posting date"
+
+
+@pytest.mark.parametrize("provider", sorted(BUILDERS))
+def test_an_unchanged_board_rewrites_nothing_on_the_next_tick(db_conn, provider):
+    """No client may put the run's clock, or anything else that differs between two
+    reads of the same board, into a column the upsert refreshes: ``details`` above all.
+    One such field makes every job of that provider look changed on every tick."""
+
+    def row_version():
+        with db_conn.cursor() as cur:
+            cur.execute("SELECT ctid::text, xmin::text FROM job_listings WHERE id = %s", (job_id,))
+            return tuple(cur.fetchone().values())
+
+    build, dated, _ = BUILDERS[provider]
+    job_id = f"{provider}-same"
+    db.upsert_jobs_batch(db_conn, build(job_id, dated, RUN_ONE))
+    before = row_version()
+
+    db.upsert_jobs_batch(db_conn, build(job_id, dated, NEXT_TICK))
+
+    assert row_version() == before

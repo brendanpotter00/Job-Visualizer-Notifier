@@ -259,10 +259,11 @@ MONITOR_DATABASE_URL='postgresql://readonly:...@host:port/db' PYTHONPATH=. \
     `api/eval/monitor_prod.py` (`_INDEX_WARN_BYTES*`); unit-tested in
     `api/tests/test_monitor_prod.py`.
 - **S2 is info-only by design.** Read the **HOT ratio, not the update count**:
-  `job_listings` is *not* idle post-cutover — ~25 k updates/hour continue from
-  enrichment, status and `normalization_status` writes — but they touch no indexed
-  column, so they run ~91 % HOT against a 0.115 % lifetime figure (§1d). What froze is
-  the freshness stamping, not all writes. One point-in-time read of a cumulative counter
+  `job_listings` was *not* idle right after the cutover: the residual updates ran
+  ~91 % HOT against a 0.115 % lifetime figure (§1d). What froze then is the freshness
+  stamping, not all writes. The batch upsert has since stopped rewriting unchanged jobs
+  (`_UPSERT_CHANGED`), so the update rate drops against older snapshots; that is
+  expected. One point-in-time read of a cumulative counter
   cannot establish a trend, so the check asserts nothing; a human diffs it against §1c
   and the previous run's `--json` snapshot.
 - **S3/S4 are the load-bearing ones.** The `/api/jobs` read path **INNER JOINs**
@@ -308,7 +309,7 @@ and why the three shortcuts were rejected.
 | `src/backend/api/db_models.py` | The `idx_job_listings_last_seen` comment block (the short form of §2) and the `JobFreshness` docstring (the sidecar's design rationale). |
 | `src/backend/api/eval/monitor_prod.py` | Group **S** checks + the threshold constants. The `Check.sql` strings are the single source of truth for the SQL. |
 | `src/backend/api/tests/test_monitor_prod.py` | Pure threshold / formatting / absent-index tests. No DB — runs in `cd src/backend && pytest`. |
-| `scripts/shared/database.py` | The write path. `_UPSERT_ON_CONFLICT` no longer touches freshness; `_FRESHNESS_UPSERT` / `update_last_seen` / `increment_consecutive_misses` write the sidecar. |
+| `scripts/shared/database.py` | The write path. `_UPSERT_ON_CONFLICT` no longer touches freshness; `_UPSERT_CHANGED` leaves unchanged jobs out of the batch upsert, so a tick writes only new, changed and reopened rows to `job_listings`; `_FRESHNESS_UPSERT` / `update_last_seen` / `increment_consecutive_misses` write the sidecar. |
 | `src/backend/api/services/database.py` | The read path — `_FRESHNESS_JOIN` (the INNER JOIN that S3/S4 protect). |
 | `scripts/tests/integration/test_job_freshness.py` | The same anti-drift invariants asserted in CI against a real scrape cycle. |
 | `src/backend/docs/location-normalization-monitoring.md` | Sibling runbook: groups A–F of the same CLI. |
