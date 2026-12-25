@@ -77,7 +77,7 @@ def _row_to_user_response(row: UserRow, *, is_admin: bool) -> UserResponse:
 
 
 @router.get("", response_model=UserResponse)
-async def get_current_user_profile(
+def get_current_user_profile(
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
 ) -> UserResponse:
@@ -118,7 +118,7 @@ async def get_current_user_profile(
 
 
 @router.post("/visit", status_code=204)
-async def record_user_visit(
+def record_user_visit(
     body: VisitRequest | None = None,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -165,7 +165,7 @@ async def record_user_visit(
 
 
 @router.post("/apply-click", status_code=204)
-async def record_user_apply_click(
+def record_user_apply_click(
     body: ApplyClickRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -225,7 +225,7 @@ async def record_user_apply_click(
 
 
 @router.post("/onboarding", response_model=OnboardingResponse)
-async def complete_user_onboarding(
+def complete_user_onboarding(
     body: OnboardingRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -302,7 +302,7 @@ async def complete_user_onboarding(
 
 
 @router.put("", response_model=UserResponse)
-async def update_current_user_profile(
+def update_current_user_profile(
     body: UserUpdateRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -336,7 +336,7 @@ async def update_current_user_profile(
 
 
 @router.get("/enabled-companies", response_model=EnabledCompaniesResponse)
-async def get_enabled_companies(
+def get_enabled_companies(
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
 ) -> EnabledCompaniesResponse:
