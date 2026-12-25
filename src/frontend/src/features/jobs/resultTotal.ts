@@ -14,14 +14,8 @@
  * "unknown" (-1) and nothing in between — announcing a lower bound would tell a
  * screen-reader user they are at the end of a list they are twenty rows into.
  *
- * A header tile shared this derivation briefly and rendered the third case as
- * "50+". That tile, and eventually the entire Recent metric row, were removed at
- * the owner's request on 2026-09-05 — which is why a module this size has exactly
- * one caller. The three-way split is kept rather than collapsed into
- * `number | null`, because the two nulls are NOT the same fact ("nothing has
- * measured this" vs "at least this many"), and flattening them is precisely how
- * the tile came to render a permanent em-dash in the first place. `aria-setsize`
- * needs that distinction even though no pixels do.
+ * Keep the three-way split: "nothing has measured this" and "at least this many" are
+ * different facts, and flattening them once made a tile show a permanent em-dash.
  */
 
 import type { SearchJobsCounts } from './searchJobsTypes.ts';

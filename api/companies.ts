@@ -4,20 +4,17 @@ import { forwardResponse } from './_utils/forwardResponse';
 import { getInternalKeyHeader } from './_utils/internalKey';
 import { PROXY_REJECTION, buildUpstreamUrl, resolveProxyPath } from './_utils/proxyPath';
 
-// Public proxy for the curated-companies directory. Mirrors api/features.ts but
-// is read-only and unauthenticated (the backend endpoint takes no auth). The
-// Authorization passthrough is kept harmless: forwarded only if a caller
-// happens to send one, never required.
+// Public proxy for the curated-companies directory (GET, no auth) and the two
+// company lookup POSTs, which require a signed-in user: without the
+// Authorization passthrough below they answer 401.
 const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
  * Every backend route reachable under `/api/companies`, and nothing else. See
  * `api/_utils/proxyPath.ts` for why this is an allowlist and not a `..` filter.
  *
- * Two routes exist on the backend `companies` router and the frontend uses
- * both: `features/companies/companiesApi.ts` reads the bare directory, and
- * `features/userCompanies/userCompaniesApi.ts` posts to `resolve` (it bases
- * itself at `/api` and spells the url `companies/resolve`).
+ * `features/companies/companiesApi.ts` reads the bare directory, and
+ * `features/userCompanies/userCompaniesApi.ts` posts to `search-by-name`.
  */
 const PROXIED_ROUTES = [
   '', // GET /api/companies — curated directory

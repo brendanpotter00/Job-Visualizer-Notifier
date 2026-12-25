@@ -82,17 +82,8 @@ async def fetch_search_results(
     """
     Fetch job search results from Microsoft's Eightfold API
 
-    Args:
-        page: Playwright page object (used for making authenticated requests)
-        query: Search keyword (e.g., "software engineer")
-        start: Pagination offset (0, 10, 20, ...)
-        location: Location filter (e.g., "United States")
-
-    Returns:
-        Dictionary with search results from API
-
-    Raises:
-        JobSearchError: If the API request fails
+    ``start`` is the pagination offset (0, 10, 20, ...).
+    Raises JobSearchError if the API request fails.
     """
     # Build API URL with query parameters
     api_url = (
@@ -154,12 +145,6 @@ def _parse_search_response(data: Dict[str, Any]) -> Dict[str, Any]:
     """
     Parse search API response into standardized format.
 
-    Args:
-        data: Raw API response
-
-    Returns:
-        Parsed response with jobs list and pagination info
-
     Raises:
         JobSearchError: If there is no positions list, or none of its positions parse
     """
@@ -200,12 +185,6 @@ def _parse_position_from_search(pos: Dict[str, Any]) -> Optional[Dict[str, Any]]
 
     Microsoft Eightfold API returns positions with fields like:
     id, displayJobId, name, locations, postedTs.
-
-    Args:
-        pos: Position data from search API
-
-    Returns:
-        Standardized job dictionary or None
     """
     if not isinstance(pos, dict):
         logger.warning(f"Position is not a dict: {type(pos)}")
@@ -235,15 +214,7 @@ async def fetch_job_details(page: Page, position_id: str) -> Dict[str, Any]:
     """
     Fetch job details from Microsoft's position details API
 
-    Args:
-        page: Playwright page object
-        position_id: Microsoft position ID (e.g., "1970393556642428")
-
-    Returns:
-        Dictionary with detailed job information
-
-    Raises:
-        JobDetailsFetchError: If the API request fails
+    Raises JobDetailsFetchError if the API request fails.
     """
     api_url = (
         f"{BASE_URL}{API_BASE}/position_details"
@@ -282,13 +253,6 @@ async def fetch_job_details(page: Page, position_id: str) -> Dict[str, Any]:
 def _parse_details_response(data: Dict[str, Any], position_id: str) -> Dict[str, Any]:
     """
     Parse position details API response.
-
-    Args:
-        data: Raw API response
-        position_id: The position ID for reference
-
-    Returns:
-        Standardized job details dictionary
     """
     # Handle nested response structure - API wraps response in "data" or "position"
     pos = data.get("data") or data.get("position") or data
@@ -328,12 +292,6 @@ def parse_qualifications(text: Optional[str]) -> List[str]:
     Parse qualifications text into a list
 
     Handles newline-separated or HTML-formatted qualification lists.
-
-    Args:
-        text: Qualifications string (may contain newlines or HTML)
-
-    Returns:
-        List of individual qualification strings
     """
     if not text:
         return []
@@ -355,11 +313,7 @@ def extract_salary(data: Dict[str, Any]) -> Optional[str]:
     """
     Extract salary range from API response
 
-    Args:
-        data: Raw API response data
-
-    Returns:
-        Salary range string (e.g., "$141,800 - $258,600") or None
+    Returns e.g. "$141,800 - $258,600", or None if no salary is found.
     """
     # Check common salary field names
     for key in ("salaryRange", "salary", "basePay"):
@@ -381,11 +335,5 @@ def extract_salary(data: Dict[str, Any]) -> Optional[str]:
 def get_apply_url(position_id: str) -> str:
     """
     Build application URL for a job
-
-    Args:
-        position_id: Microsoft position ID
-
-    Returns:
-        Application URL
     """
     return f"{BASE_URL}/careers/apply?pid={position_id}"

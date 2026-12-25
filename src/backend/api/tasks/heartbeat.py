@@ -135,8 +135,6 @@ async def worker_heartbeat(timestamp: int) -> None:
     persistent freshness gap is what /health/worker is supposed to detect.
     """
     try:
-        # Positional-arg-free on purpose: LANE_BULK is `_insert_heartbeat_sync`'s
-        # default, so this call is byte-identical to the pre-lane one.
         await asyncio.to_thread(_insert_heartbeat_sync, settings.database_url)
     except (psycopg2.Error, OSError) as e:
         # Narrow: programmer errors must propagate so Procrastinate marks

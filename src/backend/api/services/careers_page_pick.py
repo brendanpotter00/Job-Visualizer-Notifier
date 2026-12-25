@@ -16,21 +16,9 @@ discovery run on a page with nothing to find. Measured over a 28-company corpus 
 real ``{company} careers`` results, first-by-rank lands on the company's real job
 list **3 times out of 28**.
 
-THE BAR IS "IS IT A JOB LIST", NOT "IS IT THEIRS" — and that is a correction, not
-a refinement. ``CAREERS-FALLBACK-POC.md`` §Q3, which this module was built from,
-scored an answer correct when its host named the company, because the failure it
-was written against was offering ``resumeadapter.com`` for Oracle. Under that
-criterion ``www.oracle.com/careers/`` is a *pass*: Oracle's own domain, Oracle's
-own careers page, no jobs on it. So the POC's own ground truth recorded a
-marketing page as the right answer for Oracle, and the "16 of 28" it produced was
-counting brochures. ``is_job_list_url`` is the corrected criterion, applied to
-everything before it may be offered; the host filter it does not replace
-(``trusted_careers_urls``) is now necessary and no longer sufficient. Re-scored
-against "does this URL demonstrably lead to postings" — each answer loaded in a real
-browser, job-detail links counted — these mechanisms offer a URL for 22 of 28 and
-**21 of those 22 are a real job list**, against 18 of 28 for the code they replace,
-which also handed out **10** pages with no job on them. See the module's tests and
-``CAREERS-FALLBACK-POC.md``'s correction header.
+THE BAR IS "IS IT A JOB LIST", NOT "IS IT THEIRS". ``www.oracle.com/careers/`` is
+Oracle's own page with no jobs on it, so a trusted host (``trusted_careers_urls``)
+is necessary and not sufficient; ``is_job_list_url`` decides the rest.
 
 THREE MECHANISMS, IN THIS ORDER.
 
@@ -227,16 +215,6 @@ def is_job_list_url(url: str) -> bool:
     domain" is necessary and no longer sufficient. ``trusted_careers_urls`` answers
     "is this theirs?"; this answers "is it a job list?", and a candidate has to pass
     both to be offered at all.
-
-    THIS IS AN OBJECTIVE CHANGE, not a bug fix, and it invalidates a number.
-    ``CAREERS-FALLBACK-POC.md`` §Q3 scored an answer correct when its host named the
-    company, because the failure it was written against was offering
-    ``resumeadapter.com`` for Oracle. Under that rule ``www.oracle.com/careers/`` is
-    a pass — it is on Oracle's domain — and Oracle was recorded as a success while
-    the user was being handed a marketing page. The POC's findings about MECHANISM
-    survive (a liveness fetch cannot tell a list from a brochure on a JS-rendered
-    site; asking for 25 results rather than 5 buys one company). Its LABELS and the
-    16/28 that rests on them do not.
 
     STRUCTURAL, not content-based. The alternative — fetch the page and look for
     jobs on it — cannot work here: every board that matters renders its list in

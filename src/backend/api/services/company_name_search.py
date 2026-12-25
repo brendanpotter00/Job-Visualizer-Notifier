@@ -53,12 +53,6 @@ rank 1. Measured 2026-09-02 over 15 escalating companies
 fallback lands on the company's own domain **14/15, up from 7/15**, and "we offered
 nothing at all" goes from 6 companies to **0**.
 
-**A fallback we do not trust is not offered at all.** ``owns_host`` is a FILTER here,
-not only a sort key: when no result's host names the company we return ``None`` and
-the UI falls back to "paste the URL of their careers page". Handing over the
-top-ranked stranger is not a cosmetic miss — accepting it spends a paid discovery run
-and one of the user's twenty monthly adds on somebody else's website.
-
 **WHICH trusted result to offer is decided in ``careers_page_pick``, not here.** This
 module says which URLs are theirs; that one says which of them is the job list rather
 than the brochure about working there. Taking the first trusted result in search rank
@@ -608,12 +602,6 @@ async def search_careers_page(
     in rank order, and what the call did. An empty list is a real answer meaning
     "nothing here is theirs", and the caller must offer nothing rather than the
     best of a bad set.
-
-    RANK ORDER IS NOT THE ANSWER, it is just the order they arrived in. Which of
-    these rows to offer is ``careers_page_pick``'s job, which is why the search
-    engine's TITLE rides along on every row instead of being dropped here: taking
-    ``trusted[0]`` lands on the company's real job list 3 times in 28, because
-    search rank prefers the marketing landing page.
 
     Callers must only reach this when the first search produced no auto-addable
     candidate. It cannot help otherwise, and it is a paid call: measured over

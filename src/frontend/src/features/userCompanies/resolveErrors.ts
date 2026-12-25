@@ -2,13 +2,10 @@
  * Translates a failed add into display copy, for every failure that is about the URL
  * rather than about a board.
  *
- * It was written for `resolveCareersUrl`, which the Add Companies page no longer calls —
- * one press now goes straight to `addUserCompany`. The codes below did not move with it:
- * the add endpoint runs the SAME resolver and hands back the same `reason` values, so
- * this is still the single owner of their copy. `AddCompanyOutcome` tries the add
- * endpoint's own six codes first and falls through to `describeResolveError` for
- * everything else — including 401 / 429 / 502 / 503 and RTK Query's non-HTTP statuses,
- * which used to be answered by the resolve call.
+ * The add endpoint hands back the URL resolver's `reason` codes, and this is the single
+ * owner of their copy. `AddCompanyOutcome` tries the endpoint's own six codes first and
+ * falls through to `describeResolveError` for everything else, including 401 / 429 / 502 /
+ * 503 and RTK Query's non-HTTP statuses.
  *
  * Pure and dependency-free so the whole matrix of failure shapes is testable
  * without a store, a component, or a network. The hard requirement this module
@@ -210,7 +207,7 @@ function describeResolverFailure(data: Record<string, unknown>): ResolveErrorDis
 }
 
 /**
- * Maps any rejection from `addUserCompany` (or `resolveCareersUrl`) to display copy.
+ * Maps any rejection from `addUserCompany` to display copy.
  *
  * Accepts `unknown` because callers get either an RTK Query
  * `FetchBaseQueryError`, a `SerializedError`, or (from `.unwrap()`) a thrown
@@ -302,7 +299,7 @@ export function describeResolveError(error: unknown): ResolveErrorDisplay {
       };
 
     case 502:
-      // Shape comes from api/companies.ts (the Vercel proxy), not the backend:
+      // Shape comes from api/users.ts (the Vercel proxy), not the backend:
       // `{ error }`. The proxies no longer send `details` (it leaked the backend
       // host), so the fallback below is what renders. Usually means the backend
       // isn't running locally.

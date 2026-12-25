@@ -722,14 +722,6 @@ def _verify_history_delta(
 ) -> HarvestVerdict:
     """Checks 12 + 13 for ``oracle_kind='none'`` — the history-delta oracle.
 
-    THE PROBLEM THIS SOLVES. Discovery stores ``none`` for a recipe with no
-    declared total and no pagination, and until now ``verify_harvest`` answered
-    ``no_oracle`` for it forever. Every board discovered that way — Walmart,
-    Atlassian, Jane Street — was therefore UNVERIFIED on every run it would ever
-    make, which means it could never increment a miss and never close a job. The
-    product consequence is the one that actually matters: filled roles stay OPEN
-    forever, counts only drift upward, and the board lies to the user.
-
     WHAT IT CLAIMS, AND WHAT IT DOES NOT. ``declared_probed`` proves completeness
     ("an independent source said 232 and we harvested 232"). This proves nothing
     of the kind. It says: *this board has consistently returned about this many
@@ -844,9 +836,6 @@ def _zero_proof(evidence: HarvestEvidence, oracle_kind: str) -> HarvestVerdict:
 
     The ``declared_total > 0`` contradiction never reaches here — ``run_gate``
     raised it as FAILED.
-
-    Phase 3: add canonical_backlink + brand signals to this chain (the leaf
-    caller and verdict shape do not change).
     """
     if (
         oracle_kind == "declared_probed"
@@ -873,12 +862,7 @@ def _zero_proof(evidence: HarvestEvidence, oracle_kind: str) -> HarvestVerdict:
 # widened, so the set is not the board's set either) and ``zero_unproven``.
 #
 # The three check-13 reasons — ``page_param_unpaginated``, ``page_limit_reached``
-# and ``page_limit_pinned`` — are excluded for the same reason, and their
-# exclusion is a deliberate behaviour CHANGE, not an oversight. Before the
-# history-delta oracle a Walmart-shaped board answered ``no_oracle`` and was
-# therefore treated as comparable; its ten rows were being offered to the
-# published-board matcher as if they were the whole board. They are not, and now
-# the matcher is told so.
+# and ``page_limit_pinned`` — are excluded for the same reason.
 _UNTRUNCATED_UNVERIFIED_REASONS = frozenset({"no_oracle"})
 
 

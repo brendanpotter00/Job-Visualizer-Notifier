@@ -19,13 +19,6 @@ import type { SearchCompanyResponse } from '../../features/userCompanies/userCom
 
 /**
  * One state of the status line — it shows ONE of these at a time, in order.
- *
- * It used to show all of them at once, as a stack of seven ticks, and that was the
- * thing the owner rejected ("I don't like how you have all these steps, it's really
- * confusing"). So the sentences were MERGED as well as stacked differently: what
- * were separate "Scored all 19…", "5 turned out to be real job boards" and
- * "Checked the top 5 for open jobs" ticks are now one sentence with the probe
- * counts as its caption. Nothing was dropped — the numbers all still appear.
  */
 export interface NameSearchStep {
   key: string;
@@ -147,11 +140,6 @@ export function narrateNameSearch(
 
 /**
  * The verdict on the boards — what we found, and what checking them cost.
- *
- * THREE OLD TICKS IN ONE LINE. "Scored all 19 against the six job boards we can
- * read", "5 turned out to be real job boards" and "Checked the top 5 for open jobs"
- * were three rungs of a stack saying one thing between them; the merge is the point
- * of this rewrite, and no number went missing in it.
  *
  * `boards` is counted BEFORE the five-candidate display cap, so it is the only
  * field that can say "found 8, checked the top 5". `null` means we were not told

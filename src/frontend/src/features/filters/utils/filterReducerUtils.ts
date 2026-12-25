@@ -11,34 +11,18 @@ import {
  * These functions operate on filter state objects and are designed to work with Immer.
  */
 
-/**
- * Interface for filter state with search tags
- */
 interface FiltersWithSearchTags {
   searchTags?: SearchTag[];
 }
 
-/**
- * Interface for filter state with location
- */
 interface FiltersWithLocation {
   location?: string[];
 }
 
-/**
- * Interface for filter state with software-only flag
- */
 interface FiltersWithSoftwareOnly extends FiltersWithSearchTags {
   softwareOnly: boolean;
 }
 
-// ============================================================================
-// Search Tag Utilities
-// ============================================================================
-
-/**
- * Set search tags to a specific value or undefined
- */
 export function setSearchTags(filters: FiltersWithSearchTags, tags: SearchTag[] | undefined): void {
   filters.searchTags = tags;
 }
@@ -68,9 +52,6 @@ export function addSearchTagToFilters(filters: FiltersWithSearchTags, tag: Searc
   }
 }
 
-/**
- * Remove a search tag from filters by text
- */
 export function removeSearchTagFromFilters(filters: FiltersWithSearchTags, text: string): void {
   if (!filters.searchTags) return;
 
@@ -81,9 +62,6 @@ export function removeSearchTagFromFilters(filters: FiltersWithSearchTags, text:
   }
 }
 
-/**
- * Toggle a search tag's mode between include and exclude
- */
 export function toggleSearchTagMode(filters: FiltersWithSearchTags, text: string): void {
   if (!filters.searchTags) return;
 
@@ -100,13 +78,6 @@ export function clearSearchTags(filters: FiltersWithSearchTags): void {
   filters.searchTags = undefined;
 }
 
-// ============================================================================
-// Location Utilities
-// ============================================================================
-
-/**
- * Set locations to a specific value or undefined
- */
 export function setLocations(filters: FiltersWithLocation, locations: string[] | undefined): void {
   filters.location = locations;
 }
@@ -125,9 +96,6 @@ export function addLocationToFilters(filters: FiltersWithLocation, location: str
   }
 }
 
-/**
- * Remove a location from filters
- */
 export function removeLocationFromFilters(filters: FiltersWithLocation, location: string): void {
   if (!filters.location) return;
 
@@ -144,10 +112,6 @@ export function removeLocationFromFilters(filters: FiltersWithLocation, location
 export function clearLocations(filters: FiltersWithLocation): void {
   filters.location = undefined;
 }
-
-// ============================================================================
-// Software-Only Utilities
-// ============================================================================
 
 /**
  * Append as many of `newTags` as the keyword budget still has room for.
@@ -208,7 +172,6 @@ export function setSoftwareOnlyInFilters(filters: FiltersWithSoftwareOnly, enabl
   const currentTags = filters.searchTags || [];
 
   if (enabled) {
-    // Add all SE tags
     const tagsToAdd = [...SOFTWARE_ENGINEERING_TAGS];
     const existingTexts = new Set(currentTags.map((tag) => tag.text));
     const newTags = tagsToAdd.filter((tag) => !existingTexts.has(tag.text));

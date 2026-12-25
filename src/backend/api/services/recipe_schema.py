@@ -35,19 +35,8 @@ site's origin", NOT "let a script drive a browser".
 Anything not enumerated here is a :class:`RecipeError`. Unknown keys inside a step
 are rejected too: a typo must fail loudly, never silently no-op.
 
-STAGE 2 (PATH-TO-90-PERCENT.md §6) widened the vocabulary in exactly three places, and
-each one is a WIDENING of a closed set rather than an opening of it — the reason the
-prior-art survey gave for keeping it closed (nobody documents sandboxing LLM-written
-scraper code, so a config vocabulary is the feature) applies with equal force to the
-additions:
-
-* ``transform.kind = 'regex_capture'`` — derive a field from another MAPPED field via a
-  regex in a bounded subset (:func:`validate_capture_pattern`). Not an expression
-  language, nothing eval-shaped, and a non-matching pattern yields ABSENT, never a
-  wrong value.
-* ``fetch.body_encoding`` — ``json`` (the default, and what every stored recipe still
-  means) or ``form``.
-* ``extract_embedded_island.source = 'rsc_flight'`` — the Next.js App-Router row parser.
+The vocabulary is CLOSED on purpose: nobody documents sandboxing LLM-written scraper
+code, so a config vocabulary is the feature. Extend it only by widening a set here.
 """
 
 from __future__ import annotations
@@ -355,14 +344,8 @@ def dig_records_with_skips(payload: Any, path: str) -> tuple[Any, int]:
         if isinstance(found, list):
             out.extend(found)
         elif isinstance(found, dict):
-            # ONE RECORD PER ELEMENT, not a list of them — the PER-ELEMENT WRAPPER, and
-            # the second shape a whole ATS family needs. Elasticsearch answers
-            # ``hits.hits: [{_index, _id, _score, _source: {...}, sort}]`` and Relay
-            # answers ``edges: [{cursor, node: {...}}]``: the job is one level inside
-            # each element, so ``hits.hits.*._source`` and ``edges.*.node`` resolve to a
-            # dict per element rather than to a list. Measured on
-            # ``www-api.ibm.com/search/api/v2``: 1,806 postings that no concrete path in
-            # the payload can name.
+            # ONE RECORD PER ELEMENT: the per-element wrapper the docstring describes.
+            # ``www-api.ibm.com/search/api/v2`` serves 1,806 postings this way.
             out.append(found)
         else:
             # A key that IS present but holds ``null`` (or a scalar) — Relay's

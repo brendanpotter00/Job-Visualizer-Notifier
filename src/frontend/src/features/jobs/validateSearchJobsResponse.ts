@@ -1,12 +1,8 @@
 /**
  * Runtime validation for the `GET /api/jobs/search` envelope.
  *
- * Job rows were the least-validated payload in the app: `fetchJobsPage` cast the
- * parsed body straight to `BackendJobListing[]` with no checks, so a 2xx body of
- * the wrong shape (a CDN error page, a serializer regression, a proxy returning
- * HTML) reached the transformer and surfaced as a scatter of `undefined`s in the
- * UI rather than as an error. This closes that on the new endpoint, following the
- * fail-loud pattern `validateLocationSearchResults` already established.
+ * A 2xx body of the wrong shape (a CDN error page, a serializer regression, a proxy
+ * returning HTML) must surface as an error, not as scattered `undefined`s in the UI.
  *
  * Deliberately checks only the fields the list is load-bearing on. A stricter
  * check would reject a backward-compatible additive change to the response for no
@@ -33,9 +29,8 @@ function validateCounts(value: unknown): SearchJobsCounts {
   // `filteredTotal` is NULLABLE now (Wave-1 B1 defers the exact count — the server
   // sends `null`; demo mode still sends a real number). Accept number | null |
   // undefined and normalize the absent forms to `null`, but a WRONG type (a string
-  // like `'137'`, an object) is still a broken envelope and must throw — a meta
-  // that parsed to `NaN` would render as "NaN jobs" in the header tile. The two
-  // recency tiles stay REQUIRED numbers.
+  // like `'137'`, an object) is still a broken envelope and must throw. The two
+  // recency counts stay REQUIRED numbers.
   if (
     !isRecord(value) ||
     !isNullableNumber(value.filteredTotal) ||
@@ -106,17 +101,10 @@ export function validateSearchJobsResponse(
     //
     // The endpoint sends `meta` on page 1 unconditionally (`jobs_search.py`:
     // `if parsed_cursor is None`), so its absence here is a broken contract —
-    // a serializer regression, or a proxy/CDN that rewrote the envelope. The
-    // consequence is not loud: `counts` stays undefined, the header tiles render
-    // em-dashes and `aria-setsize` becomes -1 (ARIA's "unknown"), which is the
-    // CORRECT degradation and is why this must not throw. Throwing would blank a
-    // page whose rows are perfectly good.
-    //
-    // But degrading silently is how a permanent regression stays invisible: the
-    // page looks deliberate, nothing errors, and the only symptom is three
-    // dashes nobody files a bug about. So the fact goes to the log — this is the
-    // one contract violation on this endpoint that produced no diagnostic
-    // anywhere. Every OTHER shape problem in this file throws.
+    // a serializer regression, or a proxy/CDN that rewrote the envelope. Throwing
+    // would blank a page whose rows are perfectly good: without `counts`,
+    // `aria-setsize` is only -1 (ARIA's "unknown") and the WebMCP counts are null.
+    // Nothing else on screen shows it, so the log is the only sign of a regression.
     logger.error(
       '[jobsApi] /api/jobs/search page 1 came back without `meta`:',
       'header counts unavailable; tiles will render as em-dashes and aria-setsize as -1 ' +

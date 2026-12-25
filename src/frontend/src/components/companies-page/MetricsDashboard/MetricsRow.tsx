@@ -11,19 +11,11 @@ interface MetricsRowProps {
 /**
  * Pure presentational component for displaying all job metrics in a row.
  *
- * Deliberately RECENCY ONLY. A "Total Jobs" tile led this row until it was
- * removed at the owner's request (2026-09-05) alongside the Recent page's
- * "Displayed Jobs": a standing headcount answers "how big is this board", which
- * is not what either page is for — the question here is how much hiring is
- * happening lately, and every remaining tile answers it. Recorded so the next
- * reader does not re-add it as an obvious omission.
+ * Deliberately RECENCY ONLY: every tile answers how much hiring is happening lately. By the
+ * owner's decision there is no total-jobs tile, so do not add one as an omission.
  */
 export function MetricsRow({ jobsLast3Days, jobsLast24Hours, jobsLast12Hours }: MetricsRowProps) {
   return (
-    // Always a horizontal row (was column on xs, which stacked the four numbers
-    // vertically and filled the whole phone screen). `dense` shrinks the numbers
-    // on mobile only; `rowSpacing`'s sm slot restates the current 3 == 24px, so
-    // desktop is unchanged.
     <Stack
       direction="row"
       spacing={RESPONSIVE.spacing.rowSpacing}

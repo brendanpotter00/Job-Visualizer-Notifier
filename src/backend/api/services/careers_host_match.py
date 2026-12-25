@@ -10,10 +10,7 @@ candidate`` dedupes on the ``(ats, board_token)`` pair the ATS resolver emits, a
 resolver only names Greenhouse / Ashby / Lever / Gem / Workday / Eightfold. Amazon,
 Apple, Google, Microsoft and TikTok are published with ``ats='script'`` — a sentinel the
 resolver never emits and no URL ever spells — so their careers URLs resolve to no
-candidate at all and fall through to discovery. That limit was documented (in
-``user_companies.py`` and ``src/frontend/AGENTS.md``) and documenting it did not make it
-acceptable: the user asked for a company we already have and we charged an LLM call for
-the privilege.
+candidate at all and fall through to discovery.
 
 **What this does.** Matches the pasted URL's HOST against a declared table of the five
 script boards' careers hosts (``scripts.shared.constants.SCRIPT_COMPANY_CAREERS_HOSTS``)

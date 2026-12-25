@@ -96,11 +96,7 @@ test('[@drive] Recent feed — filtering: Tier-1 meta anchor + Tier-2 DOM reflec
   // toBeVisible waits, so the bounded keyset auto-deepen (RecentJobsList) can land.
   await expect(page.getByText('Apple', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('SpaceX', { exact: true })).toHaveCount(0);
-  // Proof that the page CHROME rendered, not just a list of cards. This used to
-  // key on the header metric row, but that row was dismantled tile-by-tile over
-  // 2026-09-05 and then removed entirely, so it anchors on the page's own h1 —
-  // the one piece of chrome the Recent page cannot lose without ceasing to be
-  // itself.
+  // Proof that the page CHROME rendered, not just a list of cards.
   await expect(page.getByRole('heading', { level: 1, name: 'Recent Job Postings' })).toBeVisible();
 
   // Evidence: ARIA snapshot of the page's main region + a screenshot.

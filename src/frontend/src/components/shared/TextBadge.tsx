@@ -45,11 +45,7 @@ const CAP_HEIGHT_NUDGE = '0.085em';
  * what is being read; this is a note attached to it.
  *
  * All three colours are theme tokens (`text.secondary`, `background.default`,
- * `divider`) with nothing hardcoded, so a dark palette would carry it. Worth
- * stating plainly: the app currently ships ONE theme (light, monochrome — see
- * config/theme.ts), so "works in dark mode" is not something that can be
- * observed today, only something the token choice keeps true if a dark palette
- * is ever added.
+ * `divider`), with nothing hardcoded.
  *
  * It renders as ordinary text inside its parent's element, so a screen reader
  * reads it as part of the surrounding label — "Add Companies Beta", "Cisco

@@ -48,8 +48,6 @@ class GoogleJobsScraper(BaseScraper):
     def __init__(self, headless: bool = True, detail_scrape: bool = False):
         super().__init__(headless, detail_scrape)
 
-    # ========== Abstract Method Implementations ==========
-
     def get_company_name(self) -> str:
         """Return company identifier"""
         return "google"
@@ -83,8 +81,6 @@ class GoogleJobsScraper(BaseScraper):
         """Filter job by title keywords"""
         return should_include_job(job_title, INCLUDE_TITLE_KEYWORDS, EXCLUDE_TITLE_KEYWORDS)
 
-    # ========== Google-Specific Methods ==========
-
     async def scrape_query(
         self, search_query: str, max_jobs: Optional[int] = None
     ) -> List[Dict[str, Any]]:
@@ -104,13 +100,10 @@ class GoogleJobsScraper(BaseScraper):
                     f"Scraping page {page_num} for query '{search_query}'"
                 )
 
-                # Build URL with filters
                 url = self.build_search_url(search_query, page_num)
 
-                # Navigate to page
                 await self.navigate_to_page(page, url, PAGE_LOAD_TIMEOUT)
 
-                # Extract job cards from list page
                 job_cards = await self.extract_job_cards(page)
 
                 if not job_cards:
@@ -119,7 +112,6 @@ class GoogleJobsScraper(BaseScraper):
 
                 logger.info(f"Found {len(job_cards)} jobs on page {page_num}")
 
-                # Filter jobs by title keywords
                 filtered_jobs = [
                     job
                     for job in job_cards
@@ -132,13 +124,11 @@ class GoogleJobsScraper(BaseScraper):
 
                 all_jobs.extend(filtered_jobs)
 
-                # Check if we've hit max_jobs limit
                 if max_jobs and len(all_jobs) >= max_jobs:
                     logger.info(f"Reached max jobs limit: {max_jobs}")
                     all_jobs = all_jobs[:max_jobs]
                     break
 
-                # Check for next page
                 has_next = await check_for_next_page(page)
                 if not has_next:
                     logger.info("No next page available")
@@ -146,7 +136,6 @@ class GoogleJobsScraper(BaseScraper):
 
                 page_num += 1
 
-                # Rate limiting delay
                 await random_delay()
 
         finally:
@@ -208,7 +197,6 @@ class GoogleJobsScraper(BaseScraper):
 
         created_at = get_iso_timestamp()
 
-        # Build details JSONB with all extended job information
         details = {
             "minimum_qualifications": job_data.get("minimum_qualifications", []),
             "preferred_qualifications": job_data.get("preferred_qualifications", []),

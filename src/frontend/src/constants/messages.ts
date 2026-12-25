@@ -5,18 +5,9 @@
  * consistency, and potential future i18n support.
  */
 
-/**
- * Empty state messages for job lists
- */
 export const EMPTY_STATE_MESSAGES = {
-  /**
-   * Primary message when no jobs match filters
-   */
   NO_JOBS_TITLE: 'No jobs found matching your filters',
 
-  /**
-   * Helpful hint suggesting user actions
-   */
   NO_JOBS_HINT: 'Try adjusting your filters or extending the time window',
 
   /**
@@ -28,36 +19,20 @@ export const EMPTY_STATE_MESSAGES = {
   /**
    * Retry label on the inline error shown when fetching the NEXT page fails.
    * The rows already loaded stay on screen behind it.
-   *
-   * Named for the next PAGE, not for "older jobs": the client-side keyset walk
-   * that once had a "search older jobs" affordance is gone, and the button now
-   * simply reissues the failed `searchJobs` page request.
    */
   RETRY_NEXT_PAGE: 'Try again',
 } as const;
 
-/**
- * ARIA labels for accessibility
- */
 export const ARIA_LABELS = {
   /**
    * Loading skeleton during infinite scroll
    */
   LOADING_MORE_JOBS: 'Loading more jobs',
 
-  /**
-   * Back to top button
-   */
   SCROLL_TO_TOP: 'Scroll to top',
 } as const;
 
-/**
- * Error messages
- */
 export const ERROR_MESSAGES = {
-  /**
-   * Generic error message for failed job loading
-   */
   LOAD_JOBS_FAILED: 'Failed to load job postings. Please try again later.',
 } as const;
 
@@ -66,24 +41,12 @@ export const ERROR_MESSAGES = {
  * Shown to signed-out users on job list views to encourage sign-up
  */
 export const SIGN_IN_OVERLAY_MESSAGES = {
-  /**
-   * Primary CTA headline
-   */
   TITLE: 'Sign in to view more jobs.',
 
-  /**
-   * Supporting subtitle emphasizing zero cost
-   */
   SUBTITLE: 'No spam emails and free.',
 
-  /**
-   * Sign-in button label
-   */
   BUTTON_TEXT: 'Sign In',
 
-  /**
-   * ARIA label for the overlay region
-   */
   ARIA_LABEL: 'Sign in prompt',
 } as const;
 

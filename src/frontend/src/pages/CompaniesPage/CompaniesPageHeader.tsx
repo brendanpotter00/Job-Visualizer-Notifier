@@ -4,14 +4,6 @@ import { CompanySelector } from '../../components/companies-page/CompanySelector
 import { useAppSelector } from '../../app/hooks';
 import { selectEffectiveCompanyById } from '../../features/userCompanies/effectiveCompanies';
 
-/**
- * Companies page header component
- *
- * Displays the company name with job posting analytics title
- * and provides the company selector (a type-to-filter search).
- *
- * @returns The companies page header with title and company selector
- */
 export function CompaniesPageHeader() {
   const selectedCompanyId = useAppSelector((state) => state.app.selectedCompanyId);
   // Resolves curated companies AND the viewer's own boards. For a custom board

@@ -117,20 +117,15 @@ def _parse_api_response(data: Dict[str, Any]) -> Dict[str, Any]:
     Returns:
         Standardized job details dictionary
     """
-    # Parse qualifications from newline-separated text
     min_quals = parse_qualifications(data.get("minimumQualifications", ""))
     pref_quals = parse_qualifications(data.get("preferredQualifications", ""))
 
-    # Extract salary from postingPostLocationData
     salary_range = extract_salary(data)
 
-    # Format location from locations array
     location = format_location(data.get("locations", []))
 
-    # Check remote eligibility
     is_remote = data.get("homeOffice", False)
 
-    # Get posting date
     posted_on = data.get("postDateInGMT")
 
     return {
@@ -170,7 +165,6 @@ def parse_qualifications(text: Optional[str]) -> List[str]:
     if not text:
         return []
 
-    # Split by newlines and filter empty lines
     lines = [line.strip() for line in text.split("\n") if line.strip()]
     return lines
 

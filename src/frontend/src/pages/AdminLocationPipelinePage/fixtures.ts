@@ -3,8 +3,7 @@
  *
  * This page is a *read-only explainer*: it never calls the backend. Every value
  * below is hand-authored to mirror the real two-tier normalization pipeline
- * (Tier-1 alias cache + Tier-2 Claude Haiku 4.5) shipped in PR #145 (`b8830a2`)
- * and the post-LLM canonicalization added in PR #149 (`8d2c9c6`). The example
+ * (Tier-1 alias cache, Tier-2 Claude Haiku 4.5, then canonicalization). The example
  * strings/outputs are representative of the real golden set
  * (`src/backend/api/eval/golden_set.py`, `eval-baseline.json`).
  */

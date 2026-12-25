@@ -74,14 +74,9 @@ _QUEUE_BACKPRESSURE_CEILING = 3
 # Jitter on the next scheduled run, expressed as a FRACTION of that company's own
 # cadence and capped at 90 minutes.
 #
-# It used to be a flat ±90 min, which was only safe because the cadence was 24 h. At
-# the 1 h cadence a flat ±90 min is LARGER than the interval it perturbs:
-# ``now() + 1 hour - 90 minutes`` is half an hour in the PAST, so roughly half of all
-# pushes would leave the row immediately due and the ``*/15`` tick would re-claim it
-# on its very next pass. That does not just make the cadence a lie — it dissolves the
-# PRIMARY interlock documented on :func:`push_next_run_at` ("a rescheduled row is not
-# even a candidate"), leaving only the queueing-lock backstop between us and two
-# concurrent harvests of one board.
+# Jitter as large as the cadence could put ``next_run_at`` in the PAST: the next
+# ``*/15`` tick would re-claim the row, and the PRIMARY interlock documented on
+# :func:`push_next_run_at` would be gone.
 #
 # A quarter of the cadence keeps ``|jitter| < cadence`` by construction, so
 # ``next_run_at`` is ALWAYS in the future, while still spreading companies added

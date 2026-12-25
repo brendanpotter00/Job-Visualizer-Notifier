@@ -41,7 +41,7 @@ interface CompanyLogoProps {
   size?: number;
   /**
    * Treat the logo as decorative — set this when the company name is already
-   * shown as adjacent visible text (e.g. RecentJobCard), so assistive tech
+   * shown as adjacent visible text (e.g. CompanyJobHeader), so assistive tech
    * doesn't announce the name twice.
    */
   decorative?: boolean;

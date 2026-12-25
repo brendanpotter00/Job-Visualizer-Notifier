@@ -147,11 +147,8 @@ def _custom_budget(limit: int) -> int:
 def _claim_published(cur: Any, budget: int, desc_guard: str) -> list[Any]:
     """Claim up to `budget` rows from the PUBLISHED (curated) slice.
 
-    The historical claim, unchanged, plus one predicate — ``source_id NOT LIKE
-    'custom:%'``. Published rows are neither reordered nor re-tiered relative to
-    each other; the only thing that changed for them is that custom rows can no
-    longer appear in this queue at all (they used to sort straight to the FRONT,
-    being the newest rows in the table).
+    Custom rows (``source_id LIKE 'custom:%'``) are excluded here and claimed
+    only by :func:`_claim_custom`.
     """
     if budget <= 0:
         return []
@@ -368,38 +365,14 @@ def claim_batch(cur: Any, limit: int) -> list[Any]:
     # An entry-level SWE role (e.g. "Software Engineer Intern") lands in tier 0
     # because tier 0 is tested first — exactly "entry-level before all else".
     #
-    # Within each tier we ORDER BY first_seen_at DESC. Two of the three reasons
-    # this column was chosen still hold; the third has been overtaken and the
-    # ordering is being KEPT anyway. Stated plainly so the next reader is not
-    # misled by the argument that used to justify it:
+    # Within each tier we ORDER BY first_seen_at DESC, not last_seen_at: every
+    # scrape bumps last_seen_at to now(), so it clusters at ~now and cannot rank
+    # anything, while first_seen_at is written once at INSERT and never moves.
     #
-    #   - last_seen_at is bumped to now() on every scrape a job is still OPEN, so
-    #     it clusters at ~now across the whole active backlog and cannot rank a
-    #     job posted today above one open for months. (Still true.)
-    #   - first_seen_at is written once at INSERT and never moves, not even
-    #     across close/reopen, so a row cannot change position mid-drain.
-    #     (Still true, and it is also why keyset pagination sorts on it.)
-    #   - The third reason SAID: "posted_on is the ATS-supplied posting date and
-    #     is UNRELIABLE — ~8.6% of OPEN rows carry a posted_on >180d — so
-    #     ordering by it buries freshly re-listed jobs." That distinction is
-    #     GONE. first_seen_at is now seeded FROM the board's posted date when the
-    #     board publishes a real one, so ordering by first_seen_at IS ordering by
-    #     posted_on for every row that has one. There is no longer a version of
-    #     this query that avoids the burial by sorting on a different column.
-    #
-    # What that costs, measured on prod: of the rows inserted in the last 30 days,
-    # 2.08% (308 of 14,841) carry a posting date more than 180 days old, and those
-    # now enter the queue dated months back — i.e. BEHIND a 16,201-row unenriched
-    # OPEN backlog which, at the retired laptop worker's rate, did not drain. Those
-    # rows were not delayed; in practice they were never claimed.
-    #
-    # This is a deliberate, owner-made trade and it STANDS: first_seen_at is the
-    # column every user-visible surface and the keyset walk already sort by, and
-    # having the enricher disagree with them would be a second, invisible notion of
-    # recency. Do not "fix" this by switching the ORDER BY. If the buried tail
-    # matters later, the shape of the answer is a separate small slice for old-dated
-    # arrivals — the same move ``enrichment_custom_share_pct`` already makes for
-    # custom companies — not a change to this sort.
+    # first_seen_at is seeded from the board's posted date, so a job posted months
+    # ago queues behind the backlog. That is an owner decision: every user-visible
+    # surface and the keyset walk sort by this column. Do not "fix" it by changing
+    # the ORDER BY.
     #
     # Index note: the partial index idx_job_listings_enrichment_claim still
     # serves the WHERE predicate; the tier CASE makes Postgres sort the matched

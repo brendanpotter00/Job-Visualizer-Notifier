@@ -31,12 +31,8 @@ interface AddCompanyOutcomeProps {
 /**
  * The add endpoint's stable, machine-readable failure codes (backend-owned).
  *
- * A CLOSED union, mirroring `RESOLVE_FAILURE_REASONS` in `resolveErrors.ts`, and it
- * was not always one. `ADD_REASON_TITLES` used to be a plain `Record<string, string>`
- * with a `??` fallback, so adding a code to the backend without writing copy for it
- * compiled fine and silently rendered the generic headline — a missing case that only
- * a user could discover. With the map keyed by this union, a new code is a compile
- * error at build time instead. The WIRE type stays `string` (see
+ * A CLOSED union that keys `ADD_REASON_TITLES`, so adding a code without copy is a compile
+ * error. The WIRE type stays `string` (see
  * `AddUserCompanyFailure`): the server owns the list and may add to it, so an unknown
  * code from a newer server must still render, and `asKnownAddReason` is what narrows.
  */
@@ -92,12 +88,6 @@ function asAddFailure(error: unknown): AddUserCompanyFailure | null {
 /**
  * Everything one press of **Add company** can land on.
  *
- * ONE COMPONENT because there is now one call. This file used to be `AddCompanyCTA` —
- * a "Track this company" button rendered inside a preview card, owning its own
- * mutation, reachable only after a separate `POST /api/companies/resolve` had already
- * succeeded. The preview and the second press are gone: the page fires the add
- * straight from the submit and hands the result here.
- *
  * Four terminal outcomes, and the endpoint decides which:
  *
  *  - **201 / 200 `UserCompany`** — created, or an idempotent re-add of a board this
@@ -110,13 +100,8 @@ function asAddFailure(error: unknown): AddUserCompanyFailure | null {
  *  - **202 `discovery_pending`** — a one-time setup started. Also `DiscoveryStatus`.
  *  - **an error** — the alert at the bottom.
  *
- * THE FAILURE ALERT NOW SPEAKS TWO VOCABULARIES, and it has to. When the page still
- * called `/resolve` first, a URL-shaped refusal (`scheme_not_https`,
- * `dns_resolution_failed`, a 429, a 503) was answered by the RESOLVE call and rendered
- * by `ResolveErrorDisplay`. Those failures now arrive from the ADD call instead, so
- * this alert falls back to `describeResolveError` for anything outside the add
- * endpoint's own six codes. Without that fallback a mistyped scheme would render the
- * generic "we couldn't add that company" plus a raw `(code: scheme_not_https)`.
+ * The alert falls back to `describeResolveError` for any code outside the add endpoint's
+ * own six, because URL refusals (`scheme_not_https`, a 429, a 503) arrive here too.
  */
 export function AddCompanyOutcome({ result, error, onTrackAnyway }: AddCompanyOutcomeProps) {
   if (error !== undefined) {

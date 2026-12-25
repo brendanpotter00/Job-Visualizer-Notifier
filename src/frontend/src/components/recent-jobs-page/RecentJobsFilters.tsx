@@ -19,7 +19,6 @@ import { useGetFacetsQuery } from '../../features/jobs/jobsApi.ts';
 import { FALLBACK_CATEGORIES, FALLBACK_LEVELS } from '../../constants/enrichment.ts';
 import { companyCategoryOptions } from '../../config/companyCategories.ts';
 import { useSubcategoryRevealEnabled } from '../../features/settings/subcategoryReveal.tsx';
-// FacetMultiSelect backs the Level and Company type controls below.
 import { FacetMultiSelect } from '../shared/filters/FacetMultiSelect.tsx';
 import { FacetTreeMultiSelect } from '../shared/filters/FacetTreeMultiSelect.tsx';
 import { KeywordFilterInput } from '../shared/filters/KeywordFilterInput.tsx';
@@ -132,15 +131,6 @@ export function RecentJobsFilters() {
                 onChange={(tw) => dispatch(setRecentJobsTimeWindow(tw))}
               />
 
-              {/*
-            The label reads "Job Category" and the data model underneath is
-            "category" all the way down — the `filters.category` slice field, the
-            `setRecentJobsCategory` action, the API param, and the DB column are
-            all "category". It previously read "Job title", which was wrong on its
-            face and is about to get worse: these values subdivide (e.g.
-            "Software Engineering" → "Frontend" / "Backend"), so they read as
-            categories, not titles. Rename the copy only — never the data model.
-          */}
               <FacetTreeMultiSelect
                 label="Job Category"
                 options={categoryOptions}
@@ -158,8 +148,7 @@ export function RecentJobsFilters() {
                 value={filters.level}
                 onChange={(slugs) => dispatch(setRecentJobsLevel(slugs))}
               />
-              {/* Sentence case, unlike its "Job Category" neighbour: house style.
-              Renaming that label is out of scope. */}
+              {/* Sentence case, unlike its "Job Category" neighbour: house style. */}
               <FacetMultiSelect
                 label="Company type"
                 options={companyTypeOptions}

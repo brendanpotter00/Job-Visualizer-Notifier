@@ -110,10 +110,6 @@ def _transform_one(
     raw_id = raw.get("id")
     if raw_id is None:
         raise ValueError(f"Ashby job missing 'id': {raw!r}")
-    # Ashby ids have historically been UUID-shaped strings, but cast
-    # defensively in case a future response shape ever ships a non-string id.
-    # The composite ``(source_id, id)`` PK on ``job_listings`` is what
-    # actually enforces cross-source uniqueness (see module docstring).
     job_id = str(raw_id)
 
     title = raw.get("title") or ""
@@ -130,11 +126,8 @@ def _transform_one(
     posted_on_raw = raw.get("publishedAt")
     posted_on = _normalize_iso8601(posted_on_raw) if posted_on_raw else None
     if posted_on_raw and posted_on is None:
-        # Per feedback_correctness_over_dont_crash: don't pass through a corrupt
-        # timestamp string. Surface as a clean missing value (None) and log so the
-        # data quality issue is visible in stderr (Railway @level:error).
-        # ERROR (not WARNING): the comment block above promises stderr routing,
-        # and Railway derives @level from Python log level.
+        # Store NULL, never the corrupt string, and log at ERROR so Railway's
+        # @level:error filter shows it.
         logger.error(
             "Ashby data quality issue: job %s for company %s had "
             "unparseable posted_on=%r; storing as NULL",

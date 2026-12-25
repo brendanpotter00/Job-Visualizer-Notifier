@@ -41,30 +41,11 @@ export interface ClientConfig<TResponse, TConfig extends ATSCompanyConfig> {
  * Workday have all been migrated to the backend Procrastinate worker and
  * consume `backendScraperClient`).
  *
- * **Shared Logic Provided:**
- * 1. Config validation with type guards
- * 2. URL building from config
- * 3. Fetch with AbortSignal support
- * 4. HTTP error handling (retryable vs non-retryable)
- * 5. JSON parsing with error handling
- * 6. Job extraction from response structure
- * 7. Transformation to unified Job model
- * 8. Optional 'since' date filtering
- * 9. Optional 'limit' count filtering
- * 10. Metadata calculation (total, software count, timestamp)
- * 11. Environment-aware logging
- *
  * **Error Handling:**
  * - HTTP 500/503/429: Retryable APIError
  * - HTTP 401/403/404: Non-retryable APIError
  * - Network errors: Retryable APIError
  * - JSON parse errors: Retryable APIError (malformed response)
- *
- * **Benefits:**
- * - Consistency: All clients behave identically
- * - Maintainability: Fix bugs once, applies to all clients
- * - Extensibility: Add new ATS provider in ~15 lines
- * - Type Safety: Generic types ensure correct configuration
  *
  * @template TResponse - Raw API response type (e.g., GemAPIResponse)
  * @template TConfig - Company configuration type (e.g., GemConfig)
@@ -114,17 +95,14 @@ export function createAPIClient<TResponse, TConfig extends ATSCompanyConfig>(
       config: ATSCompanyConfig,
       options: FetchJobsOptions = {}
     ): Promise<FetchJobsResult> {
-      // 1. Validate config type
       if (!clientConfig.validateConfig(config)) {
         throw new Error(`Invalid config type for ${clientConfig.name} client`);
       }
 
-      // 2. Build URL
       const url = clientConfig.buildUrl(config);
       logger.debug(`[${clientConfig.name} Client] Fetching from URL:`, url);
 
       try {
-        // 3. Fetch with signal and headers
         const response = await fetch(url, {
           signal: options.signal,
           headers: {
@@ -134,7 +112,6 @@ export function createAPIClient<TResponse, TConfig extends ATSCompanyConfig>(
 
         logger.debug(`[${clientConfig.name} Client] Response status:`, response.status);
 
-        // 4. Check response status
         if (!response.ok) {
           logger.error(`[${clientConfig.name} Client] Response not OK:`, response.statusText);
           throw new APIError(
@@ -145,26 +122,20 @@ export function createAPIClient<TResponse, TConfig extends ATSCompanyConfig>(
           );
         }
 
-        // 5. Parse JSON response
         const data: TResponse = await response.json();
 
-        // 6. Extract jobs array from response
         const rawJobs = clientConfig.extractJobs(data);
         logger.debug(`[${clientConfig.name} Client] Received jobs:`, rawJobs.length, 'jobs');
 
-        // 7. Transform to internal model
         const identifier = clientConfig.getIdentifier(config);
         const jobs = rawJobs.map((job) => clientConfig.transformer(job, identifier));
 
-        // 8. Apply 'since' filter if provided
         const filteredJobs = options.since
           ? jobs.filter((job) => new Date(job.createdAt) >= new Date(options.since!))
           : jobs;
 
-        // 9. Apply limit if provided
         const limitedJobs = options.limit ? filteredJobs.slice(0, options.limit) : filteredJobs;
 
-        // 10. Calculate metadata
         return {
           jobs: limitedJobs,
           metadata: {
@@ -175,12 +146,10 @@ export function createAPIClient<TResponse, TConfig extends ATSCompanyConfig>(
       } catch (error) {
         logger.error(`[${clientConfig.name} Client] Error:`, error);
 
-        // Re-throw APIError as-is
         if (error instanceof APIError) {
           throw error;
         }
 
-        // Wrap other errors in APIError
         throw new APIError(
           `Failed to fetch ${clientConfig.name} jobs: ${(error as Error).message}`,
           undefined,

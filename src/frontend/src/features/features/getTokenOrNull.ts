@@ -19,8 +19,7 @@ export async function getTokenOrNull(): Promise<string | null> {
     // rejection reason for anonymous callers and must not produce a warn log,
     // or every anonymous page load would spam the console. Any other
     // rejection (real SDK failure — network errors, token refresh failures,
-    // etc.) is logged so the symptom is debuggable
-    // (see `feedback_correctness_over_dont_crash`).
+    // etc.) is logged so the symptom is debuggable.
     if (e instanceof NotAuthenticatedError) {
       return null;
     }

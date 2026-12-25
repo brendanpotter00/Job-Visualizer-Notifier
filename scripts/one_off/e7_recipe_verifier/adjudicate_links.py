@@ -6,7 +6,7 @@ is byte-identical to a client-rendered 404 shell over plain HTTP, so a correct t
 can be rejected. This renders the same two URLs in real Chromium and asks the same
 question of the RENDERED DOM.
 
-usage: adjudicate_links.py <verifier_result.json | recipe.json> [--urls U1 T1 U2 T2]
+usage: adjudicate_links.py <recipe.json> [--label NAME]
 
 Verdicts:
   RECIPE_WRONG        rendered pages are identical / neither carries its own title

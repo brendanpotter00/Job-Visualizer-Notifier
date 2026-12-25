@@ -13,10 +13,6 @@ const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * The backend `feedback` router declares exactly ONE route — `POST ""` — and
  * `features/feedback/feedbackApi.ts` spells its url as the empty string. So the
  * legitimate surface here is a single bare path with no sub-paths at all.
- *
- * This is the proxy the production bypass was demonstrated against, and the
- * reason is precisely that it never had a sub-path to justify forwarding one:
- * `/api/feedback/:path(.*)` existed in vercel.json purely as boilerplate.
  */
 const PROXIED_ROUTES = [
   '', // POST /api/feedback — the only route

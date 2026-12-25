@@ -400,8 +400,7 @@ monthly adds. The disclosure that used to sit under the button was removed on
 2026-09-02 (see "There is no spend sentence under the button" above), so a single press
 now goes from keystroke to paid discovery with nothing on screen saying so. The owner's
 call; the spend is still bounded server-side, so what is missing is the disclosure, not
-the cap. The full reasoning is written on the branch itself rather than left to be
-re-derived.
+the cap.
 
 **One auto-add per press, guarded by a ref** (`autoAddedRef`), reset only in
 `handleSubmit`. Both auto-add paths fire from an async continuation, so `adding` is

@@ -406,13 +406,7 @@ class Rollback:
 
 
 def run_rollback(path: pathlib.Path) -> int:
-    """Execute a rollback file produced by an earlier apply.
-
-    SKILL.md documents auto-rollback as a brake on the unattended loop, but the
-    agent had no sanctioned way to run one: the prod MCP is SELECT-only and this
-    script took only --plan/--apply. A brake nobody can pull is not a brake, so
-    a regressing tick would report a rollback it had not performed.
-    """
+    """Execute a rollback file produced by an earlier apply."""
     if not path.exists():
         sys.exit(f"rollback file not found: {path}")
     dsn = load_dsn()
@@ -635,8 +629,7 @@ def main() -> int:
             )
             cleared += cur.rowcount
         if renormalize:
-            # rowcount, not len(renormalize): a plan naming a stale or typo'd job
-            # id updates nothing and used to report the full count anyway.
+            # rowcount, not len(renormalize): a stale or typo'd job id updates nothing.
             print(f"cleared normalization_status on {cleared} of "
                   f"{len(renormalize)} requested job(s)")
             if cleared != len(renormalize):

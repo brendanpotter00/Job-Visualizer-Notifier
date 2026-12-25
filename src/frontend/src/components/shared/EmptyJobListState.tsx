@@ -19,19 +19,6 @@ interface EmptyJobListStateProps {
   centered?: boolean;
 }
 
-/**
- * Shared empty state component for job lists
- * Displays a consistent message when no jobs are found
- *
- * Used by:
- * - JobList (company-specific job list)
- * - RecentJobsList (all companies combined)
- *
- * @example
- * ```tsx
- * {jobs.length === 0 && <EmptyJobListState />}
- * ```
- */
 export function EmptyJobListState({
   title = EMPTY_STATE_MESSAGES.NO_JOBS_TITLE,
   message = EMPTY_STATE_MESSAGES.NO_JOBS_HINT,

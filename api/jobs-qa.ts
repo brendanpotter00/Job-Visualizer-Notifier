@@ -64,19 +64,6 @@ const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  */
 const PROXIED_PATHS = ['scrape-runs', 'trigger-scrape'] as const;
 
-/**
- * Historical note: this file used to carry its own copy of
- * `canonicalizeProxyPath`. It now shares one implementation with the other six
- * proxies (`api/_utils/proxyPath.ts`), because the same `?path=` hole was later
- * found live in production on `api/users|companies|feedback|features|admin`,
- * and seven divergent copies of a security control is how that happens again.
- *
- * The shared version is a strict superset of what lived here: same decode /
- * split / reject-dot-segments logic, plus rejection of the URL-restructuring
- * characters (backslash, TAB/LF/CR, `?`, `#`) that this file's literal-only
- * allowlist happened to be immune to but a dynamic segment would not be.
- */
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { path, ...queryParams } = req.query;
 

@@ -75,8 +75,7 @@ export interface FacetTreeMultiSelectProps {
  *   Engineering, Hardware, Design, Growth and Business Ops have children; nothing here
  *   is specific to any of them.
  * - Unticking a parent unticks it, CLEARS its ticked children and hides them,
- *   all in ONE emit. This replaced a rule where the first click only cleared
- *   the children and kept the parent ticked.
+ *   all in ONE emit.
  * - A child AUTO-CHECKS its parent. The menu never offers a child under an
  *   unticked parent, so this is for stored data: a child saved without its
  *   parent gets the parent back on the next emit. A subcategory selection with
@@ -94,14 +93,8 @@ export interface FacetTreeMultiSelectProps {
  *   unticking that row: a parent's takes its children with it, a child's
  *   leaves the parent ticked.
  *
- * WHY THIS IS NOT THE OLD ACCORDION. An earlier version had a chevron BUTTON
- * that expanded a parent separately from its checkbox. It cost a click to reach
- * the thing the menu exists to offer, and it hid seventeen options behind a
- * control most readers never found. It was replaced by rendering every child
- * on every open (twenty-three rows each time). Tick to reveal avoids both
- * costs: there is no extra click, because ticking the parent, which a reader
- * narrowing to a specialty does anyway, is what opens it. The chevron is only a
- * cue that the row opens.
+ * There is deliberately no separate expand button: it would cost an extra click and hide
+ * the specialties. Ticking the parent is what opens it.
  *
  * THREE UNDOCUMENTED MUI `SelectInput` MECHANICS ARE LOAD-BEARING HERE, all
  * three verified against @mui/material 7.3.6:

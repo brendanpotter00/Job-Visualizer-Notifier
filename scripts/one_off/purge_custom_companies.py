@@ -8,10 +8,9 @@ refuses anything that is not a loopback database, and it scopes by USER: its
 narrowest setting deletes *every* custom company one user owns. Both of those are
 correct for the thing it is for.
 
-Neither is what a demo reset needs. The owner has five custom boards in production
-and wants exactly ONE of them gone -- the other four were verified working and must
-survive untouched. So this script is scoped by COMPANY ID, and it has an explicit,
-loudly-named way to run somewhere that is not localhost.
+Neither fits removing one board and leaving the rest untouched. So this script is
+scoped by COMPANY ID, with an explicit, loudly-named way to run on a database that is
+not localhost.
 
 THE PRIMARY, EXPECTED USE IS ONE COMPANY::
 

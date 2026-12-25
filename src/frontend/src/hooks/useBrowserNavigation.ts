@@ -9,14 +9,6 @@ import { selectUserCompanyIdSet } from '../features/userCompanies/effectiveCompa
 /**
  * Custom hook for handling browser back/forward navigation
  *
- * Responsibilities:
- * - Listen to popstate events (browser back/forward) - Companies page only
- * - Sync Redux state with URL changes
- * - Clean up event listener on unmount
- *
- * This hook enables users to navigate between companies using browser
- * back/forward buttons while keeping the app state synchronized.
- *
  * Note: This hook only runs on the Companies page to prevent conflicts
  * with React Router's navigation.
  */
@@ -30,7 +22,6 @@ export function useBrowserNavigation() {
   // for a signed-out or flag-off visitor, so this is a no-op for them.
   const userCompanyIds = useAppSelector(selectUserCompanyIdSet);
 
-  // Only run on Companies page
   const isCompaniesPage = location.pathname === ROUTES.COMPANIES;
 
   useEffect(() => {

@@ -86,46 +86,11 @@ _MAX_FACET_VALUES = 20
 _MAX_SUBCATEGORY_VALUES = 50
 _MAX_LOCATIONS = 100
 _MAX_LOCATION_LENGTH = 200
-# Keyword terms are the one filter whose cost is linear in the number of VALUES,
-# and the mechanism is NOT the one you would guess from reading
-# ``_KEYWORD_PREDICATE``. Each term adds four per-field matches (ILIKEs when the
-# numbers below were taken; whole-word ``~*`` regexes now) plus an ``EXISTS`` over
-# ``job_tags`` — but Postgres DE-CORRELATES that EXISTS into a hashed ``SubPlan``,
-# so it is not evaluated per candidate row at all. It is executed ONCE
-# (``loops=1``) and then probed, which makes it **independent of LIMIT**: a 50-row
-# page pays the same tag work as a count over the whole corpus. PAGE 1 USED TO PAY
-# IT TWICE — ``get_search_counts``' ``filtered_total`` subquery applied the
-# identical predicate alongside the page query, on the SAME pooled connection —
-# but Wave-1 B1 deferred that count (it returns ``null`` now), so page 1 evaluates
-# the keyword predicate ONCE. The per-checkout statement budget still matters:
-# prod runs ``DB_POOL_MAX=30`` / ``DB_POOL_TIMEOUT=5s`` (the Railway variable
-# overrides the code default of 15 — check the variable, not ``config.py``), and
-# this database already has a pool-exhaustion incident
-# (docs/incidents/2026-05-17-recent-jobs-pool-exhaustion.md).
-#
-# WHAT THAT SUBPLAN COSTS IS NOW BOUNDED BY AN INDEX. Migration ``536c1cddcd28``
-# added ``idx_job_tags_tag_trgm``, a GIN trigram index on ``job_tags(tag)``, so the
-# per-term ``t.tag ILIKE '%…%'`` is a ``Bitmap Index Scan`` instead of the full
-# ``Seq Scan`` the plain btree ``idx_job_tags_tag`` could never serve (a btree
-# cannot answer a LEADING wildcard).
-#
-# MEASURED at prod scale (76,030 listings / 31,941 OPEN / 111,831 tags; the
-# endpoint's own statements, ``SET LOCAL jit = off`` in force, ``limit=50``,
-# 133-company roster, ``since`` = epoch), BEFORE -> AFTER that index:
-#   * per term, ``job_tags`` work:  ~43 ms  ->  ~1.5 ms   (~25x)
-#   * 1 term    page + counts:    116.5 ms  ->   50.0 ms
-#   * 6 terms   page + counts:    617.5 ms  ->  208.6 ms   (the built-in list)
-#   * 20 terms  page + counts:   1806.6 ms  ->  441.9 ms   (this cap)
-# Prod's absolute numbers run ~2.5-4x these (round 5 measured the 6-term list
-# UNindexed at 1.73 s counts + 0.52 s page on prod, 2026-08-20); the plan shape —
-# which is what the index changes — is the same. See the migration for the full
-# table and for the measurement method.
-#
-# So a full 20-term set now costs LESS than the 6-term built-in list did, and the
-# residual is no longer in ``job_tags`` at all — it is the four un-indexed ILIKEs
-# per term over the OPEN ``job_listings`` rows. That is the thing to attack next if
-# this cap ever needs to rise; do NOT raise it on the strength of the trigram index
-# alone.
+# Keyword cost grows with the number of terms, and a request holds one pooled
+# connection for its whole duration. Prod runs ``DB_POOL_MAX=30`` (the Railway
+# variable, not the ``config.py`` default) and has already had a pool-exhaustion
+# incident: docs/incidents/2026-05-17-recent-jobs-pool-exhaustion.md. The older
+# per-term ``job_tags`` measurements are in migration 536c1cddcd28.
 #
 # WHOLE-WORD SWITCH (ILIKE '%term%' -> ~* '\yterm\y'), re-measured on prod
 # 2026-11-26 (51,704 OPEN / 326,821 tags; the endpoint's page query, full
@@ -142,13 +107,6 @@ _MAX_LOCATION_LENGTH = 200
 #
 # 20 is still above any observed use — the built-in list is 6 terms and the widest
 # saved list in prod is 11 (2026-08-19).
-#
-# NOT covered by the index: a term shorter than THREE characters yields no complete
-# trigram, so pg_trgm can extract no key and the planner keeps the ``Seq Scan``.
-# ``go``, ``ai`` and ``ml`` are all real, popular tags. Measured, ONE such term
-# costs 110-118 ms of page-1 DB time against 50 ms for a 3+ character term, over a
-# 13 ms no-keyword floor — so its marginal cost is ~2.5x a long term's, and it is
-# the only shape of this filter the index cannot bound.
 #
 # It is also the SAME number as ``models._MAX_TAGS_PER_LIST``, and that identity
 # is load-bearing rather than tidy. A saved keyword list auto-hydrates into the
@@ -767,13 +725,6 @@ def search(
 
         meta: JobSearchMeta | None = None
         if parsed_cursor is None:
-            # One statement for the two recency tiles. ``filteredTotal`` rides along
-            # as ``None`` — Wave-1 B1 deferred the exact count off this critical
-            # path (owner decision ①), so page 1 no longer runs the filter predicate
-            # a second time just to count it. Page 1 still spends this request's
-            # single pooled connection on the row query (and on a location resolve
-            # when a location filter is active); the tiles are one cheap windowed
-            # scan on top of that.
             counts = get_search_counts(conn, **filters)
             meta = JobSearchMeta(
                 filtered_total=counts["filtered_total"],
@@ -789,23 +740,16 @@ def search(
         # ``finally``, so a request that dies inside ``search_jobs`` or
         # ``get_search_counts`` still emits its line.
         #
-        # A correction, because the first version of this comment had the
-        # mechanism backwards: a pool-checkout timeout is NOT something this
-        # request can catch. It is a ``RuntimeError`` raised inside ``get_db``
-        # (``api/dependencies.py``), which FastAPI resolves BEFORE this handler is
-        # entered, so it can never reach this ``try``. What this line measures is
-        # the connection HOLD TIME that causes that timeout for the NEXT reader —
-        # this request is the cause, not the victim. The ``finally`` still earns
-        # its place: a statement timeout, a dropped connection, or a failing
-        # ``resolve_location_selections`` do raise in here, and on the
-        # happy-path-only version those were exactly the cases that logged
-        # nothing.
+        # This measures connection HOLD TIME. A pool-checkout timeout never
+        # reaches here: it is raised in ``get_db``, before this handler is
+        # entered. This request is its cause, not its victim. A statement timeout,
+        # a dropped connection or a failing ``resolve_location_selections`` do
+        # raise in here.
         #
         # One line per slow request, on the endpoint that owns the Recent page's
         # entire read path. The keyword predicate runs four un-indexed regexes per
         # term over job_listings on top of the (now trigram-indexed) job_tags
-        # probe, and page 1 pays the whole predicate twice — so DB time here
-        # scales with the reader's keyword count. ``page`` is read off the RAW
+        # probe, so DB time here scales with the reader's keyword count. ``page`` is read off the RAW
         # ``cursor`` argument rather than the decoded one so it stays truthful on
         # the path where decoding is what failed.
         elapsed_ms = (time.monotonic() - started) * 1000

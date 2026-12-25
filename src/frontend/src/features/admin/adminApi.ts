@@ -16,11 +16,7 @@ export type SignupProvider = 'google' | 'email' | 'other';
  * so adding a new provider on the backend forces a compile-time update
  * here rather than rendering a raw key like "github" to admins.
  *
- * Audit pass-3 found two copies in ``ProviderBars.tsx`` (used the
- * "Email / Auth0" label) and ``UserRosterTable.tsx`` (used the shorter
- * "Email" label) — both typed correctly but with DIFFERENT values, a
- * maintenance hazard. The more-verbose "Email / Auth0" is the canonical
- * choice because it disambiguates the underlying IdP for admins.
+ * "Email / Auth0", not plain "Email", so admins can see the underlying login provider.
  */
 export const PROVIDER_LABEL: Record<SignupProvider, string> = {
   google: 'Google',
@@ -662,7 +658,6 @@ export interface EnrichmentCorrectionRequest {
   note?: string | null;
 }
 
-/** Correction / re-enrich response. */
 /** One runtime-tunable setting row. `updatedAt` is null for a materialized default. */
 export interface AdminSettingRow {
   key: string;
@@ -671,6 +666,7 @@ export interface AdminSettingRow {
   updatedBy: string | null;
 }
 
+/** Correction / re-enrich response. */
 export interface EnrichmentCorrectionResult {
   sourceId: string;
   jobListingId: string;
@@ -830,9 +826,7 @@ export const adminApi = createApi({
         // Runtime guard: catches the "proxy returns 2xx with the wrong
         // body" case (e.g. CDN error page misrouted, future server
         // wraps the envelope for pagination). Without this, the consumer
-        // gets ``undefined`` and silently renders an empty roster — the
-        // exact "silently zero admins" failure mode this PR exists to
-        // prevent.
+        // gets ``undefined`` and silently renders an empty roster.
         //
         // ``res`` is typed ``unknown`` (not ``AdminUsersListResponse``)
         // because the body is UNTRUSTED at this boundary — the annotation
@@ -887,12 +881,7 @@ export const adminApi = createApi({
             'Invalid /api/admin/users/stats response: missing or non-object byProvider'
           );
         }
-        // Audit pass-3: validate that every value in ``byProvider`` is
-        // a number. The Pydantic v2 boundary on the backend enforces
-        // ``dict[SignupProvider, int]``, but a CDN error page or
-        // future serializer that returns ``{ google: "5" }`` would
-        // still slip past the previous "non-object" check and render
-        // a string as a count.
+        // A body like ``{ google: "5" }`` would otherwise render a string as a count.
         for (const v of Object.values(obj.byProvider as Record<string, unknown>)) {
           if (typeof v !== 'number') {
             throw new Error(

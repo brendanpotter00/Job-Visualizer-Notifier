@@ -17,7 +17,6 @@ from urllib.parse import quote_plus
 
 from playwright.async_api import Page
 
-# Add shared module to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from shared.base_scraper import BaseScraper
@@ -71,8 +70,6 @@ _REMOTE_RE = re.compile(r"\b(remote|virtual|work from home|telecommute)\b", re.I
 
 
 class TikTokJobsScraper(BaseScraper):
-    """Scraper for lifeattiktok.com (extends BaseScraper)"""
-
     SOURCE_ID = SourceId.TIKTOK
 
     def __init__(self, headless: bool = True, detail_scrape: bool = False):
@@ -131,7 +128,6 @@ class TikTokJobsScraper(BaseScraper):
         return {}
 
     def get_search_queries(self) -> List[str]:
-        """Return search queries for TikTok"""
         return SEARCH_QUERIES
 
     def filter_job(self, job_title: str) -> bool:
@@ -351,7 +347,6 @@ class TikTokJobsScraper(BaseScraper):
         return bool(_REMOTE_RE.search(haystack))
 
     def transform_to_job_model(self, job_data: Dict[str, Any]) -> JobListing:
-        """Transform a scraped card into the JobListing database model."""
         job_url = job_data.get("job_url", "")
         job_id = job_data.get("id") or extract_job_id_from_url(job_url) or "unknown"
         created_at = get_iso_timestamp()

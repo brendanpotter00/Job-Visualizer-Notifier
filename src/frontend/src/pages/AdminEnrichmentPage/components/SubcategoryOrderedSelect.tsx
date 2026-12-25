@@ -37,9 +37,6 @@ interface SubcategoryOrderedSelectProps {
  * category; a `useEffect` that reset its own value would be exactly the
  * setState-in-effect pattern the file's lint rules forbid, and it would fight
  * the parent for ownership of the value.
- *
- * `node_modules` is hoisted to the REPO ROOT (`/Job-Visualizer-Notifier/node_modules/@mui/material`);
- * `src/frontend/node_modules` holds only Vite caches.
  */
 export function SubcategoryOrderedSelect({
   options,

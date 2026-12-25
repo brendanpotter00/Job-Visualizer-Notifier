@@ -324,12 +324,10 @@ def persist_llm_result(conn: Connection, job_id: str, raw_text: str, locations: 
         )
 
         if alias_source == "manual":
-            # Keep the operator's cache entry -- AND tag this job from it. The
-            # first version only protected the cache, then fell through and
-            # wrote job_locations from the LLM's answer anyway, so this one job
-            # ended up contradicting every other job carrying the same raw
-            # string, permanently (it is marked 'done', and only a change to the
-            # location text ever re-derives a done job).
+            # Keep the operator's cache entry AND tag this job from it, not from
+            # the LLM's answer: otherwise this job contradicts every other job
+            # with the same raw string for good, because a done job is only
+            # re-derived when its location text changes.
             cursor.execute(
                 sql.SQL(
                     "SELECT normalized_location_id FROM {} WHERE raw_text = %s "
@@ -368,14 +366,11 @@ def persist_llm_result(conn: Connection, job_id: str, raw_text: str, locations: 
                 )
                 return
         else:
-            # REPLACE semantics, matching write_job_locations_from_ids below and
-            # location_admin.upsert_manual_alias. The alias cache holds ONE
-            # answer per key -- the current one. Appending instead (the pre-2026-09
-            # behaviour) made every re-normalization UNION its result with every
-            # previous answer, so one raw string accumulated every mapping the LLM
-            # had ever produced for it (prod: 'remote' reached 29 locations,
-            # 'san francisco' reached 10). The DELETE is the fix; the ON CONFLICT
-            # below is retained only for concurrency safety.
+            # REPLACE, matching write_job_locations_from_ids above and
+            # location_admin.upsert_manual_alias: the alias cache holds ONE answer
+            # per key. Appending would union every answer the LLM has ever given
+            # (#283: 'remote' reached 29 locations in prod). The ON CONFLICT below
+            # is only for concurrency safety.
             cursor.execute(
                 sql.SQL("DELETE FROM {} WHERE raw_text = %s").format(_ALIAS_LOCATIONS),
                 (raw_text,),

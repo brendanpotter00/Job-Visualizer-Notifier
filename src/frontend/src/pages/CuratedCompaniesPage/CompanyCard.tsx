@@ -35,11 +35,8 @@ export function CompanyCard({ company }: CompanyCardProps) {
         sx={{
           flexGrow: 1,
           p: RESPONSIVE.curatedCard.contentPadding,
-          // For a non-linkable company there is no CardActions, so CardContent is
-          // the card's last child. MUI's stock `:last-child` bottom padding is 24px
-          // (spacing 3) — restate that exactly (sm: 3) so desktop is byte-identical
-          // to origin/main; only mobile (xs: 1 == 8px) compacts. Using
-          // `contentPadding` here (sm: 2 == 16px) would silently regress desktop.
+          // The card's last child when there is no CardActions. Not `contentPadding`: on
+          // desktop MUI's own `:last-child` padding is 24px, not 16px.
           '&:last-child': { pb: RESPONSIVE.spacing.cardPaddingBottom },
         }}
       >
@@ -52,9 +49,7 @@ export function CompanyCard({ company }: CompanyCardProps) {
               : RESPONSIVE.curatedCard.wordmarkHeight.default
           }
         />
-        {/* Keep the full blurb on every viewport — on mobile it just renders in
-            a smaller font (no clamp/truncation), so the company explanation is
-            always fully readable while the card stays more compact than before. */}
+        {/* The blurb is never truncated; mobile only uses a smaller font. */}
         {description && (
           <Typography
             variant="body2"

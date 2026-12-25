@@ -76,13 +76,6 @@ export interface CustomJobsPage {
  * shape is the ONLY signal available downstream: by the time a row reaches the
  * Recent selectors its `custom:` source-id namespace has already been stripped
  * to the runtime id the rest of the custom-company UI keys on.
- *
- * Exported because the enabled-companies prefilter needs it: `enabledCompanies.ids`
- * is the curated PUBLIC roster (built from `COMPANIES`, and the backend's
- * auto-enroll query excludes `visibility='user'`), so a `u-<id>` can never appear
- * in it. Without this check a user who has saved a company set would silently see
- * none of their own private boards — the preference is about which public
- * companies to show, not a reason to hide the user's own.
  */
 export function isCustomCompanyId(companyId: string): boolean {
   return /^u-[0-9a-z]+$/.test(companyId);
@@ -204,8 +197,7 @@ export async function fetchMyCustomJobsPage(
  * `/api/jobs` for `status=OPEN`; this endpoint takes no `status` parameter and
  * returns every status by design (its other consumer, the private trend page,
  * wants closed rows too). Filtering here keeps the two halves of the companies
- * page counting the same thing. It is a no-op today — nothing closes a custom
- * job yet — which is exactly why it must be explicit rather than implicit.
+ * page counting the same thing, because custom jobs do get closed.
  */
 export async function fetchMyCompanyJobs(
   token: string,

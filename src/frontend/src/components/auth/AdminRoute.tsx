@@ -52,9 +52,6 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
       </Container>
     );
   }
-  // "Not yet fetched" — fetch hasn't begun (useCurrentUser initializes
-  // loading=false, so a brand-new admin reload momentarily looks like
-  // user=null/error=null. Treat as still-resolving.
   if (!user) return checkingAccess;
   if (!user.isAdmin) return <Navigate to={ROUTES.RECENT_JOBS} replace />;
 

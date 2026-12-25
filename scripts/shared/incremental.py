@@ -25,13 +25,6 @@ Two rules, both keyed off the count of currently-OPEN rows:
   (b) ``jobs_seen < 0.85 * active`` AND
       ``(active - jobs_seen) >= 15``                    -> "partial_scrape"
 
-Rule (b) was added after a prod audit found Apple truncating **7 times in
-21 days** (2026-07-07 -> 2026-07-28) — returning 5%, 21%, 22%, 29%, 31%,
-73% and 80% of its normal board — while the 0.1-only guard caught only the
-5% run. The other six executed the close phase against partial data; only
-a lucky clean run landing between two truncations kept ~2,800 Apple jobs
-from being mass-closed.
-
 WHAT A GUARD TRIP ACTUALLY SKIPS (be precise — this is wider than
 "update/close"): the caller returns before Phase 3 as well, so on a
 tripped run **no new jobs are ingested and no ``last_seen_at`` is
@@ -179,8 +172,7 @@ SAFETY_GUARD_RATIO = 0.1
 # the daily stale-scraper alert exists to get a human to repair a dead
 # scraper, and on the very first repaired run this guard would have had a
 # ~10-18% chance of instantly re-latching it — looking, to the alert,
-# exactly like "still broken". `appliedintuition` (228 open, 56d dead) and
-# `unity3d` (173 open, 28d) are live instances of that shape today.
+# exactly like "still broken".
 #
 # Resolution: repetition is the signal that separates the two cases. A
 # transient truncation is followed by a healthy run; a permanent shrink
@@ -208,14 +200,10 @@ SAFETY_GUARD_RATIO = 0.1
 #
 # WHAT A RELEASED RUN CAN AND CANNOT CLOSE — the real bound
 # ---------------------------------------------------------
-# An earlier version of this comment claimed a released run "can NEVER
-# close a job by itself". That was FALSE, and the falsifying case is not
-# exotic: ``consecutive_misses`` PERSISTS across guard trips (a tripped
-# run is a total no-op on ``job_listings``), so any job already sitting at
-# ``misses >= MISSED_RUN_THRESHOLD - 1`` from some earlier healthy run was
-# closed outright by the first released run. On a 1000-job board where one
-# sub-threshold hiccup (870/1000 — correctly not a trip) left 130 jobs at
-# misses=1, the release then closed all 130 live jobs.
+# ``consecutive_misses`` PERSISTS across guard trips (a tripped run is a
+# total no-op on ``job_listings``), so at the normal threshold the first
+# released run would close every job that an earlier healthy run left at
+# MISSED_RUN_THRESHOLD - 1 misses.
 #
 # Fix: a released run closes at RELEASED_RUN_MISS_THRESHOLD
 # (= MISSED_RUN_THRESHOLD + 1) instead of MISSED_RUN_THRESHOLD. That makes
@@ -390,11 +378,6 @@ def evaluate_safety_guard(
         and (active_count - jobs_seen) >= SCRAPER_GUARD_MIN_ABS_DROP
     ):
         if consecutive_partial_skips >= SCRAPER_GUARD_MAX_CONSECUTIVE_SKIPS:
-            # Bounded auto-release: N identical truncations in a row is a
-            # permanent board shrink, not a transient scraper fault. Let
-            # this ONE run through so active_count can reconcile. See the
-            # constant block for why a single released run can't close
-            # anything on its own.
             logger.error(
                 "SAFETY GUARD auto-release: %d consecutive partial_scrape "
                 "skips (limit %d) — allowing this run to reconcile "
@@ -422,11 +405,6 @@ class GuardDecision(NamedTuple):
     caller MUST branch on it: a released run is low-confidence data and
     closes at ``RELEASED_RUN_MISS_THRESHOLD``, not
     ``MISSED_RUN_THRESHOLD``.
-
-    Returning a bare ``str | None`` (as this did originally) made that
-    distinction unrepresentable, which is how a released run silently
-    inherited the normal threshold and mass-closed 130 live jobs in the
-    reviewer's A/B.
     """
 
     reason: Optional[GuardReason]
@@ -590,7 +568,6 @@ async def process_new_jobs(
         for job_data in new_job_cards:
             writer.add_job(job_data, timestamp)
 
-    # Flush any remaining jobs in buffer
     writer.flush()
 
     logger.info(
@@ -632,14 +609,12 @@ def update_existing_jobs(
         )
     timestamp = get_iso_timestamp()
 
-    # Update last_seen for still active jobs
     if still_active_ids:
         db.update_last_seen(db_conn, source_id, list(still_active_ids), timestamp)
 
     if not missing_ids:
         return 0
 
-    # Increment consecutive_misses for missing jobs
     db.increment_consecutive_misses(db_conn, source_id, list(missing_ids))
 
     # Check which jobs have exceeded threshold and mark as closed (single query)
@@ -692,16 +667,13 @@ async def run_incremental_scrape(
     scrape_error = None
 
     try:
-        # Phase 1: Quick list scrape (no details)
         logger.info("Phase 1: Quick list scrape...")
         job_cards = await scraper.scrape_all_queries()
         result.jobs_seen = len(job_cards)
         logger.info(f"Found {result.jobs_seen} jobs in search results")
 
-        # Extract current job IDs
         current_ids = {job['id'] for job in job_cards}
 
-        # Phase 2: Compare against database
         logger.info("Phase 2: Comparing against database...")
         active_known_ids = db.get_active_job_ids(db_conn, source_id, company)
         new_ids, still_active_ids, missing_ids = calculate_job_diff(current_ids, active_known_ids)
@@ -721,10 +693,7 @@ async def run_incremental_scrape(
             # platform's @level field is derived from the OS stream (see
             # _configure_logging in main.py, which caps the stdout handler
             # below ERROR). This is the SAME routing requirement the six ATS
-            # leaf tasks have always honored. It was a WARNING here, which
-            # meant the 126 ATS companies surfaced under @level:error and
-            # google/apple/microsoft — the script-scraped companies, i.e.
-            # the exact ones this change exists for — silently did not.
+            # leaf tasks have always honored.
             logger.error(
                 "SAFETY GUARD (%s) for %s: scraper returned %d jobs but %d active "
                 "jobs in database (empty<%.0f%%, partial<%.0f%% with drop>=%d). "
@@ -741,7 +710,6 @@ async def run_incremental_scrape(
             # literally indistinguishable from a perfect run.
             result.error_count = 1
         else:
-            # Phase 3: Fetch details ONLY for new jobs
             logger.info("Phase 3: Fetching details for new jobs...")
             new_job_cards = [job for job in job_cards if job['id'] in new_ids]
             result.details_fetched = await process_new_jobs(
@@ -754,8 +722,7 @@ async def run_incremental_scrape(
             # decision.miss_threshold — NOT the bare MISSED_RUN_THRESHOLD.
             # On a run the auto-release let through it is one higher, which
             # is what makes "a single released run cannot close anything" a
-            # provable statement. Passing the normal threshold here is
-            # exactly the bug that closed 130 live jobs in review.
+            # provable statement.
             logger.info(
                 "Phase 4 & 5: Updating job status (miss threshold %d%s)...",
                 decision.miss_threshold,

@@ -41,13 +41,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 
 class Base(DeclarativeBase):
-    """Declarative base for all ORM models.
-
-    Defined as a ``DeclarativeBase`` subclass (rather than the legacy
-    ``declarative_base()`` factory) so static type checkers recognize it as a
-    valid base class / type. Metadata behaviour is identical, so Alembic
-    autogenerate is unaffected.
-    """
+    """Declarative base for all ORM models."""
 
 
 class JobListing(Base):
@@ -100,10 +94,8 @@ class JobListing(Base):
     # Deliberately an array column and NOT a join table: the only read is
     # "does this job carry slug X", the cardinality is <= 2, and a join table
     # would put a second row-per-job table on the hot list path. The price is
-    # that Postgres cannot FK-check the elements — `TestTaxonomyParity` plus
-    # the admin health snapshot's `subcategory_unknown_slugs` counter (which
-    # must be permanently 0 — it reads against `SUBCATEGORY_SLUGS` while the
-    # dimension is still empty) are the compensating controls.
+    # that Postgres cannot FK-check the elements; `TestTaxonomyParity` is the
+    # compensating control.
     enrichment_subcategories: "Column[list[str] | None]" = Column(
         ARRAY(Text()), nullable=True
     )
@@ -186,7 +178,7 @@ class JobListing(Base):
         # WHERE clause EXACTLY — all three clauses, ``btrim`` included — because
         # Postgres only uses a partial index when the query predicate implies the
         # index predicate, and for a function expression that means a structurally
-        # identical clause. Verified by EXPLAIN, see below.
+        # identical clause.
         #
         # Prod distribution (2026-08-05, 67,654 rows): 6,709 rows are
         # ``normalization_status = 'failed'`` (9.9 %), but only **182** of those
@@ -194,34 +186,9 @@ class JobListing(Base):
         # with nothing to fix. That 37x gap is why all three clauses belong in the
         # predicate rather than just the equality.
         #
-        # Before the Unit-3 read-path cutover the endpoint reached its rows via a
-        # backward scan of idx_job_listings_last_seen. Ordering now comes from the
-        # job_freshness sidecar, which left the count with no usable index at all:
-        # prod plans it as a full ``Seq Scan on job_listings`` (cost 14,627.94)
-        # over the wide parent — the bulk of the 13.6 ms -> 206 ms regression.
-        #
-        # Measured on a prod-like local fixture (67,650 rows / 6,765 failed / 182
-        # non-blank-location / TOAST-heavy details), count(*) query:
-        #   * no index                     Seq Scan, 67,468 rows filtered  7.59 ms
-        #   * WHERE normalization_status = 'failed' only
-        #                                  Bitmap: 6,765 entries scanned,
-        #                                  6,583 dropped on heap recheck,
-        #                                  1,989 heap blocks              3.24 ms
-        #   * this predicate               Bitmap Index Scan, 182 entries,
-        #                                  NO heap recheck                0.05 ms
-        # The index is 16 kB. Partial, so it stays tiny and builds without
-        # rewriting the large table (see the 2026-04-18 volume incident).
-        #
-        # NOT a fix for the paged query — be honest about the scope. That one
-        # orders by ``f.last_seen_at DESC`` and used to reach its rows through a
-        # ``Nested Loop`` driven by ``idx_job_freshness_last_seen``; that index
-        # was dropped (rev a1f7c9d2e8b4, a write-side hygiene deletion — it sat
-        # on NO hot read path and cost ~62 MB of bloat / non-HOT re-stamps), so
-        # this admin, low-traffic page now does a bounded sort of the matched set
-        # instead. Neither shape uses THIS partial index: the planner estimates
-        # 6,137 matching rows because it cannot know the selectivity of
-        # ``btrim(location) <> ''`` (actual ~182). Making that plan cheaper would
-        # need expression statistics on ``btrim(location)``, a separate change.
+        # It serves the count only, NOT the paged query, which does a bounded sort
+        # of the matched set. Timings and EXPLAIN plans are in migration
+        # 18fe9c20a8fd.
         Index(
             "idx_job_listings_problem_jobs",
             "normalization_status",
@@ -421,7 +388,7 @@ class JobFreshness(Base):
 # at INSERT time; ``last_seen_at`` means "when did a scrape last observe this",
 # and an INSERT is an observation. This is also what ``_upsert_freshness``
 # already writes two statements later on every upsert path. Cannot affect closes:
-# the sweep is purely consecutive_misses-based (shared/database.py:783-790).
+# the sweep is purely consecutive_misses-based (``get_jobs_exceeding_miss_threshold``).
 # Physical tuning (fillfactor/autovacuum) stays migration-only — it has no
 # behavioral effect, so create_all test DBs don't need it.
 _JOB_FRESHNESS_SYNC_FUNCTION = DDL(
@@ -496,7 +463,10 @@ class ScrapeRun(Base):
     # existed", which is the truth, whereas a `false` default would assert
     # that the seven real Apple truncations were clean runs.
     skipped_update = Column(Boolean, nullable=True)
-    # WHICH guard rule tripped: NULL | 'empty_scrape' | 'partial_scrape'.
+    # WHICH guard rule tripped: NULL or a ``GuardReason``
+    # (``scripts/shared/incremental.py``). The public scrapers write only
+    # 'empty_scrape' and 'partial_scrape'; the other seven come from the
+    # custom-company task.
     # Not redundant with skipped_update: both rules set that boolean, so it
     # cannot distinguish a total outage (rule (a), never auto-released) from
     # an Apple-style truncation (rule (b), the only thing the bounded
@@ -1305,7 +1275,7 @@ class Company(Base):
     # Set on the first VERIFIED harvest (Phase 2+); used to shade the pre-tracking
     # seed bucket on the trend page. NULL until then.
     tracking_started_at = Column(TIMESTAMP(timezone=True), nullable=True)
-    # 'healthy' | 'unverified' | 'quarantined' | 'refused'. NULL for legacy
+    # 'discovering' | 'unverified' | 'healthy' | 'refused'. NULL for legacy
     # cron companies. A Phase-1 custom company is created 'unverified' (no oracle
     # exists yet, so nothing it harvests can ever be proven complete).
     health_state = Column(Text, nullable=True)
@@ -1496,8 +1466,9 @@ class CompanyAddAttempt(Base):
     """Audit of every add attempt, including refusals (owner decision D4).
 
     Append-only. Records the URL a user pasted, what it resolved to (or why it
-    did not), and the terminal outcome ('added' | 'unsupported' | 'empty' |
-    'probe_failed'). ``user_id`` is a soft link (no FK) so the audit trail
+    did not), and the outcome ('added' | 'already_public' | 'discovery_pending' |
+    'refused' | 'unsupported' | 'empty' | 'probe_failed'). ``user_id`` is a soft
+    link (no FK) so the audit trail
     survives a user deletion — an add attempt is a fact about what happened, not
     a piece of the user's profile.
     """
@@ -1664,12 +1635,6 @@ class JobSubcategory(Base):
     # never be fed into the level-expansion builder.
     #
     # Deliberately NOT indexed on parent_slug: 42 rows.
-    #
-    # PHASE 1 SHIPS THIS TABLE EMPTY. Its only consumer is get_facets -> the
-    # public dropdown, which the SPA caches for an hour, so seeding it IS the
-    # user-visible publish and ships with the UI (SCHEMA-7). An empty dimension
-    # makes the day-one "every checkbox returns No jobs found" failure
-    # structurally impossible rather than flag-dependent.
     __tablename__ = "job_subcategories"
 
     slug = Column(Text, primary_key=True)                 # 'backend', 'ai_engineering', ...

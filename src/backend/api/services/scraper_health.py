@@ -19,17 +19,9 @@ write-side evidence: it advances only when a scrape actually observed a
 job. So this catches both "the task stopped running" AND "the task reports
 success but writes nothing."
 
-Why the ``job_freshness`` sidecar and NOT ``job_listings.last_seen_at``
------------------------------------------------------------------------
-Since the job_freshness cutover (#224, Units 2-3), re-seen scrapes advance
-``job_freshness.last_seen_at`` ONLY — and as of ``18fe9c20a8fd`` (#239,
-Unit 4) the legacy ``job_listings.last_seen_at`` / ``consecutive_misses``
-columns are DROPPED outright, so the sidecar is not merely authoritative
-but the only freshness store that exists. Every ``job_listings`` row is
-expected to have a sidecar row (AFTER INSERT trigger + the ``a3c32c2aa4d3``
-resync backfill); a row without one surfaces here as ``last_seen_at IS
-NULL`` via the LEFT JOIN — grouped into its company's MAX, that is exactly
-the "no evidence of life" signal this probe exists to raise.
+``job_freshness`` is the only freshness store. Every ``job_listings`` row
+should have a sidecar row; one without shows up here as ``last_seen_at IS
+NULL``, which is the same "no evidence of life" signal.
 
 Cost — read this before calling it more often
 ---------------------------------------------
@@ -41,11 +33,6 @@ floor). ``idx_job_listings_company`` exists but is NOT used and could not
 be: the query aggregates over EVERY row — there is no selective predicate
 for an index to satisfy, so a full scan is the correct plan, and adding an
 index would not change it.
-
-No new index is required — but the reason is "an index cannot help this
-shape", not "an index already covers it". An earlier version of this
-docstring claimed the latter, which would have misled anyone deciding
-whether this is safe to call more frequently.
 
 Practical consequence: this is sized for the ONCE-DAILY scheduled check
 (.github/workflows/scraper-health.yml). It is not safe as a per-request or
@@ -60,21 +47,9 @@ NO ``require_admin`` — the scheduled GitHub Action can present a static
 header but cannot mint an admin JWT — so ``require_internal_key`` is its
 only gate, and the public Vercel proxy holds that key unconditionally.
 
-The proxy therefore refuses to route this path at all. ``api/jobs-qa.ts``
-forwards ONLY an allowlist (``PROXIED_PATHS`` = ``scrape-runs`` and
-``trigger-scrape``, QAPage's two calls); everything else returns 404 from
-the public internet regardless of credentials. Reaching this endpoint
-means talking to Railway directly with ``X-Internal-Key``.
-
-Do NOT read that as "the proxy authenticates callers". It cannot, and two
-earlier shapes proved it: requiring an ``Authorization`` header to merely
-be *present* was satisfied by ``curl -H "Authorization: x"``, and a
-denylist keyed on the raw path was bypassed by ``scraper-health/``,
-``/scraper-health``, ``./scraper-health``, ``scraper%2Dhealth`` and the
-array form. A denylist on a key-injecting proxy fails open by
-construction. ``TestProxyAllowlistInvariant`` (in
-``api/tests/test_scraper_health.py``) pins both directions of the
-allowlist against the router's actual ``require_admin`` gating.
+The proxy (``api/jobs-qa.ts``) therefore refuses to route this path; its
+comments say why an allowlist is the only safe shape, and
+``TestProxyAllowlistInvariant`` pins it.
 
 Connection contract (SELECT-only): the single statement is a ``SELECT`` and
 this module never commits. ``conn.rollback()`` runs in a ``finally`` so the
@@ -111,10 +86,7 @@ logger = logging.getLogger(__name__)
 #   ``health_state`` and the admin board's live/stale status (which measures against
 #   that company's own ``cadence_hours``), not through this fleet-wide dead-scraper
 #   probe — one user's dead board is not a scraper outage and must not page the owner
-#   about a mass closure. (The original reason given here was that custom companies
-#   ran on a 24h cadence and would therefore flap against the 24h threshold. They run
-#   hourly now, so they would no longer flap — but the exclusion is not about flapping
-#   and stands on the ownership argument alone.)
+#   about a mass closure.
 _STALE_QUERY = """
     SELECT
         c.id  AS company,

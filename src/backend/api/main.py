@@ -78,14 +78,9 @@ _HEARTBEAT_FRESHNESS_SECONDS = 10 * 60
 
 # TWO LANES, TWO WORKERS.
 #
-# Everything below used to be one queue list drained by one worker at
-# concurrency=5. That is wrong for the reason a user can feel: the six public
-# fan-outs and `normalize` carry tens of thousands of jobs, and a single
-# fan-out tick can hold every slot for minutes. Nobody is watching a Greenhouse
-# harvest. Somebody IS watching the Add-Companies checklist tick over after
-# pasting a URL — and their discovery job sat behind the bulk backlog in
-# `todo`. Interactive work must not queue behind bulk work, so it gets its own
-# worker with its own slots rather than sharing one pool.
+# Interactive work must not queue behind bulk work. The public fan-outs and
+# `normalize` carry tens of thousands of jobs and can hold every slot for
+# minutes, while somebody is watching the Add-Companies checklist tick over.
 #
 # Splitting by QUEUE (a second `run_worker_async` on a disjoint queue set) and
 # not by priority is deliberate: `procrastinate_fetch_job` orders by
@@ -159,13 +154,8 @@ _WORKER_QUEUES: tuple[str, ...] = _BULK_QUEUES + _INTERACTIVE_QUEUES
 # Concurrency per lane. The bulk lane keeps the 5 slots it has always had — a
 # reserved lane must not be a lane that STEALS capacity from the fan-outs.
 #
-# The interactive lane was 2, justified as "discovery is one job per add and is
-# wall-clock-capped at 240s, and the first harvest is one job per add". Both
-# halves of that are true and the conclusion was still wrong, because it silently
-# assumed ONE ADD AT A TIME. This is a public product: five different users
-# adding one company each hit the same ceiling as one owner adding five, and on
-# 2026-09-05 three simultaneous adds all sat at ``attempts=0`` for minutes while
-# the UI showed "opening the page".
+# The interactive lane is sized for SEVERAL adds at once: at 2 slots, three
+# simultaneous adds sat at ``attempts=0`` for minutes (2026-09-05).
 #
 # 6 = 5 concurrent adds + 1 slot that `interactive_heartbeat` can always get.
 # Every add needs this lane TWICE (discover, then first-harvest) but never at the
@@ -178,36 +168,16 @@ _WORKER_QUEUES: tuple[str, ...] = _BULK_QUEUES + _INTERACTIVE_QUEUES
 #   discovery      p50 40s   p90 44s   max 47s   (against a 240s cap)
 #   first harvest  p50 55s   p90 656s  max 708s
 # The first harvest, not discovery, is the real tail — and it shares this lane.
-# So 5 concurrent adds drain in ~700s worst case (44 + 656, all five in
-# parallel, none queued) and ~95s typically. At the old 2 the same five adds
-# serialise into ~29 minutes, or ~58 with one slot wedged, which is what
-# happened.
 #
 # WHAT BOUNDS THIS, in the order the constraints actually bite:
-#   * Local Chromium — nothing binds it TODAY, and that is precisely why it is now
-#     ENFORCED rather than documented. `CAPTURE_USE_BROWSERBASE` is TRUE in
-#     production, so discovery attaches to a REMOTE browser and this container
-#     launches nothing; every stored recipe is `http_json`, so the `browser_fetch`
-#     first-harvest launches nothing either. Both of those are point-in-time facts
-#     that 6 slots make expensive to be wrong about: one discovery returning a
-#     `browser_fetch` recipe, or one Browserbase outage (the flag FAILS OPEN back
-#     to a local Chromium by design), turns what used to be at most two local
-#     browsers into six, on a 4.0 GB / 1 vCPU box where each costs hundreds of MB.
-#     So 6 stays the QUEUE-SLOT number and the simultaneous-BROWSER number is a
-#     process-wide semaphore of 4 in `services/browser_budget.py`, taken around
-#     the actual spawn on the local path in both lanes (and around the legacy
-#     `scripts/` scraper subprocess, a third local Chromium in this same
-#     container). The queue still absorbs the burst — all six adds START and show
-#     real progress. Read that module before changing either number, and read the
-#     DEPLOYED env rather than `_capture_main`'s "our own Chromium by default",
-#     which describes the default and not production.
+#   * Local Chromium — capped separately, by a process-wide semaphore in
+#     `services/browser_budget.py`. Read that module before changing either
+#     number, and check the DEPLOYED `CAPTURE_USE_BROWSERBASE`: the code default
+#     is not production.
 #   * Browserbase — 25 concurrent sessions on the Developer plan
 #     (`docs/implementations/custom-company-sources/BROWSER-FIRST-EVALUATION.md`,
 #     confirmed against browserbase.com/pricing). 6 of 25 leaves 19 spare, and at
 #     ~31s per discovery the 100 browser-hours/month is not a constraint either.
-#     It is NOT a way to buy more slots: it is discovery-only, never applies to
-#     the nightly replay, and fails OPEN, so it lowers the EXPECTED number of
-#     local browsers and never the WORST CASE.
 #   * The FastAPI request pool (`db_pool_max`, its 5s checkout semaphore, and
 #     `search-by-name` holding a connection across a 22s outbound budget) does
 #     NOT need to grow with this number. Worker tasks never borrow from it —

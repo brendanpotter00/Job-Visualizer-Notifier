@@ -10,26 +10,14 @@ import type { Job } from '../../types';
 /**
  * Header metrics, returned with page 1 only.
  *
- * `total` is `null` when the server DEFERRED the exact filtered count (Wave-1 B1,
- * owner decision ①: the exact count was the expensive half of every filtered
- * page-1 search, so it is off that path). It is a real number only where something
- * still computes it exactly — demo mode counts its fixture. The two recency
- * figures are always present and are scoped to the companies the reader follows
- * (the `companies` argument) and to NOTHING else — not category, level, keywords,
- * locations or the time window. That is what the Recent page's recency tiles have
- * always shown: before this endpoint they came off `selectAllJobsFromQuery`, i.e.
- * the enabled-companies prefilter, applied ahead of every other filter. Preserved
- * rather than "simplified" so the migration does not silently change what those
- * numbers mean.
+ * `total` is `null` when the server DEFERS the exact filtered count, the expensive
+ * half of a filtered page-1 search. Demo mode still sends a real number. The two
+ * recency counts are always present and are scoped to the companies the reader
+ * follows (the `companies` argument) and to NOTHING else.
  *
- * ALL THREE OUTLIVE THEIR TILES, AND ONE OUTLIVES THE WHOLE ROW. The Recent
- * page's header metrics were dismantled on 2026-09-05 — "Displayed Jobs", then
- * "Past 3 Hours", then the row itself — so NOTHING renders any of these numbers
- * now. They stay because this type mirrors the WIRE, not a header: page 1 returns
- * them whether or not anyone draws them, and two still have real consumers —
- * `total` feeds the list's `aria-setsize` via `resultTotal.ts`, and `last3h` is
- * returned by the WebMCP `search_jobs` tool. Do not prune them to match what is
- * on screen; the validator would then reject a perfectly good page-1 envelope.
+ * Nothing on screen renders these, but do not prune them: the validator requires
+ * them, `total` feeds the list's `aria-setsize` via `resultTotal.ts`, and the
+ * WebMCP `search_jobs` tool returns all three.
  */
 export interface SearchJobsCounts {
   total: number | null;
@@ -90,12 +78,7 @@ export interface SearchJobsArgs {
    * persist the widened pair `['backend','full_stack']` into the user's saved
    * filters and into the chips they see.
    *
-   * NOTE for readers of `meta`: the recency tiles will NOT narrow with this
-   * filter. `filteredTotal` tracks the whole filter set and does reflect it, but
-   * `countLast24h` / `countLast3h` are company-scoped and scoped to nothing else
-   * by design (see the interface below). That asymmetry predates this field; a
-   * 17-way subdivision just makes the gap between "Past 24 Hours" and the
-   * visible rows much more noticeable. Nobody has decided whether to change it.
+   * The recency counts in `meta` ignore this filter by design.
    */
   subcategory?: string[];
   /**

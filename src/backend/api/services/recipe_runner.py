@@ -88,17 +88,9 @@ _DEFAULT_FACET_WINDOW_CAP = 10000
 # --------------------------------------------------------------------------
 # THE TWO RUNTIME BOUNDS ON A SWEEP. Neither is a page count, and that is the point.
 # --------------------------------------------------------------------------
-# There used to be a third: a FLAT 100-page ceiling baked into the stored recipe (the
-# now-deleted ``capture/discover._MAX_HARVEST_PAGES``). A flat page ceiling means a
-# different job ceiling on every board, because the page SIZE is the board's choice —
-# 100 pages is
-# 10,000 jobs of amazon.jobs (100/page) and 1,000 jobs of Microsoft's Eightfold board
-# (10/page, hard — it ignores every page-size parameter). Microsoft declares 2,111 and
-# we read 1,000 of them: under half the board, truncated by our constant and by nothing
-# about Microsoft. The ceiling existed to fit the leaf task's 120s timeout, which is the
-# tail wagging the dog — the timeout moved (``fetch_custom_company._TASK_TIMEOUT_S``)
-# and the bounds below replaced the page count with the two things that actually cost
-# something.
+# A flat page count would be a different JOB ceiling on every board, because the page
+# SIZE is the board's choice: 100 pages is 10,000 jobs of amazon.jobs and 1,000 of
+# Microsoft's.
 #
 # WALL CLOCK is the real protection, and the only one a lying board cannot inflate. A
 # fake feed that declares ten million jobs still gets exactly this many seconds; a
@@ -259,9 +251,6 @@ def render_row_field(record: Any, name: str, spec: str) -> Any:
     **THE ENTITY RULE, in one line: one decode per field, and for a field that is
     tag-stripped, that decode happens AFTER the stripping.**
 
-    That is the whole invariant, and it is sharper than the "this is the single unescape
-    site" it replaces — which was both false and, for one field, the wrong target anyway.
-
     *Why decode at all.* A discovered board hands us whatever its own page markup carried
     — 19 of 85 custom Spotify titles arrive as ``Client Partner, Emerging &amp; Scaled``
     — and leaving that costs twice: the entity renders literally in the job list, and any
@@ -273,17 +262,10 @@ def render_row_field(record: Any, name: str, spec: str) -> Any:
     that from a board that published ``&`` to begin with. ``_plain_text`` used to be a
     silent second site for ``description``, so every recipe-path job hit both passes.
 
-    *Why the ORDER is part of the rule and not a detail.* Decoding before a tag strip
-    destroys the very distinction the escaping carries. A board publishing the literal
-    text ``&lt;p&gt;`` gets it decoded into a real ``<p>``; the stripper then cannot tell
-    that from markup the board actually emitted, and deletes it along with the prose
-    around it. Removing the second decode does not fix that — the FIRST one is the one
-    doing the damage. So ``description``, the one tag-stripped field, is deferred here
-    (``_DEFERRED_UNESCAPE_FIELDS``) and decoded once at the strip site instead.
+    *Why after the strip.* See ``_DEFERRED_UNESCAPE_FIELDS``: ``description``, the one
+    tag-stripped field, is skipped here and decoded once at the strip site instead.
 
-    Both halves are pinned by tests in ``test_recipe_runner_invariants``, including
-    against a real captured Atlassian payload, because a docstring is not an enforcement
-    mechanism — that is exactly how the previous claim came to be false.
+    Both halves are pinned by tests in ``test_recipe_runner_invariants``.
 
     Fold order is unrelated and also load-bearing: the fold runs first so a multi-value
     list is joined and then decoded once, rather than element-by-element with a separator
@@ -365,12 +347,9 @@ def parse_plan(script: dict[str, Any]) -> RecipePlan:
     ``assert`` below is the shape guarantee it makes, not a check. Public for the
     same reason :class:`RecipePlan` is.
 
-    The dispatch is EXHAUSTIVE and its ``else`` raises. It used to fall off the end: an op
-    the schema knows the shape of but this engine cannot execute — ``lookup_join`` is the
-    one that exists — validated on write and was then dropped on the floor here, so the
-    board scraped "successfully" every night while never doing the per-job detail fetch its
-    own recipe asked for. Nothing anywhere reported it. That is the same class of silence as
-    returning ``[]`` for a board that failed, and it gets the same answer: raise.
+    The dispatch is EXHAUSTIVE and its ``else`` raises: an op the schema accepts but
+    this engine cannot execute (``lookup_join``) must not be dropped in silence, leaving
+    a board that scrapes "successfully" without the detail fetch its recipe asked for.
     :class:`~api.services.recipe_schema.RecipeError` is a ``ValueError``, which is in the
     leaf task's narrow ``except`` — so this lands as a recorded FAILED run, which harvests
     nothing and closes nothing, not as an unhandled crash.
@@ -481,13 +460,10 @@ def merge_body_params(
 ) -> dict[str, Any]:
     """The captured POST body with the cursor set WHERE IT ALREADY IS.
 
-    THE BUG THIS REPLACES: ``merged_body.update(params)`` writes the cursor at the top
-    level unconditionally. A GraphQL envelope carries it nested —
-    ``body.variables.searchQueryInput.page.pageNumber`` on higher.gs.com — so the
-    update added an ignored sibling key and every one of the 56 pages was page 0.
-    Dedupe then collapsed 1,120 rows to 20 and the board looked like a 20-job company.
-    Measured live: the top-level injection is byte-identical to page 0, the nested one
-    has zero id overlap with it.
+    A GraphQL envelope carries the cursor nested —
+    ``body.variables.searchQueryInput.page.pageNumber`` on higher.gs.com — and a plain
+    top-level ``update()`` adds an ignored sibling key, so every page comes back as
+    page 0 and dedupe collapses the board to one page.
 
     A name that appears nowhere in the body still lands at the TOP LEVEL, unchanged —
     a board that genuinely takes a cursor key it did not send us keeps working.
@@ -670,14 +646,8 @@ def _dig_page_records(
 ) -> tuple[list[Any], int]:
     """``(records, elements the wildcard skipped)`` — the form a SWEEP must use.
 
-    A sweep decides "was this the last page?" by comparing what came back against the
-    page size, and the wildcard can drop an element (a null Relay ``node``, an element
-    missing its wrapper key — see :func:`recipe_schema.dig_records_with_skips`). Those
-    two facts multiply: 25 elements minus one null node is 24 records, 24 < 25 reads
-    as a short final page, the loop breaks with ``terminated_cleanly=True``, and every
-    job on every page after it is absent from a harvest that calls itself complete.
-    Two of those close the lot. Counting the skips is what lets the caller ask the only
-    question that is actually about the board — *how many elements did it serve?*
+    The caller needs the skips to tell a short final page from a full page that lost an
+    element; see :func:`recipe_schema.dig_records_with_skips`.
     """
     try:
         records, skipped = dig_records_with_skips(payload, records_path)
@@ -814,16 +784,9 @@ def _sweep_offset_page(
         state.page_id_sets.append({r["id"] for r in page_rows})
         seen_pages += 1
         state.pages_fetched += 1
-        # THE SHORT-PAGE TEST IS ABOUT THE BOARD, NOT ABOUT OUR PATH. ``skipped`` is
-        # the elements the wildcard dropped (see :func:`_dig_page_records`), so adding
-        # it back asks "did the board serve a full page?" instead of "did a full page
-        # survive ``records_path``?". Without it, one null ``edges[].node`` ends the
-        # sweep mid-board and still reports a clean complete read — the one shape that
-        # closes jobs that are still open. ``skipped`` is 0 for every non-wildcard
-        # path, so this is byte-identical for every board running today, and where it
-        # differs it can only make the sweep keep paging: the worst it can do is run
-        # out of pages, which is ``terminated_cleanly=False`` → UNVERIFIED → nothing
-        # closes.
+        # Add ``skipped`` back: the test is whether the BOARD served a full page.
+        # Otherwise one null ``edges[].node`` ends the sweep early as a clean read,
+        # and live jobs close.
         if len(page_records) + skipped < page_size:
             ended_short = True
             break
@@ -1259,15 +1222,9 @@ def _parse_date_value(value: Any, step: dict[str, Any]) -> Any:
 def _parse_iso_value(text: str) -> Any:
     """``text`` if it really is ISO-8601, else ``None``. Never raises.
 
-    ``iso`` mode used to be the one mode that checked nothing: it returned
-    ``value.strip()`` for any non-empty string, so a board that swapped its date field
-    for a slug, a job id, or "Posted recently" sent that text down the path to
-    ``recipe_rows`` → ``JobListing.posted_on`` → a TIMESTAMPTZ. The only thing standing
-    between that and the column was ``fetch_custom_company._validated_posted_on``, one
-    layer with no second — and ``recipe_rows``' own docstring meanwhile asserted the
-    value was "already ISO-normalized", which nothing enforced. Every sibling mode
-    (``strptime``, ``epoch_s``, ``epoch_ms``) has always returned ``None`` on input it
-    could not read; this one now does too.
+    Every mode returns ``None`` on input it cannot read. The value lands in a
+    TIMESTAMPTZ (``recipe_rows`` → ``JobListing.posted_on``), so a slug, a job id or
+    "Posted recently" in the date field must stop here.
 
     Validated with ``fromisoformat``, not the shared ``posted_date`` parser, and that is
     the point of the mode's name: the shared parser also accepts a bare unix epoch, so a

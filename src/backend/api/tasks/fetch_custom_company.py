@@ -166,12 +166,7 @@ _ID_CHURN_CLOSE_THRESHOLD = 0.5
 # Per-task wall-clock cap. Hitting this raises asyncio.TimeoutError → a recorded FAILED
 # run (nothing written, nothing closed, NOT a miss). Tests monkeypatch it low.
 #
-# WAS 120s, matching the six public ATS leaf tasks, and that number was quietly deciding
-# how much of a board we were allowed to see: the stored page budget was capped at 100
-# pages purely so a full sweep would fit inside it. Microsoft's board is 10 jobs/page and
-# 2,111 jobs — 212 pages, ~55s of requests — so under the old cap it could not even be
-# ATTEMPTED, let alone finish. The budget is the thing that should be sized to the board,
-# so the timeout is now sized to the budget instead of the other way round:
+# Sized FROM the harvest budget, so it never decides how much of a board we can read:
 #
 #     600s  recipe_runner.HARVEST_TIME_BUDGET_S — the sweep's own mid-flight clock
 #   +  30s  guarded_client._DEFAULT_TIMEOUT_S — the one request that can still be
@@ -182,16 +177,11 @@ _ID_CHURN_CLOSE_THRESHOLD = 0.5
 #           and the close
 #   = 900s
 #
-# For scale, measured end to end on this machine: amazon.jobs — 100 pages of ~1 MB plus
-# a 10,000-row upsert — is 90.1s for the WHOLE task, and Microsoft's 212-page sweep plus
-# its 2,107-row upsert is 61.4s. Amazon at 90.1s was already 75% of the old 120s cap,
-# which is how thin the headroom had become before any budget moved.
-#
 # It is safe because it is a BACKSTOP, not a budget: the sweep's own clock stops at 600s,
 # so a healthy run never approaches this. What it costs when it does fire is one of the
 # worker's five concurrency slots (``main.py``: one in-process Procrastinate worker,
 # ``concurrency=5``, shared with the six public ATS fan-outs, discovery, normalize_location
-# and the heartbeat) held for 15 minutes instead of 2. That is affordable because the
+# and the heartbeat) held for 15 minutes. That is affordable because the
 # harvest runs in ``asyncio.to_thread`` — the API's event loop is never blocked by it —
 # and because ``retry=RetryStrategy(max_attempts=1)`` means a wedged board burns the slot
 # once a night, not five times. The ordering that IS load-bearing stays intact and gets
@@ -259,25 +249,6 @@ def _plain_text(value: str) -> str:
     this is the site the repo's entity rule defers ``description`` to. See
     ``recipe_runner.render_row_field``, which states the rule and carries the
     ``_DEFERRED_UNESCAPE_FIELDS`` exemption that makes this the field's ONLY decode.
-
-    Two different bugs live in getting this wrong, and they need different fixes:
-
-    * **Decoding twice** loses information outright. ``Team &amp;amp; Co`` — a board
-      publishing the five characters ``&amp;`` — comes out as ``Team & Co``, and
-      nothing downstream can tell that from a board that published ``&``. That is
-      why the runner no longer decodes this field at all.
-    * **Decoding before stripping** loses different information, and removing the
-      second decode does NOT fix it — the first one is the culprit. A board
-      publishing the literal text ``&lt;p&gt;`` has it decoded to a real ``<p>``
-      before the stripper ever runs; the stripper cannot tell that from markup the
-      board emitted, so ``Use &lt;p&gt; for paragraphs`` was silently stored as
-      ``Use\\nfor paragraphs``. Same shape as ``Own the P99 &lt; 100ms budget``.
-
-    Stripping first removes the ambiguity at the source: every real tag is gone
-    before any entity can turn into an angle bracket, so an escaped tag is text and
-    a real tag is markup, and the two can no longer be confused. A tag-shaped
-    entity that survives to the decode below therefore stays TEXT — it is not
-    re-stripped, and it is not live markup either.
 
     Everything reaching here is a mapped ``description``: on this path
     ``details['description']`` is written only by ``recipe_rows`` from the runner's
@@ -396,11 +367,10 @@ def _validated_posted_on(posted_on: Any, now: datetime) -> str | None:
     corruption and is stored as NULL rather than skewing the trend graph.
 
     Parsing and the future half of the window belong to the ONE parser
-    (``services.posted_date``, POSTED-DATE-PLAN.md §5/U1) — this used to carry a
-    private copy of both. Delegating widens what is accepted, deliberately: the
-    helper also reads unix epoch seconds/milliseconds and a bare ``YYYY-MM-DD``,
-    which is what a discovered board hands us when its recipe carries no
-    ``parse_date`` step (U6). The WINDOW is unchanged.
+    (``services.posted_date``, POSTED-DATE-PLAN.md §5/U1). It also reads unix
+    epoch seconds/milliseconds and a bare ``YYYY-MM-DD``, which is what a
+    discovered board hands us when its recipe carries no ``parse_date`` step
+    (U6).
 
     Never raises — this runs in the same task as the close sweep, where an
     exception is a mass closure rather than a bad date
@@ -638,13 +608,6 @@ async def fetch_custom_company(
     is the same code on both lanes, deliberately: a second copy of the
     close-eligibility ladder is how one of the two lanes quietly loses a guard.
 
-    AND IT IS NOT TRUSTED. The argument rides in a Procrastinate job payload, so
-    ``_work`` re-reads ``companies.visibility`` and REFUSES the run (FAILED,
-    writes nothing, closes nothing, not a miss) if the two disagree. A wrong
-    namespace is not cosmetic — it decides which enrichment slice the rows land
-    in and whether the orphan guard in ``services/database`` covers them — so the
-    database, not the deferrer, gets the last word.
-
     Procrastinate retries on any unhandled exception per RetryStrategy. The
     transport/parse/gate failure paths convert to a recorded FAILED run and
     re-raise (so Procrastinate retries); a FAILED run writes NOTHING to
@@ -848,12 +811,8 @@ async def fetch_custom_company(
 
                 # ===== Verdict (checks 5, 6, 7-vs-total, 9, 10, 11, 12, 13) =====
                 baseline = await asyncio.to_thread(compute_baseline, conn, company_id)
-                # NO RECIPE, NO COMPLETENESS CLAIM. ``verify_harvest`` only runs
-                # the history-delta oracle for ``oracle_kind='none'`` when it is
-                # handed the stored request to reason about, and only the
-                # DISCOVERED transports have one. The ATS branch deliberately
-                # passes nothing: there ``none`` means "unrecognized provider",
-                # which must keep answering ``no_oracle`` forever.
+                # Only a discovered transport has a stored request to reason
+                # about; see ``_DISCOVERED_TRANSPORTS``.
                 decision = verify_harvest(
                     oracle_kind_effective, gate, evidence, baseline,
                     recipe=script if transport in _DISCOVERED_TRANSPORTS else None,
@@ -888,40 +847,14 @@ async def fetch_custom_company(
                     db.get_active_job_ids, conn, source_id, company_id
                 )
 
-                # =================================================================
-                # Per-step auto-commit + retry idempotency (load-bearing comment).
-                #
-                # Each helper below opens its own transaction and commits internally.
-                # That means a mid-task failure (worker crash, Procrastinate kill, etc.)
-                # can leave the DB in a partially-applied state, and the @retry will
-                # re-run the WHOLE handler from the top. The order below is what makes
-                # that safe:
-                #
-                #   1. upsert_jobs_batch       -- INSERT ... ON CONFLICT DO UPDATE.
-                #                                 Idempotent: re-running with the same
-                #                                 input produces the same row state.
-                #   2. update_last_seen        -- Sets last_seen_at AND resets
-                #                                 consecutive_misses=0 for any id we
-                #                                 saw in *this* run. So spurious
-                #                                 increments from a prior partial run
-                #                                 get wiped clean for any job that's
-                #                                 still on the board.
-                #   3. increment_consecutive_misses -- Only run for ids that were
-                #                                 active before this fetch and NOT in
-                #                                 today's seen_ids. If a previous
-                #                                 retry already incremented them and
-                #                                 the job is *still* missing on this
-                #                                 retry, the increment is correct
-                #                                 (the job missed both runs). If the
-                #                                 job came back, step 2 reset the
-                #                                 counter to 0.
-                #   4. mark_jobs_closed        -- Idempotent (status='CLOSED' is a
-                #                                 terminal write). Closing twice has
-                #                                 no extra effect.
-                #
-                # Net: any partial failure that's later retried converges to the
-                # right state. Do NOT reorder these without re-doing the analysis.
-                # =================================================================
+                # PER-STEP AUTO-COMMIT, so the order is load-bearing. Each helper
+                # commits in its own transaction; a mid-task failure leaves a partial
+                # state and a retry re-runs the handler:
+                #   1. upsert_jobs_batch: idempotent
+                #   2. update_last_seen: resets misses for every id seen this run
+                #   3. increment_consecutive_misses: a retry can count a miss twice
+                #      (KNOWN GAP below)
+                #   4. mark_jobs_closed: idempotent
                 #
                 # PHASE 2 (E7): steps 1-2 run under EVERY non-FAILED verdict
                 # (UNVERIFIED still upserts + refreshes last_seen — writing the rows
@@ -1189,8 +1122,8 @@ async def fetch_custom_company(
             scrape_error = e
     finally:
         completed_at = get_iso_timestamp()
-        # A SUCCESSFUL run is any executed, non-FAILED harvest — VERIFIED OR
-        # UNVERIFIED. (Phase 1 gated this on ==UNVERIFIED; Phase 2 adds VERIFIED.)
+        # A SUCCESSFUL run is any executed, non-FAILED harvest: VERIFIED or
+        # UNVERIFIED.
         success = scrape_error is None and verdict != FAILED
 
         # On a SUCCESSFUL harvest, stamp companies.last_success_at = now() so the
@@ -1242,19 +1175,9 @@ async def fetch_custom_company(
         # the board's WHOLE OPEN title set, because a partial read is a wrong set: it
         # shrinks the candidate side while the public side stays whole.
         #
-        # NOT "the first VERIFIED harvest", which is what this said and which made the
-        # whole unit unreachable for the one case it was written for. A board that returns
-        # its entire catalogue in ONE request (lifeatspotify, Atlassian, Jane Street,
-        # SpaceX, Rockstar) is stored ``oracle_kind='none'``, and ``verify_harvest``
-        # answers UNVERIFIED ``no_oracle`` for that unconditionally and correctly — one
-        # response holding 79 jobs is indistinguishable from page one of a 400-job board.
-        # So it can never verify, and it could never reach here.
-        #
-        # NOTHING ABOUT CLOSING MOVED. VERIFIED is what licences the close sweep and it is
-        # untouched: those boards are still UNVERIFIED, still take the
-        # ``guard_reason='unverified_harvest'`` branch above, and still close nothing,
-        # forever. ``read_untruncated`` is a strictly weaker, read-only-consumer predicate
-        # that no destructive path calls — see its docstring.
+        # NOT "the first VERIFIED harvest": suggesting is read-only, so it needs only a
+        # complete-looking read. ``read_untruncated`` is a weaker predicate that no
+        # close path calls; see its docstring.
         #
         # ``comparable_read`` is ANDed with ``success`` because the flag is set part-way
         # through ``_work`` and a later step there can still fail the whole run. A run
@@ -1278,20 +1201,10 @@ async def fetch_custom_company(
         # swallowed with a log and can never fail a harvest. It also issues NO outbound
         # request — it compares rows we already hold (see the SSRF note on the module).
         #
-        # AND ROLLED BACK, which the log alone was not. Swallowing an exception leaves the
-        # SHARED connection exactly as the failure left it, and a psycopg2 error — a
-        # statement timeout on the fleet-wide seq scan in ``_open_titles_by_public_company``
-        # is the realistic one — leaves it in an ABORTED transaction. Every later statement
-        # on it then raises ``InFailedSqlTransaction``, and the very next one is
-        # ``record_company_harvest``, whose own failure is swallowed too. The visible
-        # result was a ``scrape_runs`` row marked ``success=true``, VERIFIED, with NO
-        # ``company_harvests`` evidence row — and this block runs at most ONCE in a board's
-        # life, so the one run whose evidence matters most is the one that loses it.
-        #
-        # Belongs HERE rather than in the two read helpers: the task owns this connection
-        # for the whole ``finally``, so one rollback at the swallow site covers every way
-        # that call can fail, including a raise from ``store_suggestion`` (which already
-        # rolled back — a second rollback on a clean connection is a no-op).
+        # ROLLED BACK on failure, because a psycopg2 error (a statement timeout on the
+        # fleet-wide title scan is the realistic one) leaves the SHARED connection in an
+        # ABORTED transaction. The next write, ``record_company_harvest``, would then
+        # fail and be swallowed too, losing this run's evidence row.
         #
         # PRIVATE BOARDS ONLY. Every statement in ``published_board_match`` is
         # scoped ``WHERE id = %s AND visibility = 'user'`` and its candidate title

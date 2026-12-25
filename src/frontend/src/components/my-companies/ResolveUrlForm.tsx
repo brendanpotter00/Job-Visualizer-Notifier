@@ -23,14 +23,6 @@ interface ResolveUrlFormProps {
   onSubmit: (url: string) => void;
   /**
    * The add is in flight.
-   *
-   * ONE boolean, and it used to be a three-state `status` (`idle | checking |
-   * setting-up`) plus a `busy` flag the page held across both. That machinery existed
-   * because the submit ran a preview resolve and then MAYBE a second call, and the two
-   * mutations were both momentarily idle in between — so anything derived from them
-   * blinked the button back to "ready" mid-action. There is one call now, so there is
-   * one phase, and a label naming which half is running would name a half that no
-   * longer exists.
    */
   busy: boolean;
   /**
@@ -68,38 +60,14 @@ interface ResolveUrlFormProps {
  * flight (disabled, not cleared) so a failed URL can be edited and retried
  * instead of retyped.
  *
- * ONE PRESS, ONE OUTCOME, and that is the change this component exists to carry.
- * Pressing this used to open a preview card ("Found 377 open jobs on Ashby") that the
- * user then had to confirm with a second **Track this company** button. The second
- * press is gone: this one adds the company, or fails and says why. The label already
- * said "Add company" and now it is literally true — and it must never shrink back to
- * promising a read-only check, because a URL with no supported board behind it goes
- * straight into a one-time discovery that costs an LLM call and a headless browser
- * session.
+ * ONE PRESS, ONE OUTCOME: it adds the company, or fails and says why. The label must never
+ * promise a read-only check, because a URL with no supported board behind it goes straight
+ * into a paid one-time discovery.
  *
- * THE FIELD COPY IS SHORT ON PURPOSE, and it was not always. The helper text used to
- * carry the whole branch ("if it's a board we already read you'll see what we found
- * before anything is tracked; if it isn't, we start a one-time setup to learn how to
- * read it") — three clauses under a one-line input, which is a length people skip, and
- * skipped help is worse than none. So the helper says only WHAT TO PASTE. It must not
- * grow back into the spend explanation now that the sentence which carried that job is
- * gone (see below) — a helper nobody finishes reading is not a disclosure.
+ * The helper says only WHAT TO PASTE. Longer help under a one-line input gets skipped.
  *
- * THE SPEND SENTENCE IS GONE, removed at the owner's request on 2026-09-02, and this
- * note is here so nobody re-derives it from first principles and puts it back by
- * accident. It read "If this board is new to us, Add company starts a one-time setup
- * right away, about a minute", sat glued under the button, and had itself replaced an
- * earlier blue consent alert above the form.
- *
- * What its removal costs, stated plainly because it is a real trade: nothing on this
- * page now says that pressing **Add company** on a board we do not already read can
- * start paid work — a headless browser session and a model call — on the user's
- * behalf. The spend is still bounded server-side (20 adds per UTC month, a 10/60s
- * burst limit, and `CUSTOM_COMPANY_DISCOVERY_ENABLED`), so the exposure is capped;
- * what is missing is the disclosure, not the cap.
- *
- * If it ever comes back it belongs HERE — under the button, in both the empty and the
- * populated state, never behind a click and never inside the how-to block.
+ * NO SPEND SENTENCE under the button, by the owner's decision of 2026-09-02. Read
+ * `src/frontend/AGENTS.md` before adding one back.
  */
 export function ResolveUrlForm({
   onSubmit,

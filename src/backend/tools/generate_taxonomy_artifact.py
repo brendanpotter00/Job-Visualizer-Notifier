@@ -11,13 +11,7 @@ and would fail intermittently rather than loudly.
 
 WHY THE ARTIFACT EXISTS
 -----------------------
-Every taxonomy guard in this repo is INTRA-repo: code vs migration vs API. The
-enricher has its own intra-repo guards. Nothing compared ACROSS the two — which
-is exactly how the live drift survived: ``job_categories`` had 7 seeded rows,
-``CATEGORY_SLUGS`` had 7, and the enricher's ``taxonomy.CATEGORIES`` had 6, for
-months, with every test green on both sides.
-
-This epic widens that surface from 6 slugs to 23. ``taxonomy.json`` is committed
+``taxonomy.json`` is committed
 so a consumer can assert set equality against it: the laptop enricher did until it
 was removed (2026-11); the frontend's ``enrichmentFallbackParity.test.ts`` still does.
 

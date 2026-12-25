@@ -83,19 +83,11 @@ function MyCompaniesPageSkeleton() {
  * "Add Companies" — paste a careers URL, get the company tracked.
  *
  * ONE ACTION, ONE OUTCOME. Pressing **Add company** POSTs `/api/users/companies` and
- * that is the whole flow. There used to be a step in the middle: the page called
- * `POST /api/companies/resolve` first, rendered a preview card ("Found 377 open jobs
- * on Ashby") with a board/how-we-found-it/final-URL grid, and waited for a second
- * press on **Track this company**. The preview answered "is this the right board?"
- * before committing — but it answered it about a board the add endpoint then went and
- * re-resolved from scratch anyway, so the second press decided nothing the first one
- * had not already decided.
+ * that is the whole flow. There is no preview and no confirm step.
  *
  * The add endpoint does the entire job from the raw pasted URL: it re-resolves,
  * probes, applies the burst limit and the monthly cap, runs all three
- * already-published checks, and routes a non-ATS URL into one-time discovery. So the
- * only thing the resolve call ever produced was the preview. `/api/companies/resolve`
- * still exists and is still tested — the frontend just stopped calling it.
+ * already-published checks, and routes a non-ATS URL into one-time discovery.
  *
  * Reached only when `VITE_CUSTOM_COMPANIES_ENABLED === 'true'` — with the flag
  * off, App.tsx never registers the route.
@@ -188,8 +180,7 @@ export function MyCompaniesPage() {
 
   // `isLoading` is the mutation's in-flight flag; RTK Query resets it (and clears
   // `data` / `error`) on each new submit, so the states below are mutually exclusive
-  // with no local bookkeeping. The two-phase `busy` flag this page used to hold is
-  // gone with the second network call it existed to span.
+  // with no local bookkeeping.
   const { isLoading: adding, data: result, error } = addState;
   const { isLoading: searching, error: searchError, reset: resetSearch } = searchState;
 
@@ -205,14 +196,8 @@ export function MyCompaniesPage() {
   /**
    * NOTHING CAME BACK THAT WE COULD CONFIRM — and this state gets ONE card.
    *
-   * It used to get two. `CareersPageAnswer` said "No board we can confirm belongs to
-   * “Linkedin” · Try pasting the URL of their careers page", and `NameSearchProgress`
-   * stacked the same news above it in machine terms: "None of the 25 results was on
-   * their own site", "17 aggregator or social results dropped", and a numbered list of
-   * raw URLs with an orange `not “Linkedin”` against each. Owner, 2026-09-05: *"I don't
-   * like how there's two different no-boards-were-found states and cards. It should
-   * just be very simple. There shouldn't be orange… it's just a no-boards, very
-   * simple."*
+   * `CareersPageAnswer` says it, so `NameSearchProgress` must not say it again: two cards
+   * for the same news was rejected by the owner.
    *
    * The narration is suppressed HERE ONLY. It still runs while the request is out —
    * that spinner is the page's only in-flight signal — and it still narrates the two
@@ -354,14 +339,6 @@ export function MyCompaniesPage() {
      * NO BOARD AND ONE CAREERS PAGE — take it, instead of asking a question that has
      * one answer.
      *
-     * What this replaces: a card reading "No job board found for “X” — their careers
-     * page is the way in", the URL under it, and a filled **Use this careers page**
-     * button. With nothing else on offer that press decided nothing the first one had
-     * not already decided, which is the same reasoning that deleted the preview step
-     * (this file's header, and `ResolveUrlForm`'s). Owner, 2026-09-03: *"When there is
-     * no [board], it should automatically just use that careers website. The idea is
-     * to have fewer clicks."*
-     *
      * ALL THREE CONDITIONS ARE LOAD-BEARING, and dropping any one takes a real choice
      * away from the user:
      *
@@ -376,18 +353,9 @@ export function MyCompaniesPage() {
      *   - not `alreadyPublic` — enforced by the early return above. That answer is "we
      *     already track this", which is never an add.
      *
-     * WHAT THIS COSTS, written here because it is a genuine trade and the sentence that
-     * used to carry it is gone. Accepting a careers page is exactly what STARTS PAID
-     * WORK: a headless browser session and a model call, plus one of the user's 20
-     * monthly adds. The disclosure that used to sit under the button — "If this board is
-     * new to us, Add company starts a one-time setup right away, about a minute" — was
-     * removed at the owner's request on 2026-09-02 (see `ResolveUrlForm` and
-     * `src/frontend/AGENTS.md`). So from here a single press goes from keystroke to paid
-     * discovery with NOTHING on screen saying so. That is the owner's call and the spend
-     * is still bounded server-side (20 adds per UTC month, a 10/60s burst limit,
-     * `CUSTOM_COMPANY_DISCOVERY_ENABLED`) — what is missing is the disclosure, not the
-     * cap. Recorded rather than left to be re-derived, the same way the two removals it
-     * follows were.
+     * COST: taking the careers page starts paid discovery (a headless browser and a model
+     * call) and spends a monthly add, with nothing on screen saying so. That is the owner's
+     * choice, and the spend is still bounded server-side. See `src/frontend/AGENTS.md`.
      *
      * A CONSEQUENCE TO KNOW ABOUT: `CareersPageAnswer`'s leading form with a non-null
      * URL and zero unconfirmed boards is now unreachable FROM THIS PAGE. The component
@@ -483,11 +451,6 @@ export function MyCompaniesPage() {
       <AddQuotaCounter quota={quota} />
 
       <Stack spacing={3} sx={{ flexGrow: 1 }}>
-        {/* THE CONSENT MOVED, it did not go. A blue info alert used to sit here saying
-            what the press does; it is now one body-size sentence directly under the
-            button, inside `ResolveUrlForm`, where the control it describes is. An alert
-            above the form is a thing to dismiss with your eyes on the way to the field;
-            a line under the button is read by anyone about to press it. */}
         <Paper sx={{ p: RESPONSIVE.spacing.paperPaddingLg }}>
           <ResolveUrlForm
             onSubmit={handleSubmit}
@@ -498,14 +461,6 @@ export function MyCompaniesPage() {
             // refuses over quota with a 422 whatever the button does.
             disabled={exhausted}
           />
-
-          {/* NO PERSISTENT "How it works" LINK. One used to sit here for anyone
-              already tracking a company, re-opening the three steps the empty state
-              drew. Removed at the owner's request (2026-09-02): "it's just unnecessary
-              noise. It should only be there when there's an empty state, showing how to
-              do it." The steps have since gone as well — they described the URL-only
-              flow the name search superseded — so there is no explanation left for a
-              link to point back at. See `src/frontend/AGENTS.md`. */}
         </Paper>
 
         {/* One spinner for the one call. No `!adding` guard on the outcome below it:
@@ -554,10 +509,7 @@ export function MyCompaniesPage() {
 
             B — NOTHING was `autoAddable`. Every board on screen is one the name
             gate already REJECTED, so the careers page goes FIRST and carries the
-            weight, and the boards fold away underneath. This is the "meta" bug:
-            five other companies' AI boards rendered as five black "Track this one"
-            buttons, with `metacareers.com` — the right answer — in caption-grey at
-            the bottom. The server was right the whole time; the page was inverted.
+            weight, and the boards fold away underneath.
 
             The careers block still renders when there are no candidates at all,
             which is state B with an empty fold: "we looked and found no board" is a
@@ -568,11 +520,7 @@ export function MyCompaniesPage() {
 
             AND A THIRD STATE ABOVE BOTH: the search recognised the company as one we
             ALREADY PUBLISH. Then that is the answer, IN PLACE OF the careers-page
-            card rather than above it. Typing `databricks` used to render "No job
-            board found for “databricks” — their careers page is the way in" over a
-            filled "Use this careers page" button, and only the press after it said
-            "this looks like Databricks, which we already track". The page invited a
-            commitment to something it could already have known was a dead end. The
+            card rather than above it. The
             boards and the careers page go with it: everything they were for was
             choosing what to add, and there is nothing here to add.
 

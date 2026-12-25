@@ -51,10 +51,6 @@ function draftFromServer(p: SavedFilters): SavedFiltersDraft {
     trendTimeWindow: p.trendTimeWindow,
     locations: [...p.locations],
     category: [...p.category],
-    // A LEGACY row has no `subcategory` key on the wire, but
-    // `validateSavedFilters` normalizes it to `[]` before it ever gets here, so
-    // this spread is safe. Without that normalization it would be a TypeError
-    // on this line for every existing user.
     subcategory: [...p.subcategory],
     level: [...p.level],
     // Copied ONLY when the backend sent it. Absent means an older backend that
@@ -371,7 +367,6 @@ export function SavedFiltersPage() {
             subcategory={draft.subcategory}
             onChangeCategory={(slugs) => patchDraft({ category: slugs })}
             onChangeLevel={(slugs) => patchDraft({ level: slugs })}
-            // Supplying FE-UI-4's optional handler is what turns the chevron on.
             onChangeSubcategory={(slugs) => patchDraft({ subcategory: slugs })}
             dirty={categoryLevelDirty}
             saving={savingSection === 'categoryLevel'}

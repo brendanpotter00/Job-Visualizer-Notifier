@@ -709,9 +709,8 @@ _MAX_LOCATIONS = 100
 # include+exclude terms COMBINED. A saved list auto-hydrates into the Recent page's
 # filter chips on page load and those chips become the query's keyword parameters,
 # so a list the user may STORE but not QUERY is a hard 400 on Recent Jobs the next
-# time they open it. Lowered from 100 to match; the widest list in prod is 11 tags
-# (2026-08-19), so no stored list is affected, and ``KeywordListResponse`` carries
-# no length bound, so any legacy oversized row still reads back fine.
+# time they open it. ``KeywordListResponse`` carries no length bound, so a longer
+# stored list still reads back fine.
 _MAX_TAGS_PER_LIST = 20
 _MAX_TAG_TEXT_LEN = 100
 _MAX_LIST_NAME_LEN = 100
@@ -1239,11 +1238,9 @@ class JobFacetsResponse(BaseModel):
 class JobSearchMeta(BaseModel):
     """Header metrics for GET /api/jobs/search, returned with page 1 only.
 
-    ``filtered_total`` is ``None`` since Wave-1 B1 deferred the exact count off the
-    page-1 critical path (owner decision ①: fast searches beat exact counts). The
-    field is kept — the envelope has always allowed it to be null — so the wire
-    contract is unchanged and the client approximates the total from the rows it
-    has walked. The two recency tiles stay exact and are scoped to ``company`` and
+    ``filtered_total`` is always ``None``: an exact count is too slow for page 1, so the
+    client approximates the total from the rows it has walked. The two recency tiles are
+    exact and are scoped to ``company`` and
     to nothing else — not category, level, keywords, locations, ``since`` or
     ``status`` — which is what the Recent page's "Past 24 Hours" / "Past 3 Hours"
     cards have always shown: client-side they were derived from the
@@ -1770,29 +1767,17 @@ class SearchCompanyResponse(BaseModel):
     accepting one costs a paid discovery run plus one of the user's monthly adds.
     ``null`` therefore means "we have nothing you can use", and the UI says so.
 
-    It may be non-null ALONGSIDE a non-empty ``candidates`` list, and that
-    combination is the point of the wider trigger: searching "IBM" resolves
-    Harvey's live Ashby board, which is a real board, is not IBM's, and used to
-    suppress the careers page and leave the user with no way forward. Both are
-    shown now; the boards are information, the careers page is the action.
+    It may be non-null ALONGSIDE a non-empty ``candidates`` list: a board can
+    resolve and still belong to another company. The boards are information,
+    the careers page is the action.
 
     ``trace`` is always sent. The client still treats it as optional, because the
     frontend (Vercel) and this API (Railway) deploy separately and a new client
     routinely talks to the previous backend for a few minutes.
 
     ``already_public`` IS THE ANSWER WHEN IT IS PRESENT, and everything else on the
-    body becomes evidence behind it. It carries the same three already-published
-    checks the add endpoint runs, moved one press earlier: typing ``databricks``
-    used to be answered with a careers page and a filled "Use this careers page"
-    button, and only the press after it said "this looks like Databricks, which we
-    already track". The dead end was knowable before the button was drawn.
-
-    It is the SAME ``AlreadyPublicResponse`` the add endpoint returns, deliberately,
-    so the page renders it with the same components and the same ``match_kind``
-    rule — ``'board'`` is terminal, ``'name'`` keeps its "this isn't the same
-    company" escape hatch. This is an EARLIER answer, never a replacement for the
-    add endpoint's own checks: a bookmarked or replayed add still hits the same
-    wall server-side.
+    body is evidence behind it. It is the same ``AlreadyPublicResponse`` the add
+    endpoint returns, and it never replaces the add endpoint's own checks.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)

@@ -10,8 +10,7 @@ interface HeroCopyProps {
 
 /**
  * The single h1, one tone: "No reposts. No stale listings. No noise. Just
- * jobs." It was two tones until 2026-11-12, with a gray continuation carrying
- * the query phrase and the 130+ number; the owner cut it for "Just jobs." Real
+ * jobs." Real
  * DOM text always — this block is the page's LCP element by design, never a
  * canvas.
  *

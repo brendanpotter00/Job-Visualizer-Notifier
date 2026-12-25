@@ -426,12 +426,6 @@ def _scope_label(remote_scope: str, region: str | None, country: str | None) -> 
     the existing tests, and the dropdown all already say. Every other country
     renders as its display name, with the code as fallback when none is mapped.
     """
-    # ORDER MATTERS. The macro-region check must come FIRST: a row can be
-    # globally remote while still carrying a US region (an "anywhere, HQ in
-    # California" answer gives region='CA', country='US', remote_scope='global').
-    # Rendering the state first labelled that row "Remote (CA, US)" -- the stored
-    # scope said global while the label the user filters on said California.
-    # Silent meaning-narrowing, and the tests only covered remote_scope='us'.
     if remote_scope in _MACRO_REGIONS:
         return _MACRO_REGION_LABELS.get(remote_scope, remote_scope.upper())
     if country == "US" and region:
@@ -496,11 +490,6 @@ def render_canonical_name(
     Those rows all have a valid region/country code; the NAME is simply richer
     than the code. Collapsing "Space Coast" into "Florida" is the same class of
     harm as dropping an unrecognised US region, which we already refuse to do.
-
-    Deriving was never what collapsed the duplicate "Remote (US)" rows anyway --
-    those 23 rows differed in their TUPLE (scope junk), so coercing the scope
-    vocabulary merges them via uq_locations_canonical no matter what the label
-    says. The derivation was cosmetic; on real data it was destructive.
     """
     if kind == "city":
         return _render_city_name(city, region, country) or None
@@ -521,13 +510,9 @@ def render_canonical_name(
         # "Remote (EU)", and the UK is not in the EU; country=US with
         # scope='global' would promote a US role to worldwide.
         #
-        # An earlier revision put the US-region branch above this one, which
-        # bypassed the guard entirely whenever a US row happened to carry a
-        # region: (region=TX, country=US, scope='emea') rendered
-        # "Remote (EMEA)" -- a worse falsehood than the one the guard exists to
-        # stop, and incoherent besides, since the same row WITHOUT a region was
-        # correctly left alone. Prod carries that shape (id=32300 is
-        # region=GA / country=US / scope='global').
+        # This branch must come BEFORE the US-region branch: a US row with a
+        # region would otherwise skip the guard, and (TX, US, 'emea') would
+        # render "Remote (EMEA)".
         #
         # The guard is on `country` being present at all, NOT on it being in
         # _ISO2_TO_DISPLAY. That map is "countries we have a display name for"

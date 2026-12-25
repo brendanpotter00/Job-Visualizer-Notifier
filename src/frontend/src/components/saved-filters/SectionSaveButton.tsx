@@ -19,12 +19,8 @@ export interface SectionSaveButtonProps {
 }
 
 /**
- * Per-section Save control for the Saved Filters page. Each settings section
- * (time windows, locations, active keyword list) renders its own button so the
- * Save action sits directly beneath the inputs the user just edited — they no
- * longer have to scroll to a single bottom bar (the previous `SavedFiltersSaveBar`).
- * A save still issues one request for the whole settings object; this component
- * is only the trigger plus that section's inline success/error feedback.
+ * Per-section Save control for the Saved Filters page. Each section renders its own, so
+ * the button sits directly beneath the inputs the user just edited.
  */
 export function SectionSaveButton({
   dirty,

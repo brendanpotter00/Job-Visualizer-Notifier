@@ -56,35 +56,10 @@ and the next-candidate round is only offered arrays at least as job-shaped as th
 that failed — a forced pick of a leftover filter catalogue passes the acceptance gate
 trivially, because the gate compares the replay against that same array.
 
-**ACCEPTANCE AND HARVEST ARE TWO DIFFERENT BUDGETS.** Acceptance asks "can we read this
-board from our own environment?", which two pages settle as well as a hundred
-(:data:`_ACCEPTANCE_MAX_PAGES`, applied by :func:`probe_script` to the very recipe about
-to be stored). The nightly harvest asks "read the WHOLE board", so its budget is DERIVED
-per board from the board's own declared total and page size (:func:`_harvest_max_pages`)
-under a wall-clock ceiling. One constant serving both was a real defect: amazon.jobs
-declares ~22,000 jobs, ten pages of its own ten-per-page UI read **97**, and a company
-that can never prove it saw the whole board sits at ``health_state='unverified'``
-forever. And the PAGE SIZE is itself a recipe parameter — raised toward
-:data:`_TARGET_PAGE_SIZE` when the captured request carries one — which turns 1,000
-sequential requests into ~100. It is derived from the captured bytes and then PROVEN by
-the acceptance replay (:func:`_assert_page_size_honoured`), never assumed: a board that
-caps the page silently serves a SHORT page, and a short page is exactly how the sweep
-decides the board ended.
-
-**The stored oracle is the completeness CLAIM, and it is deliberately stingy.** A
-declared total makes it ``declared_probed`` (the LARGEST total-ish key, never the first
-— a per-page count pinned as the total is a confident wrong-close); a real paginated
-sweep makes it ``self_consistent``; a single request over a board whose length nobody
-published makes it ``none``, which can only ever be UNVERIFIED. Every one of those
-mistakes ends the same way if you get it wrong in the generous direction: a nightly run
-that certifies a page it never finished reading and closes the rest (invariant #2).
-
-**...and a declared total the board's own facets CONTRADICT is not a total at all**
-(:func:`_facet_consensus_total`). amazon.jobs answers ``hits: 10000`` — its
-Elasticsearch WINDOW, not its size, while six of its facet blocks agree on 22,621. A
-budget big enough to reach that "total" matches it exactly, VERIFIES, and closes 12,621
-live jobs. So the guard is not optional decoration on the budget fix; it is the half
-that stops the budget fix from creating a confident wrong-close.
+**ACCEPTANCE AND HARVEST ARE TWO DIFFERENT BUDGETS** (:data:`_ACCEPTANCE_MAX_PAGES`,
+:func:`_harvest_max_pages`), the stored oracle is a deliberately stingy completeness
+claim (:func:`_find_total_path`), and a declared total that the board's own facets
+contradict is not used (:func:`_facet_consensus_total`). Each is argued beside its code.
 
 NEVER RAISES. Every failure — including an unexpected one — becomes
 ``DiscoveryOutcome(ok=False, refuse_reason=…)``, because the caller is a ``retry=1``
@@ -244,15 +219,10 @@ _ACCEPTANCE_MAX_PAGES = 2
 # HARVEST asks "read the WHOLE board", so the stored budget is DERIVED per board from
 # its own declared total and the page size we proved (:func:`_harvest_max_pages`).
 #
-# THERE IS NO FLAT PAGE CEILING ON THAT DERIVATION ANY MORE, and removing it is the
-# whole of this change. A flat PAGE ceiling means a different JOB ceiling on every
-# board, because the page size belongs to the board: 100 pages was 10,000 jobs of
-# amazon.jobs (100/page) and 1,000 jobs of Microsoft's Eightfold board (10/page, hard —
-# it ignores ``num``/``limit``/``size``/``pageSize`` alike). Microsoft declares 2,111,
-# so we read 47% of it and then labelled it "tracking part of this board" — truncated
-# by our own constant and by nothing about Microsoft. The 100 was chosen to fit the leaf
-# task's then-120s timeout; the timeout was the thing that was wrong, and it moved
-# (``fetch_custom_company._TASK_TIMEOUT_S``).
+# There is NO flat page ceiling on that derivation. The page size belongs to the board,
+# so a flat page count is a different JOB ceiling on each one: 100 pages is 10,000 jobs
+# of amazon.jobs but only 1,000 of the 2,111 on Microsoft's Eightfold board, which
+# serves 10 a page whatever size parameter it is given.
 #
 # What bounds a sweep now is what actually costs something, and both live at RUNTIME
 # where they can be measured instead of guessed: :data:`recipe_runner.MAX_HARVEST_RECORDS`
@@ -650,14 +620,12 @@ def _find_total_path(payload: Any, records_path: str, record_count: int) -> str 
     symmetric: too large is UNVERIFIED forever (shows its jobs, closes nothing), too
     small is a confident wrong-close.
 
-    THE WALK ENTERS A LIST ONLY ALONG THE RECORDS PATH, and it used not to enter one at
-    all. Oracle Fusion wraps its ENTIRE envelope in a one-element list — ``items[0]``
-    holds ``requisitionList`` and ``TotalJobsCount: 7181`` as siblings — so a dict-only
-    walk never reached the total, and ``jpmc.fa.oraclecloud.com`` stored
-    ``self_consistent`` while :func:`_totals_beside_records` (which walks UP from the
-    records path, and decides the coverage verdict) read 7,181 out of the very same
-    bytes. Two functions disagreeing about whether a board declares a total is a bug on
-    its own.
+    THE WALK ENTERS A LIST ONLY ALONG THE RECORDS PATH. It has to enter one at all
+    because Oracle Fusion wraps its ENTIRE envelope in a one-element list: ``items[0]``
+    holds ``requisitionList`` and ``TotalJobsCount: 7181`` as siblings.
+    :func:`_totals_beside_records` (which decides the coverage verdict) reads that
+    total, so a dict-only walk here would disagree with it and store
+    ``self_consistent``.
 
     "Only along the records path" is the whole safety of it, and the alternative was
     MEASURED to be wrong. Walking every list finds careers.kakao.com's
@@ -1224,13 +1192,6 @@ def _attach_sitemap_oracle(
     origin_url: str,
 ) -> dict[str, Any]:
     """Promote the sitemap from a coverage CLAIM to the stored completeness ORACLE.
-
-    The ``sitemap`` oracle has been implemented end to end since Phase 3a — admitted by
-    the schema, shape-validated, computed at replay on both transports, verified into a
-    verdict, unit-tested — and discovery has never emitted one, because its oracle
-    decision could only ever produce ``declared_probed``, ``self_consistent`` or
-    ``none``. This is the three lines that were missing, plus the rule that makes them
-    safe.
 
     TWO CONDITIONS, AND THEY ANSWER DIFFERENT QUESTIONS.
 
@@ -1914,14 +1875,9 @@ def synthesize_recipe(
         steps.append(paginate)
 
     # THE EXTRACTION, and the one place a DOCUMENT candidate diverges from an XHR one.
-    # Both ``extract_embedded_island`` and ``extract_css`` have been implemented in
-    # ``recipe_runner`` since Phase 3a and discovery has never emitted either; the
-    # transport that replays them, ``http_html``, has likewise never been emitted.
     steps.append(_extraction_step(candidate, selection))
 
     # THE TITLE, when the board publishes only a link (PATH-TO-90-PERCENT.md §6 Stage 2).
-    # ``transform`` has existed since Phase 3a with two kinds and discovery has emitted
-    # neither; ``regex_capture`` is the third and this is the one place that emits it.
     # The pattern is not the model's — ``derive_title_from_url`` proved it against the
     # captured records through the very function the runner replays it with — so the
     # only thing decided here is whether to write the step down.
@@ -1938,11 +1894,7 @@ def synthesize_recipe(
             "unslug": selection.title_from_url.unslug,
         })
 
-    # THE POSTING DATE (POSTED-DATE-PLAN.md §5/U6). ``parse_date`` has been fully
-    # implemented in the runner since Phase 3a and was never emitted here, so every
-    # discovered board stored its date exactly as the board spelled it and the leaf
-    # task then failed to read it — 2,217 of 2,217 Microsoft rows with a NULL
-    # ``posted_on`` while the payload carried ``postedTs: 1787617881`` on every one.
+    # THE POSTING DATE (POSTED-DATE-PLAN.md §5/U6), converted to ISO at replay.
     #
     # No step for ISO (already the shape the leaf task reads) and no step when the
     # format is unrecognized: §3's rule is that a value we cannot turn into a date is
@@ -2217,8 +2169,7 @@ def _repair_selection_url(
 # Atlassian's iCIMS page renders the job in an IFRAME, so three different jobs each
 # serve 18,086 chars and none carries its title — the same shape as Goldman's dead
 # shell; and Roblox's page carries a related-jobs block, so every page holds the other
-# jobs' titles too and the pages differ by 0.8%. Atlassian is also the board this change
-# was told not to regress.
+# jobs' titles too and the pages differ by 0.8%.
 
 # The proof's budget. At most two candidate specs, two jobs each — four GETs per
 # selection round, on the ~1 board in 3 that needs a template at all; ten of the
@@ -2484,12 +2435,9 @@ class LinkProof:
     The third is "we never got to look": a WAF challenge, a bot filter, a 400 aimed at
     our own User-Agent, a timeout.
 
-    THEY WERE THE SAME OUTCOME AND THAT IS THE BUG. Measured on IBM 2026-08-30, AWS WAF
-    answers our probe **202 with an empty body** on every job page. Two empty bodies
-    compare equal, so the proof reported *"two different jobs served the same page (0 vs
-    0 chars)"* — a positive claim about the board, made out of bytes the board never
-    sent. Rendered in Chromium the same two URLs are two different jobs with correct
-    titles. Silence is not a denial; it has to be able to say so.
+    "Blocked" is its own state because AWS WAF answers our probe **202 with an empty
+    body** on every IBM job page. Two empty bodies compare equal, so without it the
+    proof would report "two different jobs served the same page" about bytes never sent.
     """
 
     proved: bool
@@ -2827,10 +2775,9 @@ async def _resolve_job_link(
     #
     # ``repaired`` HAS TO BE COMPARED, not just added. ``repair_url_template`` returns
     # the selection unchanged when it has nothing to swap, so on most boards it hands
-    # back the model's OWN spec — and ``{*derived, repaired}`` therefore let the guess
-    # straight back in through the evidence door. The first version of this line did
-    # exactly that; ``test_ac21b_a_waf_does_not_promote_the_models_bare_guess`` is the
-    # case that caught it.
+    # back the model's OWN spec, and ``{*derived, repaired}`` would let the guess
+    # straight back in through the evidence door. Guarded by
+    # ``test_ac21b_a_waf_does_not_promote_the_models_bare_guess``.
     evidenced = {*derived} | ({repaired} if repaired != spec else set())
 
     tried: list[str] = []
@@ -3118,11 +3065,9 @@ async def discover(
         The capture seam fires this from the ``finally`` that releases the session, so
         it lands while ``open_page`` is still ``active`` — there is a whole pre-filter,
         an LLM call and a replay between the browser closing and step 1 ticking over.
-        That gap is the bug this exists to close: the frontend used to infer liveness
-        from the step state and kept the iframe mounted over a socket Browserbase had
-        already hung up on ("Debugging connection was closed"). Now liveness is a FACT
-        the blob carries, not something the UI derives from a step that means something
-        else.
+        So step state cannot stand in for liveness: reading "step 1 is active" as
+        "still watchable" keeps an iframe mounted over a socket Browserbase has hung up
+        on.
 
         Deliberately NOT routed through the request throttle: this is a state change
         with no later write guaranteed to repeat it, and a dropped one is a dead iframe
@@ -3221,15 +3166,11 @@ async def discover(
                 ", ".join(f"{s.origin} ({s.note})" for s in well_known.sources),
             )
 
-        # ``captured.live_view_url`` IS DELIBERATELY NOT COPIED BACK ONTO THE LEDGER
-        # HERE. It used to be, as a belt-and-braces "in case the callback never fired",
-        # and that copy is precisely how a retracted live view came back from the dead:
-        # the capture seam clears the URL from inside the ``finally`` that closes the
-        # browser, and this line — three statements later, before the very next publish
-        # — put the now-dead URL straight back on the row. The URL on the result is a
-        # record of which session ran, not a claim that it is still watchable; every
-        # session that ever had one published it through ``_publish_live_view`` while it
-        # was live, which is the only moment the value is true.
+        # ``captured.live_view_url`` is deliberately NOT copied onto the ledger here.
+        # The capture seam has already cleared it (the browser is closed), so copying it
+        # back would publish a dead URL. It records which session ran, not one still
+        # watchable.
+        #
         # THE CAPTURE IS THE AUTHORITY, so the streamed log is thrown away and rebuilt
         # from it. The two can legitimately differ: the child announces a response the
         # moment it records one, and the parent then DROPS report entries it cannot
@@ -3364,12 +3305,8 @@ async def discover(
         # them the wrong one.
         last_step = _STEP_ACCEPT
         last_error: str | None = None
-        # WHAT WE MEASURED ABOUT THE LAST ANSWER, carried into the next ask. Until this
-        # existed a second round re-rolled the same question over the same bytes, which
-        # is the least likely way to get a different answer — and on a SINGLE-FEED board
-        # there was no second round at all, because the loop dropped the failed candidate
-        # and found nothing left to ask about. That is exactly the case that needs one:
-        # Jane Street and Atlassian each publish ONE jobs feed.
+        # WHAT WE MEASURED ABOUT THE LAST ANSWER, carried into the next ask, so round
+        # two is not the same question over the same bytes.
         feedback: str | None = None
         # Did we end up with a link to the JOB, or only to the board? Set every round
         # by :func:`_resolve_job_link`; initialised here because a round that refuses
@@ -3733,17 +3670,12 @@ async def discover(
                         ),
                     )
                 # THIS candidate cannot be replayed. Record what we measured about it
-                # and move to the NEXT ONE THE MODEL SAID YES ABOUT — which the fan-out
-                # makes a real fallback for the first time: before it, "the next
-                # candidate" meant a second forced pick out of a list the model had
-                # already ranked, and a forced pick of a leftover facet catalogue passes
-                # the acceptance gate trivially (it proves the replay reads the SAME
-                # array the browser saw, so a filter list overlaps itself 100%).
-                # Measured on the TikTok capture: with the jobs POST dropped, discovery
-                # stored ``…/job/filters`` and tracked "Engineering" and "Design" as the
-                # company's job postings, forever, with a nightly harvest that would
-                # never fail. Now a candidate is only ever tried because the model was
-                # asked about IT and said yes about IT.
+                # and move to the next one THE MODEL SAID YES ABOUT, never a forced pick
+                # from the rest: a facet catalogue passes the acceptance gate trivially,
+                # because the gate only proves the replay reads the SAME array the
+                # browser saw. Measured on TikTok: with the jobs POST dropped, a forced
+                # pick stored ``…/job/filters`` and tracked "Engineering" and "Design"
+                # as postings.
                 feedback = _selection_feedback(last_error, selection, link_why)
                 failed.append(answer.candidate_index)
 
@@ -3752,12 +3684,8 @@ async def discover(
             # declined, because asking again cannot change a no, and never a fresh list,
             # because the point of a second round is the evidence and not the re-roll.
             #
-            # THIS IS THE FIX FOR A REAL GAP, KEPT. ``_MAX_SELECTION_ROUNDS`` fires on an
-            # acceptance failure and not just a schema failure, and the old loop dropped
-            # the failed candidate unconditionally — so a SINGLE-FEED board emptied the
-            # list and ended before round two could happen. Atlassian and Jane Street
-            # each publish exactly one jobs feed, so the boards that most needed a second
-            # ask were precisely the ones that never got one.
+            # A SINGLE-FEED board (Atlassian, Jane Street) depends on this: dropping its
+            # only candidate on failure would end the loop before round two.
             candidates = [
                 replace(candidates[i], index=n) for n, i in enumerate(failed)
             ]

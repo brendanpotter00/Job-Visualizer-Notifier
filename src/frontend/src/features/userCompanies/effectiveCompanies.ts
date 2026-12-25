@@ -113,7 +113,7 @@ export const selectUserCompanyIdSet = createSelector(
 
 /**
  * Every company the current viewer can select on `/companies`: the curated
- * roster, then their own boards (each group already sorted by name).
+ * roster and their own boards, sorted into one alphabetical list.
  *
  * Returns `PUBLIC_COMPANY_OPTIONS` BY REFERENCE when there is nothing to add.
  */
@@ -141,8 +141,7 @@ export const selectEffectiveCompanies = createSelector(
  *
  * Not a `createSelector`: the result is an element of the memoized array above,
  * so it is already referentially stable across renders, and a parameterized
- * memo would need a cache keyed by id to be any better than this `find` over
- * ~40 entries.
+ * memo would need a cache keyed by id to be any better than this `find`.
  */
 export function selectEffectiveCompanyById(
   state: RootState,

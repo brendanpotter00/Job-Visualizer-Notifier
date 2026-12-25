@@ -78,13 +78,6 @@ logger = logging.getLogger("backfill_wave2_denorm")
 
 _DEFAULT_DB_URL = "postgresql://postgres:postgres@localhost:5432/jobscraper"
 
-# --- Derivation SQL (WAVE2-PLAN.md §3). ``jl`` is the alias of the UPDATE target.
-# The two expressions are IMPORTED from ``scripts.shared.database`` — the one place
-# the write path (scrapers + backend enrichment / normalization writers) owns them
-# — rather than duplicated here, so a backfilled row and a freshly-written row can
-# never disagree even as the derivation evolves (e.g. the search_text field
-# separator). The module is already imported as ``db`` above; ``db.get_connection``
-# on the same handle keeps this a self-contained, runnable script.
 _PRIMARY_COUNTRY_EXPR = db.PRIMARY_COUNTRY_EXPR
 _SEARCH_TEXT_EXPR = db.SEARCH_TEXT_EXPR
 

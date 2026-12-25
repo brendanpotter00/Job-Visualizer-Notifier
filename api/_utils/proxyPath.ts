@@ -51,11 +51,7 @@
  *      it unless the resulting pathname is still inside the proxy's own prefix
  *      and the router segment right after `/api` is not `internal`.
  *
- * Verifying the caller's JWT in the proxy instead was rejected for the same
- * reason `api/jobs-qa.ts` rejected it: a second, independently-maintained
- * Auth0 path (JWKS fetch, caching, clock skew, algorithm pinning) in a
- * serverless function is a second place to get auth subtly wrong, to protect
- * routes the backend already authenticates.
+ * Verifying the caller's JWT in the proxy was rejected: see `api/jobs-qa.ts`.
  */
 
 /**

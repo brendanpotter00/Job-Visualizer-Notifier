@@ -229,9 +229,7 @@ def _upsert_freshness(cursor: Any, jobs: List[JobListing]) -> None:
 # slower one. This module OWNS the two derivation expressions so every writer —
 # the scrapers + backend worker here, and the enrichment / normalization writers
 # in ``src/backend`` — computes them identically. The standalone backfill
-# (``scripts/backfill_wave2_denorm.py``) carries an inline copy that MUST stay
-# byte-identical to these; if they drift, a backfilled row and a freshly-written
-# row can disagree.
+# (``scripts/backfill_wave2_denorm.py``) imports them from here.
 #
 # ``jl`` is the alias every consumer must give the ``job_listings`` UPDATE target
 # — the expressions correlate their subqueries on ``jl.id`` / ``jl.source_id``.

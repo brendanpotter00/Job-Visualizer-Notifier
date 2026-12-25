@@ -3,10 +3,6 @@
 This middleware proves "the call came from our Vercel proxy" — not "who the
 user is." JWT-based per-route auth (Auth0/Google) still layers on top via
 the existing Depends(get_current_user) / require_admin chain.
-
-Future extension point: a second branch checking
-``Authorization: Bearer <api_key>`` against a DB-backed ``api_keys`` table
-will slot in here when the MCP/external-API surface comes online.
 """
 
 import logging

@@ -191,9 +191,6 @@ def _transform_one(
         first_seen_at=effective_posted_date(posted_on, now),
         last_seen_at=now,
         consecutive_misses=0,
-        # Truthful, not hard-coded True: this claims we HAVE the job's detail
-        # content. See ``job_details.has_description`` for what that means and
-        # which rows were lying.
         details_scraped=has_description(details),
         status="OPEN",
         has_matched=False,

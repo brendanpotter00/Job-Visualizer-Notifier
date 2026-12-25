@@ -124,12 +124,3 @@ export function isSoftwareOnlyEnabled(searchTags: SearchTag[] | undefined): bool
     searchTags.some((tag) => tag.text === text && tag.mode === 'include')
   );
 }
-
-// `addAllSoftwareEngineeringTags` / `removeAllSoftwareEngineeringTags` used to
-// live here. Both were referenced only by their own unit tests — no component,
-// reducer or selector ever called either — and `addAllSoftwareEngineeringTags`
-// was a `[...tags, ...newTags]` append with NO awareness of `MAX_SEARCH_TAGS`,
-// sitting three screens below the constant. Wiring it up would have built a
-// 26-keyword filter set and made every subsequent Recent Jobs request a 400. The
-// live bulk-add path is `toggleSoftwareOnlyInFilters` / `setSoftwareOnlyInFilters`
-// in `filterReducerUtils.ts`, which goes through `roomForSearchTags`.

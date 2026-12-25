@@ -8,9 +8,6 @@ import { selectLocationCatalog } from '../../locations/locationCatalogSlice.ts';
 import { CUSTOM_COMPANIES_CONFIG } from '../../../config/customCompanies.ts';
 import { isCustomCompanyId } from '../../userCompanies/customJobsClient.ts';
 
-/**
- * Select graph filters
- */
 export const selectGraphFilters = (state: RootState) => state.graphFilters.filters;
 
 /**
@@ -21,9 +18,6 @@ export const selectGraphSoftwareOnlyState = createSelector([selectGraphFilters],
   return isSoftwareOnlyEnabled(filters.searchTags);
 });
 
-/**
- * Filter jobs based on graph filters
- */
 export const selectGraphFilteredJobs = createSelector(
   [selectCurrentCompanyJobsRtk, selectGraphFilters, selectLocationCatalog],
   (jobs, filters, locationCatalog) => {
@@ -144,9 +138,6 @@ export const selectPendingEnrichmentHidden = createSelector(
   }
 );
 
-/**
- * Select bucketed data for graph visualization
- */
 export const selectGraphBucketData = createSelector(
   [selectGraphFilteredJobs, selectGraphFilters],
   (jobs, filters) => {

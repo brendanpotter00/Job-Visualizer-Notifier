@@ -86,7 +86,7 @@ export function AdminUsersPage() {
   const usersError = usersQuery.error;
   const statsError = statsQuery.error;
 
-  // Per-slot loading semantics (audit pass-3 "Important" finding):
+  // Per-slot loading semantics:
   //   - Page-level skeleton: only when BOTH queries are still loading
   //     AND neither has any data yet AND neither has errored. As soon as
   //     either side resolves or errors, we render the partial page so the
@@ -113,9 +113,7 @@ export function AdminUsersPage() {
 
   // Only fall back to the full-page error state when BOTH queries fail.
   // Single-query failures render an inline ErrorState in their own slot
-  // so the rest of the page stays useful (audit log "Important" finding:
-  // hiding the roster on a stats-only failure is the exact conflated-
-  // failure pattern this PR is meant to prevent).
+  // so the rest of the page stays useful.
   if (usersError && statsError) {
     return (
       <Container maxWidth="xl" sx={{ py: RESPONSIVE.spacing.pageMarginY }}>
@@ -135,9 +133,7 @@ export function AdminUsersPage() {
   // Header "X total" must reflect a TRUSTED stats number — never silently
   // fall back to ``users.length``. When stats errored AND we have no stats
   // payload, render an em-dash placeholder so the admin can see that the
-  // total is unknown rather than reading the roster count as authoritative
-  // (audit pass-3 "Important": ``stats?.totalUsers ?? users.length`` was
-  // a silent fallback that hid a stats outage behind a plausible number).
+  // total is unknown rather than reading the roster count as authoritative.
   const statsUnavailable = Boolean(statsError) && !stats;
   const totalUsers = stats?.totalUsers ?? null;
 
@@ -155,18 +151,12 @@ export function AdminUsersPage() {
       </Typography>
 
       {statsError ? (
-        // Stats failed in isolation — render an inline error in the stat
-        // tile section but keep the roster below. Includes a retry that
-        // only refetches the failed query.
         <ErrorState
           inline
           message={extractErrorMessage(statsError, 'Failed to load admin stats')}
           onRetry={() => statsQuery.refetch()}
         />
       ) : statsSlotLoading ? (
-        // Stats query still pending while the roster has resolved — show
-        // the stats-slot placeholder so the admin sees explicit progress on
-        // the half that hasn't loaded yet.
         <SkeletonRegion label="Loading stats…">
           <StatsSlotSkeleton />
         </SkeletonRegion>
@@ -229,16 +219,12 @@ export function AdminUsersPage() {
       />
 
       {usersError ? (
-        // Roster failed in isolation — render an inline error in the
-        // roster slot. The stat tiles above still render.
         <ErrorState
           inline
           message={extractErrorMessage(usersError, 'Failed to load user roster')}
           onRetry={() => usersQuery.refetch()}
         />
       ) : usersSlotLoading ? (
-        // Roster query still pending while stats has resolved (or
-        // errored) — show the roster-slot placeholder.
         <SkeletonRegion label="Loading user roster…">
           <RosterSlotSkeleton />
         </SkeletonRegion>

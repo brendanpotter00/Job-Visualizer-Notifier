@@ -174,11 +174,7 @@ export interface DiscoveryProgress {
    * show, which is a real state: a page that fetched no JSON at all recorded nothing.
    */
   network?: DiscoveryNetwork | null;
-  // The wire also carries `job_preview` — the handful of jobs the acceptance replay
-  // returned. It is deliberately NOT typed here: nothing renders it any more (the
-  // "a few of the jobs we found" block was cut as noise), and an untyped extra field
-  // on the response is free. The backend keeps sending it; re-add the type here if
-  // something ever wants to show it again.
+  // The wire also carries `job_preview`, left untyped on purpose because nothing renders it.
 }
 
 /**
@@ -227,10 +223,7 @@ export interface UserCompany {
    *
    * Workday's real host is `provider_config.base_url` and Eightfold's is
    * `provider_config.tenant_host`, and that column is not on the wire; `boardToken` for
-   * both is a cosmetic tenant label (`blueorigin`, `netflix`) that names no host. So
-   * the derivation this replaced could only ever cover the four providers whose token
-   * IS their board slug, and those two rows showed no source at all — which is exactly
-   * what a company added by NAME, on Workday, looked like.
+   * both is a cosmetic tenant label (`blueorigin`, `netflix`) that names no host.
    *
    * Optional AND nullable, and the two mean different things. **Absent** is a server
    * that predates the field, and {@link sourceBoardUrl} still derives what it safely
@@ -297,23 +290,10 @@ export interface AddQuota {
 }
 
 /**
- * Slots left, floored at 0. Returns `null` for exactly one INPUT: no quota on the
- * payload at all. The server sends none to an admin (exempt from the cap) and none
- * from a build that predates the counter — "no cap in force" and "we don't know" want
- * the same rendering, which is why one absence covers both. The caller renders no
- * counter and disables nothing; the server still refuses over quota regardless of what
- * the button does. Locking a user out of the whole feature on a missing field would be
- * the worst possible reading of it.
- *
- * `null` and `0` ARE NOT THE SAME THING and must never be collapsed. `limit: 0` is a
- * cap that is in force and fully spent, so it returns `0` — the counter renders and the
- * submit disables. (It used to return `null` here, because `0` meant unlimited. It
- * doesn't any more: the number is the number of adds allowed.)
- *
- * THE ONLY definition of this arithmetic — the backend deliberately has none (it only
- * ever asks "is it exhausted?"). The counter copy and the "is the submit disabled?"
- * check must never be able to disagree, which is exactly what two inline
- * `limit - used` expressions would allow.
+ * Slots left, floored at 0. `null` only when the payload has no quota (an admin, or an older
+ * server): show no counter and disable nothing, because enforcement is the server's job.
+ * `0` is a cap in force and fully spent, so the two must never be collapsed. This is the ONLY
+ * place the subtraction is done, so the counter and the submit button cannot disagree.
  */
 export function addsRemaining(quota: AddQuota | null | undefined): number | null {
   if (!quota) return null;
@@ -722,13 +702,8 @@ export interface SearchCompanyResponse {
    * WE ALREADY PUBLISH THIS COMPANY — and when this is set it IS the answer, in
    * place of the careers-page card rather than stacked above it.
    *
-   * Typing `databricks` used to be answered with their careers page under a filled
-   * "Use this careers page" button, and only the press after it said "this looks
-   * like Databricks, which we already track". The search endpoint had no database
-   * access at all, so the dead end was knowable a whole press before it was
-   * announced. It runs the same three checks the add endpoint runs — against the
-   * boards it resolved AND the careers URL it was about to offer — and this is the
-   * result.
+   * The search endpoint runs the same three checks the add endpoint runs, against the
+   * boards it resolved AND the careers URL it was about to offer. This is the result.
    *
    * The SAME body the add endpoint returns, deliberately: `DiscoveryStatus` renders
    * it with the same components and the same `matchKind` rule, so `'board'` is
@@ -766,10 +741,6 @@ export const userCompaniesApi = createApi({
   endpoints: (builder) => ({
     /**
      * The caller's own companies, newest first, plus their monthly add quota.
-     *
-     * The envelope is kept whole rather than unwrapped to a bare array: `quota`
-     * lives beside `companies` on the wire, and unwrapping would drop it. Consumers
-     * read `data?.companies`.
      */
     getUserCompanies: builder.query<GetUserCompaniesResponse, void>({
       query: () => 'users/companies',

@@ -19,25 +19,18 @@ import { RESPONSIVE } from '../../../config/responsive';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 
 interface JobPostingsChartProps {
-  /** Bucketed data for the chart */
   data: TimeBucket[];
 
-  /** Click handler for data points */
   onPointClick: (bucket: TimeBucket) => void;
 
   /** Time window for adaptive axis formatting */
   timeWindow: TimeWindow;
 
-  /** Loading state */
   isLoading?: boolean;
 
-  /** Optional height override */
   height?: number;
 }
 
-/**
- * Line chart component for job posting timeline visualization
- */
 export function JobPostingsChart({
   data,
   onPointClick,
@@ -46,7 +39,6 @@ export function JobPostingsChart({
   height = 400,
 }: JobPostingsChartProps) {
   const isMobile = useIsMobile();
-  // Transform TimeBucket[] to Recharts format (memoized to prevent unnecessary recalculations)
   const chartData = useMemo(
     () =>
       data.map((bucket) => ({

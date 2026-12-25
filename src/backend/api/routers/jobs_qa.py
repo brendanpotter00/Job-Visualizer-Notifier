@@ -296,17 +296,9 @@ async def trigger_ashby_fetch(
 ) -> JSONResponse:
     """Manually defer a single fetch_ashby_company task.
 
-    Looks up the company in the companies table to (a) defend against
-    typos in manual triggers and (b) source the canonical board_token
-    rather than trusting a query param.
-
     Returns 202 on successful defer, 202 with already_enqueued=true if
     a prior run for the same company is still pending/running, or 404
     if the company is unknown / disabled / not ashby.
-
-    Uses the shared bounded `ThreadedConnectionPool` via `Depends(get_db)`
-    rather than a fresh connection so concurrent QA spam can't blow past
-    `db_pool_max` and exhaust prod `max_connections`.
     """
     cur = db.cursor()
     cur.execute(
@@ -368,10 +360,6 @@ async def trigger_ashby_fan_out(
     _admin: TokenClaims = Depends(require_admin),
 ) -> JSONResponse:
     """Manually defer the enqueue_ashby_fan_out task.
-
-    The fan-out task does not carry a queueing lock (per-company locks
-    live on the children). We catch AlreadyEnqueued defensively so a
-    future decision to add a fan-out lock won't break this endpoint.
     """
     try:
         await enqueue_ashby_fan_out.defer_async(timestamp=0)
@@ -412,17 +400,9 @@ async def trigger_lever_fetch(
 ) -> JSONResponse:
     """Manually defer a single fetch_lever_company task.
 
-    Looks up the company in the companies table to (a) defend against
-    typos in manual triggers and (b) source the canonical board_token
-    rather than trusting a query param.
-
     Returns 202 on successful defer, 202 with already_enqueued=true if
     a prior run for the same company is still pending/running, or 404
     if the company is unknown / disabled / not lever.
-
-    Uses the shared bounded `ThreadedConnectionPool` via `Depends(get_db)`
-    rather than a fresh connection so concurrent QA spam can't blow past
-    `db_pool_max` and exhaust prod `max_connections`.
     """
     cur = db.cursor()
     cur.execute(
@@ -484,10 +464,6 @@ async def trigger_lever_fan_out(
     _admin: TokenClaims = Depends(require_admin),
 ) -> JSONResponse:
     """Manually defer the enqueue_lever_fan_out task.
-
-    The fan-out task does not carry a queueing lock (per-company locks
-    live on the children). We catch AlreadyEnqueued defensively so a
-    future decision to add a fan-out lock won't break this endpoint.
     """
     try:
         await enqueue_lever_fan_out.defer_async(timestamp=0)
@@ -528,17 +504,9 @@ async def trigger_gem_fetch(
 ) -> JSONResponse:
     """Manually defer a single fetch_gem_company task.
 
-    Looks up the company in the companies table to (a) defend against
-    typos in manual triggers and (b) source the canonical board_token
-    rather than trusting a query param.
-
     Returns 202 on successful defer, 202 with already_enqueued=true if
     a prior run for the same company is still pending/running, or 404
     if the company is unknown / disabled / not gem.
-
-    Uses the shared bounded `ThreadedConnectionPool` via `Depends(get_db)`
-    rather than a fresh connection so concurrent QA spam can't blow past
-    `db_pool_max` and exhaust prod `max_connections`.
     """
     cur = db.cursor()
     cur.execute(
@@ -600,10 +568,6 @@ async def trigger_gem_fan_out(
     _admin: TokenClaims = Depends(require_admin),
 ) -> JSONResponse:
     """Manually defer the enqueue_gem_fan_out task.
-
-    The fan-out task does not carry a queueing lock (per-company locks
-    live on the children). We catch AlreadyEnqueued defensively so a
-    future decision to add a fan-out lock won't break this endpoint.
     """
     try:
         await enqueue_gem_fan_out.defer_async(timestamp=0)
@@ -782,10 +746,6 @@ async def trigger_eightfold_fan_out(
 
     Used by DEPLOY.md to populate ``job_listings`` within ~30s of a deploy
     instead of waiting up to 30 min for the next cron tick.
-
-    The fan-out task does not carry a queueing lock (per-company locks
-    live on the children). We catch AlreadyEnqueued defensively so a
-    future decision to add a fan-out lock won't break this endpoint.
     """
     try:
         await enqueue_eightfold_fan_out.defer_async(timestamp=0)
@@ -839,10 +799,6 @@ async def trigger_workday_fetch(
     Returns 202 on successful defer, 202 with already_enqueued=true if
     a prior run for the same company is still pending/running, or 404
     if the company is unknown / disabled / not workday.
-
-    Uses the shared bounded `ThreadedConnectionPool` via `Depends(get_db)`
-    rather than a fresh connection so concurrent QA spam can't blow past
-    `db_pool_max` and exhaust prod `max_connections`.
     """
     cur = db.cursor()
     cur.execute(
@@ -910,10 +866,6 @@ async def trigger_workday_fan_out(
     _admin: TokenClaims = Depends(require_admin),
 ) -> JSONResponse:
     """Manually defer the enqueue_workday_fan_out task.
-
-    The fan-out task does not carry a queueing lock (per-company locks
-    live on the children). We catch AlreadyEnqueued defensively so a
-    future decision to add a fan-out lock won't break this endpoint.
     """
     try:
         await enqueue_workday_fan_out.defer_async(timestamp=0)

@@ -5,10 +5,6 @@
 
 import { createTheme } from '@mui/material/styles';
 
-/**
- * Monochrome theme for the application.
- * Uses black/white/gray palette for clean, professional appearance.
- */
 export const theme = createTheme({
   palette: {
     mode: 'light',

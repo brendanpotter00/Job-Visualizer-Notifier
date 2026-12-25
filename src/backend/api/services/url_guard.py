@@ -87,8 +87,6 @@ REASON_DNS = "dns_resolution_failed"
 REASON_PRIVATE_ADDRESS = "resolves_to_private_address"
 REASON_ATS_HOST = "not_an_allowed_ats_api_host"
 REASON_TOO_MANY_HOPS = "too_many_redirects"
-# Additions beyond the PLAN's table, for two cases the table did not name.
-# Both are new codes rather than reuses so the audit log can tell them apart.
 REASON_CROSS_HOST = "cross_host_redirect"   # only reachable with allow_cross_host=False
 REASON_FETCH_FAILED = "fetch_failed"        # transport-level failure on a validated URL
 REASON_DEADLINE = "deadline_exceeded"       # the caller's overall budget ran out
@@ -693,10 +691,7 @@ async def guarded_get(
 
     ``max_hops`` is the maximum number of **requests issued**, which is also the
     maximum length of the returned hop tuple: ``max_hops=5`` fetches at most 5
-    URLs and therefore follows at most 4 redirects. (It previously meant
-    "redirects followed", so ``max_hops=5`` issued 6 requests and returned 6
-    "hops" — one more than the PLAN's "max 5 hops" cap. One meaning, and it is
-    this one, because it is the one the returned tuple can be checked against.)
+    URLs and therefore follows at most 4 redirects.
 
     ``allow_cross_host`` distinguishes the two phases (PLAN §1.2):
     ``True`` at *discovery* time, where a vanity careers domain redirecting to
@@ -722,11 +717,8 @@ async def guarded_get(
     retained, so the returned ``Response.content`` and the peak allocation are
     both bounded. With ``allow_compressed=False`` (the default) a response that
     declares a non-``identity`` ``Content-Encoding`` is refused outright with
-    ``REASON_CONTENT_ENCODING`` before a single body byte is read. The previous
-    contract — "``max_bytes`` decoded bytes, and the requests ask for
-    ``Accept-Encoding: identity``" — bounded nothing: ``Accept-Encoding`` is a
-    request header, and a hostile origin that ignores it turned a 512 KiB cap
-    into a 67 MB allocation. See ``read_bounded_body`` for the measurements.
+    ``REASON_CONTENT_ENCODING`` before a single body byte is read. See
+    ``read_bounded_body`` for why.
 
     ``HEAD`` responses carry no body (RFC 9110), so nothing is read and the
     ``Content-Encoding`` check does not run for them — origins routinely echo

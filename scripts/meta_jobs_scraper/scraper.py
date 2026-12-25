@@ -139,17 +139,8 @@ class MetaJobsScraper(BaseScraper):
     def filter_location(self, location: Optional[str]) -> bool:
         """Keep only US jobs.
 
-        Meta encodes each location as ``City, ST`` (``Menlo Park, CA``), joins
-        multiple locations with ``, `` (``Menlo Park, CA, New York, NY``) and
-        marks US remote as ``Remote, US``; non-US roles end in a spelled-out
-        country (``London, UK``, ``Singapore``, ``Dublin, Ireland``). So we
-        tokenise on commas and keep the row when ANY token is a US
-        state/territory code, a spelled-out US state, or a US country token. A
-        role listed across both US and non-US locations therefore counts as US.
-
-        A plain ``"United States"`` substring (the TikTok approach) matches none
-        of Meta's rows and silently zeroes the board -- the whole reason this
-        method has to tokenise. See config.py.
+        A role listed across both US and non-US locations counts as US. See
+        ``FILTER_US_ONLY`` in config.py for why this tokenises on commas.
         """
         if not FILTER_US_ONLY:
             return True

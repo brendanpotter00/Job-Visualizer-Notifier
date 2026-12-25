@@ -1,9 +1,6 @@
 import { Paper, Typography } from '@mui/material';
 import type { TimeBucket } from '../../../types';
 
-/**
- * Props for ChartTooltip component
- */
 export interface ChartTooltipProps {
   active?: boolean;
   payload?: Array<{
@@ -16,10 +13,6 @@ export interface ChartTooltipProps {
   }>;
 }
 
-/**
- * Custom tooltip for the chart
- * Displays time and job count when hovering over data points
- */
 export function ChartTooltip({ active, payload }: ChartTooltipProps) {
   if (!active || !payload || !payload.length) {
     return null;
