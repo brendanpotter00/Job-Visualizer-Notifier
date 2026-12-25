@@ -1090,7 +1090,7 @@ class TestAdminEnrichmentJobs:
     @pytest.mark.parametrize("sort", ["score", "subcategory", "posted"])
     @pytest.mark.parametrize("direction", ["asc", "desc"])
     def test_paging_over_ties_is_stable(self, client, db_conn, sort, direction):
-        """Every title-only label is exactly 0.5 and many jobs share a posted
+        """Every clamped label is exactly 0.5 and many jobs share a posted
         date. Without the primary-key tail, OFFSET paging over ties repeats
         some rows and hides others."""
         keys = [("src-b", "t-1"), ("src-a", "t-3"), ("src-a", "t-1"),
