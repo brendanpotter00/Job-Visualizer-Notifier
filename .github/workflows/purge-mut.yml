@@ -9,17 +9,40 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  mut:
+  plan:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: all-*-cov
+          path: ${{ runner.temp }}/cov
+          run-id: 51713946247
+          github-token: ${{ github.token }}
+      - run: python .github/purge-lab/plan_mut.py . "$RUNNER_TEMP/cov" plan 1 320 80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bug-plan
+          path: plan/plan.json
+          retention-days: 5
+
+  bugs:
+    needs: plan
     name: bugs ${{ matrix.lane }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        lane: [0, 1, 2, 3, 4, 5]
-    services:
+        lane: [0, 1, 2, 3, 4, 5, 6, 7]
+    services: &pg
       postgres:
         image: postgres:15
         env:
@@ -33,8 +56,39 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: bug-plan
+          path: ${{ runner.temp }}/plan
+      - run: pip install -q -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - run: git worktree add -q "$RUNNER_TEMP/old" 250391bc
+      - run: python .github/purge-lab/run_mut.py "$RUNNER_TEMP/plan/plan.json" "$RUNNER_TEMP/old" ${{ matrix.lane }} 8
+
+  six:
+    name: six ${{ matrix.tree }}
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [old, new]
+    services: *pg
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -43,8 +97,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+      - run: cp -r .github/purge-lab "$RUNNER_TEMP/tools"
+      - if: matrix.tree == 'old'
+        run: git checkout -q 250391bc && mkdir -p .github/purge-lab && cp "$RUNNER_TEMP/tools/mutations.json" .github/purge-lab/
       - run: npm ci
-      - run: pip install -r scripts/requirements.txt -r scripts/requirements-dev.txt
-      - run: python .github/purge-lab/mutate.py ${{ matrix.lane }} 6
-        env:
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+      - run: pip install -q -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - run: python "$RUNNER_TEMP/tools/six.py" 0 1
