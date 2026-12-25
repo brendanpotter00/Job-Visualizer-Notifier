@@ -77,7 +77,9 @@ function activeCard(testId: string): HTMLElement {
 
 /** The hidden height-reserving copies of the rest of the pool, in pool order. */
 function sizers(testId: string): HTMLElement[] {
-  return [...screen.getByTestId(testId).querySelectorAll<HTMLElement>('[data-flip-role="sizer"]')];
+  return [
+    ...screen.getByTestId(testId).querySelectorAll<HTMLElement>('[data-flip-role="sizer"]'),
+  ];
 }
 
 /** Each sizer's job title, straight off the DOM (role queries can't see them). */
@@ -300,11 +302,7 @@ describe('FreshJobsTriptych', () => {
 
   it('reduced motion: three static freshest cards and not a single timer', () => {
     defineMatchMedia(true);
-    // Only the timers a rotation could use: jsdom queues a setImmediate for every
-    // <style> tag, which would count too.
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
-    });
+    vi.useFakeTimers();
     renderTriptych();
 
     expect(vi.getTimerCount()).toBe(0);
@@ -328,7 +326,9 @@ describe('FreshJobsTriptych', () => {
     const emptySlot = screen.getByTestId(TEST_IDS.early);
     expect(emptySlot).toHaveAttribute('data-empty', 'true');
     expect(emptySlot).not.toHaveAttribute('data-active-job-id');
-    expect(within(emptySlot).getByText('None in the last 60 days.')).toBeInTheDocument();
+    expect(
+      within(emptySlot).getByText('None in the last 60 days.')
+    ).toBeInTheDocument();
     expect(within(emptySlot).getByRole('link', { name: 'Browse jobs' })).toHaveAttribute(
       'href',
       '/jobs'

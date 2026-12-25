@@ -34,7 +34,8 @@ vi.mock('../../../features/savedFilters/savedFiltersApi', async (importOriginal)
 // Keep the real `locationsApi` (its reducer/middleware are in the store) but
 // answer the search hook from the test.
 vi.mock('../../../features/locations/locationsApi', async (importActual) => {
-  const actual = await importActual<typeof import('../../../features/locations/locationsApi')>();
+  const actual =
+    await importActual<typeof import('../../../features/locations/locationsApi')>();
   return { ...actual, useSearchLocationsQuery: (...args: unknown[]) => searchMock(...args) };
 });
 
@@ -249,7 +250,7 @@ describe('OnboardingFlow — the screens', () => {
 describe('OnboardingFlow — Software Engineering opens its specialties', () => {
   it('names the count in the label and shows only a chevron', async () => {
     await renderFlow();
-    const swe = screen.getByRole('checkbox', { name: /^Software Engineering ?, 19 specialties$/ });
+    const swe = screen.getByRole('checkbox', { name: 'Software Engineering, 19 specialties' });
     expect(swe).not.toBeChecked();
     expect(screen.getByTestId('swe-chevron')).toHaveTextContent('');
     expect(screen.queryByRole('group', { name: /specialties/ })).toBeNull();
@@ -257,7 +258,7 @@ describe('OnboardingFlow — Software Engineering opens its specialties', () => 
 
   it('reveals the specialties in place when checked, and clears them when unchecked', async () => {
     const { user } = await renderFlow();
-    const swe = screen.getByRole('checkbox', { name: /^Software Engineering ?, 19 specialties$/ });
+    const swe = screen.getByRole('checkbox', { name: 'Software Engineering, 19 specialties' });
     await user.click(swe);
 
     // The legend reads "Select for more specific roles" with a visually hidden
@@ -266,18 +267,14 @@ describe('OnboardingFlow — Software Engineering opens its specialties', () => 
     const group = screen.getByRole('group', {
       name: /^Software Engineering specialties\.\s?Select for more specific roles$/,
     });
-    expect(
-      within(group).getByText('Select for more specific roles', { exact: false })
-    ).toBeVisible();
+    expect(within(group).getByText('Select for more specific roles', { exact: false })).toBeVisible();
     // Only Software Engineering's own specialties: onboarding does not open the
     // other categories' subcategories, so none of them leak under SWE.
     expect(within(group).getAllByRole('checkbox')).toHaveLength(19);
     expect(within(group).queryByRole('checkbox', { name: 'Sales' })).toBeNull();
     expect(within(group).queryByRole('checkbox', { name: 'Silicon Design' })).toBeNull();
     expect(swe).toHaveAttribute('aria-controls', group.parentElement?.id);
-    expect(
-      screen.getByText('19 specialties shown under Software Engineering.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('19 specialties shown under Software Engineering.')).toBeInTheDocument();
 
     await user.click(within(group).getByRole('checkbox', { name: 'Backend' }));
     expect(within(group).getByRole('checkbox', { name: 'Backend' })).toBeChecked();
@@ -309,9 +306,7 @@ describe('OnboardingFlow — Software Engineering opens its specialties', () => 
 describe('OnboardingFlow — saving', () => {
   it('sends every answer in one request: roles, specialties, levels, presets and a searched place', async () => {
     const { user, onDone } = await renderFlow();
-    await user.click(
-      screen.getByRole('checkbox', { name: /^Software Engineering ?, 19 specialties$/ })
-    );
+    await user.click(screen.getByRole('checkbox', { name: 'Software Engineering, 19 specialties' }));
     await user.click(screen.getByRole('checkbox', { name: 'Backend' }));
     await user.click(screen.getByRole('checkbox', { name: 'Product Manager' }));
     await user.click(continueButton());
@@ -414,9 +409,7 @@ describe('OnboardingFlow — saving', () => {
 
   it('pushes the answers into both pages’ live filters and the saved-filters cache, then lands on Recent Job Postings', async () => {
     const { user, store, onDone } = await renderFlow();
-    await user.click(
-      screen.getByRole('checkbox', { name: /^Software Engineering ?, 19 specialties$/ })
-    );
+    await user.click(screen.getByRole('checkbox', { name: 'Software Engineering, 19 specialties' }));
     await user.click(screen.getByRole('checkbox', { name: 'Backend' }));
     await user.click(continueButton());
     await user.click(screen.getByRole('checkbox', { name: 'Entry' }));

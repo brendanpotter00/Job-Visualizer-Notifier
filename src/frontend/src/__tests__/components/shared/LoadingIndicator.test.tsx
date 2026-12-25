@@ -35,7 +35,7 @@ describe('LoadingIndicator', () => {
     it('applies minHeight: 100vh when fullPage is true', () => {
       const { container } = render(<LoadingIndicator fullPage />);
       const box = container.firstChild as HTMLElement;
-      expect(box).toHaveStyle({ minHeight: `${window.innerHeight}px` });
+      expect(box).toHaveStyle({ minHeight: '100vh' });
     });
 
     // The discriminated-union prop type forbids passing `minHeight` alongside
@@ -46,7 +46,7 @@ describe('LoadingIndicator', () => {
     it('accepts a string minHeight', () => {
       const { container } = render(<LoadingIndicator minHeight="50vh" />);
       const box = container.firstChild as HTMLElement;
-      expect(box).toHaveStyle({ minHeight: `${window.innerHeight / 2}px` });
+      expect(box).toHaveStyle({ minHeight: '50vh' });
     });
   });
 

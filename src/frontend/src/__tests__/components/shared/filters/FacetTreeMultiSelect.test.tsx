@@ -213,7 +213,7 @@ describe('FacetTreeMultiSelect', () => {
 
     // The parent says what ticking it will reveal, to a screen reader only, and
     // carries a closed chevron that is a cue, not a control.
-    const parentA = within(listbox).getByRole('option', { name: /^Category A ?, 2 specialties$/ });
+    const parentA = within(listbox).getByRole('option', { name: 'Category A, 2 specialties' });
     const chevron = within(parentA).getByTestId(CHEVRON);
     expect(chevron).toHaveAttribute('aria-hidden', 'true');
     expect(chevron).toHaveStyle({ transform: 'none' });

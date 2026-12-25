@@ -399,7 +399,7 @@ describe('RecentJobsFilters — the subcategory tree', () => {
 
     // The row says what ticking it reveals, and its chevron is a cue, not a button.
     const swe = within(listbox).getByRole('option', {
-      name: /^Software Engineering ?, 2 specialties$/,
+      name: 'Software Engineering, 2 specialties',
     });
     expect(within(swe).getByTestId('facet-tree-chevron')).toBeInTheDocument();
     expect(within(swe).queryByRole('button')).toBeNull();
@@ -489,7 +489,7 @@ describe('RecentJobsFilters — the subcategory tree', () => {
     const listbox = await screen.findByRole('listbox');
     expect(within(listbox).queryByRole('option', { name: 'Product & UI Design' })).toBeNull();
 
-    const design = within(listbox).getByRole('option', { name: /^Design ?, 2 specialties$/ });
+    const design = within(listbox).getByRole('option', { name: 'Design, 2 specialties' });
     expect(within(design).getByTestId('facet-tree-chevron')).toBeInTheDocument();
     await user.click(design);
 
