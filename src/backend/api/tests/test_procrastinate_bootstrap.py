@@ -56,6 +56,11 @@ async def procrastinate_open(db_conn):
         await procrastinate_app.open_async()
         try:
             await ensure_schema_async(procrastinate_app)
+            # Every file on this pytest worker shares one queue. Without this, the
+            # worker below also runs the fetches another file left behind, against
+            # the real job boards, and times out.
+            db_conn.cursor().execute("DELETE FROM procrastinate_jobs")
+            db_conn.commit()
             yield
         finally:
             await procrastinate_app.close_async()
