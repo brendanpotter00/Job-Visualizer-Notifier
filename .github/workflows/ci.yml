@@ -91,10 +91,10 @@ jobs:
   backend:
     name: Backend API (${{ matrix.shard }}/${{ strategy.job-total }})
     strategy:
-      # Let both halves finish so one run reports every failing file.
+      # Let every shard finish so one run reports every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     services:

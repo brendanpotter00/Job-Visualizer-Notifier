@@ -25,7 +25,7 @@ cd src/backend && mypy                                   # Static type check (co
 
 ## Tests run in parallel in CI
 
-CI splits the test files over two jobs, and each job runs its half with **pytest-xdist**
+CI splits the test files over three jobs, and each job runs its share with **pytest-xdist**
 (`pytest -n 4 --dist loadfile`). Two things make that safe, and new tests must not break either:
 
 - **A file never splits across workers** (`loadfile`), so a module-scoped fixture — every
