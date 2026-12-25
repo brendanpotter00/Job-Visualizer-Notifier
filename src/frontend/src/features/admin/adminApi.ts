@@ -1378,8 +1378,9 @@ export const adminApi = createApi({
         },
       }),
       transformResponse: (res: unknown): EnrichmentJobsResponse => {
-        // The only ErrorBoundary is app-root, so a field that renders as a
-        // React child (or through toFixed / new Date) must be checked here.
+        // The only ErrorBoundary around admin pages is app-root, so a field that
+        // renders as a React child (or through toFixed / new Date) must be
+        // checked here.
         const ctx = 'Invalid /api/admin/enrichment/jobs response';
         if (!isRecord(res) || !Array.isArray(res.rows)) {
           throw new Error(ctx);
@@ -1456,7 +1457,8 @@ export const adminApi = createApi({
             throw new Error('Invalid /api/admin/settings response: malformed row');
           }
           // `updatedAt` renders through `new Date(...)`; an object would be an
-          // Invalid-Date crash and the only ErrorBoundary is app-root.
+          // Invalid-Date crash and the only ErrorBoundary around admin pages is
+          // app-root.
           if (
             row.updatedAt !== null &&
             row.updatedAt !== undefined &&
@@ -1586,7 +1588,7 @@ export const adminApi = createApi({
           // ``discoverySteps`` is null for the common case (the company row was
           // hard-deleted) and an array otherwise. Anything else reaches a
           // ``.map()`` in the expansion and crashes the render — and the only
-          // ErrorBoundary is app-root, so that blanks the whole SPA.
+          // ErrorBoundary around admin pages is app-root, so that blanks the whole SPA.
           if (row.discoverySteps != null && !Array.isArray(row.discoverySteps)) {
             throw new Error(
               'Invalid /api/admin/custom-companies/attempts response: discoverySteps must be an array or null'
