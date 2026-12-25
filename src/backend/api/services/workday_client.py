@@ -768,10 +768,11 @@ async def fetch_jobs_with_meta(
     three completeness signals the ``declared_probed`` gate needs:
 
     * ``declared_total`` = Workday's page-1 ``total`` (its own trusted count).
-    * ``cap_hit`` = we stopped on ``WORKDAY_MAX_PAGES`` without reaching ``total``
-      — the exact silent-partial condition behind the Target 11,960-vs-2,000
-      trap. The gate maps ``cap_hit`` → UNVERIFIED (it does NOT raise, so the
-      2,000 rows we *did* get are kept and never mislabeled a transport error).
+    * ``cap_hit`` = the board holds at least as many jobs as we can read, or we
+      stopped on ``WORKDAY_MAX_PAGES`` without reaching ``total`` — the exact
+      silent-partial condition behind the Target 11,960-vs-2,000 trap. The gate
+      maps ``cap_hit`` → UNVERIFIED (it does NOT raise, so the 2,000 rows we
+      *did* get are kept and never mislabeled a transport error).
     * ``page_advance_ok`` = every page's id-set was disjoint from the union so
       far. An Intel-style offset-wrap (page 2 repeats page 1) sets this ``False``.
 
@@ -894,8 +895,11 @@ async def fetch_jobs_with_meta(
             )
         await clients.aclose()
 
-    cap_hit = page_idx >= WORKDAY_MAX_PAGES and (
-        total is None or len(all_postings) < total
+    # Many tenants never declare more than 2,000: on 2026-12-24 Target said 2000
+    # while its own filters added up to 10,183. So a total at the cap means "2,000
+    # or more", and reading all 2,000 does not prove we saw the whole board.
+    cap_hit = total is None or total >= WORKDAY_MAX_PAGES * WORKDAY_PAGE_SIZE or (
+        page_idx >= WORKDAY_MAX_PAGES and len(all_postings) < total
     )
     if cap_hit:
         # ERROR (not WARNING): Railway @level routing — see _configure_logging
@@ -931,11 +935,8 @@ async def fetch_jobs(
 ) -> list[dict]:
     """Fetch all postings from a Workday career site, paginating offset.
 
-    Thin delegator over :func:`fetch_jobs_with_meta` that discards the evidence,
-    so the PUBLIC Workday cron keeps byte-identical behavior — including the
-    "cap hit → ERROR-log and return the partial 2,000" backstop, which lives in
-    ``fetch_jobs_with_meta`` and therefore still fires here. Only the custom path
-    reads ``cap_hit`` and acts on it (UNVERIFIED).
+    Thin delegator over :func:`fetch_jobs_with_meta` that discards the evidence.
+    Do not close jobs from this list: it cannot tell you the read hit the cap.
 
     POSTs to ``{base_url}/wday/cxs/{tenant_slug}/{career_site_slug}/jobs``
     with a body of ``{"appliedFacets": <facets>, "limit": 20, "offset": N,
