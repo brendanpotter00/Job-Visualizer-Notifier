@@ -18,7 +18,7 @@ What is under test here is mostly what the collector must NOT do:
 
 from __future__ import annotations
 
-import time
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -252,36 +252,34 @@ def test_the_total_byte_ceiling_stops_the_collector_dead() -> None:
     assert total[0] <= _WELL_KNOWN_MAX_TOTAL_BYTES
 
 
-def test_running_out_of_time_keeps_what_was_already_read() -> None:
+def test_running_out_of_time_keeps_what_was_already_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """MEASURED LIVE on ``www.atlassian.com`` (2026-08-29): five documents, 17.4 s —
     over the ceiling. A timeout at the coroutine boundary would throw away the
     robots.txt and the sitemaps already in hand; stopping inside the collector returns
     them and simply asks for nothing more. Degrade before you refuse.
     """
-    children = [f"{_ORIGIN}/sitemap-jobs-{i}.xml" for i in range(3)]
-    pages = {
+    seen: list[str] = []
+    fetch = _fetcher({
         f"{_ORIGIN}/robots.txt": _WALMART_ROBOTS,
         f"{_ORIGIN}/sitemap.xml": _urlset(*_walmart_job_locs(9)),
-    }
-    for url in children:
-        pages[url] = _urlset(*_walmart_job_locs(3))
-    seen: list[str] = []
-    slow = _fetcher(pages, seen=seen)
+    }, seen=seen)
+
+    # A fake clock: with real sleeps, a stall on a busy machine used up the budget
+    # before the second request.
+    now = 0.0
+    monkeypatch.setattr(src, "time", SimpleNamespace(monotonic=lambda: now))
 
     def _slow(url: str, max_bytes: int) -> tuple[int, str]:
-        time.sleep(0.2)
-        return slow(url, max_bytes)
+        nonlocal now
+        now += 10
+        return fetch(url, max_bytes)
 
-    # The deadline is checked before each fetch, so the shape is: robots.txt ends
-    # inside the budget (sitemap.xml is still asked for), sitemap.xml ends past it
-    # (nothing after it is). 0.2s fetches against 0.3s leave 100ms of slack on both
-    # sides; it was 50ms against 60ms, and a 10ms scheduling hiccup on a busy CI
-    # runner (four pytest workers sharing it) stopped it after robots.txt.
-    evidence = _collect_well_known_sync(_WALMART, _slow, budget_s=0.3)
-    # It STOPPED ASKING: the last speculative path is never reached, and without the
-    # deadline every one of them is.
-    assert f"{_ORIGIN}/api/jobs" not in seen
-    assert len(seen) < _WELL_KNOWN_MAX_REQUESTS
+    # robots.txt ends inside the budget, so sitemap.xml is still asked for. That one
+    # ends past it, so it STOPS ASKING: no speculative path is reached.
+    evidence = _collect_well_known_sync(_WALMART, _slow, budget_s=15)
+    assert seen == [f"{_ORIGIN}/robots.txt", f"{_ORIGIN}/sitemap.xml"]
     # ...and it kept the documents it had already read rather than losing all of them.
     assert len(evidence.sitemaps) == 1
     assert len(evidence.page_locs) == 9
