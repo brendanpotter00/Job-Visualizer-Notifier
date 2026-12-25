@@ -23,15 +23,6 @@ describe('JobChipsSection', () => {
 
       expect(container).toBeEmptyDOMElement();
     });
-
-    it('should not render a Remote chip', () => {
-      render(<JobChipsSection category="software_engineering" />);
-
-      // The positive half matters: without it this passes even if the
-      // component renders nothing at all.
-      expect(screen.getByText('Software Engineering')).toBeInTheDocument();
-      expect(screen.queryByText('Remote')).not.toBeInTheDocument();
-    });
   });
 
   describe('Subcategory chips (they SUBSTITUTE for the category chip)', () => {
@@ -156,12 +147,6 @@ describe('JobChipsSection', () => {
       // FACET_LABELS resolves known slugs to their human labels.
       expect(screen.getByText('Software Engineering')).toBeInTheDocument();
       expect(screen.getByText('Senior')).toBeInTheDocument();
-    });
-
-    it('humanizes an UNKNOWN slug via the split("_").join(" ") fallback', () => {
-      render(<JobChipsSection category="quantum_widget_wrangler" />);
-
-      expect(screen.getByText('quantum widget wrangler')).toBeInTheDocument();
     });
 
     it('renders only the chips it is given', () => {

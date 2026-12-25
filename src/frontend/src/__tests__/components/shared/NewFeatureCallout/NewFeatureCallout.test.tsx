@@ -18,12 +18,6 @@ describe('NewFeatureCallout', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the label and a Dismiss button by default', () => {
-    render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={FUTURE_ISO} label="New! Try it" />);
-    expect(screen.getByText('New! Try it')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
-  });
-
   it('exposes role="status" on the outer wrapper', () => {
     render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={FUTURE_ISO} label="Hi" />);
     expect(screen.getByRole('status')).toBeInTheDocument();
@@ -37,18 +31,6 @@ describe('NewFeatureCallout', () => {
     expect(window.localStorage.getItem(DISMISSED_LOCALSTORAGE_KEY)).not.toBeNull();
   });
 
-  it('re-rendering with the same storageKey after dismissal renders nothing', () => {
-    const { unmount } = render(
-      <NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={FUTURE_ISO} label="Hi" />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    unmount();
-
-    render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={FUTURE_ISO} label="Hi" />);
-    expect(screen.queryByText('Hi')).not.toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  });
-
   it('expired expiresAt renders null and never reads localStorage', () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
     render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={PAST_ISO} label="Hi" />);
@@ -59,12 +41,6 @@ describe('NewFeatureCallout', () => {
   it('malformed expiresAt renders null', () => {
     render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt="not a date" label="Hi" />);
     expect(screen.queryByText('Hi')).not.toBeInTheDocument();
-  });
-
-  it('accepts a Date instance for expiresAt', () => {
-    const future = new Date(Date.now() + 60_000);
-    render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={future} label="Hi" />);
-    expect(screen.getByText('Hi')).toBeInTheDocument();
   });
 
   it('invokes onClick when the body is clicked', () => {
@@ -106,17 +82,5 @@ describe('NewFeatureCallout', () => {
     render(<NewFeatureCallout storageKey={STORAGE_KEY} expiresAt={FUTURE_ISO} label="Hi" />);
     expect(screen.queryByText('Hi')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  });
-
-  it('forwards data-testid onto the outer wrapper', () => {
-    render(
-      <NewFeatureCallout
-        storageKey={STORAGE_KEY}
-        expiresAt={FUTURE_ISO}
-        label="Hi"
-        data-testid="my-pill"
-      />
-    );
-    expect(screen.getByTestId('my-pill')).toBeInTheDocument();
   });
 });

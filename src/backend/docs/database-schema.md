@@ -10,7 +10,7 @@ exist so Alembic autogenerate can diff model metadata against the live database.
 test keeps `db_models.py` and the migration chain in agreement.
 
 Table names are **bare** (no `_{env}` suffix) across every environment. Test isolation is
-done with per-worker Postgres *schemas* (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`),
+done with throwaway Postgres *schemas* (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`),
 not table renaming.
 
 ## Entity-relationship diagram

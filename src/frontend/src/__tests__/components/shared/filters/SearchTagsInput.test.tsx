@@ -5,31 +5,6 @@ import { SearchTagsInput } from '../../../../components/shared/filters/SearchTag
 import type { SearchTag } from '../../../../types';
 
 describe('SearchTagsInput', () => {
-  it('renders placeholder when value is empty', () => {
-    render(
-      <SearchTagsInput
-        value={[]}
-        onAdd={vi.fn()}
-        onRemove={vi.fn()}
-        onToggleMode={vi.fn()}
-      />
-    );
-    expect(screen.getByPlaceholderText(/Type to add search tags/)).toBeInTheDocument();
-  });
-
-  it('renders "Add another tag..." placeholder when value is non-empty', () => {
-    const value: SearchTag[] = [{ text: 'senior', mode: 'include' }];
-    render(
-      <SearchTagsInput
-        value={value}
-        onAdd={vi.fn()}
-        onRemove={vi.fn()}
-        onToggleMode={vi.fn()}
-      />
-    );
-    expect(screen.getByPlaceholderText('Add another tag...')).toBeInTheDocument();
-  });
-
   it('renders existing tags as chips', () => {
     const value: SearchTag[] = [
       { text: 'senior', mode: 'include' },

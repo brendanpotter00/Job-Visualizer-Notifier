@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import posthog from 'posthog-js';
-import { getConsentStatus, acceptTracking, declineTracking } from '../../lib/posthogConsent';
+import {
+  getConsentStatus,
+  acceptTracking,
+  declineTracking,
+  resetTrackingIdentity,
+} from '../../lib/posthogConsent';
 
 describe('posthogConsent', () => {
   beforeEach(() => {
@@ -51,6 +56,38 @@ describe('posthogConsent', () => {
       declineTracking();
       expect(posthog.set_config).not.toHaveBeenCalled();
       expect(posthog.startSessionRecording).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetTrackingIdentity', () => {
+    // posthog.reset() erases the stored choice, so status reads 'pending' after it.
+    const storeChoice = (choice: string) => {
+      vi.mocked(posthog.get_explicit_consent_status).mockReturnValue(choice as never);
+      vi.mocked(posthog.reset).mockImplementation(() => {
+        vi.mocked(posthog.get_explicit_consent_status).mockReturnValue('pending' as never);
+      });
+    };
+
+    it('stays opted out for a visitor who declined', () => {
+      storeChoice('denied');
+      resetTrackingIdentity();
+      expect(posthog.reset).toHaveBeenCalledTimes(1);
+      expect(posthog.opt_out_capturing).toHaveBeenCalledTimes(1);
+      expect(posthog.opt_in_capturing).not.toHaveBeenCalled();
+    });
+
+    it('stays opted in for a visitor who accepted, without a second opt-in event', () => {
+      storeChoice('granted');
+      resetTrackingIdentity();
+      expect(posthog.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
+      expect(posthog.opt_out_capturing).not.toHaveBeenCalled();
+    });
+
+    it('makes no choice for a visitor who never answered', () => {
+      storeChoice('pending');
+      resetTrackingIdentity();
+      expect(posthog.opt_in_capturing).not.toHaveBeenCalled();
+      expect(posthog.opt_out_capturing).not.toHaveBeenCalled();
     });
   });
 });

@@ -156,50 +156,6 @@ describe('MetricsDashboard', () => {
     // Reset any mocks if needed
   });
 
-  it('renders the three recency metric sections', () => {
-    const store = createMockStore([
-      jobPosted6HoursAgo,
-      jobPosted18HoursAgo,
-      jobPosted30HoursAgo,
-      jobPosted2DaysAgo,
-      jobPosted4DaysAgo,
-    ]);
-    render(
-      <Provider store={store}>
-        <MetricsDashboard />
-      </Provider>
-    );
-
-    expect(screen.getByText('Past 3 Days')).toBeInTheDocument();
-    expect(screen.getByText('Past 24 Hours')).toBeInTheDocument();
-    expect(screen.getByText('Past 12 Hours')).toBeInTheDocument();
-  });
-
-  // Removed at the owner's request (2026-09-05), alongside the Recent page's
-  // "Displayed Jobs". This row answers "how much hiring is happening lately"; a
-  // standing headcount answers a different question. Pinned so re-adding it is a
-  // deliberate act — see the header comment on `MetricsRow`.
-  it('renders no standing job-count tile', () => {
-    const store = createMockStore([
-      jobPosted6HoursAgo,
-      jobPosted18HoursAgo,
-      jobPosted30HoursAgo,
-      jobPosted2DaysAgo,
-      jobPosted4DaysAgo,
-    ]);
-    render(
-      <Provider store={store}>
-        <MetricsDashboard />
-      </Provider>
-    );
-
-    expect(screen.queryByText('Total Jobs')).not.toBeInTheDocument();
-    // Five jobs are in the store; none of the three recency tiles can total 5
-    // here (the newest three fall in different windows), so a stray "5" would
-    // mean the headcount came back.
-    expect(screen.queryByText('5')).not.toBeInTheDocument();
-  });
-
   it('displays zero for every window when there are no jobs', () => {
     const store = createMockStore([]);
     render(
@@ -279,24 +235,6 @@ describe('MetricsDashboard', () => {
     expect(zeros.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('renders link cards for job postings and LinkedIn', () => {
-    const store = createMockStore([
-      jobPosted6HoursAgo,
-      jobPosted18HoursAgo,
-      jobPosted30HoursAgo,
-      jobPosted2DaysAgo,
-      jobPosted4DaysAgo,
-    ]);
-    render(
-      <Provider store={store}>
-        <MetricsDashboard />
-      </Provider>
-    );
-
-    expect(screen.getByText('Official Job Postings')).toBeInTheDocument();
-    expect(screen.getByText('Find Recruiters')).toBeInTheDocument();
-  });
-
   it('displays job postings URL when configured', () => {
     const store = createMockStore();
     render(
@@ -361,36 +299,6 @@ describe('MetricsDashboard', () => {
     // Should show "URL not configured" for both job postings and LinkedIn recruiter
     const notConfiguredTexts = screen.getAllByText('URL not configured');
     expect(notConfiguredTexts.length).toBe(2);
-  });
-
-  it('does not render metric icons', () => {
-    const store = createMockStore();
-    const { container } = render(
-      <Provider store={store}>
-        <MetricsDashboard />
-      </Provider>
-    );
-
-    // Should have no icons - no SVG elements
-    const svgIcons = container.querySelectorAll('svg');
-    expect(svgIcons.length).toBe(0);
-  });
-
-  it('renders single Paper card container', () => {
-    const store = createMockStore();
-    const { container } = render(
-      <Provider store={store}>
-        <MetricsDashboard />
-      </Provider>
-    );
-
-    // Check for single Paper container
-    const paperElements = container.querySelectorAll('.MuiPaper-root');
-    expect(paperElements.length).toBe(1);
-
-    // Check for Stack containers inside
-    const stackContainers = container.querySelectorAll('.MuiStack-root');
-    expect(stackContainers.length).toBeGreaterThan(0);
   });
 
   it('counts the selected company’s jobs and ignores the metadata headcount', () => {

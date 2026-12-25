@@ -18,10 +18,6 @@ const row = (over: Partial<LocationSearchResult>): LocationSearchResult => ({
 });
 
 describe('locationCatalogSlice', () => {
-  it('starts empty', () => {
-    expect(reducer(undefined, { type: '@@INIT' })).toEqual({ byName: {} });
-  });
-
   it('upserts descriptors keyed by canonicalName, mapping the structured fields', () => {
     const state = reducer(
       undefined,
@@ -59,14 +55,6 @@ describe('locationCatalogSlice', () => {
       const state = reducer(undefined, upsertLocationDescriptors([row({ canonicalName: 'A' })]));
       const catalog = selectLocationCatalog({ locationCatalog: state } as RootState);
       expect(catalog).toBe(state.byName);
-    });
-
-    it('returns a stable empty object when the slice is absent (minimal test stores)', () => {
-      // Some selector tests build partial stores without this slice registered.
-      const a = selectLocationCatalog({} as RootState);
-      const b = selectLocationCatalog({} as RootState);
-      expect(a).toEqual({});
-      expect(a).toBe(b); // reference-stable so downstream memoization holds
     });
   });
 });

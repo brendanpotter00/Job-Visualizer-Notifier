@@ -558,6 +558,29 @@ def get_active_job_ids(
     return {row['id'] for row in rows}
 
 
+def get_stored_locations(
+    conn: Connection, source_id: str, job_ids: List[str]
+) -> Dict[str, Dict[str, Any]]:
+    """Location fields of the given jobs that are already stored, by job id.
+
+    Used by the Workday task to keep a multi-place job's location across runs.
+
+    Returns:
+        ``{id: {id, status, location, locations_text}}``, open and closed rows.
+        ``locations_text`` is ``details->>'locations_text'``. Ids with no row
+        are absent.
+    """
+    if not source_id:
+        raise ValueError("get_stored_locations requires a non-empty source_id")
+    cursor = conn.cursor()
+    cursor.execute(
+        f"SELECT id, status, location, details->>'locations_text' AS locations_text "
+        f"FROM {_JOBS_TABLE} WHERE source_id = %s AND id = ANY(%s)",
+        (source_id, job_ids),
+    )
+    return {row['id']: dict(row) for row in cursor.fetchall()}
+
+
 def count_active_jobs(
     conn: Connection, source_id: str, company: str
 ) -> int:

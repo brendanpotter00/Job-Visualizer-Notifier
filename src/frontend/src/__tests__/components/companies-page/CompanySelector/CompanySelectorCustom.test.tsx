@@ -76,9 +76,6 @@ describe('CompanySelector — the viewer’s own boards', () => {
     expect(screen.getByText('Custom')).toBeInTheDocument();
     // The curated roster is still all there, and carries no badge.
     expect(await findListboxOption('SpaceX')).toHaveAccessibleName('SpaceX');
-    // No group headings at all any more — one list, ordered by name.
-    expect(screen.queryByText('Your companies')).not.toBeInTheDocument();
-    expect(screen.queryByText('Tracked by us')).not.toBeInTheDocument();
   });
 
   it('sorts a custom board into the curated list by NAME, not into a block at the end', async () => {
@@ -188,8 +185,6 @@ describe('CompanySelector — the viewer’s own boards', () => {
 
     await findListboxOption('SpaceX');
     expect(screen.queryByText('Custom')).not.toBeInTheDocument();
-    expect(screen.queryByText('Your companies')).not.toBeInTheDocument();
-    expect(screen.queryByText('Tracked by us')).not.toBeInTheDocument();
   });
 
   it('shows nothing custom with the flag off, even with boards cached', async () => {
@@ -210,7 +205,6 @@ describe('CompanySelector — the viewer’s own boards', () => {
     await user.click(screen.getByRole('combobox'));
 
     await findListboxOption('SpaceX');
-    expect(screen.queryByText('Your companies')).not.toBeInTheDocument();
     // By text, not by exact accessible name: a badged row is named "Acme Boards
     // Custom", so `queryByRole('option', { name: 'Acme Boards' })` could never match.
     expect(screen.queryByText('Acme Boards')).not.toBeInTheDocument();

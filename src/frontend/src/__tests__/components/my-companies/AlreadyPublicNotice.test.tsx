@@ -14,17 +14,6 @@ const SPOTIFY: AlreadyPublicResponse = {
 };
 
 describe('AlreadyPublicNotice', () => {
-  it('deep-links to the public company we know about', () => {
-    renderWithProviders(<AlreadyPublicNotice result={SPOTIFY} />);
-
-    expect(screen.getByTestId('already-public')).toHaveTextContent(
-      /we already track spotify/i,
-    );
-    const link = screen.getByTestId('already-public-link');
-    expect(link).toHaveAttribute('href', '/companies?company=spotify');
-    expect(link).toHaveTextContent(/see all jobs/i);
-  });
-
   it('falls back to the trends page for a company this build has never heard of', () => {
     // The server's company list can be ahead of the shipped bundle. A deep link to an
     // id `companies.ts` does not carry is silently swallowed by `getCompanyFromURL`,

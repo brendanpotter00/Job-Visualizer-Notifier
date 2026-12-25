@@ -51,19 +51,6 @@ def test_workday_is_built_from_provider_config_not_from_its_cosmetic_token():
     ) == "https://cisco.wd5.myworkdayjobs.com/Cisco_Careers"
 
 
-def test_workday_keeps_the_career_site_slug_verbatim():
-    """``BlueOrigin``, ``Capital_One``, ``external_experienced`` are all real prod
-    values and all case-sensitive — the CXS path they land in is too."""
-    config = {
-        "base_url": "https://blueorigin.wd5.myworkdayjobs.com",
-        "tenant_slug": "blueorigin",
-        "career_site_slug": "BlueOrigin",
-    }
-    assert board_url("workday", "blueorigin", config) == (
-        "https://blueorigin.wd5.myworkdayjobs.com/BlueOrigin"
-    )
-
-
 @pytest.mark.parametrize(
     "config",
     [

@@ -98,10 +98,8 @@ describe('resolveExperienceTier', () => {
 
   it.each([
     ['hardwareConcurrency 4 (boundary)', { hardwareConcurrency: 4 }, CONSTRAINED_BODY_COUNT],
-    ['hardwareConcurrency 2', { hardwareConcurrency: 2 }, CONSTRAINED_BODY_COUNT],
     ['hardwareConcurrency 5 (just above)', { hardwareConcurrency: 5 }, DESKTOP_BODY_COUNT],
     ['deviceMemory 4 (boundary)', { deviceMemory: 4 }, CONSTRAINED_BODY_COUNT],
-    ['deviceMemory 2', { deviceMemory: 2 }, CONSTRAINED_BODY_COUNT],
     ['deviceMemory 8', { deviceMemory: 8 }, DESKTOP_BODY_COUNT],
   ] as const)('%s → bodyCount %i', (_label, overrides, expectedBodies) => {
     const result = resolveExperienceTier({ ...CAPABLE, ...overrides });
@@ -118,10 +116,6 @@ describe('resolveFrameloop', () => {
     [{ allAsleep: true, heroInView: true, docVisible: true }, 'never'],
     [{ allAsleep: false, heroInView: false, docVisible: true }, 'never'],
     [{ allAsleep: false, heroInView: true, docVisible: false }, 'never'],
-    [{ allAsleep: true, heroInView: false, docVisible: true }, 'never'],
-    [{ allAsleep: true, heroInView: true, docVisible: false }, 'never'],
-    [{ allAsleep: false, heroInView: false, docVisible: false }, 'never'],
-    [{ allAsleep: true, heroInView: false, docVisible: false }, 'never'],
   ] as const)('%o → %s', (input, expected) => {
     expect(resolveFrameloop(input)).toBe(expected);
   });

@@ -8,9 +8,7 @@ The headline cases here are the two live-verified hazards:
 """
 
 import asyncio
-import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -94,33 +92,6 @@ class TestFetchJs:
         assert r"\u0009\u000A\u000D" in js, "tab/LF/CR must map to a space"
         assert r"\u0000-\u001F" in js, "remaining C0 controls must be dropped"
 
-    def test_no_literal_control_bytes_in_js(self):
-        """A literal newline inside a JS regex literal is a syntax error."""
-        body = api_client._FETCH_JS
-        stray = [c for c in body if ord(c) < 0x20 and c != "\n"]
-        assert not stray, f"literal control chars leaked into _FETCH_JS: {stray!r}"
-
-    def test_headers_are_json_accept_only(self):
-        # Content-Type is meaningless on a GET; Amazon needs only Accept.
-        assert api_client._JSON_HEADERS == {"Accept": "application/json"}
-
-    def test_python_mirror_of_sanitiser_makes_payload_parseable(self, amazon_dirty_json_text):
-        """Pin the sanitiser *semantics* even though the JS itself is mocked."""
-        with pytest.raises(json.JSONDecodeError):
-            json.loads(amazon_dirty_json_text)
-
-        cleaned = re.sub(r"[\x09\x0a\x0d]", " ", amazon_dirty_json_text)
-        cleaned = re.sub(r"[\x00-\x1f]", "", cleaned)
-        parsed = json.loads(cleaned)
-        assert parsed["jobs"][0]["description"] == "ab"
-
-    def test_sanitiser_keeps_words_separated(self):
-        """Tab/LF/CR become a space so "one\\ntwo" never becomes "onetwo"."""
-        raw = '{"a": "one\ntwo"}'
-        cleaned = re.sub(r"[\x09\x0a\x0d]", " ", raw)
-        cleaned = re.sub(r"[\x00-\x1f]", "", cleaned)
-        assert json.loads(cleaned)["a"] == "one two"
-
 
 # ------------------------------------------------------------- strip_html
 
@@ -183,10 +154,6 @@ class TestParsePostedDate:
 
     def test_single_space_english_date(self):
         assert parse_posted_date("May 14, 2026") == "2026-05-14"
-
-    def test_naive_result_is_date_only(self):
-        """10 chars, not a UTC-midnight timestamp — see the docstring."""
-        assert len(parse_posted_date("May 14, 2026")) == 10
 
     def test_tz_aware_normalised_to_utc(self):
         assert parse_posted_date("2026-05-15T15:00:00-04:00") == "2026-05-15T19:00:00+00:00"

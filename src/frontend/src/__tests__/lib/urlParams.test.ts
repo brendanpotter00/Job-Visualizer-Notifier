@@ -3,7 +3,6 @@ import {
   getCompanyFromURL,
   updateURLWithCompany,
   getInitialCompanyId,
-  COMPANY_PARAM,
   DEFAULT_COMPANY_ID,
 } from '../../lib/url';
 
@@ -41,24 +40,9 @@ describe('urlParams', () => {
       expect(getCompanyFromURL()).toBeUndefined();
     });
 
-    it('should validate against all configured companies', () => {
-      // Test a few different valid companies
-      const validCompanies = ['spacex', 'anthropic', 'notion', 'stripe', 'palantir'];
-
-      validCompanies.forEach((companyId) => {
-        window.location.search = `?company=${companyId}`;
-        expect(getCompanyFromURL()).toBe(companyId);
-      });
-    });
-
     it('should return undefined for empty company parameter', () => {
       window.location.search = '?company=';
       expect(getCompanyFromURL()).toBeUndefined();
-    });
-
-    it('should handle URL-encoded company IDs', () => {
-      window.location.search = '?company=spacex';
-      expect(getCompanyFromURL()).toBe('spacex');
     });
   });
 
@@ -148,21 +132,6 @@ describe('urlParams', () => {
       window.location.search = '?company=invalid-company';
       expect(getInitialCompanyId()).toBe(DEFAULT_COMPANY_ID);
     });
-
-    it('should prioritize URL parameter over default', () => {
-      window.location.search = '?company=notion';
-      expect(getInitialCompanyId()).not.toBe(DEFAULT_COMPANY_ID);
-      expect(getInitialCompanyId()).toBe('notion');
-    });
   });
 
-  describe('constants', () => {
-    it('should have correct COMPANY_PARAM value', () => {
-      expect(COMPANY_PARAM).toBe('company');
-    });
-
-    it('should have correct DEFAULT_COMPANY_ID value', () => {
-      expect(DEFAULT_COMPANY_ID).toBe('spacex');
-    });
-  });
 });

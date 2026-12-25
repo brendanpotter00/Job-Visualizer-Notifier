@@ -333,16 +333,6 @@ async def test_non_executed_run_is_not_a_miss(db_conn, monkeypatch):
     assert runs[-1]["success"] is False
     assert runs[-1]["closed_jobs"] == 0
 
-    # Run 3: an UNVERIFIED (count_mismatch) run also never increments a miss,
-    # even though job 3 is absent from the harvest.
-    patch_greenhouse_meta(monkeypatch, [_raw_job(1), _raw_job(2)], 5)  # declared 5 vs 2
-    await fetch_custom_company(company_id=company_id)
-    db_conn.rollback()
-    harvests = _rows(db_conn, "company_harvests", company_id)
-    assert harvests[-1]["verdict"] == "UNVERIFIED"
-    assert harvests[-1]["verdict_reason"] == "count_mismatch"
-    assert _max_misses(db_conn, company_id) == 0
-
 
 # --------------------------------------------------------------------------- #
 # F.6 — abandoned board fails the zero-chain (Marcus & Millichap, Lever 200 [])

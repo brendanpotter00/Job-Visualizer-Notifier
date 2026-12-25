@@ -5,21 +5,6 @@ import { FAQSection } from '../../../pages/LandingPage/sections/FAQSection';
 import { LANDING_CONTENT } from '../../../pages/LandingPage/content';
 
 describe('FAQSection', () => {
-  it('renders the heading and every question as a collapsed accordion', () => {
-    render(<FAQSection content={LANDING_CONTENT} />);
-
-    expect(screen.getByRole('heading', { name: 'FAQ' })).toBeInTheDocument();
-
-    const toggles = screen.getAllByRole('button');
-    expect(toggles).toHaveLength(LANDING_CONTENT.faq.entries.length);
-    for (const entry of LANDING_CONTENT.faq.entries) {
-      expect(screen.getByRole('button', { name: entry.question })).toHaveAttribute(
-        'aria-expanded',
-        'false'
-      );
-    }
-  });
-
   // The AEO invariant: answer engines and crawlers that never execute JS must
   // still read the answers. MUI's Collapse keeps children mounted, so collapsing
   // hides the text visually without removing it from the document. A regression

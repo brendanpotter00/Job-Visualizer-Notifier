@@ -8,8 +8,7 @@ from psycopg2.extensions import connection as Connection
 
 from ..dependencies import get_db
 from ..models import (
-    COMPANY_PATTERN,
-    ENABLED_COMPANY_ID_PATTERN,
+    COMPANY_ID_PATTERN,
     FacetOption,
     JobFacetsResponse,
     JobListingResponse,
@@ -59,7 +58,7 @@ NEXT_CURSOR_HEADER = "X-Next-Cursor"
 # requests at 50 IDs/call so this server-side cap is a defense-in-depth
 # bound, not the hot path.
 _MAX_COMPANIES_PER_REQUEST = 150
-_COMPANY_ID_RE = re.compile(ENABLED_COMPANY_ID_PATTERN)
+_COMPANY_ID_RE = re.compile(COMPANY_ID_PATTERN)
 
 
 @router.get(
@@ -89,7 +88,7 @@ _COMPANY_ID_RE = re.compile(ENABLED_COMPANY_ID_PATTERN)
 def list_jobs(
     response: Response,
     conn: Connection = Depends(get_db),
-    company: str | None = Query(default=None, pattern=COMPANY_PATTERN),
+    company: str | None = Query(default=None, pattern=COMPANY_ID_PATTERN),
     companies: str | None = Query(
         default=None,
         description=(

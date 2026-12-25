@@ -1,7 +1,7 @@
 """Integration test: the retire-dead-boards data migration (``7ab151791fcc``)
 applies, fully reverses, and is idempotent.
 
-Same harness as ``test_migration_repoint_ashby.py``: a throwaway database,
+Runs in a throwaway database:
 schema from ``Base.metadata.create_all``, Alembic stamped at the migration's
 ``down_revision``, then the real ``alembic upgrade`` / ``downgrade`` commands.
 """

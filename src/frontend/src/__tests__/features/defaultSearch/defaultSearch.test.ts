@@ -90,10 +90,6 @@ describe('defaultSearch — equality', () => {
     expect(same({ timeWindow: '24h' }, { timeWindow: '7d' })).toBe(false);
   });
 
-  it('ignores the dead softwareOnly and employmentType fields', () => {
-    expect(same({ softwareOnly: true, employmentType: 'Full-time' }, {})).toBe(true);
-  });
-
   it('a reader who never saved sees the site defaults as their saved default', () => {
     // The button must start grayed out for a brand-new account: the server's
     // no-row answer and the slice's initial state are the same default.

@@ -113,7 +113,7 @@ User runs script → Parse CLI args → Select company scraper → Choose mode (
 
 **Output Format:**
 - **JSON Mode:** Scraped jobs written to `scripts/output/google_jobs.json` with metadata. Schema matches TypeScript `Job` interface from main app (id, source, company, title, location, createdAt, url + 15 extended fields). Compatible with Redux store ingestion.
-- **Database Mode:** Jobs stored in the `job_listings` table (first_seen_at, details_scraped); per-job freshness tracking (last_seen_at, consecutive_misses) lives in the `job_freshness` sidecar table since `18fe9c20a8fd`. Scrape metadata in the `scrape_runs` table. Table names are the same across every environment; test isolation is handled via per-worker Postgres schemas (see `src/backend/AGENTS.md` § Schema migrations).
+- **Database Mode:** Jobs stored in the `job_listings` table (first_seen_at, details_scraped); per-job freshness tracking (last_seen_at, consecutive_misses) lives in the `job_freshness` sidecar table since `18fe9c20a8fd`. Scrape metadata in the `scrape_runs` table. Table names are the same across every environment; test isolation is handled via throwaway Postgres schemas (see `src/backend/AGENTS.md` § Schema migrations).
 
 **Key Design Patterns:**
 - Async context manager for browser lifecycle
@@ -236,6 +236,8 @@ The Microsoft scraper uses **Eightfold ATS JSON APIs**:
 - `INCLUDE_TITLE_KEYWORDS` / `EXCLUDE_TITLE_KEYWORDS` - Job title filters
 - `JOBS_PER_PAGE` - 10 (Microsoft's pagination size)
 - `MAX_PAGES` - Maximum pages to scrape (500)
+- `PAGE_MAX_ATTEMPTS` - Tries per page (3). A page that fails them all raises
+  `JobSearchError`; it is never skipped, because a short list closes live jobs
 - Rate limits and timeouts
 
 ## Amazon Scraper Details
@@ -409,7 +411,7 @@ Edit company-specific `config.py`:
 - `EXCLUDE_TITLE_KEYWORDS` - Jobs matching these are filtered out
 - `LOCATION_FILTER` - Location filter (US-only for Google, configurable for Apple)
 
-Every scraper lists `intern` in `INCLUDE_TITLE_KEYWORDS` and matches its INCLUDE list through `shared.utils.title_matches_keyword`. Most keywords match as case-insensitive substrings (e.g. `software`, `ML`, `iOS`), but whole-word keywords like `intern` (see `_WHOLE_WORD_KEYWORD_PATTERNS`) match only as whole words — so `intern` matches "Software Engineering Intern"/"Internship" but not "Internet"/"International"/"Internal". Google, Apple and Microsoft match EXCLUDE through the same helper; Amazon, TikTok and Meta keep their own word-boundary EXCLUDE regex. `intern` admits interns of every discipline (e.g. "Finance Intern") unless the EXCLUDE list drops them; Apple and Meta have no server-side keyword search, so their title filter is the only narrowing.
+Every scraper lists `intern` in `INCLUDE_TITLE_KEYWORDS` and matches its INCLUDE list through `shared.utils.title_matches_keyword`. Most keywords match as case-insensitive substrings (e.g. `software`, `ML`, `iOS`), but whole-word keywords like `intern` (see `_WHOLE_WORD_KEYWORD_PATTERNS`) match only as whole words — so `intern` matches "Software Engineering Intern"/"Internship" but not "Internet"/"International"/"Internal", and `HR` matches "HR Systems" but not "Chrome"/"Threat". Google, Apple and Microsoft match EXCLUDE through the same helper; Amazon, TikTok and Meta keep their own word-boundary EXCLUDE regex. `intern` admits interns of every discipline (e.g. "Finance Intern") unless the EXCLUDE list drops them; Apple and Meta have no server-side keyword search, so their title filter is the only narrowing.
 
 **Adding a New Company Scraper:**
 1. Create new directory: `scripts/<company>_jobs_scraper/`
@@ -438,7 +440,7 @@ Every scraper lists `intern` in `INCLUDE_TITLE_KEYWORDS` and matches its INCLUDE
 7. **Rate Limiting is Conservative**: 2-5s delays prevent rate limiting but slow scraping - adjust `config.py` at your own risk
 8. **Run from Project Root**: Always execute as `python scripts/run_scraper.py` not `cd scripts && python run_scraper.py` - path setup depends on project root
 9. **Database Mode Requires --db-url**: Incremental mode requires database connection - use `--db-url postgresql://user:pass@host/db`
-10. **Tables are env-agnostic**: All environments (local, prod, per-worker test schemas) share bare names — `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`. There is no `--env` flag and no `SCRAPER_ENVIRONMENT`. Test isolation uses per-worker Postgres schemas via `PYTEST_SCHEMA` + `search_path`; see `src/backend/AGENTS.md` § Schema migrations.
+10. **Tables are env-agnostic**: All environments (local, prod, test schemas) share bare names — `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`. There is no `--env` flag and no `SCRAPER_ENVIRONMENT`. Test isolation uses throwaway Postgres schemas via `PYTEST_SCHEMA` + `search_path`; see `src/backend/AGENTS.md` § Schema migrations.
 11. **Incremental Mode Needs Initial Full Scrape**: First run should be without `--incremental` to populate database, subsequent runs use `--incremental`
 12. **Apple Job IDs Include Location**: Apple job IDs have location suffix for uniqueness - this is intentional to distinguish same role in different locations
 13. **Microsoft Uses Eightfold APIs**: Microsoft scraper primarily uses JSON APIs (`/api/pcsx/*`) with HTML fallback - if APIs change, check Eightfold documentation

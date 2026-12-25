@@ -30,7 +30,7 @@ from typing import Any, TypedDict
 import psycopg2
 from psycopg2.extensions import connection as Connection
 
-from ..models import ENABLED_COMPANY_ID_PATTERN
+from ..models import COMPANY_ID_PATTERN
 from .db_rows import scalar
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "company_categories.j
 # Same shape as the search router's ``_COMPANY_CATEGORY_RE``. ``\Z``, never
 # ``$`` (``$`` also matches before a trailing newline).
 _SLUG_RE = re.compile(r"\A[a-z_]{1,40}\Z")
-_COMPANY_ID_RE = re.compile(ENABLED_COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
+_COMPANY_ID_RE = re.compile(COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
 _MAX_COMPANY_ID_LEN = 64  # models.CompanyId
 
 

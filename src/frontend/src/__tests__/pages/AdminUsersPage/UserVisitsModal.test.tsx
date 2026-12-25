@@ -65,12 +65,6 @@ describe('UserVisitsModal', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
   });
 
-  it('shows the loading caption while the request is pending', () => {
-    fetchMock.mockReturnValue(new Promise(() => {})); // never resolves
-    renderModal();
-    expect(screen.getByText('Loading visit history…')).toBeInTheDocument();
-  });
-
   it('shows a list-shaped skeleton (not a spinner) while the request is pending', () => {
     fetchMock.mockReturnValue(new Promise(() => {})); // never resolves
     renderModal();

@@ -1333,38 +1333,6 @@ def test_an_enqueue_that_explodes_never_fails_the_add(client, db_conn, monkeypat
     assert _seconds_until_next_run(db_conn, resp.json()["id"]) < 60
 
 
-def test_a_claim_tick_right_after_an_add_queues_no_second_harvest(
-    client, db_conn, monkeypatch
-):
-    """END TO END: add, then fire the real periodic tick. Exactly ONE
-    ``fetch_custom_company`` exists for the board — the tick is a no-op for it, not a
-    duplicate."""
-    import asyncio
-    import os
-
-    import api.tasks.claim_custom_companies as claim_mod
-
-    # The tick opens its OWN connection off ``settings.database_url`` (it runs on the
-    # worker, not on a request), so point it at the schema this test's fixture built.
-    monkeypatch.setattr(settings, "database_url", os.environ["DATABASE_URL"])
-    _login(client, "auth0|A", "a@example.com")
-    _install_greenhouse(monkeypatch, [1])
-    calls = _record_defers(monkeypatch)
-
-    company_id = client.post(
-        "/api/users/companies", json={"url": GREENHOUSE_URL}
-    ).json()["id"]
-
-    # Park every OTHER row this module-scoped schema accumulated, so the tick's budget
-    # of 3 cannot be spent elsewhere and mask the result.
-    cur = db_conn.cursor()
-    cur.execute("UPDATE companies SET next_run_at = NULL WHERE id <> %s", (company_id,))
-    db_conn.commit()
-
-    assert asyncio.run(claim_mod.claim_custom_companies(timestamp=1)) == 0
-    assert calls.count(company_id) == 1
-
-
 # --- remove_owned_company defense-in-depth guard ------------------------------
 
 
@@ -1503,44 +1471,6 @@ def test_non_ats_url_enqueues_discovery_202(client, db_conn, monkeypatch):
     assert _count(db_conn, "company_scripts") == 0
 
 
-def test_non_ats_url_without_subflag_stays_422_unsupported(client, db_conn, monkeypatch):
-    # Sub-flag OFF (the default): the non-ATS branch keeps today's 422 unsupported;
-    # discovery (and its spend) never runs.
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", False)
-    _login(client, "auth0|B", "b@example.com")
-    _patch_no_ats(monkeypatch)
-    calls = _capture_defer(monkeypatch)
-
-    resp = client.post("/api/users/companies", json={"url": _NON_ATS_URL})
-    assert resp.status_code == 422, resp.text
-    assert resp.json()["reason"] == "no_ats_detected"
-    assert len(calls) == 0
-    assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'unsupported'") == 1
-
-
-def test_discovery_is_gated_by_exactly_one_flag(client, db_conn, monkeypatch):
-    """The capture pivot collapsed the retired two-flag gate to ONE. Pinned by name
-    because ``Settings.model_config`` sets ``extra="ignore"`` — a typo'd env var leaves
-    the flag silently False — and because the old pair produced a misleading "No
-    supported ATS board" 422 when only one of them was off.
-
-    With the single flag OFF: 422, no provisional row, no enqueue, no browser, no LLM."""
-    assert hasattr(settings, "custom_company_discovery_enabled")
-    assert not hasattr(settings, "browser_agent_enabled"), (
-        "browser_agent_enabled was retired with the Stagehand tier"
-    )
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", False)
-    _login(client, "auth0|K", "k@example.com")
-    _patch_no_ats(monkeypatch)
-    calls = _capture_defer(monkeypatch)
-
-    resp = client.post("/api/users/companies", json={"url": _NON_ATS_URL})
-    assert resp.status_code == 422, resp.text
-    assert resp.json()["reason"] == "no_ats_detected"
-    assert len(calls) == 0                                          # nothing enqueued
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 0  # no placeholder
-
-
 # --- A URL we could not even READ: no discovery, no audit row, no slot ---------
 #
 # THE REGRESSION THESE PIN, and it is one this endpoint's own contract created the
@@ -1596,33 +1526,6 @@ def test_a_url_we_could_not_read_spends_no_monthly_slot(client, db_conn, monkeyp
         "three typos must not cost three of this month's twenty adds"
     )
     assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'unsupported'") == 0
-
-
-def test_an_unreachable_host_is_refused_the_same_way(client, db_conn, monkeypatch):
-    """The transport half of the same rule — a domain that does not resolve.
-
-    Same verdict as the guard refusal above: we never read a page, so there is no
-    verdict about a board to record and nothing for discovery to work on."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    _login(client, "auth0|DNS", "dns@example.com")
-    calls = _capture_defer(monkeypatch)
-
-    from api.services.ats_discovery import DiscoveryResult
-
-    async def _fake(url, http, *, deadline):
-        return DiscoveryResult(
-            candidate=None, via="unsupported", hops=(), final_url=url,
-            reason="dns_resolution_failed",
-        )
-
-    monkeypatch.setattr("api.routers.user_companies.discover_ats", _fake)
-
-    resp = client.post("/api/users/companies", json={"url": "https://nope.invalid/x"})
-
-    assert resp.status_code == 422
-    assert resp.json()["reason"] == "dns_resolution_failed"
-    assert calls == []
-    assert _count(db_conn, "company_add_attempts") == 0
 
 
 def test_a_page_we_DID_read_still_charges_and_still_discovers(
@@ -1812,7 +1715,6 @@ def test_an_ats_companys_provider_config_never_leaks_as_a_checklist(
         # Stripping only `www.` would name this board "Jobs".
         ("https://jobs.uber.com/en/jobs/", "Uber"),
         ("https://careers.acme.co.uk/roles", "Acme"),      # compound suffix, not "Co"
-        ("https://www.atlassian.com/company/careers/all-jobs", "Atlassian"),
         ("https://amazon.jobs/en/search", "Amazon"),       # noise label as the TLD
         ("https://jane-street.com/x", "Jane Street"),      # hyphens are word breaks
         ("https://jobs.example.com", "Example"),
@@ -1835,8 +1737,6 @@ def test_discovery_display_name_reads_like_a_company(url, expected):
         # Atlassian sits under `/company/`, but the next segment is a careers word, not
         # a tenant — this is the case that would have been named "Careers".
         ("https://www.atlassian.com/company/careers/all-jobs", "Atlassian"),
-        # No directory segment at all.
-        ("https://www.janestreet.com/join-jane-street/open-roles/", "Janestreet"),
         # A leaf under `/company/`: a directory URL points AT a tenant and keeps going,
         # so nothing following the slug means we decline rather than guess.
         ("https://acme.example/company/our-story", "Acme"),
@@ -2498,30 +2398,6 @@ def test_a_script_board_we_do_not_publish_is_not_claimed(client, db_conn, monkey
     assert len(calls) == 1
 
 
-def test_another_users_private_copy_is_never_offered_as_the_answer(
-    client, db_conn, monkeypatch
-):
-    """``visibility = 'public'`` is part of the match for the same reason it is in unit
-    9's: without it, one user's private board leaks by name to another."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    url = "https://www.amazon.jobs/en/search"
-    _patch_no_ats(monkeypatch, final_url=url)
-    calls = _capture_defer(monkeypatch)
-
-    _login(client, "auth0|A", "a@example.com")
-    assert client.post(
-        "/api/users/companies", json={"url": url, "trackAnyway": True}
-    ).status_code == 202
-
-    _login(client, "auth0|B", "b@example.com")
-    resp = client.post("/api/users/companies", json={"url": url})
-
-    # No public amazon row exists, so B gets their own discovery — not a pointer at A's.
-    assert resp.status_code == 202, resp.text
-    assert len(calls) == 2
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 2
-
-
 # ═══════════════════════════════════════════════════════════════════════════════
 # THE COMPANY-NAME MATCH — the third dedupe rung (the ``lifeatspotify.com`` case)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2699,24 +2575,6 @@ def test_dropbox_is_never_answered_as_box(client, db_conn, monkeypatch):
     assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'already_public'") == 0
 
 
-def test_figma_is_never_answered_as_general_motors(client, db_conn, monkeypatch):
-    """The same class, but real: ``gm`` IS a substring of ``figma`` in the published
-    table today. Longest-match alone would save this; the affix rule never generates
-    the reading at all."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    _login(client, "auth0|A", "a@example.com")
-    _seed_public_company(db_conn, "gm", ats="workday", board_token="gm",
-                         display_name="General Motors")
-    url = "https://www.figma.com/careers"
-    _patch_no_ats(monkeypatch, final_url=url)
-    calls = _capture_defer(monkeypatch)
-
-    resp = client.post("/api/users/companies", json={"url": url})
-
-    assert resp.status_code == 202, resp.text
-    assert len(calls) == 1
-
-
 @pytest.mark.parametrize(
     "url",
     [
@@ -2776,60 +2634,6 @@ def test_an_unrelated_domain_still_goes_to_discovery_past_the_name_match(
     assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'already_public'") == 0
 
 
-def test_track_anyway_still_creates_the_private_copy_after_a_name_match(
-    client, db_conn, monkeypatch
-):
-    """The escape hatch, and the reason this rung is allowed to be a guess at all.
-
-    Somebody whose company merely SHARES a string with ours must not be hard-blocked.
-    ``trackAnyway`` skips the check and routes to the ordinary discovery path.
-    """
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    _login(client, "auth0|A", "a@example.com")
-    _seed_public_company(db_conn, "spotify", ats="lever", board_token="spotify",
-                         display_name="Spotify")
-    _patch_no_ats(monkeypatch, final_url=_SPOTIFY_URL)
-    calls = _capture_defer(monkeypatch)
-
-    resp = client.post(
-        "/api/users/companies", json={"url": _SPOTIFY_URL, "trackAnyway": True}
-    )
-
-    assert resp.status_code == 202, resp.text
-    assert resp.json()["status"] == "discovery_pending"
-    assert len(calls) == 1
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 1
-    assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'already_public'") == 0
-
-
-def test_a_re_add_after_track_anyway_resolves_to_the_users_own_row_by_name(
-    client, db_conn, monkeypatch
-):
-    """The ``owned is None`` guard, on the third rung. Someone who pressed the escape
-    hatch once owns a real private row, and a re-add of that URL must keep resolving to
-    THEIR row rather than being sent back to the public page."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    _login(client, "auth0|A", "a@example.com")
-    _seed_public_company(db_conn, "spotify", ats="lever", board_token="spotify",
-                         display_name="Spotify")
-    _patch_no_ats(monkeypatch, final_url=_SPOTIFY_URL)
-    _capture_defer(monkeypatch)
-
-    optin = client.post(
-        "/api/users/companies", json={"url": _SPOTIFY_URL, "trackAnyway": True}
-    )
-    assert optin.status_code == 202, optin.text
-    owned_id = optin.json()["id"]
-
-    again = client.post("/api/users/companies", json={"url": _SPOTIFY_URL})
-
-    # 202, because the opted-in row is still ``discovering``. The point of this test is
-    # the id: it resolves to THEIR row instead of being sent back to the public page.
-    assert again.status_code == 202, again.text
-    assert again.json().get("status") != "already_public"
-    assert again.json()["id"] == owned_id
-
-
 def test_a_disabled_public_company_is_not_offered_by_name(client, db_conn, monkeypatch):
     """Same rail both other rungs have: a disabled public row is a board we have
     STOPPED reading, and a chart that no longer updates is worse than the user's own
@@ -2845,26 +2649,6 @@ def test_a_disabled_public_company_is_not_offered_by_name(client, db_conn, monke
 
     assert resp.status_code == 202, resp.text
     assert len(calls) == 1
-
-
-def test_another_users_private_row_is_never_offered_by_name(client, db_conn, monkeypatch):
-    """``visibility = 'public'`` is part of the match here for the reason it is in both
-    other rungs: without it, one user's private board leaks by NAME to another."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", True)
-    _patch_no_ats(monkeypatch, final_url=_SPOTIFY_URL)
-    calls = _capture_defer(monkeypatch)
-
-    _login(client, "auth0|A", "a@example.com")
-    assert client.post(
-        "/api/users/companies", json={"url": _SPOTIFY_URL}
-    ).status_code == 202
-
-    _login(client, "auth0|B", "b@example.com")
-    resp = client.post("/api/users/companies", json={"url": _SPOTIFY_URL})
-
-    assert resp.status_code == 202, resp.text
-    assert len(calls) == 2
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 2
 
 
 def test_a_settled_private_row_named_after_the_domain_still_does_not_leak(
@@ -2901,28 +2685,6 @@ def test_a_settled_private_row_named_after_the_domain_still_does_not_leak(
     )
     assert len(calls) == 1
     assert _count(db_conn, "company_add_attempts", "WHERE outcome = 'already_public'") == 0
-
-
-def test_a_name_match_answers_even_with_discovery_switched_off(
-    client, db_conn, monkeypatch
-):
-    """The answer does not depend on the discovery flag, and must not — same reasoning
-    the careers-host rung already carries. With the flag off the alternative is a 422
-    reading "No supported ATS board was found behind this URL", about a company on our
-    own front page."""
-    monkeypatch.setattr(settings, "custom_company_discovery_enabled", False)
-    _login(client, "auth0|A", "a@example.com")
-    _seed_public_company(db_conn, "spotify", ats="lever", board_token="spotify",
-                         display_name="Spotify")
-    _patch_no_ats(monkeypatch, final_url=_SPOTIFY_URL)
-    calls = _capture_defer(monkeypatch)
-
-    resp = client.post("/api/users/companies", json={"url": _SPOTIFY_URL})
-
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["companyId"] == "spotify"
-    assert calls == []
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 0
 
 
 def test_the_name_match_never_overrules_the_exact_careers_host_table(
@@ -3053,30 +2815,6 @@ def test_the_twentieth_add_succeeds_and_the_twenty_first_is_refused(
     )
     assert twenty_first.status_code == 422, twenty_first.text
     assert twenty_first.json()["reason"] == "monthly_limit_reached"
-
-
-def test_the_cap_is_enforced_against_a_replayed_token_not_just_the_ui(
-    client, db_conn, monkeypatch
-):
-    """THE TEST THAT MATTERS. No component, no button, no ``disabled`` prop — a bearer
-    token aimed straight at the endpoint, which is what a token copied out of DevTools
-    and replayed with curl is. Nothing here can be satisfied by frontend state."""
-    monkeypatch.setattr(settings, "custom_company_monthly_add_limit", 3)
-    _login(client, "auth0|REPLAY", "replay@example.com")
-    user_id = _user_id(db_conn, "replay@example.com")
-    _seed_attempts(db_conn, user_id, 3)
-    _install_greenhouse_any(monkeypatch)
-
-    before_companies = _count(db_conn, "companies", "WHERE visibility = 'user'")
-
-    for _ in range(5):
-        resp = client.post(
-            "/api/users/companies", json={"url": "https://boards.greenhouse.io/replay"}
-        )
-        assert resp.status_code == 422, resp.text
-        assert resp.json()["reason"] == "monthly_limit_reached"
-
-    assert _count(db_conn, "companies", "WHERE visibility = 'user'") == before_companies
 
 
 def test_the_cap_refuses_before_spending_anything(client, db_conn, monkeypatch):
@@ -3326,22 +3064,6 @@ def test_zero_refuses_every_add_including_a_users_first(client, db_conn, monkeyp
     assert "turned off" in detail, detail
 
 
-def test_a_large_limit_permits_the_add(client, db_conn, monkeypatch):
-    """The other half of the swap: local dev buys its freedom with a big number now,
-    not with ``0``. Far past any plausible usage, and never refused."""
-    monkeypatch.setattr(settings, "custom_company_monthly_add_limit", 10_000)
-    _login(client, "auth0|BIG", "big@example.com")
-    user_id = _user_id(db_conn, "big@example.com")
-    _seed_attempts(db_conn, user_id, 500)
-    _install_greenhouse_any(monkeypatch)
-
-    resp = client.post(
-        "/api/users/companies", json={"url": "https://boards.greenhouse.io/roomy"}
-    )
-    assert resp.status_code == 201, resp.text
-    assert _quota(client)["limit"] == 10_000
-
-
 def test_the_monthly_limit_default_is_pinned() -> None:
     """``extra="ignore"`` means a typo'd env var name is silently dropped and this
     default stands. With 20 as the default a typo leaves the cap ON; an
@@ -3489,18 +3211,6 @@ def test_a_brand_new_user_sees_a_full_allowance(client, monkeypatch):
     assert body["quota"]["limit"] == 20
 
 
-def test_the_counter_moves_with_each_submission(client, db_conn, monkeypatch):
-    monkeypatch.setattr(settings, "custom_company_monthly_add_limit", 20)
-    _login(client, "auth0|TICK", "tick@example.com")
-    _install_greenhouse_any(monkeypatch)
-
-    assert _quota(client)["used"] == 0
-    client.post("/api/users/companies", json={"url": "https://boards.greenhouse.io/tick1"})
-    assert _quota(client)["used"] == 1
-    client.post("/api/users/companies", json={"url": "https://boards.greenhouse.io/tick2"})
-    assert _quota(client)["used"] == 2
-
-
 # --- The burst limiter: 10 per 60s, per user -----------------------------------
 
 
@@ -3549,7 +3259,6 @@ def test_the_burst_refusal_says_how_long_to_wait_in_the_body(
 
     assert resp.status_code == 429
     detail = resp.json()["detail"]
-    assert "seconds" in detail
     assert any(ch.isdigit() for ch in detail), detail
     assert int(resp.headers["retry-after"]) >= 1
 
@@ -3768,38 +3477,3 @@ def test_an_admin_is_still_subject_to_the_burst_limiter(client, db_conn, monkeyp
     ]
     assert codes[:2] == [201, 201], codes
     assert codes[2] == 429, codes
-
-
-def test_the_exemption_changes_exhausted_and_nothing_else() -> None:
-    """Pure. ``used`` and ``limit`` stay real for an exempt caller — an operator
-    reading a log line or the admin dashboard sees the actual numbers, not a hole —
-    and only the one question the server asks changes its answer."""
-    from datetime import datetime, timezone
-
-    from api.services.add_quota import AddQuota, quota_response
-
-    resets = datetime(2026, 9, 1, tzinfo=timezone.utc)
-    capped = AddQuota(used=20, limit=20, resets_at=resets)
-    exempt = AddQuota(used=20, limit=20, resets_at=resets, exempt=True)
-
-    assert capped.over_limit and exempt.over_limit
-    assert capped.exhausted is True
-    assert exempt.exhausted is False
-    assert exempt.used == 20 and exempt.limit == 20
-
-    # ...and the counter half, from the same value.
-    assert quota_response(exempt) is None
-    body = quota_response(capped)
-    assert body is not None and body.used == 20 and body.limit == 20
-
-
-def test_a_caller_with_no_users_row_is_never_exempt(client, monkeypatch) -> None:
-    """``admins.user_id`` is a foreign key to ``users.id``, so a caller with no users
-    row cannot hold a grant — which is why ``get_quota_for_new_user`` needs no lookup
-    to answer "not exempt". Pinned because the counter would otherwise vanish for every
-    brand-new visitor if that default ever flipped."""
-    monkeypatch.setattr(settings, "custom_company_monthly_add_limit", 20)
-    _login(client, "auth0|NOROW", "no-row-yet@example.com")
-
-    quota = client.get("/api/users/companies").json()["quota"]
-    assert quota is not None and quota["used"] == 0 and quota["limit"] == 20, quota

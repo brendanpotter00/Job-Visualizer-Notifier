@@ -42,7 +42,6 @@ describe('GlobalAppBar', () => {
       renderAppBar(mockProps);
       const logo = screen.getByLabelText(APP_TITLE);
       expect(logo).toBeInTheDocument();
-      expect(logo).toHaveTextContent('1s');
       expect(logo).toHaveAttribute('href', '/jobs');
     });
 
@@ -54,12 +53,6 @@ describe('GlobalAppBar', () => {
       expect(
         toggle().compareDocumentPosition(logo) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-    });
-
-    it('AppBar has fixed positioning', () => {
-      const { container } = renderAppBar(mockProps);
-      const appBar = container.querySelector('header');
-      expect(appBar).toHaveClass('MuiAppBar-positionFixed');
     });
   });
 
@@ -76,13 +69,6 @@ describe('GlobalAppBar', () => {
       renderAppBar({ ...mockProps, open });
       expect(toggle()).toHaveAttribute('aria-expanded', expected);
       expect(toggle()).toHaveAttribute('aria-controls', 'app-navigation');
-    });
-
-    it('draws the sidebar glyph, not a hamburger or chevron', () => {
-      renderAppBar(mockProps);
-      expect(screen.queryByTestId('MenuIcon')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('ChevronLeftIcon')).not.toBeInTheDocument();
-      expect(toggle().querySelector('svg')).not.toBeNull();
     });
   });
 

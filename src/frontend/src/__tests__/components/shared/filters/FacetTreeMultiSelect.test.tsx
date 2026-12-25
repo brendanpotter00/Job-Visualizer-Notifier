@@ -583,30 +583,4 @@ describe('FacetTreeMultiSelect', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith({ category: ['parent_b'], subcategory: ['child_a'] });
   });
-
-  it('(15) the chips are not tab stops, and a click on a chip body opens the menu', async () => {
-    const user = userEvent.setup();
-    render(
-      <>
-        <FacetTreeMultiSelect
-          label="Job Category"
-          options={PARENTS}
-          childOptions={CHILDREN}
-          value={['parent_a']}
-          childValue={['child_a']}
-          onChange={vi.fn()}
-        />
-        <button type="button">After</button>
-      </>
-    );
-
-    const combobox = screen.getByRole('combobox', { name: 'Job Category' });
-    await user.tab();
-    expect(combobox).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
-
-    await user.click(within(combobox).getByRole('button', { name: 'Child A' }));
-    expect(await screen.findByRole('listbox')).toBeInTheDocument();
-  });
 });

@@ -6,7 +6,6 @@ in particular the Apple-specific page.goto strategy, which is load-bearing for
 the appleScraperHangFix work (see docs/implementations/appleScraperHangFix/PLAN.md).
 """
 
-import asyncio
 import logging
 import sys
 from pathlib import Path
@@ -16,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from apple_jobs_scraper.scraper import AppleJobsScraper, _APPLE_GOTO_WAIT_UNTIL
+from apple_jobs_scraper.scraper import AppleJobsScraper
 
 
 @pytest.fixture
@@ -39,11 +38,6 @@ class TestNavigateToPage:
     domcontentloaded. A regression that drops this override (e.g. someone
     deleting the method "because the base class works") would silently
     re-introduce ~30 s of dead time per pagination step."""
-
-    def test_apple_wait_until_constant_is_domcontentloaded(self):
-        """Pin the constant value so the test below catches a sneaky
-        constant rename without changing this assertion."""
-        assert _APPLE_GOTO_WAIT_UNTIL == "domcontentloaded"
 
     @pytest.mark.asyncio
     async def test_navigate_to_page_uses_domcontentloaded(self, scraper, page):

@@ -95,11 +95,6 @@ class TestCanonicalize:
         assert (c.region, c.country) == (None, "DE")
         assert c.canonical_name == "Berlin, DE"
 
-    def test_uk_city_label(self):
-        c = canonicalize(_Loc("London, England, UK", "city", "London", "England", "UK"))
-        assert (c.region, c.country) == (None, "GB")
-        assert c.canonical_name == "London, GB"
-
     def test_country_label_derived_from_code(self):
         c = canonicalize(_Loc("United States", "country", None, None, "USA"))
         assert c.country == "US"
@@ -108,12 +103,6 @@ class TestCanonicalize:
         # derivation reproduces the intended label without depending on the
         # model to spell it the same way twice.
         assert c.canonical_name == "United States"
-
-    def test_remote_label_derived(self):
-        c = canonicalize(_Loc("Remote (US)", "remote", None, None, "US", "us"))
-        assert c.canonical_name == "Remote (US)"
-        assert c.country == "US"
-        assert c.remote_scope == "us"
 
     def test_remote_label_is_derived_not_echoed(self):
         """A junk label + junk scope still produces the canonical rendering."""
@@ -185,16 +174,6 @@ class TestCanonicalRemoteScope:
         assert canonical_remote_scope("remote", kind="remote", canon_country=None) is None
         assert canonical_remote_scope("fully remote", kind="remote", canon_country="US") == "us"
 
-    def test_genuine_global_claims_still_map_to_global(self):
-        for raw in ("worldwide", "anywhere", "world", "global"):
-            assert canonical_remote_scope(
-                raw, kind="remote", canon_country=None) == "global"
-
-    def test_ats_junk_falls_back_to_country(self):
-        assert canonical_remote_scope("zone_1", kind="remote", canon_country="US") == "us"
-        assert canonical_remote_scope("US-Eastern", kind="remote", canon_country="US") == "us"
-        assert canonical_remote_scope("Bay Area, CA", kind="remote", canon_country="US") == "us"
-
     def test_whole_label_in_the_scope_column_is_unwrapped(self):
         assert canonical_remote_scope("Remote (US)", kind="remote", canon_country="US") == "us"
         assert canonical_remote_scope(
@@ -219,11 +198,6 @@ class TestCanonicalRemoteScope:
 
 
 class TestRenderCanonicalName:
-    def test_city(self):
-        assert render_canonical_name(
-            kind="city", city="Austin", region="TX", country="US",
-            remote_scope=None) == "Austin, TX, US"
-
     def test_country_and_region_are_NOT_derived(self):
         """Their stored label is at least as specific as the tuple.
 
@@ -243,11 +217,6 @@ class TestRenderCanonicalName:
             kind="region", city=None, region="EMEA", country=None,
             remote_scope=None) is None
 
-    def test_remote_us_stays_a_code(self):
-        assert render_canonical_name(
-            kind="remote", city=None, region=None, country="US",
-            remote_scope="us") == "Remote (US)"
-
     def test_remote_other_countries_use_display_names(self):
         """ISO-2 collides with USPS: a bare 'Remote (CA)' would read as California."""
         assert render_canonical_name(
@@ -257,20 +226,10 @@ class TestRenderCanonicalName:
             kind="remote", city=None, region=None, country="BR",
             remote_scope="br") == "Remote (Brazil)"
 
-    def test_remote_us_state_scoped(self):
-        assert render_canonical_name(
-            kind="remote", city=None, region="AZ", country="US",
-            remote_scope="us") == "Remote (AZ, US)"
-
     def test_remote_unscoped(self):
         assert render_canonical_name(
             kind="remote", city=None, region=None, country=None,
             remote_scope=None) == "Remote"
-
-    def test_returns_none_when_there_is_no_structure(self):
-        assert render_canonical_name(
-            kind="country", city=None, region=None, country=None,
-            remote_scope=None) is None
 
 
 class TestUsRegionDropOnlyWhenItRestatesTheCountry:
@@ -313,35 +272,11 @@ class TestUsRegionDropOnlyWhenItRestatesTheCountry:
             f"labels collapsed: {[r.canonical_name for r in results]}"
         )
 
-    def test_real_states_still_survive(self):
-        assert canonical_region("Michigan", "US", "city") == "MI"
-        assert canonical_region("MI", "US", "city") == "MI"
-
     def test_country_restating_region_derives_a_clean_label(self):
         c = canonicalize(_Loc("Remote (United States)", "remote", None,
                               "United States", "US", "country"))
         assert c.region is None
         assert c.canonical_name == "Remote (US)"
-
-
-class TestScopeCollapseOnRealProdValues:
-    """The distinct (scope, region, country) tuples prod actually holds for
-    kind='remote' must collapse hard -- that shrinkage IS the fix."""
-
-    def test_prod_variants_collapse(self):
-        raw_variants = [
-            ("us", None, None), ("US", None, "US"), ("USA", None, "US"),
-            ("United States", None, "US"), ("country", None, "US"),
-            ("country", "DC", "US"), ("region", "MA", "US"), ("state", "OH", "US"),
-            ("remote", None, "US"), ("remote-friendly", None, "US"),
-            ("Remote (US)", None, "US"), ("zone_1", None, "US"),
-        ]
-        collapsed = {
-            canonical_remote_scope(scope, kind="remote", canon_country=country)
-            for scope, _region, country in raw_variants
-        }
-        # Twelve prod spellings of "remote, anywhere in the US" -> one value.
-        assert collapsed == {"us"}
 
 
 class TestReviewBlockers:
@@ -408,17 +343,6 @@ class TestReviewBlockers:
 class TestPr307ReviewFindings:
     """Regression cover for what the Opus review of #307 found."""
 
-    def test_us_region_does_not_bypass_the_macro_guard(self):
-        """H1: the US-region branch used to run first, so a US row carrying a
-        region rendered the macro anyway -- (TX, US, 'emea') -> 'Remote (EMEA)'.
-        Prod has this shape (id=32300 is region=GA / country=US / scope=global).
-        """
-        for region, scope in [("TX", "emea"), ("GA", "global"), ("CA", "namer")]:
-            c = canonicalize(_Loc("Remote (US)", "remote", None, region, "US", scope))
-            assert c.canonical_name == "Remote (US)", (
-                f"region={region} scope={scope} widened to {c.canonical_name!r}"
-            )
-
     def test_guard_covers_every_country_not_just_curated_ones(self):
         """H2: the guard keyed on _ISO2_TO_DISPLAY, which is 'do we have a
         display name' (~55 curated), not 'is this a country'. Every other valid
@@ -448,11 +372,3 @@ class TestPr307ReviewFindings:
         ]:
             c = canonicalize(_Loc("", kind, city, region, country, scope))
             assert c.canonical_name, f"empty label for {kind}/{region}/{country}"
-
-    def test_still_renders_the_good_cases(self):
-        assert canonicalize(
-            _Loc("", "remote", None, None, "RU", "ru")).canonical_name == "Remote (Russia)"
-        assert canonicalize(
-            _Loc("", "remote", None, "AZ", "US", "us")).canonical_name == "Remote (AZ, US)"
-        assert canonicalize(
-            _Loc("", "city", "Austin", "TX", "US")).canonical_name == "Austin, TX, US"

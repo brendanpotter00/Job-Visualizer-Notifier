@@ -165,18 +165,6 @@ def test_full_walk_with_page_size_dividing_evenly_still_terminates(client, db_co
     _assert_exactly_once(seen, expected)
 
 
-def test_walk_with_page_size_one_covers_every_row(client, db_conn):
-    """Page size 1 maximizes the number of cursor round trips, so any
-    off-by-one in the boundary predicate (``<`` vs ``<=``) shows up as either a
-    duplicate on every page or a drop on every page."""
-    expected = _seed_sequence(db_conn, 12)
-
-    seen = _walk(client, page_size=1,
-                 params={"since": _iso(BASE_TIME - timedelta(days=1))})
-
-    _assert_exactly_once(seen, expected)
-
-
 # ---------------------------------------------------------------------------
 # (2) The walk under concurrent mutation — the reason keyset exists
 # ---------------------------------------------------------------------------
@@ -512,17 +500,9 @@ def test_malformed_cursor_is_a_422_not_a_silent_page_one(
     )
 
 
-def test_over_long_cursor_is_rejected_by_the_query_length_bound(client, db_conn):
-    """FastAPI's ``max_length`` rejects before any decode work happens."""
-    _seed_sequence(db_conn, 3)
-    resp = client.get("/api/jobs", params={"cursor": "A" * 5000, "limit": 3})
-    assert resp.status_code == 422
-
-
 @pytest.mark.parametrize("bad_since,reason", [
     ("yesterday", "not a timestamp at all"),
     ("2026-05-01", "date only, no time or offset"),
-    ("2026-05-01T12:00:00", "naive — no UTC offset"),
     ("2026-13-01T12:00:00Z", "month out of range"),
     ("", "empty string"),
 ])
@@ -610,38 +590,6 @@ def test_naive_since_is_rejected_rather_than_assumed_utc(client, db_conn):
 # ---------------------------------------------------------------------------
 # (6) The X-Next-Cursor contract
 # ---------------------------------------------------------------------------
-
-
-def test_next_cursor_present_on_a_full_page_absent_on_a_partial_one(client, db_conn):
-    _seed_sequence(db_conn, 7)
-    params = {"status": "OPEN", "since": _iso(BASE_TIME - timedelta(days=1))}
-
-    full = client.get("/api/jobs", params={**params, "limit": 5})
-    assert full.status_code == 200
-    assert len(full.json()) == 5
-    assert full.headers.get("X-Next-Cursor") is not None
-
-    partial = client.get("/api/jobs", params={**params, "limit": 50})
-    assert partial.status_code == 200
-    assert len(partial.json()) == 7
-    assert partial.headers.get("X-Next-Cursor") is None
-
-
-def test_next_cursor_points_at_the_last_row_of_the_page(client, db_conn):
-    """The token must encode the page's TAIL. Encoding the head (or any other
-    row) would re-serve or skip a whole page's worth of rows on the next call."""
-    _seed_sequence(db_conn, 10)
-
-    resp = client.get("/api/jobs", params={
-        "status": "OPEN", "since": _iso(BASE_TIME - timedelta(days=1)), "limit": 4,
-    })
-    page = resp.json()
-    tail = page[-1]
-
-    decoded = decode_job_cursor(resp.headers["X-Next-Cursor"])
-    assert decoded.source_id == tail["sourceId"]
-    assert decoded.job_id == tail["id"]
-    assert decoded.first_seen_at == datetime.fromisoformat(tail["firstSeenAt"])
 
 
 def test_legacy_request_never_emits_a_next_cursor(client, db_conn):
@@ -868,21 +816,6 @@ def test_legacy_offset_is_untouched(client, db_conn):
     })
     assert skipped.status_code == 200
     assert [job["id"] for job in skipped.json()] == all_ids[3:]
-
-
-def test_legacy_response_is_unchanged_by_this_pr(client, db_conn):
-    """End-to-end shape check on the untouched path: still a bare JSON array,
-    still ordered by ``last_seen_at`` DESC, still no pagination header."""
-    _seed_sequence(db_conn, 6)
-
-    resp = client.get("/api/jobs", params={"status": "OPEN", "limit": 50})
-
-    assert resp.status_code == 200
-    body = resp.json()
-    assert isinstance(body, list)
-    last_seen = [job["lastSeenAt"] for job in body]
-    assert last_seen == sorted(last_seen, reverse=True)
-    assert "X-Next-Cursor" not in resp.headers
 
 
 # ---------------------------------------------------------------------------

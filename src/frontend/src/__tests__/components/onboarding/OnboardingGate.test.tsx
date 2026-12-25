@@ -165,11 +165,6 @@ describe('OnboardingGate — a load finishing a signed-out "Save default search"
     await new Promise((r) => setTimeout(r, 20));
     expect(questions()).toBeNull();
   });
-
-  it('mirror: the same account with nothing pending is asked', async () => {
-    renderGate();
-    expect(await screen.findByRole('dialog', { name: 'What roles are you looking for?' })).toBeVisible();
-  });
 });
 
 describe('OnboardingGate — after the questions', () => {

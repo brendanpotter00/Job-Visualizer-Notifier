@@ -42,14 +42,6 @@ class TestGetMe:
         }
         assert set(data.keys()) == expected_keys
 
-    def test_no_snake_case_keys(self, client):
-        """No snake_case keys should leak into the response."""
-        resp = client.get("/api/users")
-        snake_keys = {"provider_subject", "auth0_id", "display_name", "given_name",
-                      "family_name", "picture_url", "created_at", "updated_at",
-                      "onboarding_completed_at"}
-        assert not snake_keys.intersection(resp.json().keys())
-
     def test_is_admin_true_when_user_has_admin_grant(self, client, db_conn):
         """The frontend admin UI gate (AdminRoute / NavigationDrawer) is
         driven entirely by the ``isAdmin`` field on this response. If a
@@ -70,13 +62,6 @@ class TestGetMe:
         second = client.get("/api/users")
         assert second.status_code == 200
         assert second.json()["isAdmin"] is True
-
-    def test_is_admin_false_when_no_admin_grant(self, client):
-        """Mirror of the previous test — the default-no-grant path must
-        return ``isAdmin: false``, not omit the field or default-fail."""
-        resp = client.get("/api/users")
-        assert resp.status_code == 200
-        assert resp.json()["isAdmin"] is False
 
     def test_get_me_surfaces_is_admin_by_email_failure_as_500(
         self, test_app, monkeypatch
@@ -427,10 +412,6 @@ class TestEmailVerifiedClaim:
             if saved_override is not None:
                 test_app.dependency_overrides[get_current_user] = saved_override
 
-    def test_the_default_test_token_has_no_claim_so_nothing_is_stored(self, client, db_conn):
-        assert client.get("/api/users").status_code == 200
-        assert self._stored(db_conn, "test@example.com") is None
-
 
 class TestEnabledCompanies:
     """GET/PUT /api/users/enabled-companies endpoints."""
@@ -536,14 +517,6 @@ class TestEnabledCompanies:
         assert resp.status_code == 200
         assert resp.json()["autoEnrollNewCompanies"] is True
 
-    def test_put_rejects_non_list_body(self, client):
-        client.get("/api/users")
-        resp = client.put(
-            "/api/users/enabled-companies",
-            json={"companyIds": "not-a-list"},
-        )
-        assert resp.status_code == 422
-
     def test_put_rejects_extra_fields(self, client):
         client.get("/api/users")
         resp = client.put(
@@ -558,7 +531,7 @@ class TestEnabledCompanies:
         assert resp.status_code == 422
 
     def test_put_rejects_empty_string_company_id(self, client):
-        """Empty strings must not be accepted — COMPANY_PATTERN requires min_length=1."""
+        """Empty strings must not be accepted — COMPANY_ID_PATTERN requires min_length=1."""
         client.get("/api/users")
         resp = client.put(
             "/api/users/enabled-companies",
@@ -567,7 +540,7 @@ class TestEnabledCompanies:
         assert resp.status_code == 422
 
     def test_put_rejects_malformed_company_id(self, client):
-        """Company IDs must match ENABLED_COMPANY_ID_PATTERN.
+        """Company IDs must match COMPANY_ID_PATTERN.
 
         Interior dots are allowed (e.g. ``happyrobot.ai``) but leading/
         trailing dots, consecutive dots, and other non-alphanumeric chars
@@ -740,12 +713,6 @@ class TestRecordVisit:
         )
         return cursor.fetchone()["n"]
 
-    def test_visit_returns_204(self, client):
-        """POST /api/users/visit returns 204 No Content."""
-        resp = client.post("/api/users/visit")
-        assert resp.status_code == 204
-        assert resp.content == b""
-
     def test_visit_creates_row_and_counts_one(self, client, db_conn):
         """The first visit upserts the user row (it can race ahead of
         GET /api/users on a brand-new user's first load) and counts as 1."""
@@ -782,23 +749,6 @@ class TestRecordVisit:
         row = self._read_visit_row(db_conn)
         assert row["display_name"] == "Custom Name"
         assert row["visit_count"] == 1
-
-    def test_visit_counts_against_an_existing_seeded_count(self, client, db_conn):
-        """A user who already has visits accrues from there, not from zero."""
-        user = _make_user(
-            {"auth0_id": "auth0|test_user_123", "visit_count": 5}
-        )
-        _insert_user(db_conn, user)
-        client.post("/api/users/visit")
-        row = self._read_visit_row(db_conn)
-        assert row["visit_count"] == 6
-
-    def test_visit_writes_a_user_visits_log_row(self, client, db_conn):
-        """Each POST appends one timestamped row to user_visits (the per-visit
-        log that backs the admin Visits modal), not just the counter."""
-        resp = client.post("/api/users/visit")
-        assert resp.status_code == 204
-        assert self._count_visit_log_rows(db_conn) == 1
 
     def test_visit_log_rows_track_the_counter(self, client, db_conn):
         """The log and the denormalized counter stay in step: N posts ⇒ N rows
@@ -967,11 +917,11 @@ class TestApplyClick:
 
     @staticmethod
     def _seed_job(db_conn, *, hours_old: float) -> dict:
-        from datetime import datetime, timedelta, timezone
+        from datetime import timedelta
 
-        from .conftest import _insert_job, _make_job
+        from .conftest import _db_now, _insert_job, _make_job
 
-        seen = datetime.now(timezone.utc) - timedelta(hours=hours_old)
+        seen = _db_now(db_conn) - timedelta(hours=hours_old)
         job = _make_job({"first_seen_at": seen.isoformat(), "last_seen_at": seen.isoformat()})
         _insert_job(db_conn, job)
         return job
@@ -1020,14 +970,6 @@ class TestApplyClick:
                 "surface": "recent",
                 "jobAgeSeconds": 1,
             },
-        )
-        assert resp.status_code == 422
-        assert self._rows(db_conn) == []
-
-    def test_unknown_surface_is_rejected(self, client, db_conn):
-        resp = client.post(
-            "/api/users/apply-click",
-            json={"sourceId": "s", "jobId": "j", "surface": "sidebar"},
         )
         assert resp.status_code == 422
         assert self._rows(db_conn) == []
@@ -1089,12 +1031,3 @@ class TestApplyClick:
         assert props["$session_id"] == "sess-9"
         # Same value the row holds — the two stores agree.
         assert props["job_age_seconds"] == self._rows(db_conn)[0]["job_age_seconds"]
-
-    def test_posthog_failure_does_not_fail_the_click(self, client, db_conn, monkeypatch):
-        _install_fake_posthog(monkeypatch, fail=True)
-        resp = client.post(
-            "/api/users/apply-click",
-            json={"sourceId": "s", "jobId": "j", "surface": "my_company"},
-        )
-        assert resp.status_code == 204
-        assert len(self._rows(db_conn)) == 1

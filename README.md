@@ -4,7 +4,7 @@ A job board that pulls software engineering postings directly from company ATS s
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js (supported versions: [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md#prerequisites))
 - [Vercel CLI](https://vercel.com/docs/cli): `npm i -g vercel`
 - Python 3.13+ (full stack only)
 - Docker (full stack only — runs PostgreSQL)

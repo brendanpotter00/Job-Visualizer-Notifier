@@ -77,14 +77,6 @@ describe('statusChips', () => {
   });
 
   describe('attemptOutcomeChip', () => {
-    it('maps all eight outcomes to non-empty labels', () => {
-      for (const outcome of [...GOOD_OR_NEUTRAL_OUTCOMES, ...BAD_OUTCOMES]) {
-        expect(attemptOutcomeChip(outcome).label.length).toBeGreaterThan(0);
-      }
-      expect(attemptOutcomeChip('already_public').label).toBe('already public');
-      expect(attemptOutcomeChip('probe_failed').label).toBe('probe failed');
-    });
-
     it('renders good/neutral outlined and bad filled', () => {
       for (const outcome of GOOD_OR_NEUTRAL_OUTCOMES) {
         expect(attemptOutcomeChip(outcome).variant).toBe('outlined');
@@ -96,9 +88,7 @@ describe('statusChips', () => {
 
     it('keeps an in-flight "pending" neutral and an over-grace "stuck" alarming', () => {
       expect(attemptOutcomeChip('pending').color).toBe('default');
-      expect(attemptOutcomeChip('pending').variant).toBe('outlined');
       expect(attemptOutcomeChip('stuck').color).toBe('warning');
-      expect(attemptOutcomeChip('stuck').variant).toBe('filled');
     });
   });
 

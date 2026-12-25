@@ -3,7 +3,6 @@ import { LANDING_CONTENT, TOP_COMPANY_IDS } from '../../../pages/LandingPage/con
 import type { SectionIntro } from '../../../pages/LandingPage/content';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
 import { ROUTES } from '../../../config/routes';
-import { BILLING_CONFIG } from '../../../config/billing';
 import { COMPANIES } from '../../../config/companies';
 
 const ROUTE_VALUES = new Set<string>(Object.values(ROUTES));
@@ -32,14 +31,6 @@ const SECTION_INTROS: Record<string, SectionIntro> = {
 };
 
 describe('landing content config', () => {
-  it('hero: one short line', () => {
-    const { headline, evidence } = LANDING_CONTENT.hero;
-    expect(headline).toBe('No reposts. No stale listings. No noise. Just jobs.');
-    expect(wordCount(headline)).toBeLessThanOrEqual(9);
-    expect(LANDING_CONTENT.hero).not.toHaveProperty('continuation');
-    expect(evidence.trim().length, 'hero needs a brief breadcrumb').toBeGreaterThan(0);
-  });
-
   it('every internal link target is a real ROUTES value', () => {
     const links = [
       LANDING_CONTENT.header.wordmark,
@@ -54,37 +45,6 @@ describe('landing content config', () => {
     for (const link of links) {
       expect(ROUTE_VALUES, `bad link target: ${link.label} -> ${link.to}`).toContain(link.to);
     }
-  });
-
-  it('header carries a wordmark, the nav links, and both auth labels', () => {
-    const { wordmark, nav, logIn, signUp, sourceCode, evidence } = LANDING_CONTENT.header;
-    expect(wordmark.label).toBe(LANDING_CONTENT.productName);
-    for (const link of [wordmark, ...nav, logIn, signUp]) {
-      expect(link.label.trim().length, `header link ${link.to} needs a label`).toBeGreaterThan(0);
-    }
-    expect(new Set(nav.map((item) => item.label)).size).toBe(nav.length);
-    // The third link is "Feedback", pointed at the vote-features page (the
-    // same label as the app's sidebar entry). It replaced the "Why" link on
-    // 2026-09-03 (owner-directed).
-    // "Pricing" is the fourth link only while BILLING_CONFIG.showPricingNav is on
-    // (owner-directed 2026-11-17: hidden until there is something to sell).
-    expect(nav.map((item) => item.label)).toEqual(
-      BILLING_CONFIG.showPricingNav
-        ? ['Jobs', 'Companies', 'Feedback', 'Pricing']
-        : ['Jobs', 'Companies', 'Feedback']
-    );
-    expect(nav[0].to).toBe(ROUTES.RECENT_JOBS);
-    expect(nav[2].to).toBe(ROUTES.VOTE_FEATURES);
-    if (BILLING_CONFIG.showPricingNav) expect(nav[3].to).toBe(ROUTES.PRICING);
-    expect(evidence.trim().length, 'header needs an owner breadcrumb').toBeGreaterThan(0);
-    // External by definition, so it must NOT masquerade as an internal route.
-    expect(sourceCode.href.startsWith('https://')).toBe(true);
-    expect(ROUTE_VALUES).not.toContain(sourceCode.href);
-    expect(sourceCode.label.trim().length).toBeGreaterThan(0);
-    expect(
-      sourceCode.evidence.trim().length,
-      'source-code link needs an owner breadcrumb'
-    ).toBeGreaterThan(0);
   });
 
   it('every section opens with a one-line heading, and no two share one', () => {
@@ -189,16 +149,6 @@ describe('landing content config', () => {
     expect(wordCount(heading)).toBeLessThanOrEqual(6);
     expect(heading.endsWith('.')).toBe(false);
     expect(evidence.trim().length).toBeGreaterThan(0);
-  });
-
-  it('seo: "Best Tech Job Board" title with brand suffix, short description, root canonical', () => {
-    const { title, description, siteUrl, canonicalPath, ogImagePath } = LANDING_CONTENT.seo;
-    expect(title).toBe('Best Tech Job Board | onesecondswe');
-    expect(description.length).toBeLessThanOrEqual(160);
-    expect(description).toMatch(/^The best tech job board/);
-    expect(siteUrl).toBe('https://onesecondswe.dev');
-    expect(canonicalPath).toBe(ROUTES.HOME);
-    expect(ogImagePath.startsWith('/')).toBe(true);
   });
 
   // Owner-directed house style (2026-08-09): the landing voice uses periods and

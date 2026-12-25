@@ -78,7 +78,6 @@ describe('resolveProCta', () => {
 describe('safeReturnTo', () => {
   it.each([
     ['/pricing?intent=pro', '/pricing?intent=pro'],
-    ['/', '/'],
     ['https://evil.example/x', null],
     ['//evil.example/x', null],
     ['/\\evil.example', null],

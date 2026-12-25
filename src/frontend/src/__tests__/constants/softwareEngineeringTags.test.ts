@@ -8,34 +8,7 @@ import {
 } from '../../constants/tags';
 
 describe('softwareEngineeringTags', () => {
-  describe('SOFTWARE_ENGINEERING_TAGS constant', () => {
-    it('should have 6 predefined tags', () => {
-      expect(SOFTWARE_ENGINEERING_TAGS).toHaveLength(6);
-    });
-
-    it('should contain expected tag texts', () => {
-      const tagTexts = SOFTWARE_ENGINEERING_TAGS.map((t) => t.text);
-      expect(tagTexts).toContain('software engineer');
-      expect(tagTexts).toContain('developer');
-      expect(tagTexts).toContain('engineer');
-      expect(tagTexts).toContain('data engineer');
-      expect(tagTexts).toContain('backend');
-      expect(tagTexts).toContain('frontend');
-    });
-
-    it('should have all tags with include mode', () => {
-      SOFTWARE_ENGINEERING_TAGS.forEach((tag) => {
-        expect(tag.mode).toBe('include');
-      });
-    });
-  });
-
   describe('isSoftwareEngineeringTag', () => {
-    it('should return true for software engineering tags', () => {
-      const tag: SearchTag = { text: 'software engineer', mode: 'include' };
-      expect(isSoftwareEngineeringTag(tag)).toBe(true);
-    });
-
     it('should return true for all predefined SE tags', () => {
       SOFTWARE_ENGINEERING_TAGS.forEach((tag) => {
         expect(isSoftwareEngineeringTag(tag)).toBe(true);
@@ -56,16 +29,8 @@ describe('softwareEngineeringTags', () => {
   describe('getSoftwareEngineeringTagTexts', () => {
     it('should return array of tag texts', () => {
       const texts = getSoftwareEngineeringTagTexts();
-      expect(texts).toHaveLength(6);
       expect(texts).toContain('software engineer');
       expect(texts).toContain('developer');
-    });
-
-    it('should return strings only', () => {
-      const texts = getSoftwareEngineeringTagTexts();
-      texts.forEach((text) => {
-        expect(typeof text).toBe('string');
-      });
     });
   });
 

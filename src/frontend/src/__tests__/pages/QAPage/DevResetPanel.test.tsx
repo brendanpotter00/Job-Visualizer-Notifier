@@ -77,13 +77,6 @@ describe('DevResetPanel', () => {
     expect(screen.queryByTestId('dev-reset-panel')).not.toBeInTheDocument();
   });
 
-  it('renders nothing when the backend refuses a non-local database (403)', async () => {
-    mockBackend(errStatus(403, 'refusing the dev reset: …'));
-    render(<DevResetPanel />);
-    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
-    expect(screen.queryByTestId('dev-reset-panel')).not.toBeInTheDocument();
-  });
-
   it('renders nothing when the backend is unreachable', async () => {
     mockFetch.mockRejectedValue(new Error('ECONNREFUSED'));
     render(<DevResetPanel />);

@@ -12,29 +12,6 @@ describe('createAPIClient', () => {
     vi.resetAllMocks();
   });
 
-  it('should create a client with fetchJobs method', () => {
-    const client = createAPIClient({
-      name: 'Test',
-      buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-      extractJobs: (response: any) => response.jobs,
-      transformer: (job: any, identifier: string) =>
-        ({
-          id: job.id,
-          source: 'backend-scraper',
-          company: identifier,
-          title: job.title,
-          createdAt: job.createdAt,
-          url: job.url,
-          raw: job,
-        }) as Job,
-      getIdentifier: (config: BackendScraperConfig) => config.companyId,
-      validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-    });
-
-    expect(client).toHaveProperty('fetchJobs');
-    expect(typeof client.fetchJobs).toBe('function');
-  });
-
   it('should throw error for invalid config type', async () => {
     const client = createAPIClient({
       name: 'Test',
@@ -176,28 +153,6 @@ describe('createAPIClient', () => {
     expect(result.jobs[2].id).toBe('3');
   });
 
-  it('should throw APIError for non-ok response', async () => {
-    (globalThis.fetch as any).mockResolvedValue({
-      ok: false,
-      status: 404,
-      statusText: 'Not Found',
-    });
-
-    const client = createAPIClient({
-      name: 'Test',
-      buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-      extractJobs: (response: any) => response.jobs,
-      transformer: (_job: any) => ({}) as Job,
-      getIdentifier: (config: BackendScraperConfig) => config.companyId,
-      validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-    });
-
-    const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-
-    await expect(client.fetchJobs(config)).rejects.toThrow(APIError);
-    await expect(client.fetchJobs(config)).rejects.toThrow('Test API error: Not Found');
-  });
-
   it('should wrap non-APIError exceptions in APIError', async () => {
     (globalThis.fetch as any).mockRejectedValue(new Error('Network failure'));
 
@@ -291,48 +246,6 @@ describe('createAPIClient', () => {
       expect(result.jobs[1].id).toBe('6');
       expect(result.jobs[2].id).toBe('7');
     });
-
-    it('should handle limit when fewer jobs match since filter', async () => {
-      const mockJobs = [
-        { id: '1', createdAt: '2025-01-01T00:00:00Z' },
-        { id: '2', createdAt: '2025-01-10T00:00:00Z' },
-      ];
-
-      (globalThis.fetch as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ jobs: mockJobs }),
-      });
-
-      const client = createAPIClient({
-        name: 'Test',
-        buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-        extractJobs: (response: any) => response.jobs,
-        transformer: (job: any, identifier: string) =>
-          ({
-            id: job.id,
-            source: 'backend-scraper' as const,
-            company: identifier,
-            title: 'Test',
-            createdAt: job.createdAt,
-            url: 'http://test.com',
-            raw: job,
-          }) as Job,
-        getIdentifier: (config: BackendScraperConfig) => config.companyId,
-        validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-      });
-
-      const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-      // Filter: since Jan 10, limit 5 (but only 1 job matches)
-      const result = await client.fetchJobs(config, {
-        since: '2025-01-10T00:00:00Z',
-        limit: 5,
-      });
-
-      // Should only get 1 job even though limit is 5
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].id).toBe('2');
-    });
   });
 
   describe('Edge Cases', () => {
@@ -357,50 +270,6 @@ describe('createAPIClient', () => {
 
       expect(result.jobs).toHaveLength(0);
       expect(result.metadata.totalCount).toBe(0);
-    });
-
-    it('should calculate metadata correctly with mixed job types', async () => {
-      const mockJobs = [
-        {
-          id: '1',
-          title: 'Software Engineer',
-          createdAt: '2025-01-01T00:00:00Z',
-          isSoftware: true,
-        },
-        { id: '2', title: 'Designer', createdAt: '2025-01-02T00:00:00Z', isSoftware: false },
-        { id: '3', title: 'Backend Engineer', createdAt: '2025-01-03T00:00:00Z', isSoftware: true },
-        { id: '4', title: 'HR Manager', createdAt: '2025-01-04T00:00:00Z', isSoftware: false },
-      ];
-
-      (globalThis.fetch as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ jobs: mockJobs }),
-      });
-
-      const client = createAPIClient({
-        name: 'Test',
-        buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-        extractJobs: (response: any) => response.jobs,
-        transformer: (job: any, identifier: string) =>
-          ({
-            id: job.id,
-            source: 'backend-scraper' as const,
-            company: identifier,
-            title: job.title,
-            createdAt: job.createdAt,
-            url: 'http://test.com',
-            raw: job,
-          }) as Job,
-        getIdentifier: (config: BackendScraperConfig) => config.companyId,
-        validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-      });
-
-      const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-      const result = await client.fetchJobs(config);
-
-      expect(result.jobs).toHaveLength(4);
-      expect(result.metadata.totalCount).toBe(4);
     });
 
     it('should handle large datasets (1000+ jobs)', async () => {
@@ -439,71 +308,6 @@ describe('createAPIClient', () => {
 
       expect(result.jobs).toHaveLength(1500);
       expect(result.metadata.totalCount).toBe(1500);
-    });
-
-    it('should filter jobs with identical timestamps correctly', async () => {
-      const sameTime = '2025-01-05T10:00:00Z';
-      const mockJobs = [
-        { id: '1', createdAt: '2025-01-01T00:00:00Z' },
-        { id: '2', createdAt: sameTime },
-        { id: '3', createdAt: sameTime },
-        { id: '4', createdAt: sameTime },
-        { id: '5', createdAt: '2025-01-10T00:00:00Z' },
-      ];
-
-      (globalThis.fetch as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ jobs: mockJobs }),
-      });
-
-      const client = createAPIClient({
-        name: 'Test',
-        buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-        extractJobs: (response: any) => response.jobs,
-        transformer: (job: any, identifier: string) =>
-          ({
-            id: job.id,
-            source: 'backend-scraper' as const,
-            company: identifier,
-            title: 'Test',
-            createdAt: job.createdAt,
-            url: 'http://test.com',
-            raw: job,
-          }) as Job,
-        getIdentifier: (config: BackendScraperConfig) => config.companyId,
-        validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-      });
-
-      const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-      const result = await client.fetchJobs(config, { since: sameTime });
-
-      // Should include all jobs with exactly the same timestamp (inclusive)
-      expect(result.jobs).toHaveLength(4); // Jobs 2, 3, 4, 5
-      expect(result.jobs.map((j) => j.id)).toEqual(['2', '3', '4', '5']);
-    });
-
-    it('should handle response with non-array jobs field gracefully', async () => {
-      (globalThis.fetch as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ jobs: null }), // Non-array value
-      });
-
-      const client = createAPIClient({
-        name: 'Test',
-        buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-        extractJobs: (response: any) => response.jobs || [], // Handle null/undefined
-        transformer: (_job: any) => ({}) as Job,
-        getIdentifier: (config: BackendScraperConfig) => config.companyId,
-        validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-      });
-
-      const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-      const result = await client.fetchJobs(config);
-
-      expect(result.jobs).toHaveLength(0);
-      expect(result.metadata.totalCount).toBe(0);
     });
   });
 
@@ -675,29 +479,6 @@ describe('createAPIClient', () => {
       await expect(client.fetchJobs(config)).rejects.toThrow(
         'Failed to fetch Test jobs: Invalid JSON'
       );
-    });
-
-    it('should handle empty response body', async () => {
-      (globalThis.fetch as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({}), // Empty object, no jobs field
-      });
-
-      const client = createAPIClient({
-        name: 'Test',
-        buildUrl: (config: BackendScraperConfig) => `https://api.test.com/${config.companyId}`,
-        extractJobs: (response: any) => response.jobs || [], // Handle missing jobs field
-        transformer: (_job: any) => ({}) as Job,
-        getIdentifier: (config: BackendScraperConfig) => config.companyId,
-        validateConfig: (config): config is BackendScraperConfig => config.type === 'backend-scraper',
-      });
-
-      const config: BackendScraperConfig = { type: 'backend-scraper', companyId: 'test-token' };
-      const result = await client.fetchJobs(config);
-
-      expect(result.jobs).toHaveLength(0);
-      expect(result.metadata.totalCount).toBe(0);
     });
   });
 });

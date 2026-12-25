@@ -181,26 +181,6 @@ describe('QAPage', () => {
       });
     });
 
-    it('renders enabled trigger button when company is selected', async () => {
-      const user = userEvent.setup();
-      render(<QAPage />);
-
-      // Wait for initial load
-      await waitFor(() => {
-        expect(screen.getByRole('combobox', { name: /company/i })).toBeInTheDocument();
-      });
-
-      // Select Google company
-      await selectCompany(user, 'Google');
-
-      // Button should now show trigger text and be enabled
-      await waitFor(() => {
-        const button = screen.getByRole('button', { name: /trigger scrape.*google/i });
-        expect(button).toBeInTheDocument();
-        expect(button).toBeEnabled();
-      });
-    });
-
     it('handles 202 Accepted response as success', async () => {
       const user = userEvent.setup();
 

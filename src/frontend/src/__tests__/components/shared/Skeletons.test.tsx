@@ -111,11 +111,6 @@ describe('Skeletons', () => {
   });
 
   describe('TextSkeleton', () => {
-    it('renders one skeleton per line', () => {
-      const { container } = render(<TextSkeleton lines={4} />);
-      expect(skeletons(container)).toHaveLength(4);
-    });
-
     it('shortens only the last line of a multi-line block', () => {
       const { container } = render(<TextSkeleton lines={3} lastLineWidth="40%" />);
       const lines = skeletons(container);

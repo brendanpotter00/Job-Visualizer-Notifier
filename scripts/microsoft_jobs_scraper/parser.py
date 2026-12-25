@@ -257,7 +257,8 @@ async def check_has_next_page(page: Page) -> Optional[bool]:
         page: Playwright page object
 
     Returns:
-        True if next page exists and is enabled, False if no next page, None if check failed
+        True if a next page control is enabled, False if it is disabled,
+        None if no control was found or the check failed
     """
     try:
         # Check standard next page buttons
@@ -272,7 +273,7 @@ async def check_has_next_page(page: Page) -> Optional[bool]:
             is_disabled = await load_more.get_attribute("disabled")
             return is_disabled is None
 
-        return False
+        return None
 
     except Exception as e:
         logger.error(f"Failed to check for next page: {e}")

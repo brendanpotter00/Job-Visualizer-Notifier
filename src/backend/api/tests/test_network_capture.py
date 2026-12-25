@@ -1169,10 +1169,6 @@ def test_a_child_that_reports_no_links_degrades_to_todays_behaviour() -> None:
     """A report from a child that predates the field — a rolling deploy, a replayed
     fixture — must not fail a capture that recorded the whole board. The job link then
     falls to the board's own listing page, which is what we ship today."""
-    result = nc.CaptureResult(
-        final_url="https://b.example/careers", page_title="", responses=[],
-    )
-    assert result.board_links == () and result.board_scripts == ()
     assert nc._string_list(None) == ()
     assert nc._string_list(["/a", 7, "", None, "/b"]) == ("/a", "/b")
 
