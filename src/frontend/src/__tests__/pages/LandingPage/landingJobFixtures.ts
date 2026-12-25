@@ -34,7 +34,6 @@ export function makeLandingJob(n: number, spec: LandingJobSpec, now = LANDING_NO
     category: spec.category === undefined ? SOFTWARE_ENGINEERING : spec.category,
     level: spec.level === undefined ? 'mid' : spec.level,
     subcategories: null,
-    enrichmentTags: [],
     enrichmentStatus: 'enriched',
     raw: null,
   };
@@ -120,7 +119,6 @@ export function toBackendRow(job: Job): BackendJobListing {
     category: job.category ?? null,
     level: job.level ?? null,
     subcategories: null,
-    tags: [],
     enrichmentStatus: 'enriched',
   };
 }

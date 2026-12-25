@@ -558,7 +558,7 @@ def _link_job_location(conn, job_id: str, location_id: int, is_primary: bool = T
 
 
 def _insert_job_tag(conn, source_id: str, job_id: str, tag: str) -> None:
-    """Attach one free-form enrichment tag to a job."""
+    """Store one retired keyword tag, to prove nothing reads it."""
     cursor = conn.cursor()
     cursor.execute(
         sql.SQL(

@@ -590,7 +590,6 @@ export interface EnrichmentCorrectionTarget {
    */
   subcategories: string[] | null;
   subcategoryConfidence: number | null;
-  tags: string[];
   classifyConfidence: number | null;
   classifyReasoning: string | null;
 }
@@ -658,7 +657,6 @@ export interface EnrichmentCorrectionRequest {
    * it to be dropped by chance; build the body without the key.
    */
   subcategories?: string[] | null;
-  tags: string[];
   note?: string | null;
 }
 
@@ -679,7 +677,6 @@ export interface EnrichmentCorrectionResult {
   level: string | null;
   /** Read BACK from the row, so the not-sent path reports what is stored. */
   subcategories: string[] | null;
-  tags: string[];
   humanCorrectedAt: string | null;
   humanCorrectedBy: string | null;
   /** NULL not reviewed | 'corrected' | 'confirmed_correct'. */
@@ -1397,9 +1394,6 @@ export const adminApi = createApi({
             typeof row.firstSeenAt !== 'string'
           ) {
             throw new Error(`${ctx}: malformed row`);
-          }
-          if (!Array.isArray(row.tags)) {
-            throw new Error(`${ctx}: tags must be an array`);
           }
           if (
             row.subcategories !== null &&

@@ -85,7 +85,7 @@ export function tier1Read(ctx: ToolCtx): WebMcpToolDef[] {
           type: 'array',
           items: { type: 'string' },
           description:
-            'Keyword must-match (OR within). Each term matches title/location/company/tags as a WHOLE word, case-insensitive ("intern" does not match "International" or "Internship"); a multi-word term is an adjacent phrase.',
+            'Keyword must-match (OR within). Each term matches title/location/company as a WHOLE word, case-insensitive ("intern" does not match "International" or "Internship"); a multi-word term is an adjacent phrase.',
         },
         exclude: {
           type: 'array',

@@ -1,5 +1,9 @@
 # Postgres Principles — reviewer checklist for JVN tables
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Reusable Postgres design principles distilled from a principal-engineer team's schema
 standards, restated generically and mapped onto this repo (`src/backend/api/db_models.py`).
 Use it to review any JVN table or migration. Each item has a one-line **JVN** note.

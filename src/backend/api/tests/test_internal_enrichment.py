@@ -4,8 +4,8 @@ Covers:
 
 * ``api.config.Settings`` — the enrichment settings.
 * ``api.services.enrichment_writer.apply_result`` — the per-row writer that
-  lands facets on ``job_listings``, tags in ``job_tags``, the audit payload in
-  ``job_enrichment``, and locations via the shared Tier-2 writer.
+  lands facets on ``job_listings``, the audit payload in ``job_enrichment``, and
+  locations via the shared Tier-2 writer.
 * ``api.services.enrichment_claim`` — the claim (title-priority order, the
   custom-company share, stale-claim reclaim).
 * ``tasks/enrich_pending._write_sync`` — the task's per-row write path
@@ -119,7 +119,6 @@ _SUBCATEGORY_SEED = [
 # here would couple this module's per-test isolation to clean_tables' table list.
 _ENRICHMENT_TABLES = (
     "enrichment_ticks",
-    "job_tags",
     "job_enrichment",
     "job_locations",
     "alias_locations",
@@ -224,23 +223,6 @@ def _count_job_locations(db_conn, job_id: str) -> int:
     return cur.fetchone()["n"]
 
 
-def _fetch_tags(db_conn, job_id: str) -> set[str]:
-    cur = db_conn.cursor()
-    cur.execute("SELECT tag FROM job_tags WHERE job_listing_id = %s", (job_id,))
-    return {r["tag"] for r in cur.fetchall()}
-
-
-def _fetch_tags_by_pk(db_conn, source_id: str, job_id: str) -> set[str]:
-    """Tags for one row keyed on the FULL side-table composite (source_id,
-    job_listing_id) — needed when two sources share the same `id` (F8)."""
-    cur = db_conn.cursor()
-    cur.execute(
-        "SELECT tag FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-        (source_id, job_id),
-    )
-    return {r["tag"] for r in cur.fetchall()}
-
-
 def _fetch_job_enrichment_by_pk(db_conn, source_id: str, job_id: str) -> dict | None:
     """Audit row keyed on the composite (source_id, job_listing_id) (F8)."""
     cur = db_conn.cursor()
@@ -278,14 +260,13 @@ class TestConfig:
 
 
 class TestApplyResult:
-    def test_writes_facets_tags_and_audit_row(self, db_conn):
+    def test_writes_facets_and_audit_row(self, db_conn):
         _insert_job(db_conn, _make_job({"id": "enr-basic"}))
         result = {
             "job_listing_id": "enr-basic",
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "senior",
-            "tags": ["Python", "AWS", "python"],  # dup + mixed case
             "clean_description": "clean text",
             "classify_confidence": 0.91,
             "taxonomy_version": "v1",
@@ -299,9 +280,6 @@ class TestApplyResult:
         assert facets["enrichment_level"] == "senior"
         assert facets["enrichment_status"] == "done"
         assert facets["enrichment_claimed_at"] is None
-
-        # Tags are lowercased + deduped.
-        assert _fetch_tags(db_conn, "enr-basic") == {"python", "aws"}
 
         audit = _fetch_job_enrichment(db_conn, "enr-basic")
         assert audit is not None
@@ -319,7 +297,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "intern",
-            "tags": [],
             "locations": [],
         }
         warnings = apply_result(db_conn, result, require_judge_pass=False)
@@ -330,28 +307,23 @@ class TestApplyResult:
         assert facets["enrichment_status"] == "done"
         assert not any("level" in w for w in warnings)   # no soft-null warning
 
-    def test_reapply_replaces_tags(self, db_conn):
+    def test_reapply_replaces_facets(self, db_conn):
         _insert_job(db_conn, _make_job({"id": "enr-idem"}))
         apply_result(
             db_conn,
             {"job_listing_id": "enr-idem", "source_id": "google_scraper",
-             "category": "business_ops", "level": "entry",
-             "tags": ["alpha", "beta"], "locations": []},
+             "category": "business_ops", "level": "entry", "locations": []},
             require_judge_pass=False,
         )
         db_conn.commit()
-        assert _fetch_tags(db_conn, "enr-idem") == {"alpha", "beta"}
 
-        # Re-apply with a different tag set: old tags must be gone (replaced).
         apply_result(
             db_conn,
             {"job_listing_id": "enr-idem", "source_id": "google_scraper",
-             "category": "hardware_engineer", "level": "mid",
-             "tags": ["beta", "gamma"], "locations": []},
+             "category": "hardware_engineer", "level": "mid", "locations": []},
             require_judge_pass=False,
         )
         db_conn.commit()
-        assert _fetch_tags(db_conn, "enr-idem") == {"beta", "gamma"}
         facets = _fetch_listing_facets(db_conn, "enr-idem")
         assert facets["enrichment_category"] == "hardware_engineer"
         assert facets["enrichment_level"] == "mid"
@@ -363,7 +335,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "hardware_engineer",
             "level": "senior",
-            "tags": ["ml"],
             "judge": {"judged": True, "needs_human": True, "passed": False},
             "locations": [],
         }
@@ -375,7 +346,6 @@ class TestApplyResult:
         # Category/level NOT published while flagged for a human.
         assert facets["enrichment_category"] is None
         assert facets["enrichment_level"] is None
-        assert _fetch_tags(db_conn, "enr-human") == set()
 
         # The audit row still records the judge verdict.
         audit = _fetch_job_enrichment(db_conn, "enr-human")
@@ -391,7 +361,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "product_manager",
             "level": "mid",
-            "tags": ["roadmap"],
             "judge": {"judged": True, "needs_human": True},
             "locations": [],
         }
@@ -411,7 +380,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "entry",
-            "tags": [],
             "raw_location": "Austin, TX",
             "locations": [
                 {
@@ -449,7 +417,7 @@ class TestApplyResult:
         apply_result(
             db_conn,
             {"job_listing_id": "dup", "source_id": "src-a",
-             "category": "business_ops", "level": "mid", "tags": [], "locations": []},
+             "category": "business_ops", "level": "mid", "locations": []},
             require_judge_pass=False,
         )
         db_conn.commit()
@@ -470,7 +438,7 @@ class TestApplyResult:
             apply_result(
                 db_conn,
                 {"job_listing_id": "enr-nosrc", "category": "business_ops",
-                 "level": "mid", "tags": [], "locations": []},
+                 "level": "mid", "locations": []},
                 require_judge_pass=False,
             )
         db_conn.rollback()
@@ -479,7 +447,7 @@ class TestApplyResult:
 
     def test_bad_location_degrades_labels_persist(self, db_conn, caplog):
         """A malformed locations[] element (kind not in the allowed set) must NOT
-        roll back the good category/level/tags: the row stays 'done', the
+        roll back the good category/level: the row stays 'done', the
         location is skipped, and a warning is logged."""
         import logging as _logging
 
@@ -489,7 +457,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "senior",
-            "tags": ["python"],
             "raw_location": "Nowhere",
             "locations": [{"canonical_name": "X", "kind": "planet", "confidence": 0.5}],
         }
@@ -501,7 +468,6 @@ class TestApplyResult:
         assert facets["enrichment_status"] == "done"          # labels landed
         assert facets["enrichment_category"] == "software_engineering"
         assert facets["normalization_status"] is None         # location skipped
-        assert _fetch_tags(db_conn, "enr-badloc") == {"python"}
         assert _count_job_locations(db_conn, "enr-badloc") == 0
         assert any("skipping locations" in r.message for r in caplog.records)
 
@@ -516,7 +482,6 @@ class TestApplyResult:
             "source_id": "google_scraper",
             "category": "business_ops",
             "level": "mid",
-            "tags": [],
             "raw_location": "Austin, TX",   # set, but no locations[]
             "locations": [],
         }
@@ -532,14 +497,14 @@ class TestApplyResult:
 
     def test_decider_shaped_result_keeps_existing_locations(self, db_conn):
         """A Decider result labels category, level and subcategories only (see
-        `services/decider/labels.enrichment_result`): it carries `tags: []` and
-        `locations: []`. Arriving after the job's location is already
+        `services/decider/labels.enrichment_result`): it carries `locations: []`.
+        Arriving after the job's location is already
         normalized, it must relabel the job and leave the existing job_locations
         rows and normalization_status alone."""
         _insert_job(db_conn, _make_job({"id": "enr-decider"}))
         apply_result(db_conn, {
             "job_listing_id": "enr-decider", "source_id": "google_scraper",
-            "category": "software_engineering", "level": "mid", "tags": [],
+            "category": "software_engineering", "level": "mid",
             "raw_location": "Austin, TX",
             "locations": [{"canonical_name": "Austin, TX, US", "kind": "city",
                            "city": "Austin", "region": "TX", "country": "US",
@@ -550,7 +515,7 @@ class TestApplyResult:
 
         apply_result(db_conn, {
             "job_listing_id": "enr-decider", "source_id": "google_scraper",
-            "category": "software_engineering", "level": "senior", "tags": [],
+            "category": "software_engineering", "level": "senior",
             "raw_location": "Austin, TX", "locations": [],
             "subcategories": ["backend"], "subcategory_source": "classify",
             "subcategory_confidence": 0.93,
@@ -564,12 +529,12 @@ class TestApplyResult:
         assert facets["normalization_status"] == "done"
         assert _count_job_locations(db_conn, "enr-decider") == 1
 
-    # --- F8: side tables keyed by (source_id, job_listing_id[, tag]) --------- #
+    # --- F8: side tables keyed by (source_id, job_listing_id) --------------- #
 
-    def test_side_tables_isolated_by_source_id(self, db_conn):
+    def test_audit_row_isolated_by_source_id(self, db_conn):
         """Two rows share id='dup' under src-a/src-b. Each must get its OWN
-        job_tags + job_enrichment rows keyed on the composite (source_id,
-        job_listing_id) — one source's write must never clobber the other's."""
+        job_enrichment row keyed on the composite (source_id, job_listing_id) —
+        one source's write must never clobber the other's."""
         _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-a"}))
         _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-b"}))
 
@@ -577,54 +542,47 @@ class TestApplyResult:
             db_conn,
             {"job_listing_id": "dup", "source_id": "src-a",
              "category": "business_ops", "level": "mid",
-             "tags": ["a-only"], "clean_description": "A desc", "locations": []},
+             "clean_description": "A desc", "locations": []},
             require_judge_pass=False,
         )
         apply_result(
             db_conn,
             {"job_listing_id": "dup", "source_id": "src-b",
              "category": "hardware_engineer", "level": "senior",
-             "tags": ["b-only"], "clean_description": "B desc", "locations": []},
+             "clean_description": "B desc", "locations": []},
             require_judge_pass=False,
         )
         db_conn.commit()
 
-        # Each source keeps its own tags — no collision, no union.
-        assert _fetch_tags_by_pk(db_conn, "src-a", "dup") == {"a-only"}
-        assert _fetch_tags_by_pk(db_conn, "src-b", "dup") == {"b-only"}
         # Each source keeps its own audit row.
         assert _fetch_job_enrichment_by_pk(db_conn, "src-a", "dup")["clean_description"] == "A desc"
         assert _fetch_job_enrichment_by_pk(db_conn, "src-b", "dup")["clean_description"] == "B desc"
 
-    def test_demote_one_source_does_not_delete_other_source_tags(self, db_conn):
-        """Re-POSTing src-a as needs_human (which DELETEs its tags) must NOT touch
-        src-b's tags/enrichment for the same shared id='dup'."""
+    def test_demote_one_source_does_not_touch_the_other(self, db_conn):
+        """Re-writing src-a as needs_human must NOT touch src-b's facets for the
+        same shared id='dup'."""
         _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-a"}))
         _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-b"}))
         for src in ("src-a", "src-b"):
             apply_result(
                 db_conn,
                 {"job_listing_id": "dup", "source_id": src,
-                 "category": "business_ops", "level": "mid",
-                 "tags": [f"{src}-tag"], "locations": []},
+                 "category": "business_ops", "level": "mid", "locations": []},
                 require_judge_pass=False,
             )
         db_conn.commit()
-        assert _fetch_tags_by_pk(db_conn, "src-a", "dup") == {"src-a-tag"}
-        assert _fetch_tags_by_pk(db_conn, "src-b", "dup") == {"src-b-tag"}
 
-        # Demote src-a: its tags are DELETEd, facets nulled.
+        # Demote src-a: its facets are nulled.
         apply_result(
             db_conn,
             {"job_listing_id": "dup", "source_id": "src-a",
-             "category": "business_ops", "level": "mid", "tags": ["src-a-tag"],
+             "category": "business_ops", "level": "mid",
              "judge": {"judged": True, "needs_human": True}, "locations": []},
             require_judge_pass=True,
         )
         db_conn.commit()
 
-        assert _fetch_tags_by_pk(db_conn, "src-a", "dup") == set()   # src-a dropped
-        assert _fetch_tags_by_pk(db_conn, "src-b", "dup") == {"src-b-tag"}  # UNTOUCHED
+        assert _fetch_facets_by_pk(db_conn, "src-a", "dup")["enrichment_category"] is None
         b = _fetch_facets_by_pk(db_conn, "src-b", "dup")
         assert b["enrichment_status"] == "done"       # src-b still published
         assert b["enrichment_category"] == "business_ops"
@@ -640,7 +598,7 @@ class TestApplyResult:
             apply_result(
                 db_conn,
                 {"job_listing_id": "ghost-demote", "source_id": "ghost-src2",
-                 "category": "business_ops", "level": "mid", "tags": [],
+                 "category": "business_ops", "level": "mid",
                  "judge": {"judged": True, "needs_human": True}, "locations": []},
                 require_judge_pass=True,
             )
@@ -666,7 +624,6 @@ class TestApplySubcategories:
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "senior",
-            "tags": [],
             "locations": [],
         }
         result.update(extra)
@@ -1828,7 +1785,6 @@ class TestWritePath:
                 "source_id": "google_scraper",
                 "category": "business_ops",
                 "level": "mid",
-                "tags": [],
                 "locations": [],
             },
         ]
@@ -1838,29 +1794,28 @@ class TestWritePath:
 
     def test_needs_human_demote(self, db_conn, monkeypatch):
         """F3: a row published 'done', then re-written needs_human with the gate
-        on, loses its stale facets + tags."""
+        on, loses its stale facets."""
         monkeypatch.setattr(settings, "enrichment_require_judge_pass", True)
         _insert_job(db_conn, _make_job({"id": "r-demote"}))
 
         # Publish (judge not flagged) -> done with facets.
         _write_sync([{
             "job_listing_id": "r-demote", "source_id": "google_scraper",
-            "category": "hardware_engineer", "level": "senior", "tags": ["ml"],
+            "category": "hardware_engineer", "level": "senior",
             "locations": [],
         }])
         assert _fetch_listing_facets(db_conn, "r-demote")["enrichment_category"] == "hardware_engineer"
 
-        # Re-write flagged needs_human -> facets nulled, tags gone.
+        # Re-write flagged needs_human -> facets nulled.
         _write_sync([{
             "job_listing_id": "r-demote", "source_id": "google_scraper",
-            "category": "hardware_engineer", "level": "senior", "tags": ["ml"],
+            "category": "hardware_engineer", "level": "senior",
             "judge": {"judged": True, "needs_human": True}, "locations": [],
         }])
         facets = _fetch_listing_facets(db_conn, "r-demote")
         assert facets["enrichment_status"] == "needs_human"
         assert facets["enrichment_category"] is None
         assert facets["enrichment_level"] is None
-        assert _fetch_tags(db_conn, "r-demote") == set()
 
     # --- F12: a NON-DICT location element degrades, does NOT fail the item --- #
 
@@ -1879,7 +1834,6 @@ class TestWritePath:
                 "source_id": "google_scraper",
                 "category": "software_engineering",
                 "level": "senior",
-                "tags": ["python"],
                 "raw_location": "Berlin",
                 "locations": ["Berlin"],   # a bare string, not a dict
             }]) == (1, 0, 0, 0)
@@ -1888,7 +1842,6 @@ class TestWritePath:
         assert facets["enrichment_status"] == "done"                 # labels landed
         assert facets["enrichment_category"] == "software_engineering"
         assert facets["normalization_status"] is None                # location skipped
-        assert _fetch_tags(db_conn, "r-nondictloc") == {"python"}
         assert _count_job_locations(db_conn, "r-nondictloc") == 0
         assert any("skipping locations" in r.message for r in caplog.records)
 
@@ -1902,34 +1855,30 @@ class TestWritePath:
         assert _write_sync([
             {   # whitespace-only source_id
                 "job_listing_id": "r-ws", "source_id": "   ",
-                "category": "business_ops", "level": "mid", "tags": ["ghost"], "locations": [],
+                "category": "business_ops", "level": "mid", "locations": [],
             },
             {   # whitespace-only job_listing_id
                 "job_listing_id": "  ", "source_id": "google_scraper",
-                "category": "business_ops", "level": "mid", "tags": ["ghost"], "locations": [],
+                "category": "business_ops", "level": "mid", "locations": [],
             },
         ]) == (0, 2, 0, 0)
         # Neither wrote anything: the seeded row keeps no facets, no orphan side rows.
         assert _fetch_listing_facets(db_conn, "r-ws")["enrichment_status"] is None
         assert _fetch_job_enrichment(db_conn, "r-ws") is None
-        cur = db_conn.cursor()
-        cur.execute("SELECT COUNT(*) AS n FROM job_tags WHERE job_listing_id IN ('r-ws', '  ')")
-        assert cur.fetchone()["n"] == 0
 
     # --- F14: nonexistent (source_id, id) -> rowcount==0 guard -> failed ----- #
 
     def test_nonexistent_source_id_id_is_a_failure_no_orphans(self, db_conn):
         """F14 (publish branch): a well-formed but nonexistent (source_id, id)
         matches 0 job_listings rows. The writer's rowcount==0 guard raises → the
-        SAVEPOINT rolls back the already-inserted job_enrichment audit row (+ any
-        tags) → one failed row and ZERO orphan job_enrichment/job_tags rows.
-        (Deliberately does NOT seed the row.)"""
+        SAVEPOINT rolls back the already-inserted job_enrichment audit row → one
+        failed row and ZERO orphan job_enrichment rows. (Deliberately does NOT
+        seed the row.)"""
         assert _write_sync([{
             "job_listing_id": "ghost-id", "source_id": "ghost-src",
-            "category": "business_ops", "level": "mid", "tags": ["ghost"], "locations": [],
+            "category": "business_ops", "level": "mid", "locations": [],
         }]) == (0, 1, 0, 0)
         assert _fetch_job_enrichment_by_pk(db_conn, "ghost-src", "ghost-id") is None
-        assert _fetch_tags_by_pk(db_conn, "ghost-src", "ghost-id") == set()
 
     def test_an_invalid_category_counts_as_a_nulled_facet(self, db_conn):
         _insert_job(db_conn, _make_job({"id": "r-nulled"}))
@@ -1970,7 +1919,6 @@ class TestWritePath:
             "source_id": "google_scraper",
             "category": "software_engineering",
             "level": "senior",
-            "tags": [],
             "locations": [],
         }
         item.update(extra)
@@ -2042,34 +1990,6 @@ class TestJobsFilterParams:
         )
         ids = {j["id"] for j in resp.json()}
         assert ids == {"f-c1"}
-
-    def test_jobs_response_tags_isolated_by_source_id(self, client, db_conn):
-        """F8 read-side: two rows share id='dup' under src-a/src-b. Each job in the
-        /api/jobs response must carry ONLY its own tags (the tags subquery joins on
-        the composite (source_id, id), not id alone)."""
-        _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-a"}))
-        _insert_job(db_conn, _make_job({"id": "dup", "source_id": "src-b"}))
-        apply_result(
-            db_conn,
-            {"job_listing_id": "dup", "source_id": "src-a",
-             "category": "business_ops", "level": "mid", "tags": ["a-only"], "locations": []},
-            require_judge_pass=False,
-        )
-        apply_result(
-            db_conn,
-            {"job_listing_id": "dup", "source_id": "src-b",
-             "category": "business_ops", "level": "mid", "tags": ["b-only"], "locations": []},
-            require_judge_pass=False,
-        )
-        db_conn.commit()
-
-        resp = client.get("/api/jobs")
-        assert resp.status_code == 200
-        tags_by_source = {
-            j["sourceId"]: set(j["tags"]) for j in resp.json() if j["id"] == "dup"
-        }
-        assert tags_by_source == {"src-a": {"a-only"}, "src-b": {"b-only"}}
-
 
 # --------------------------------------------------------------------------- #
 # 5. Taxonomy parity (S1): the slug sets + hierarchy are triple-encoded        #
@@ -2296,34 +2216,6 @@ class TestWriterWarnings:
             "category": "software_engineering", "level": "mid",
         }) == []
 
-    def test_tags_truncated_with_warning(self, db_conn):
-        from api.services.enrichment_writer import MAX_TAGS_PER_JOB
-
-        self._seed_job(db_conn)
-        warnings = _apply(db_conn, {
-            "job_listing_id": "fb-1", "source_id": "src-a",
-            "tags": [f"tag-{i}" for i in range(MAX_TAGS_PER_JOB + 5)],
-        })
-        assert any("truncated" in msg for msg in warnings)
-        cur = db_conn.cursor()
-        cur.execute(
-            "SELECT count(*) AS n FROM job_tags WHERE source_id='src-a' AND job_listing_id='fb-1'"
-        )
-        assert cur.fetchone()["n"] == MAX_TAGS_PER_JOB
-
-    def test_overlong_tag_dropped_with_warning(self, db_conn):
-        self._seed_job(db_conn)
-        warnings = _apply(db_conn, {
-            "job_listing_id": "fb-1", "source_id": "src-a",
-            "tags": ["ok-tag", "x" * 61],
-        })
-        assert any("dropped" in msg for msg in warnings)
-        cur = db_conn.cursor()
-        cur.execute(
-            "SELECT tag FROM job_tags WHERE source_id='src-a' AND job_listing_id='fb-1'"
-        )
-        assert [r["tag"] for r in cur.fetchall()] == ["ok-tag"]
-
     def test_human_corrected_row_is_locked(self, db_conn):
         """A row an admin corrected must survive a later automated write
         untouched: the write still succeeds (so it is not retried) but carries
@@ -2344,7 +2236,6 @@ class TestWriterWarnings:
         warnings = _apply(db_conn, {
             "job_listing_id": "fb-1", "source_id": "src-a",
             "category": "software_engineering", "level": "entry",
-            "tags": ["should-not-land"],
         })
         assert any("human-corrected" in msg for msg in warnings)
         cur.execute(
@@ -2353,10 +2244,6 @@ class TestWriterWarnings:
         row = cur.fetchone()
         assert row["enrichment_category"] == "growth"
         assert row["enrichment_level"] == "senior"
-        cur.execute(
-            "SELECT count(*) AS n FROM job_tags WHERE job_listing_id='fb-1'"
-        )
-        assert cur.fetchone()["n"] == 0
 
 
 class TestRecordTick:

@@ -1,5 +1,9 @@
 # Schema Audit — JVN Postgres (prod, onesecondswe.dev)
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Audited 2026-09-03 against live prod via the `postgres-prod` MCP, cross-read with
 `src/backend/api/db_models.py`, the `job_search.py` predicates, and the migrations.
 Companions: [`POSTGRES-PRINCIPLES.md`](./POSTGRES-PRINCIPLES.md),

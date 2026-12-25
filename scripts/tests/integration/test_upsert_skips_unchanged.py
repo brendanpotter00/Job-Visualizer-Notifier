@@ -290,17 +290,15 @@ class TestSearchText:
         (value,) = changes.values()
         assert value.lower() in _stored(postgres_db)["search_text"]
 
-    def test_picks_up_a_tag_written_since_the_last_tick(self, postgres_db):
+    def test_text_left_stale_is_repaired_on_an_unchanged_job(self, postgres_db):
+        """The worker that a deploy replaces can still write the text its own way."""
         db.upsert_jobs_batch(postgres_db, [_job()])
-        _execute(
-            postgres_db,
-            "INSERT INTO job_tags (source_id, job_listing_id, tag) VALUES (%s, %s, %s)",
-            (SOURCE, "job-1", "Kubernetes"),
-        )
+        right = _stored(postgres_db)["search_text"]
+        _execute(postgres_db, "UPDATE job_listings SET search_text = search_text || 'kubernetes'")
 
         db.upsert_jobs_batch(postgres_db, [_job()])
 
-        assert "kubernetes" in _stored(postgres_db)["search_text"]
+        assert _stored(postgres_db)["search_text"] == right
 
     def test_is_filled_when_missing(self, postgres_db):
         db.upsert_jobs_batch(postgres_db, [_job()])

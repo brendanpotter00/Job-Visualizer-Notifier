@@ -14,7 +14,7 @@ The goal is the simplest list that still makes sense: a short list that labels r
 - **Evals are JSONL files.**
 - **Only unlabelled jobs get labelled.** Jobs that already have labels keep them.
 - **The wrong-category and level fixes below are part of the Decider work.**
-- **The enricher only classifies, so tags are removed.** Today prod holds 331,304 enricher tags in `job_tags`, and keyword search matches on them along with title, location and company.
+- **The enricher only classifies, so tags are removed.** On 2026-11-27 prod held 331,304 enricher tags in `job_tags`, and keyword search matched on them along with title, location and company. The feature was removed for good on 2026-12-25: see "Keyword tags" in `src/backend/AGENTS.md`.
 - **Start with one Decider call per job, and settle the call design in the review loop.** If the results stay bad, try two calls: the category (and level) first, then a subcategory from only that category's list.
   - The one call can't put all ~50 subcategories in one question: the local Decider (through Ollama) caps a question at 26 options. I haven't checked whether the Perplexity API has the same cap. So the one call asks a subcategory question per category and keeps only the answer for the category it picked.
   - Two calls send the job text twice, which comes to about $2 a month instead of $1.
