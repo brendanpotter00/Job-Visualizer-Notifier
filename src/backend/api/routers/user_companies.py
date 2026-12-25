@@ -41,7 +41,7 @@ from ..auth.claims import TokenClaims, email_verified_claim
 from ..auth.dependencies import get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..config import settings
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     AddUserCompanyRequest,
     AlreadyPublicResponse,
@@ -492,7 +492,7 @@ async def _start_first_harvest(conn: Connection, company_id: str) -> None:
 async def add_company(
     payload: AddUserCompanyRequest,
     response: Response,
-    conn: Connection = Depends(get_db),
+    conn: Connection = Depends(get_db_awake),
     user: TokenClaims = Depends(get_current_user),
 ) -> UserCompanyResponse | JSONResponse:
     """Resolve a pasted careers URL, probe it, and create a private company.

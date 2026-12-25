@@ -10,7 +10,7 @@ from procrastinate import exceptions as procrastinate_exceptions
 from psycopg2.extensions import connection as Connection
 
 from ..auth.dependencies import TokenClaims, require_admin
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import COMPANY_ID_PATTERN, JobsStatsResponse, CompanyCountResponse, ScrapeRunResponse
 from ..services.custom_company_integrity import (
     ORPHAN_LIST_CAP,
@@ -31,7 +31,8 @@ from ..tasks.lever_board import enqueue_lever_fan_out, fetch_lever_company
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# Nearly every route here goes through require_admin, which is async and queries.
+router = APIRouter(dependencies=[Depends(get_db_awake)])
 
 
 @router.get("/stats", response_model=JobsStatsResponse)

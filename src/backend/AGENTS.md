@@ -482,7 +482,7 @@ a copy.
 src/backend/api/
 ├── main.py              # FastAPI app, lifespan, health check
 ├── config.py            # Pydantic BaseSettings (env vars)
-├── dependencies.py      # Connection pool + get_db FastAPI dependency
+├── dependencies.py      # Connection pool + get_db FastAPI dependency (get_db_awake for routes with async def code that queries)
 ├── models.py            # Response models with camelCase aliases
 ├── requirements.txt     # Python dependencies
 ├── auth/

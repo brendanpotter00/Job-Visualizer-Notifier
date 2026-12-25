@@ -10,6 +10,9 @@ These tests send requests to the real app on ONE event loop, as uvicorn does.
 """
 
 import asyncio
+import importlib
+import inspect
+import pkgutil
 import threading
 import uuid
 from types import SimpleNamespace
@@ -17,10 +20,13 @@ from unittest.mock import MagicMock
 
 import httpx
 import pytest
+from fastapi.routing import APIRoute
+from psycopg2.extras import RealDictCursor
 
+from api import routers
 from api.auth.dependencies import get_current_user
 from api.config import settings
-from api.dependencies import close_pool, init_pool
+from api.dependencies import close_pool, get_db, get_db_awake, init_pool
 from api.main import app
 from api.routers import user_companies, users
 from api.services import posthog_client, user_service
@@ -151,3 +157,77 @@ def test_overlapping_saves_of_one_company_list_keep_one_of_the_lists(db_conn):
     assert [r.status_code for r in responses] == [200, 200]
     [saved] = _send_together(("GET", path, None))
     assert saved.json()["companyIds"] in lists
+
+
+# ``async def`` code that is handed a connection nobody has asked, and why that is safe.
+NOT_ASKED = {
+    "stripe_webhook": "does all its database work in the thread pool",
+    "resend_webhook": "does all its database work in the thread pool",
+    "dev_reset_status": "is never registered in production",
+    "dev_reset_custom_companies": "is never registered in production",
+}
+
+
+def _in_call_order(dependant):
+    """A route's dependencies and then its handler, in the order FastAPI calls them."""
+    for sub in dependant.dependencies:
+        yield from _in_call_order(sub)
+    yield dependant
+
+
+def test_async_code_only_gets_a_connection_that_has_been_asked():
+    """``get_db`` hands a connection out without a query, so on a frozen Postgres the
+    first query hangs. In ``async def`` code that stops the whole API. ``get_db_awake``
+    makes the first query in a worker thread, so it has to run before such code."""
+    modules = pkgutil.iter_modules(routers.__path__, f"{routers.__name__}.")
+    every_router = [importlib.import_module(module.name).router for module in modules]
+    not_asked = set()
+    for route in [route for router in (*every_router, app) for route in router.routes]:
+        if not isinstance(route, APIRoute):
+            continue
+        asked = False
+        for step in _in_call_order(route.dependant):
+            asked = asked or step.call is get_db_awake
+            is_async = inspect.iscoroutinefunction(step.call) or inspect.isasyncgenfunction(
+                step.call
+            )
+            if is_async and not asked and any(sub.call is get_db for sub in step.dependencies):
+                not_asked.add(step.call.__name__)
+
+    assert not_asked == set(NOT_ASKED)
+
+
+@pytest.mark.parametrize(
+    "method, path, body, status",
+    [
+        ("PUT", "/api/users/enabled-companies", {"companyIds": []}, 404),
+        ("GET", "/api/admin/users", None, 403),
+    ],
+    ids=["visitor", "admin"],
+)
+def test_a_first_query_that_hangs_holds_up_nobody_else(monkeypatch, method, path, body, status):
+    """Postgres stops answering just before the request's first query."""
+    hanging, answered = threading.Event(), threading.Event()
+    execute = RealDictCursor.execute
+
+    def hang_once(cursor, query, params=None):
+        ours = "SET search_path" not in str(query)  # get_db sends that one, and only in tests
+        if ours and not hanging.is_set():
+            hanging.set()
+            assert answered.wait(MEET_SECONDS), "no answer in time: the event loop was blocked"
+        return execute(cursor, query, params)
+
+    monkeypatch.setattr(RealDictCursor, "execute", hang_once)
+
+    async def send() -> tuple[httpx.Response, httpx.Response]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            stuck = asyncio.create_task(client.request(method, path, json=body))
+            assert await asyncio.to_thread(hanging.wait, MEET_SECONDS)
+            other = await client.get("/health")
+            answered.set()
+            return other, await stuck
+
+    other, stuck = asyncio.run(send())
+
+    assert [other.status_code, stuck.status_code] == [200, status]
