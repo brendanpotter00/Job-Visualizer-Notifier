@@ -1,0 +1,51 @@
+name: CI lab
+on:
+  push:
+    branches: [claude/project-thread-y31p32]
+concurrency:
+  group: ci-lab
+  cancel-in-progress: true
+jobs:
+  backend:
+    name: BE ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "as-is", os: ubuntu-latest, n: 4, run: "" , flags: "" }
+          - { name: "fsync-off", os: ubuntu-latest, n: 4, run: "", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
+          - { name: "tmpfs+fsync-off", os: ubuntu-latest, n: 4, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
+          - { name: "tmpfs+fsync-off arm", os: ubuntu-26.04-arm, n: 4, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
+          - { name: "tmpfs+fsync-off n6", os: ubuntu-latest, n: 6, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hardware
+        run: lscpu | grep -E "Model name|^CPU\(s\)|MHz|L3"; free -g | head -2; df -h / | tail -1
+      - name: Start Postgres
+        run: |
+          s=$(date +%s.%N)
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jobscraper ${{ matrix.run }} postgres:15 ${{ matrix.flags }}
+          echo "LAB docker-run $(echo "$(date +%s.%N)-$s" | bc)s"
+          until docker exec pg pg_isready -U postgres -h 127.0.0.1 -q; do sleep 0.2; done
+          echo "LAB ready $(echo "$(date +%s.%N)-$s" | bc)s"
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "src/backend/api/requirements*.txt"
+      - name: uv install
+        run: uv pip install --system -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - name: pytest
+        run: cd src/backend && PYTHONPATH=../../.github/lab pytest -p phaseplug -n ${{ matrix.n }} --dist loadfile
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+          LAB_OUT: ${{ runner.temp }}/lab.json
+      - name: Postgres checkpoints
+        if: always()
+        run: docker logs pg 2>&1 | grep "checkpoint complete" | sort -t= -k5 | tail -3 | cut -c1-260
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "be-${{ matrix.name }}", path: "${{ runner.temp }}/lab.json" }
