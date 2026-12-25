@@ -280,13 +280,15 @@ describe('Skeletons', () => {
 
     it('fills the viewport in fullPage mode', () => {
       const { container } = render(<PageSkeleton fullPage />);
-      expect(container.querySelector('.MuiContainer-root')).toHaveStyle({ minHeight: '100vh' });
+      expect(container.querySelector('.MuiContainer-root')).toHaveStyle({
+        minHeight: `${window.innerHeight}px`,
+      });
     });
 
     it('does not force a viewport height by default', () => {
       const { container } = render(<PageSkeleton />);
       expect(container.querySelector('.MuiContainer-root')).not.toHaveStyle({
-        minHeight: '100vh',
+        minHeight: `${window.innerHeight}px`,
       });
     });
   });

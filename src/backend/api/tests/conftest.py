@@ -200,6 +200,19 @@ def db_conn():
                     os.environ["DATABASE_URL"] = prev_database_url
 
 
+def _db_now(conn):
+    """The database's clock, for rows whose age SQL measures against ``now()``.
+
+    Docker's clock can fall behind the Mac's after sleep, and rows dated from the
+    test process then look too young or in the future.
+    """
+    cursor = conn.cursor()
+    cursor.execute("SELECT clock_timestamp() AS now")
+    now = cursor.fetchone()["now"]
+    conn.commit()  # so the next query's now() is not frozen at this one's
+    return now
+
+
 def _make_job(overrides: dict | None = None) -> dict:
     """Build a complete job row dict with sensible defaults."""
     base = {

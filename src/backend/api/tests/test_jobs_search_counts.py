@@ -44,6 +44,7 @@ import pytest
 from scripts.shared.constants import SourceId
 
 from .conftest import (
+    _db_now,
     _insert_company,
     _insert_job,
     _insert_job_tag,
@@ -65,15 +66,15 @@ def _iso(moment: datetime) -> str:
     return moment.isoformat()
 
 
-def _ago(**delta) -> str:
+def _ago(db_conn, **delta) -> str:
     """An ISO instant ``delta`` before *now*, tz-aware UTC.
 
     The recency tiles are computed by Postgres against ``now()``, so the only
     honest way to place a row on a chosen side of the 24h/3h boundary is to
-    compute the timestamp relative to the real clock rather than to a frozen
-    anchor.
+    compute the timestamp relative to Postgres's own clock rather than to a
+    frozen anchor.
     """
-    return _iso(datetime.now(timezone.utc) - timedelta(**delta))
+    return _iso(_db_now(db_conn) - timedelta(**delta))
 
 
 def _walk(client, params: dict, *, page_size: int) -> tuple[list[str], list[dict | None]]:
@@ -403,23 +404,23 @@ def _seed_recency_corpus(conn) -> None:
         _insert_job(conn, _make_job({
             "id": f"fresh-{n}", "company": "google", "source_id": SourceId.GOOGLE,
             "title": "Software Engineer",
-            "first_seen_at": _ago(minutes=10 + n),
+            "first_seen_at": _ago(conn, minutes=10 + n),
             "enrichment_category": "software_engineering",
             "enrichment_level": "mid",
         }))
     _insert_job(conn, _make_job({
         "id": "today-google", "company": "google", "source_id": SourceId.GOOGLE,
-        "title": "Software Engineer", "first_seen_at": _ago(hours=8),
+        "title": "Software Engineer", "first_seen_at": _ago(conn, hours=8),
         "enrichment_category": "software_engineering", "enrichment_level": "mid",
     }))
     _insert_job(conn, _make_job({
         "id": "today-apple", "company": "apple", "source_id": SourceId.APPLE,
-        "title": "Product Manager", "first_seen_at": _ago(hours=9),
+        "title": "Product Manager", "first_seen_at": _ago(conn, hours=9),
         "enrichment_category": "product_manager", "enrichment_level": "mid",
     }))
     _insert_job(conn, _make_job({
         "id": "expired", "company": "apple", "source_id": SourceId.APPLE,
-        "title": "Software Engineer", "first_seen_at": _ago(days=9),
+        "title": "Software Engineer", "first_seen_at": _ago(conn, days=9),
         "enrichment_category": "software_engineering", "enrichment_level": "mid",
     }))
 
@@ -595,12 +596,12 @@ def test_recency_counts_exclude_closed_listings(client, db_conn):
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"open-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(3):
         _insert_job(db_conn, _make_job({
             "id": f"closed-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "status": "CLOSED", "first_seen_at": _ago(minutes=30 + n),
+            "status": "CLOSED", "first_seen_at": _ago(db_conn, minutes=30 + n),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
@@ -628,12 +629,12 @@ def test_recency_counts_stay_open_only_when_the_caller_asks_for_closed(
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"open-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(3):
         _insert_job(db_conn, _make_job({
             "id": f"closed-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "status": "CLOSED", "first_seen_at": _ago(minutes=30 + n),
+            "status": "CLOSED", "first_seen_at": _ago(db_conn, minutes=30 + n),
         }))
 
     body = client.get(
@@ -664,13 +665,13 @@ def test_recency_counts_exclude_jobs_from_deactivated_companies(client, db_conn)
     for n in range(2):
         _insert_job(db_conn, _make_job({
             "id": f"visible-{n}", "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _ago(minutes=20 + n),
+            "first_seen_at": _ago(db_conn, minutes=20 + n),
         }))
     for n in range(4):
         _insert_job(db_conn, _make_job({
             "id": f"hidden-{n}", "company": "retired",
             "source_id": SourceId.GREENHOUSE,
-            "first_seen_at": _ago(minutes=40 + n),
+            "first_seen_at": _ago(db_conn, minutes=40 + n),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()
@@ -711,7 +712,7 @@ def test_recency_counts_split_the_corpus_at_the_24h_and_3h_boundaries(
     for job_id, age in ages.items():
         _insert_job(db_conn, _make_job({
             "id": job_id, "company": "google", "source_id": SourceId.GOOGLE,
-            "first_seen_at": _iso(datetime.now(timezone.utc) - age),
+            "first_seen_at": _iso(_db_now(db_conn) - age),
         }))
 
     body = client.get(SEARCH_URL, params={"limit": 500}).json()

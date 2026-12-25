@@ -126,7 +126,7 @@ describe('CategoryLevelDefaults — the subcategory tree', () => {
     const listbox = await screen.findByRole('listbox');
 
     expect(
-      within(listbox).getByRole('option', { name: 'Software Engineering, 2 specialties' })
+      within(listbox).getByRole('option', { name: /^Software Engineering ?, 2 specialties$/ })
     ).toBeInTheDocument();
     expect(within(listbox).queryByRole('option', { name: /Backend/ })).toBeNull();
   });

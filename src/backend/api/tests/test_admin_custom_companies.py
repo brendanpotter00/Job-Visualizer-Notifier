@@ -21,21 +21,17 @@ no shared custom-company seeder.
 import json
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import psycopg2
 import pytest
 from fastapi.testclient import TestClient
 from psycopg2.extras import RealDictCursor
 
-from .conftest import TEST_DB_URL, _insert_user, _make_user
+from .conftest import TEST_DB_URL, _db_now, _insert_user, _make_user
 
 COMPANIES_PATH = "/api/admin/custom-companies"
 ATTEMPTS_PATH = "/api/admin/custom-companies/attempts"
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _seed_user(db_conn, user_id="user-1", email=None, display_name=None) -> str:
@@ -107,8 +103,8 @@ def _seed_harvest(
         (
             company_id,
             f"run-{uuid.uuid4().hex[:8]}",
-            started_at or _now(),
-            started_at or _now(),
+            started_at or _db_now(db_conn),
+            started_at or _db_now(db_conn),
             verdict,
             records,
             cap_hit,
@@ -164,7 +160,7 @@ def _seed_attempt(
             resolved_ats,
             board_token,
             company_id,
-            created_at or _now(),
+            created_at or _db_now(db_conn),
         ),
     )
     row = cur.fetchone()
@@ -197,7 +193,7 @@ class TestAttemptCollapse:
         """The request path writes discovery_pending, the worker writes the
         terminal row. One submission, one row on the page."""
         user = _seed_user(db_conn)
-        start = _now() - timedelta(minutes=5)
+        start = _db_now(db_conn) - timedelta(minutes=5)
         _seed_attempt(
             db_conn,
             user_id=user,
@@ -242,7 +238,7 @@ class TestAttemptCollapse:
         """An idempotent re-add is NOT "N days to decide". decided_in_s is null
         unless the row immediately before the terminal one was the pending."""
         user = _seed_user(db_conn)
-        base = _now() - timedelta(days=3)
+        base = _db_now(db_conn) - timedelta(days=3)
         _seed_attempt(
             db_conn,
             user_id=user,
@@ -263,7 +259,7 @@ class TestAttemptCollapse:
             user_id=user,
             outcome="added",
             company_id="u-abc",
-            created_at=_now(),
+            created_at=_db_now(db_conn),
         )
 
         data = _get(client, ATTEMPTS_PATH)
@@ -280,14 +276,14 @@ class TestDerivedOutcome:
             user_id=user,
             outcome="discovery_pending",
             company_id="u-fresh",
-            created_at=_now(),
+            created_at=_db_now(db_conn),
         )
         _seed_attempt(
             db_conn,
             user_id=user,
             outcome="discovery_pending",
             company_id="u-old",
-            created_at=_now() - timedelta(minutes=41),
+            created_at=_db_now(db_conn) - timedelta(minutes=41),
         )
 
         data = _get(client, ATTEMPTS_PATH)
@@ -397,7 +393,7 @@ class TestCompanySideJoins:
 class TestLiveStatus:
     def _seed_matrix(self, db_conn):
         user = _seed_user(db_conn)
-        now = _now()
+        now = _db_now(db_conn)
 
         _seed_company(db_conn, "u-live")
         _seed_link(db_conn, user, "u-live")
@@ -510,7 +506,7 @@ class TestLiveStatus:
 class TestFiltersAndPagination:
     def test_pagination_and_total(self, client, db_conn):
         user = _seed_user(db_conn)
-        base = _now() - timedelta(hours=1)
+        base = _db_now(db_conn) - timedelta(hours=1)
         for i in range(3):
             _seed_attempt(
                 db_conn,
@@ -534,7 +530,7 @@ class TestFiltersAndPagination:
         """A refused row that a later retry superseded must NOT match
         outcome=refused — filtering before the collapse would surface it."""
         user = _seed_user(db_conn)
-        base = _now() - timedelta(hours=2)
+        base = _db_now(db_conn) - timedelta(hours=2)
         _seed_attempt(
             db_conn,
             user_id=user,
@@ -659,7 +655,7 @@ class TestUserRollup:
         """first_attempt_at is over ALL audit rows, so it is the real first
         submit — not the timestamp of the terminal row that superseded it."""
         user = _seed_user(db_conn)
-        first = _now() - timedelta(days=4)
+        first = _db_now(db_conn) - timedelta(days=4)
         _seed_attempt(
             db_conn,
             user_id=user,
@@ -672,7 +668,7 @@ class TestUserRollup:
             user_id=user,
             outcome="added",
             company_id="u-a",
-            created_at=_now(),
+            created_at=_db_now(db_conn),
         )
 
         rollup = _get(client, ATTEMPTS_PATH)["users"][0]

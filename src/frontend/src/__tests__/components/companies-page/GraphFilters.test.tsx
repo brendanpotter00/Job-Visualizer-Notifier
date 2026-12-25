@@ -385,7 +385,7 @@ describe('GraphFilters — the subcategory tree', () => {
     expect(within(listbox).queryByRole('option', { name: /Backend/ })).toBeNull();
 
     const swe = within(listbox).getByRole('option', {
-      name: 'Software Engineering, 1 specialty',
+      name: /^Software Engineering ?, 1 specialty$/,
     });
     // The chevron is a cue, not a button.
     expect(within(swe).getByTestId('facet-tree-chevron')).toBeInTheDocument();

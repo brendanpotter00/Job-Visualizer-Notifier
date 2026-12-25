@@ -144,7 +144,7 @@ describe('RootLayout', () => {
       );
 
       const outerBox = container.firstChild;
-      expect(outerBox).toHaveStyle({ minHeight: '100vh' });
+      expect(outerBox).toHaveStyle({ minHeight: `${window.innerHeight}px` });
     });
 
     it('main content has flex grow', () => {

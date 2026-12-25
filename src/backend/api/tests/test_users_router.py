@@ -931,11 +931,11 @@ class TestApplyClick:
 
     @staticmethod
     def _seed_job(db_conn, *, hours_old: float) -> dict:
-        from datetime import datetime, timedelta, timezone
+        from datetime import timedelta
 
-        from .conftest import _insert_job, _make_job
+        from .conftest import _db_now, _insert_job, _make_job
 
-        seen = datetime.now(timezone.utc) - timedelta(hours=hours_old)
+        seen = _db_now(db_conn) - timedelta(hours=hours_old)
         job = _make_job({"first_seen_at": seen.isoformat(), "last_seen_at": seen.isoformat()})
         _insert_job(db_conn, job)
         return job
