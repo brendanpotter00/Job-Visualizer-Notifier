@@ -1859,6 +1859,7 @@ class TestWritePath:
         facets = _fetch_listing_facets(db_conn, "r-demote")
         assert facets["enrichment_status"] == "needs_human"
         assert facets["enrichment_category"] is None
+        assert facets["enrichment_level"] is None
         assert _fetch_tags(db_conn, "r-demote") == set()
 
     # --- F12: a NON-DICT location element degrades, does NOT fail the item --- #

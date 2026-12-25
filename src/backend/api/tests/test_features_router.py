@@ -44,6 +44,22 @@ class TestListFeaturesAnonymous:
         finally:
             test_app.dependency_overrides.pop(get_optional_user, None)
 
+    def test_completed_at_serialized_when_set(self, test_app, db_conn):
+        _insert_feature(
+            db_conn,
+            "f1",
+            completed_at="2026-06-01T12:00:00+00:00",
+        )
+        test_app.dependency_overrides[get_optional_user] = lambda: None
+        try:
+            client = TestClient(test_app)
+            data = client.get("/api/features").json()
+            feat = data["features"][0]
+            assert feat["completedAt"] is not None
+            assert feat["completedAt"].startswith("2026-06-01T12:00:00")
+        finally:
+            test_app.dependency_overrides.pop(get_optional_user, None)
+
 
 class TestListFeaturesAuthed:
     def test_has_upvoted_reflects_own_upvote(self, test_app, client, db_conn):
