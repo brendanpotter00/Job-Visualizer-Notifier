@@ -305,7 +305,7 @@ def check_remote_eligible(job_details: Dict[str, Any]) -> bool:
 
     return any(
         keyword in text_to_check
-        for keyword in ["remote", "work from home", "telecommute", "distributed"]
+        for keyword in ["remote", "work from home", "telecommute"]
     )
 
 

@@ -122,13 +122,13 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_distributed(self):
-        """Returns True for 'distributed' keyword"""
+    def test_check_remote_eligible_distributed_computing(self):
+        """'distributed' alone is not remote: Google's standard text says it"""
         job_details = {
-            "location": "Multiple locations",
-            "about_the_job": "We are a distributed team across time zones."
+            "location": "Mountain View, CA, USA",
+            "about_the_job": "Ideas from all areas, including distributed computing."
         }
-        assert check_remote_eligible(job_details) is True
+        assert check_remote_eligible(job_details) is False
 
     def test_check_remote_eligible_case_insensitive(self):
         """Keywords match case-insensitively"""
