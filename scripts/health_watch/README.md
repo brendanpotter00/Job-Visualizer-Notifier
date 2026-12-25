@@ -23,7 +23,7 @@ distinguishable from a healthy system.
 | `.claude/skills/scraper-health-watch/SKILL.md` | The watchdog procedure (+ `templates/` for the fix migration & PR body) |
 | `.claude/commands/health-watch-once.md` | Headless shim the wrapper invokes (`claude -p /health-watch-once`) |
 | `scripts/health_watch/wrapper.sh` | launchd entry point: 90-min hard timeout, process-group kill, single-flight lock, heartbeat-advance check, 6h-cooldown failure text that names the cause, sign-in expiry warning |
-| `scripts/health_watch/claude_auth.sh` | Sourced by this wrapper **and** `scripts/north_star_loop/wrapper.sh`: loads the Keychain token, reads the sign-in expiry, names a failed run's cause |
+| `scripts/health_watch/claude_auth.sh` | Sourced by this wrapper: loads the Keychain token, reads the sign-in expiry, names a failed run's cause |
 | `scripts/health_watch/com.bp.jvn-health-watch.plist.template` | LaunchAgent definition (every 3h — `StartCalendarInterval` array of 8 slots) |
 | `scripts/health_watch/install_launch_agent.sh` | Idempotent install/reinstall |
 
@@ -55,10 +55,9 @@ security add-generic-password -a "$USER" -s claude-code-oauth-token -w
                           # paste the token at the prompt (keeps it out of shell history)
 ```
 
-Both wrappers (this one and the north-star loop's) then export it as
-`CLAUDE_CODE_OAUTH_TOKEN` before running claude. To replace a token, delete the
-item first (`security delete-generic-password -s claude-code-oauth-token`) and
-add it again. Check it is picked up: the next run's `.log` says
+The wrapper then exports it as `CLAUDE_CODE_OAUTH_TOKEN` before running claude.
+To replace a token, delete the item first
+(`security delete-generic-password -s claude-code-oauth-token`) and add it again. Check it is picked up: the next run's `.log` says
 `claude auth: long-lived token from the Keychain`.
 
 - **No token, or the lookup fails** (item missing, empty, keychain locked after
