@@ -113,9 +113,6 @@ def get_current_user_profile(
     except psycopg2.Error:
         logger.exception("Failed to get/create user profile for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to load user profile")
-    is_new_user = result["created_at"] == result["updated_at"]
-    if is_new_user:
-        capture_user_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
     is_admin = is_admin_by_email(conn, email)
     return _row_to_user_response(result, is_admin=is_admin)
 
@@ -403,7 +400,7 @@ async def update_enabled_companies(
 # The Recent Jobs "Daily job updates" switch. Keyed by the token's email claim
 # like ``PUT /api/users`` and ``/enabled-companies``. Neither route creates the
 # caller's row: GET /api/users does that on every page load, and a settings read
-# that upserted would race it and steal its ``user_signed_up`` event.
+# has no reason to write.
 
 
 def _email_preferences_response(verdict: EligibilityVerdict) -> EmailPreferencesResponse:
