@@ -1,5 +1,7 @@
 """Tests for database connection pool management (dependencies.py)."""
 
+import select
+import socket
 import threading
 import uuid
 from collections.abc import Iterator
@@ -35,10 +37,19 @@ def _mock_pool(*conns, minconn=1):
     return pool
 
 
-def _mock_conn(closed=False, status=psycopg2.extensions.TRANSACTION_STATUS_IDLE):
+def _mock_conn(
+    closed=False, status=psycopg2.extensions.TRANSACTION_STATUS_IDLE, hung_up=False
+):
+    """A connection with a real socket. ``hung_up``: Postgres is gone, but ``closed`` misses it."""
+    ours, postgres = socket.socketpair()
     conn = MagicMock()
     conn.closed = closed
     conn.info.transaction_status = status
+    conn.fileno = ours.fileno
+    conn.postgres = postgres  # an unreferenced socket closes, which would be a hang-up
+    if hung_up:
+        postgres.close()
+        conn.cursor.side_effect = psycopg2.OperationalError("server closed the connection")
     return conn
 
 
@@ -62,7 +73,8 @@ class TestPoolIsHealthy:
 
 class TestGetDb:
     @pytest.fixture(autouse=True)
-    def _patch_semaphore(self):
+    def _patch_semaphore(self, monkeypatch):
+        monkeypatch.delenv("PYTEST_SCHEMA", raising=False)
         with patch("api.dependencies._pool_semaphore", threading.Semaphore(100)):
             yield
 
@@ -86,14 +98,23 @@ class TestGetDb:
 
     def test_checks_the_replacement_too(self):
         """First and second dead, third alive: the caller gets the third."""
-        reads_open_but_dead = _mock_conn()
-        reads_open_but_dead.cursor.side_effect = psycopg2.OperationalError("server closed")
+        reads_open_but_dead = _mock_conn(hung_up=True)
         good_conn = _mock_conn()
         mock_pool = _mock_pool(reads_open_but_dead, _mock_conn(closed=True), good_conn, minconn=2)
 
         with patch("api.dependencies._pool", mock_pool):
             gen = get_db()
             assert next(gen) is good_conn
+            _exhaust(gen)
+
+    def test_a_quiet_connection_is_handed_out_without_a_query(self):
+        dead, good_conn = _mock_conn(hung_up=True), _mock_conn()
+
+        with patch("api.dependencies._pool", _mock_pool(dead, good_conn)):
+            gen = get_db()
+            assert next(gen) is good_conn
+            dead.cursor.assert_called_once()
+            good_conn.cursor.assert_not_called()
             _exhaust(gen)
 
     def test_raises_when_every_replacement_is_closed(self):
@@ -206,6 +227,18 @@ class TestRealPool:
 
         return _kill
 
+    @pytest.fixture
+    def last_heard(self, admin, database):
+        """When Postgres last heard anything on any of the pool's connections."""
+
+        def _last_heard():
+            admin.execute(
+                "SELECT max(state_change) FROM pg_stat_activity WHERE datname = %s", (database,)
+            )
+            return admin.fetchone()[0]
+
+        return _last_heard
+
     def _request(self) -> None:
         with pooled_connection() as conn, conn.cursor() as cur:
             cur.execute("SELECT 1")
@@ -225,6 +258,30 @@ class TestRealPool:
 
     def _assert_every_slot_is_free(self) -> None:
         assert len(self._sessions_used_by_burst(_POOL_MAX)) == _POOL_MAX
+
+    def test_an_idle_connection_is_handed_out_without_asking_postgres(self, last_heard):
+        self._request()
+        before = last_heard()
+        with pooled_connection():
+            assert last_heard() == before
+
+    def test_a_live_connection_with_a_message_waiting_is_kept(self, database, last_heard):
+        with pooled_connection() as conn, conn.cursor() as cur:
+            cur.execute("LISTEN news")
+            conn.commit()
+        with psycopg2.connect(_on_database(database)) as other, other.cursor() as cur:
+            cur.execute("NOTIFY news")
+        other.close()
+        assert select.select([conn], [], [], 10)[0], "the message never arrived"
+
+        before = last_heard()
+        with pooled_connection() as again:
+            assert again is conn  # the pool hands out the last one returned
+            assert last_heard() > before
+        read = last_heard()
+        with pooled_connection() as again:
+            assert again is conn
+            assert last_heard() == read  # the message is read, so nobody asks again
 
     def test_parallel_checkouts_survive_a_postgres_restart(self, kill_sessions):
         kill_sessions()  # every idle connection is now dead, and none knows it
