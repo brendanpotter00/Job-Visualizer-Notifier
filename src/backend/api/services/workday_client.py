@@ -38,9 +38,9 @@ ERROR log line — Railway routes ERROR to stderr, where ``@level:error``
 filters pick it up. The cap path does NOT raise; the caller still gets
 the partial result and records a normal ``scrape_runs`` row.
 
-The id stored on ``JobListing`` is ``raw["bulletFields"][0]`` (Workday's
-requisition id, e.g. ``"JR123456"``) when present, otherwise the last
-path segment of ``raw["externalPath"]`` (e.g.
+The id stored on ``JobListing`` is Workday's requisition id from
+``raw["bulletFields"]`` (e.g. ``"JR123456"``; see ``_requisition_id``) when
+present, otherwise the last path segment of ``raw["externalPath"]`` (e.g.
 ``"Software-Engineer_JR123"``). Workday's id space is per-tenant; the
 composite ``(source_id, id)`` PK on ``job_listings`` keeps Workday rows
 from colliding with other sources even if requisition ids ever overlap.
@@ -736,22 +736,49 @@ def _validate_provider_config(provider_config: dict) -> None:
         )
 
 
+def _requisition_id(raw: dict[str, Any]) -> Optional[str]:
+    """The posting's requisition id from ``bulletFields``, or ``None``.
+
+    Usually the first entry, but a pinned job has a label in front of it:
+    Intel sends ``["Spotlight Job", "JR0288669"]``, so taking the first entry
+    gave every pinned job the same id. Prefer the entry ``externalPath`` ends
+    with (``.../Some-Title_JR0288669``, sometimes plus ``-1``).
+
+    When no entry matches the path, keep the first one. Some real ids never
+    appear in it (Snap's ``H226SPE10`` sits on ``..._R0047786``), and changing a
+    stored id closes that job and re-adds it as a new one.
+    """
+    bullet_fields = raw.get("bulletFields")
+    if not isinstance(bullet_fields, list) or not bullet_fields:
+        return None
+    external_path = raw.get("externalPath")
+    if isinstance(external_path, str):
+        path = external_path.rstrip("/")
+        for entry in bullet_fields:
+            if (
+                isinstance(entry, str)
+                and entry
+                and re.search(rf"_{re.escape(entry)}(-\d+)?$", path)
+            ):
+                return entry
+    first = bullet_fields[0]
+    return first if isinstance(first, str) and first else None
+
+
 def _posting_key(raw: object) -> Optional[str]:
     """A stable per-posting identity for page-advance disjointness (check 6).
 
     Mirrors the id derivation in ``_transform_one``: prefer the requisition id
-    (``bulletFields[0]``), fall back to ``externalPath``. Returns ``None`` for a
+    (``_requisition_id``), fall back to ``externalPath``. Returns ``None`` for a
     posting from which neither can be read (it simply does not participate in the
     overlap test). Used only to detect Intel-style offset-wrap, where paging past
     ``total`` wraps to page 1 and re-serves ids already seen.
     """
     if not isinstance(raw, dict):
         return None
-    bullet_fields = raw.get("bulletFields")
-    if isinstance(bullet_fields, list) and bullet_fields:
-        first = bullet_fields[0]
-        if isinstance(first, str) and first:
-            return first
+    requisition_id = _requisition_id(raw)
+    if requisition_id is not None:
+        return requisition_id
     external_path = raw.get("externalPath")
     if isinstance(external_path, str) and external_path:
         return external_path
@@ -1047,24 +1074,17 @@ def _transform_one(
 
     external_path = raw.get("externalPath")
     # The frontend transformer also required externalPath. We relax that
-    # because we have a deterministic ID fallback from bulletFields[0],
+    # because we have a deterministic ID fallback from bulletFields,
     # but we still require a usable URL — without a path we can't link
     # the job, and a non-linkable job is useless in the visualization.
     if not external_path or not isinstance(external_path, str):
         raise _SkipPosting("missing or non-string 'externalPath'")
 
-    bullet_fields = raw.get("bulletFields") or []
-    if not isinstance(bullet_fields, list):
-        bullet_fields = []
-
-    # ID extraction: prefer the requisition id (`bulletFields[0]`, e.g.
+    # ID extraction: prefer the requisition id from `bulletFields` (e.g.
     # "JR123456"). Fall back to the last path segment of externalPath
-    # (the same fallback the frontend transformer used). Coerce to str
-    # so a freak non-string id from Workday doesn't break upsert.
-    first_bullet = bullet_fields[0] if bullet_fields else None
-    if isinstance(first_bullet, str) and first_bullet:
-        job_id = first_bullet
-    else:
+    # (the same fallback the frontend transformer used).
+    job_id = _requisition_id(raw)
+    if job_id is None:
         # externalPath is something like
         # "/job/US-CA-Santa-Clara/Software-Engineer_JR123456"
         # — last segment carries the slug + requisition id.
@@ -1075,8 +1095,6 @@ def _transform_one(
                 f"externalPath has no last segment ({external_path!r})"
             )
         job_id = slug
-
-    job_id = str(job_id)
 
     # URL construction. The frontend transformer used a
     # `<jobsUrl>/<last-segment>` shape where `jobsUrl` was an optional

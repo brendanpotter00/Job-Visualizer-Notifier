@@ -257,7 +257,7 @@ class TestTransform:
         assert len(result) == 1
         listing = result[0]
 
-        # The transformer prefers bulletFields[0] for the id.
+        # The transformer prefers the bulletFields requisition id.
         assert listing.id == "JR0001"
         assert listing.title == "Software Engineer 1"
         assert listing.company == "nvidia"
@@ -276,6 +276,60 @@ class TestTransform:
             "nvidia", raw, PROVIDER_CONFIG_NVIDIA, now="2026-05-19T15:00:00+00:00",
         )
         assert result[0].id == "Software-Engineer-2_JR0002"
+
+    def test_pinned_jobs_keep_their_own_requisition_ids(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Intel puts "Spotlight Job" in front of a pinned job's requisition id.
+        Taking the first entry gave all 24 pinned jobs one id, so 23 were lost."""
+        raw = [
+            _job(1, bulletFields=["Spotlight Job", "JR0288669"],
+                 externalPath="/job/US-New-Mexico-Albuquerque/"
+                              "Sort-Test-Module-Engineering-Manager_JR0288669"),
+            # The path can carry a "-1" after the requisition id.
+            _job(2, bulletFields=["Spotlight Job", "JR0289044"],
+                 externalPath="/job/US-Oregon-Hillsboro/"
+                              "XMLNAME-3DIC-Device-Development-Engineer_JR0289044-1"),
+            _job(3),
+        ]
+        with caplog.at_level(logging.WARNING, logger="api.services.workday_client"):
+            result = transform_to_job_listings(
+                "intel", raw, PROVIDER_CONFIG_NVIDIA, now="2026-12-24T15:00:00+00:00",
+            )
+        assert [r.id for r in result] == ["JR0288669", "JR0289044", "JR0003"]
+        assert not caplog.records
+
+    @pytest.mark.parametrize(
+        ("bullet_fields", "path_tail"),
+        [
+            # Real shapes from the tracked boards on 2026-12-24. Every id must
+            # stay the first entry: a changed id closes and re-adds the job.
+            pytest.param(["JR-202621240", "Exempt"],
+                         "Manufacturing-Automation-Engineer---Cobots_JR-202621240",
+                         id="gm-label-after-id"),
+            pytest.param(["R1002483"], "Full-stack-Engineer-5_R1002483-2",
+                         id="capitalone-path-suffix"),
+            pytest.param(["2034844"], "MBIST-DFT-Design-and-Verification-Engineer_2034844",
+                         id="cisco-numeric"),
+            pytest.param(["H226SPE10"], "Senior-Principal-Software-Engineer_R0047786",
+                         id="snap-id-not-in-path"),
+            pytest.param(["H226MCP10.2"], "Manager--Client-Partner_H226MCP102-1",
+                         id="snap-id-spelled-differently-in-path"),
+            # Not seen live: a second entry that is only part of the path's id.
+            pytest.param(["H226SPE10", "47786"],
+                         "Senior-Principal-Software-Engineer_R0047786",
+                         id="partial-match-is-not-a-match"),
+        ],
+    )
+    def test_first_bullet_stays_the_id_when_no_later_one_matches_the_path(
+        self, bullet_fields: list[str], path_tail: str
+    ) -> None:
+        raw = [_job(1, bulletFields=bullet_fields,
+                    externalPath=f"/job/Somewhere/{path_tail}")]
+        result = transform_to_job_listings(
+            "nvidia", raw, PROVIDER_CONFIG_NVIDIA, now="2026-12-24T15:00:00+00:00",
+        )
+        assert [r.id for r in result] == [bullet_fields[0]]
 
     def test_skips_posting_with_missing_title(self) -> None:
         raw = [

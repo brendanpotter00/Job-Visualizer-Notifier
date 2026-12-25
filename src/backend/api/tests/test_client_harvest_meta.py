@@ -126,6 +126,21 @@ async def test_workday_offset_wrap_fails_page_advance():
     assert ev.page_advance_ok is False
 
 
+async def test_workday_pinned_jobs_on_two_pages_advance_cleanly():
+    """Intel pins 24 jobs, so the "Spotlight Job" label spans pages 1 and 2.
+    A shared label is not a repeated posting."""
+    def handler(url, body):
+        page = _wd_page(body["offset"], 20, total=40)
+        for posting in page["jobPostings"]:
+            req_id = posting["bulletFields"][0]
+            posting["externalPath"] = f"/job/Somewhere/Engineer_{req_id}"
+            posting["bulletFields"] = ["Spotlight Job", req_id]
+        return page
+
+    _, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
+    assert ev.page_advance_ok is True
+
+
 async def test_workday_fetch_jobs_parity():
     def handler(url, body):
         return _wd_page(body["offset"], 20, total=40)

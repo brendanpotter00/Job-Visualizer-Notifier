@@ -336,6 +336,39 @@ class TestFetchWorkdayCompany:
         runs = _scrape_runs(db_conn, company)
         assert runs[0]["closed_jobs"] == 1
 
+    async def test_pinned_job_reopens_and_the_label_row_closes(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """Rows left by the old id rule repair themselves in two runs: the job
+        closed while it was pinned reopens, and the row named after the label
+        closes."""
+        company = "intel"
+        _seed_company(db_conn, company, company)
+        _seed_job(db_conn, "JR0288669", company, status="CLOSED")
+        _seed_job(db_conn, "Spotlight Job", company)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            pinned = [_make_raw_workday_posting(i) for i in ("JR0288669", "JR0290307")]
+            for posting in pinned:
+                posting["bulletFields"].insert(0, "Spotlight Job")
+            return httpx.Response(200, json=_make_workday_response(pinned))
+
+        _patch_httpx(monkeypatch, handler)
+
+        for _ in range(2):
+            await fetch_workday_company.defer_async(
+                company_id=company, board_token=company,
+                provider_config=_PROVIDER_CONFIG,
+            )
+            await _drain()
+        db_conn.rollback()
+
+        reopened = _job_row(db_conn, "JR0288669")
+        assert reopened["status"] == "OPEN"
+        assert reopened["closed_on"] is None
+        assert _job_row(db_conn, "JR0290307")["status"] == "OPEN"
+        assert _job_row(db_conn, "Spotlight Job")["status"] == "CLOSED"
+
     async def test_cold_start_does_not_trip_safety_guard(
         self, procrastinate_open, db_conn, monkeypatch
     ):
