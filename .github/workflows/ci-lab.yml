@@ -6,46 +6,141 @@ concurrency:
   group: ci-lab
   cancel-in-progress: true
 jobs:
-  backend:
-    name: BE ${{ matrix.name }}
+  fe:
+    name: FE ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "as-is", os: ubuntu-latest, n: 4, run: "" , flags: "" }
-          - { name: "fsync-off", os: ubuntu-latest, n: 4, run: "", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
-          - { name: "tmpfs+fsync-off", os: ubuntu-latest, n: 4, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
-          - { name: "tmpfs+fsync-off arm", os: ubuntu-26.04-arm, n: 4, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
-          - { name: "tmpfs+fsync-off n6", os: ubuntu-latest, n: 6, run: "--tmpfs /var/lib/postgresql/data", flags: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off" }
+          - { name: "1of4", os: ubuntu-latest, args: "--shard=1/4" }
+          - { name: "2of4", os: ubuntu-latest, args: "--shard=2/4" }
+          - { name: "3of4", os: ubuntu-latest, args: "--shard=3/4" }
+          - { name: "4of4", os: ubuntu-latest, args: "--shard=4/4" }
+          - { name: "2of4 w4", os: ubuntu-latest, args: "--shard=2/4 --maxWorkers=4" }
+          - { name: "2of4 arm", os: ubuntu-26.04-arm, args: "--shard=2/4" }
+          - { name: "2of4 noisolate", os: ubuntu-latest, args: "--shard=2/4 --no-isolate" }
     steps:
       - uses: actions/checkout@v4
-      - name: Hardware
-        run: lscpu | grep -E "Model name|^CPU\(s\)|MHz|L3"; free -g | head -2; df -h / | tail -1
-      - name: Start Postgres
+      - run: lscpu | grep -E "Model name|^CPU\(s\)"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: vitest
+        run: npm test -w src/frontend -- --run ${{ matrix.args }} --reporter=default --reporter=json --outputFile.json=$RUNNER_TEMP/fe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "fe-${{ matrix.name }}", path: "${{ runner.temp }}/fe.json" }
+
+  checks:
+    name: Checks parallel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: lscpu | grep -E "Model name|^CPU\(s\)"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: restore node_modules
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            src/frontend/node_modules
+          key: lab-nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: npm ci
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - run: du -sh node_modules src/frontend/node_modules || true
+      - name: three at once
         run: |
-          s=$(date +%s.%N)
-          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jobscraper ${{ matrix.run }} postgres:15 ${{ matrix.flags }}
-          echo "LAB docker-run $(echo "$(date +%s.%N)-$s" | bc)s"
-          until docker exec pg pg_isready -U postgres -h 127.0.0.1 -q; do sleep 0.2; done
-          echo "LAB ready $(echo "$(date +%s.%N)-$s" | bc)s"
+          t() { local s=$SECONDS; "${@:2}" > "$RUNNER_TEMP/$1.log" 2>&1; local rc=$?; echo "LAB $1 rc=$rc $((SECONDS-s))s"; return $rc; }
+          s=$SECONDS
+          t eslint npx -w src/frontend eslint src --max-warnings 149 & a=$!
+          t tsc npm run type-check & b=$!
+          t build npx -w src/frontend vite build & c=$!
+          wait $a; wait $b; wait $c
+          echo "LAB all $((SECONDS-s))s"
+      - name: one by one
+        run: |
+          t() { local s=$SECONDS; "${@:2}" > "$RUNNER_TEMP/$1.log" 2>&1; echo "LAB serial $1 rc=$? $((SECONDS-s))s"; }
+          t eslint npx -w src/frontend eslint src --max-warnings 149
+          t tsc npm run type-check
+          t build npx -w src/frontend vite build
+
+  backend:
+    name: BE2 ${{ matrix.shard }}of2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2] }
+    services: &pg
+      postgres:
+        image: postgres:15
+        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: jobscraper }
+        ports: ["5432:5432"]
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: lscpu | grep -E "Model name|^CPU\(s\)"; docker ps
+      - name: settings
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -Atc "select name,setting from pg_settings where name in ('fsync','synchronous_commit','full_page_writes')"; docker inspect $(docker ps -q) --format '{{json .HostConfig.Tmpfs}} {{json .Config.Cmd}}'
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-          cache-dependency-glob: "src/backend/api/requirements*.txt"
+      - name: install uv
+        run: pip install -q uv
       - name: uv install
-        run: uv pip install --system -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+        run: uv pip install --system ${{ matrix.shard == 2 && '--compile-bytecode' || '' }} -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - name: collect only
+        run: cd src/backend && time pytest -p no:xdist --collect-only -q | tail -1; time pytest -p no:xdist --collect-only -q | tail -1
+      - name: drop bytecode of our own code
+        run: find src scripts -name __pycache__ -type d -prune -exec rm -rf {} +
       - name: pytest
-        run: cd src/backend && PYTHONPATH=../../.github/lab pytest -p phaseplug -n ${{ matrix.n }} --dist loadfile
+        run: |
+          cd src/backend
+          files=$(ls api/tests/test_*.py | awk "NR % 2 == ${{ matrix.shard }} - 1")
+          PYTHONPATH=../../.github/lab pytest -p phaseplug -n 4 --dist loadfile $files
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
           LAB_OUT: ${{ runner.temp }}/lab.json
-      - name: Postgres checkpoints
-        if: always()
-        run: docker logs pg 2>&1 | grep "checkpoint complete" | sort -t= -k5 | tail -3 | cut -c1-260
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "be-${{ matrix.name }}", path: "${{ runner.temp }}/lab.json" }
+        with: { name: "be2-${{ matrix.shard }}", path: "${{ runner.temp }}/lab.json" }
+
+  types:
+    name: BE types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q uv
+      - run: uv pip install --system -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - run: cd src/backend && mypy
+
+  scripts:
+    name: Scraper
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services: *pg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q uv
+      - run: uv pip install --system -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - name: pytest
+        run: cd scripts && PYTHONPATH=../.github/lab pytest -p phaseplug -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+          LAB_OUT: ${{ runner.temp }}/lab.json
