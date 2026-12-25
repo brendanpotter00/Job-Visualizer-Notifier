@@ -35,8 +35,9 @@ value** → applying a token is a *no-op at >= 600px* by construction. That both
 are present is compiler-enforced for the homogeneous token groups (via `satisfies
 Record<string, ResponsiveValue>`), and checked for ALL `{ xs, sm }` tokens (including
 the mixed-shape groups, which carry no `satisfies`) by the shape test in
-`__tests__/config/responsive.test.ts`. Neither checks the `sm` value itself. When you add an `{ xs, sm }` token, the `sm` slot **must** equal whatever the
-call site renders today.
+`__tests__/config/responsive.test.ts`. Neither checks the `sm` value itself. When you
+add an `{ xs, sm }` token, the `sm` slot **must** equal whatever the call site renders
+today.
 
 ### 2. `{ compact, default }` numbers — for raw-number/object props
 
