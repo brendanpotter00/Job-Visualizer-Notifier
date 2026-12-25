@@ -209,8 +209,8 @@ unverified, it is DEGRADED as usual:
    ```
 
    `303` to `community.workday.com/maintenance-page` is maintenance. Do not follow
-   the redirect: that page answers 403 to scripts, which looks like a different
-   failure. `200` means the pod is up, so the fault is ours. `404` means the board
+   the redirect: that page itself answers 200, which would look like the pod is
+   up. `200` means the pod is up, so the fault is ours. `404` means the board
    moved (§6).
 
 **Check A3 — latched guard** (a company whose recent runs ALL got guard-skipped —
@@ -654,7 +654,8 @@ Skip this phase entirely if no company reached `found`/`unsupported`/`gone`.
    - `src/backend/seed/companies_seed.sql`: keep the line, set `enabled` to `false`
 
    Then read through `git grep -n -w '<id>' -- ':!src/backend/alembic/versions'`.
-   Only comments, test fixtures, eval data and that seed line should be left.
+   Only comments, test fixtures, eval data, old write-ups under `docs/` (leave
+   them as they are) and that seed line should be left.
 4. **Checks (all inside the worktree):**
    - `npm ci --no-audit --no-fund` then `npm run type-check` (if `npm ci` fails,
      note "type-check not run: <reason>" in the PR body — degraded PR beats no PR)
