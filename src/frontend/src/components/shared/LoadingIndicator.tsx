@@ -1,4 +1,4 @@
-import { Box, CircularProgress, Skeleton, Stack, Card, CardContent } from '@mui/material';
+import { Box, Skeleton, Stack, Card, CardContent } from '@mui/material';
 import type { Breakpoint } from '@mui/material';
 import { LoadingText } from './LoadingText';
 
@@ -97,31 +97,5 @@ export function JobListSkeleton({ count = 5 }: { count?: number }) {
         <JobCardSkeleton key={index} />
       ))}
     </Stack>
-  );
-}
-
-/**
- * Loading overlay (for global loading state)
- */
-export function LoadingOverlay({ message }: { message?: string }) {
-  return (
-    <Box
-      sx={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'rgba(255, 255, 255, 0.9)',
-        zIndex: 9999,
-      }}
-    >
-      <CircularProgress size={60} />
-      {message && <Box sx={{ mt: 2, color: 'text.secondary', fontSize: '1rem' }}>{message}</Box>}
-    </Box>
   );
 }

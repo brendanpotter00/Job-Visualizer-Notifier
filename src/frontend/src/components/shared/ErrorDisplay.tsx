@@ -85,20 +85,6 @@ export function ErrorDisplay(props: ErrorDisplayProps) {
 }
 
 /**
- * Network error display with specific messaging
- */
-export function NetworkErrorDisplay({ onRetry }: { onRetry?: () => void }) {
-  return (
-    <ErrorDisplay
-      title="Network Error"
-      message="Unable to connect to the server. Please check your internet connection and try again."
-      description="This may be a temporary issue. The server might be down or your connection might be unstable."
-      onRetry={onRetry}
-    />
-  );
-}
-
-/**
  * Empty state display (not an error, but similar pattern)
  */
 export function EmptyStateDisplay({

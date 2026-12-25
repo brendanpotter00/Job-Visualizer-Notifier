@@ -3,20 +3,6 @@ import { format } from 'date-fns';
 import { TIME_WINDOW_DURATIONS, BUCKET_SIZES, TIME_UNITS } from '../constants/time';
 
 /**
- * Calculate the 'since' timestamp for a given time window
- */
-export function calculateSinceTimestamp(timeWindow: TimeWindow): string {
-  if (timeWindow === 'all') {
-    return new Date(0).toISOString();
-  }
-
-  const now = new Date();
-  const durationMs = getTimeWindowDuration(timeWindow);
-  const sinceDate = new Date(now.getTime() - durationMs);
-  return sinceDate.toISOString();
-}
-
-/**
  * Get duration in milliseconds for a time window
  */
 export function getTimeWindowDuration(timeWindow: TimeWindow): number {

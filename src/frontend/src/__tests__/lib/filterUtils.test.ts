@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  parseSearchTagInput,
-  getArrayDiff,
-  sanitizeSearchTag,
-} from '../../features/filters/utils/filterUtils';
+import { parseSearchTagInput, getArrayDiff } from '../../features/filters/utils/filterUtils';
 
 describe('filterUtils', () => {
   describe('parseSearchTagInput', () => {
@@ -107,43 +103,6 @@ describe('filterUtils', () => {
 
       expect(result.added).toEqual(['c']);
       expect(result.removed).toEqual(['a', 'a']); // Both 'a' instances removed
-    });
-  });
-
-  describe('sanitizeSearchTag', () => {
-    it('should return trimmed text', () => {
-      const result = sanitizeSearchTag('  software  ');
-      expect(result).toBe('software');
-    });
-
-    it('should replace multiple spaces with single space', () => {
-      const result = sanitizeSearchTag('software   engineer');
-      expect(result).toBe('software engineer');
-    });
-
-    it('should handle tabs and newlines', () => {
-      const result = sanitizeSearchTag('software\t\nengineer');
-      expect(result).toBe('software engineer');
-    });
-
-    it('should return null for whitespace only', () => {
-      const result = sanitizeSearchTag('   ');
-      expect(result).toBeNull();
-    });
-
-    it('should handle single character', () => {
-      const result = sanitizeSearchTag('a');
-      expect(result).toBe('a');
-    });
-
-    it('should handle special characters', () => {
-      const result = sanitizeSearchTag('C++ developer');
-      expect(result).toBe('C++ developer');
-    });
-
-    it('should handle unicode characters', () => {
-      const result = sanitizeSearchTag('développeur');
-      expect(result).toBe('développeur');
     });
   });
 });

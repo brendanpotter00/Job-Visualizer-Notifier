@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  calculateSinceTimestamp,
   getTimeWindowDuration,
   getBucketSize,
   formatBucketLabel,
@@ -63,24 +62,6 @@ describe('dateUtils', () => {
       allWindows.forEach((window) => {
         expect(getBucketSize(window)).toBe(BUCKET_SIZES[window]);
       });
-    });
-  });
-
-  describe('calculateSinceTimestamp', () => {
-    it('should return ISO 8601 string', () => {
-      const result = calculateSinceTimestamp('1h');
-      expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    });
-
-    it('should calculate timestamp roughly 1 hour ago', () => {
-      const now = new Date();
-      const result = calculateSinceTimestamp('1h');
-      const since = new Date(result);
-
-      const diff = now.getTime() - since.getTime();
-      // Should be close to 1 hour (within 1 second tolerance)
-      expect(diff).toBeGreaterThanOrEqual(TIME_UNITS.HOUR - 1000);
-      expect(diff).toBeLessThanOrEqual(TIME_UNITS.HOUR + 1000);
     });
   });
 

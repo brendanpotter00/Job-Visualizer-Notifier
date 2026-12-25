@@ -36,15 +36,3 @@ export const selectCurrentCompanyError = createSelector(
     return extractErrorMessage(result.error, 'Unknown error');
   }
 );
-
-/**
- * Select jobs for a specific company (parameterized selector)
- * Usage: useAppSelector(state => selectJobsForCompany(state, companyId))
- */
-export const selectJobsForCompany = createSelector(
-  [(_state: RootState, companyId: string) => companyId, (state: RootState) => state],
-  (companyId, state) => {
-    const result = jobsApi.endpoints.getJobsForCompany.select({ companyId })(state);
-    return result.data?.jobs || [];
-  }
-);
