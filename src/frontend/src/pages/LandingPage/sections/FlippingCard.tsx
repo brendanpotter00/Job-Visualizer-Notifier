@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
-import { AnimatePresence, motion } from 'framer-motion';
+import { keyframes } from '@mui/material/styles';
 import type { Job } from '../../../types';
 import {
   JobListingCard,
@@ -11,8 +11,10 @@ import { usePrefersReducedMotion } from '../usePrefersReducedMotion';
 
 /** How long each job holds the card before the next one fades in. */
 const ROTATE_INTERVAL_MS = 4500;
-/** Crossfade duration (seconds, framer's unit) — restraint over flash. */
-const CROSSFADE_SECONDS = 0.3;
+/** Crossfade duration — restraint over flash. */
+const CROSSFADE_MS = 300;
+const fadeIn = keyframes({ from: { opacity: 0 } });
+const fadeOut = keyframes({ to: { opacity: 0 } });
 const FILL_CELL_SX = { height: '100%', '& > .MuiCard-root': { height: '100%' } } as const;
 
 /**
@@ -59,9 +61,9 @@ interface FlippingCardProps {
  *  - auto-advances every 4.5s (after an optional `phaseMs` offset); pauses
  *    while hovered or while focus is inside (so a keyboard user can reach the
  *    Apply link without it sliding away),
- *  - 300ms opacity crossfade via `AnimatePresence`; both cards briefly share
- *    one CSS-grid cell, so the row height is always max(outgoing, incoming) —
- *    no absolute positioning, no clipping,
+ *  - 300ms opacity crossfade (`CrossfadeCard`); both cards briefly share one
+ *    CSS-grid cell, so the row height is always max(outgoing, incoming) — no
+ *    absolute positioning, no clipping,
  *  - the cell ALSO holds a hidden "sizer" copy of every job in the pool, so its
  *    height is the tallest card in the pool no matter which one is showing —
  *    see `SizerStack`,
@@ -142,29 +144,48 @@ export function FlippingCard({
             <JobListingCard job={job} cardLink={cardLink} surface="landing" />
           </Box>
         ) : (
-          <>
-            <AnimatePresence initial={false}>
-              <motion.div
-                key={job.id}
-                data-flip-role="active"
-                // Every card lands in the same grid cell, so the outgoing and
-                // incoming cards overlap for the crossfade instead of stacking.
-                style={{ gridArea: '1 / 1' }}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: CROSSFADE_SECONDS, ease: 'easeOut' }}
-              >
-                <Box sx={FILL_CELL_SX}>
-                  <JobListingCard job={job} cardLink={cardLink} surface="landing" />
-                </Box>
-              </motion.div>
-            </AnimatePresence>
-          </>
+          <CrossfadeCard job={job} cardLink={cardLink} />
         )}
       </Box>
     </>
   );
+}
+
+/**
+ * Fades `job` in over the job it replaces, which is inert from the start of the
+ * fade and gone at the end of it. The first job appears without a fade.
+ */
+function CrossfadeCard({ job, cardLink }: { job: Job; cardLink?: JobCardLink }) {
+  // The job on its way out, if any, then the job on show. This remembers what was
+  // really on screen, so a changed pool never fades out a job nobody saw.
+  const [cards, setCards] = useState([job]);
+  if (cards[cards.length - 1] !== job) {
+    setCards([...cards.filter((card) => card.id !== job.id).slice(-1), job]);
+  }
+
+  return cards.map((card) => {
+    const leaving = card.id !== job.id;
+    return (
+      <Box
+        key={card.id}
+        data-flip-role={leaving ? 'leaving' : 'active'}
+        aria-hidden={leaving}
+        inert={leaving}
+        onAnimationEnd={leaving ? () => setCards([job]) : undefined}
+        sx={{
+          // Every card lands in the same grid cell, so the outgoing and
+          // incoming cards overlap for the crossfade instead of stacking.
+          gridArea: '1 / 1',
+          ...FILL_CELL_SX,
+          ...(cards.length > 1 && {
+            animation: `${leaving ? fadeOut : fadeIn} ${CROSSFADE_MS}ms ease-out forwards`,
+          }),
+        }}
+      >
+        <JobListingCard job={card} cardLink={cardLink} surface="landing" />
+      </Box>
+    );
+  });
 }
 
 /**
