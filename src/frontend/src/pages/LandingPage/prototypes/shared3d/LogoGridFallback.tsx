@@ -11,8 +11,9 @@ interface LogoGridFallbackProps {
 /**
  * DOM stand-in for the Gravity physics pile: the reduced-motion / no-WebGL
  * tier renders this pre-settled grid instead, so the "curated companies" proof
- * survives without downloading a byte of three/rapier. Slight static rotations
- * via nth-child selectors sell the "settled pile" without any animation.
+ * survives without downloading a byte of three/rapier. It also replaces a scene
+ * that fails. Slight static rotations via nth-child selectors sell the "settled
+ * pile" without any animation.
  * MUST NOT import three or @react-three/* — it ships in the eager page chunk.
  */
 export function LogoGridFallback({ roster }: LogoGridFallbackProps) {

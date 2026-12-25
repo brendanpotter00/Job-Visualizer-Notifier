@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useTexture } from '@react-three/drei';
+import { useLoader, useThree } from '@react-three/fiber';
 import {
   RigidBody,
   useAfterPhysicsStep,
   type RapierRigidBody,
 } from '@react-three/rapier';
-import { BoxGeometry, MeshLambertMaterial, SRGBColorSpace, type Texture } from 'three';
+import {
+  BoxGeometry,
+  Loader,
+  MeshLambertMaterial,
+  SRGBColorSpace,
+  TextureLoader,
+  type Texture,
+} from 'three';
+import { logger } from '../../../../lib/logger';
 import { hasEscapedArena } from './arenaLayout';
 
 export type TileTone = 'grayscale' | 'brand';
@@ -77,9 +85,28 @@ function applyGrayscale(material: MeshLambertMaterial): void {
   material.customProgramCacheKey = () => 'logo-tile-grayscale';
 }
 
-function applySrgb(texture: Texture | Texture[]): void {
-  for (const item of Array.isArray(texture) ? texture : [texture]) {
-    item.colorSpace = SRGBColorSpace;
+let failureLogged = false;
+
+/**
+ * Loads a logo, or null when its file fails, and the tile then has a plain face. It must not fail
+ * itself: an error in here ends the whole scene. Only the first failure is logged, because the
+ * browser already lists every failed request.
+ */
+class LogoLoader extends Loader<Texture | null> {
+  override load(url: string, onLoad?: (texture: Texture | null) => void) {
+    new TextureLoader(this.manager).load(
+      url,
+      (texture) => {
+        texture.colorSpace = SRGBColorSpace;
+        onLoad?.(texture);
+      },
+      undefined,
+      () => {
+        if (!failureLogged) logger.error('A company logo on the landing page failed to load:', url);
+        failureLogged = true;
+        onLoad?.(null);
+      }
+    );
   }
 }
 
@@ -95,8 +122,8 @@ interface LogoTileBodyProps {
 /**
  * One physical logo tile: a rapier RigidBody around a box mesh whose ±z faces
  * carry the company logo and whose four edges share EDGE_MATERIAL — two
- * geometry groups, two draw calls (see mergeEdgeGroups). Suspends via
- * useTexture until the logo PNG arrives.
+ * geometry groups, two draw calls (see mergeEdgeGroups). Suspends until the
+ * logo PNG has arrived or failed.
  *
  * Deliberately NO `ccd`: continuous collision detection sweeps every enabled
  * body against the whole broad-phase each substep, and with ~72 of them in a
@@ -114,7 +141,13 @@ export function LogoTileBody({
   onSleep,
   onWake,
 }: LogoTileBodyProps) {
-  const texture = useTexture(logoUrl, applySrgb);
+  const texture = useLoader(LogoLoader, logoUrl);
+  const gl = useThree((state) => state.gl);
+
+  // Upload it now instead of in the first frame that shows it.
+  useEffect(() => {
+    if (texture) gl.initTexture(texture);
+  }, [gl, texture]);
 
   const faceMaterial = useMemo(() => {
     const material = new MeshLambertMaterial({ map: texture });

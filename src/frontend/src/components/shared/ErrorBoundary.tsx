@@ -4,6 +4,8 @@ import ErrorOutline from '@mui/icons-material/ErrorOutline';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** For a part the page can do without: called instead of showing the error screen. */
+  onError?: () => void;
 }
 
 interface ErrorBoundaryState {
@@ -37,6 +39,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       error,
       errorInfo,
     });
+    this.props.onError?.();
   }
 
   handleReset = () => {
@@ -50,6 +53,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (this.state.hasError) {
+      if (this.props.onError) return null;
       return (
         <Box
           sx={{
