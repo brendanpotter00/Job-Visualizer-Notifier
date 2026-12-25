@@ -6,7 +6,6 @@ import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
 import App from '../../app/App';
 import { createTestStore } from '../../test/testUtils';
-import { APP_TITLE } from '../../config/constants';
 
 // Mock API responses
 const mockBackendJobs = [

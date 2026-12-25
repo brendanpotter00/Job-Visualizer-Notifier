@@ -25,14 +25,10 @@ vi.mock('../../../components/recent-jobs-page/RecentJobsFilters', () => ({
   RecentJobsFilters: () => <div data-testid="recent-jobs-filters" />,
 }));
 
-/** The `search` object the list stub was handed on its last render. */
-let listSearchProp: RecentJobsSearch | null = null;
-
 vi.mock('../../../components/recent-jobs-page/RecentJobsList/RecentJobsList', () => ({
-  RecentJobsList: ({ search }: { search: RecentJobsSearch }) => {
-    listSearchProp = search;
-    return <div data-testid="recent-jobs-list" data-job-count={String(search.jobs.length)} />;
-  },
+  RecentJobsList: ({ search }: { search: RecentJobsSearch }) => (
+    <div data-testid="recent-jobs-list" data-job-count={String(search.jobs.length)} />
+  ),
 }));
 
 const retry = vi.fn();
@@ -90,7 +86,6 @@ function mockSearch(overrides: Partial<RecentJobsSearch> = {}): RecentJobsSearch
 describe('RecentJobPostingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    listSearchProp = null;
   });
 
   describe('awaiting the backend deploy', () => {

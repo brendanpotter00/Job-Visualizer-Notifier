@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  COMPANY_TYPE_PARAM,
   MAX_URL_FACET_VALUES,
   MAX_URL_LOCATIONS,
   MAX_URL_LOCATION_LENGTH,

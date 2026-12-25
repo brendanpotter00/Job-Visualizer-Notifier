@@ -3,9 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ErrorDisplay,
-  ErrorState,
   EmptyStateDisplay,
-  EmptyState,
   NetworkErrorDisplay,
 } from '../../../components/shared/ErrorDisplay';
 

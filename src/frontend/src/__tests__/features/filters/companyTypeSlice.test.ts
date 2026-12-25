@@ -5,10 +5,6 @@ import recentJobsFiltersReducer, {
   setRecentJobsCompanyCategory,
   setRecentJobsLevel,
 } from '../../../features/filters/slices/recentJobsFiltersSlice';
-import graphFiltersReducer from '../../../features/filters/slices/graphFiltersSlice';
-import * as graphActions from '../../../features/filters/slices/graphFiltersSlice';
-import { createFilterSlice } from '../../../features/filters/slices/createFilterSlice';
-import type { RecentJobsFilters } from '../../../types';
 
 /**
  * The Recent page's company type lives on the Recent slice only. It is added

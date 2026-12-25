@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { SearchTag } from '../../types';
 import { MAX_SEARCH_TAGS } from '../../constants/tags';
 import {
-  setSearchTags,
   addSearchTagToFilters,
   removeSearchTagFromFilters,
   toggleSearchTagMode,

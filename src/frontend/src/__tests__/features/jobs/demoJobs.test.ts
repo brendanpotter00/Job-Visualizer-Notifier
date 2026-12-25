@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEMO_JOBS, DEMO_JOB_COUNT } from '../../../features/jobs/demoJobs';
+import { DEMO_JOBS } from '../../../features/jobs/demoJobs';
 import { getCompanyById } from '../../../config/companies';
 import { filterJobsByHours } from '../../../lib/date';
 import { matchesSearchTags } from '../../../features/filters/utils/jobFilteringUtils';

@@ -3,7 +3,6 @@ import {
   getCompanyFromURL,
   updateURLWithCompany,
   getInitialCompanyId,
-  COMPANY_PARAM,
   DEFAULT_COMPANY_ID,
 } from '../../lib/url';
 

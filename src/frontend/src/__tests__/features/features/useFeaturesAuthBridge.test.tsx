@@ -2,8 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { getTokenOrNull } from '../../../features/features/getTokenOrNull';
 import { useFeaturesAuthBridge } from '../../../features/features/useFeaturesAuthBridge';
-import { NotAuthenticatedError } from '../../../features/auth/useAuth';
-import { logger } from '../../../lib/logger';
 
 const mockGetToken = vi.fn<() => Promise<string>>();
 

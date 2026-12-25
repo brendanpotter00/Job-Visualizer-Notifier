@@ -2,12 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   EMPTY_ANSWERS,
   LOCATION_PRESETS,
-  ONBOARDING_QUESTIONS,
-  ONBOARDING_STEP_COUNT,
   displayPlace,
   forBackend,
   isOnboardingExcludedPath,
-  onboardingDocumentTitle,
   savedFiltersHaveAnswers,
   stepHasAnswer,
   toRequestAnswers,

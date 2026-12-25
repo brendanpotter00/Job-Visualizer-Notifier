@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { VirtualJobRows } from '../../../../components/recent-jobs-page/RecentJobsList/VirtualJobRows';
-import { VIRTUAL_LIST_CONFIG } from '../../../../constants/ui';
 import type { Job } from '../../../../types';
 
 /**

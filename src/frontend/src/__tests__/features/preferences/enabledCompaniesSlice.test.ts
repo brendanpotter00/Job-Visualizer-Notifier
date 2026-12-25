@@ -5,7 +5,6 @@ import enabledCompaniesReducer, {
   saveEnabledCompanies,
   resetEnabledCompanies,
   enabledCompaniesLoadFailed,
-  selectEnabledCompanyIds,
   selectAutoEnroll,
 } from '../../../features/preferences/enabledCompaniesSlice';
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { filterJobsByFilters } from '../../../features/filters/utils/jobFilteringUtils';
-import type { GraphFilters, Job, RecentJobsFilters } from '../../../types';
+import type { Job, RecentJobsFilters } from '../../../types';
 
 /**
  * The client-side company type filter. Only demo mode uses it: the live

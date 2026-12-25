@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   matchesCategory,
   matchesLevel,
-  matchesSubcategory,
   filterJobsByFilters,
 } from '../../../features/filters/utils/jobFilteringUtils';
 import {

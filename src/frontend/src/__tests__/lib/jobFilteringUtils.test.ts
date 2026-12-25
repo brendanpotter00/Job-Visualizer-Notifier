@@ -4,7 +4,6 @@ import {
   isJobWithinTimeWindow,
   matchesSearchTags,
   matchesLocation,
-  matchesEmploymentType,
   filterJobsByFilters,
   buildLocationIndex,
   mergeCatalogIntoIndex,

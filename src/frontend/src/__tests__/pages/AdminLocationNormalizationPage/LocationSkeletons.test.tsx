@@ -2,12 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import {
   AliasForwardTableSkeleton,
-  AliasOriginalsSkeleton,
   AliasReverseTableSkeleton,
-  HealthOverviewSkeleton,
-  IntegrityTableSkeleton,
   LocationPageBodySkeleton,
-  ProblemJobsTableSkeleton,
 } from '../../../pages/AdminLocationNormalizationPage/components/LocationSkeletons';
 
 describe('LocationSkeletons', () => {

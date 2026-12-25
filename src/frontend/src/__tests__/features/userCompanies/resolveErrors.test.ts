@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   describeResolveError,
   RESOLVE_FAILURE_REASONS,
-  type ResolveFailureReason,
 } from '../../../features/userCompanies/resolveErrors';
 
 /** Builds the flat resolver 422 the backend returns (NOT nested under `detail`). */

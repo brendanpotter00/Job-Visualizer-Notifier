@@ -3,7 +3,6 @@ import { LANDING_CONTENT, TOP_COMPANY_IDS } from '../../../pages/LandingPage/con
 import type { SectionIntro } from '../../../pages/LandingPage/content';
 import { COMPANY_CATEGORIES } from '../../../config/companyCategories';
 import { ROUTES } from '../../../config/routes';
-import { BILLING_CONFIG } from '../../../config/billing';
 import { COMPANIES } from '../../../config/companies';
 
 const ROUTE_VALUES = new Set<string>(Object.values(ROUTES));
