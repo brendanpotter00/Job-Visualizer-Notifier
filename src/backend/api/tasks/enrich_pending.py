@@ -158,11 +158,20 @@ def _ms_since(start: float) -> float:
     return (time.monotonic() - start) * 1000.0
 
 
+# priority=1 (above the default 0 of every board fetch, level with a small
+# board's location tagging, below the heartbeat's 9): the worker picks jobs
+# `ORDER BY priority DESC, id ASC`, and every half hour the fan-outs queue about
+# 280 fetches at once. Without this, the next labelling run waits behind all of
+# them (it started in minute 5 to 7), while the jobs those fetches store have no
+# category or level and so match neither filter. It cannot starve the fetches:
+# one run waits and one works (NO OVERLAP above), so labelling fills at most one
+# of the bulk lane's slots, as it did before.
 @procrastinate_app.periodic(cron=ENRICH_CRON, periodic_id="enrich_pending")
 @procrastinate_app.task(
     queue=ENRICHMENT_QUEUE,
     name="enrich_pending",
     queueing_lock=_QUEUEING_LOCK,
+    priority=1,
 )
 async def enrich_pending(timestamp: int) -> int:
     """Label up to ``ENRICHMENT_BACKEND_BATCH`` pending jobs. Returns rows written."""

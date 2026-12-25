@@ -59,9 +59,10 @@ _TAG_FIRST_MAX_NEW_JOBS = 50
 def tagging_priority(new_jobs: int) -> int:
     """Queue priority for tagging the new and reopened jobs of one board fetch.
 
-    1 goes ahead of the board fetches still waiting (0) and stays behind the
-    heartbeat (9): until its location is tagged, a new job matches no location
-    filter. A big board gets 0, or its tagging would hold up every other board.
+    1 goes ahead of the board fetches still waiting (0), level with labelling
+    (enrich_pending) and behind the heartbeat (9): until its location is tagged, a
+    new job matches no location filter. A big board gets 0, or its tagging would
+    hold up labelling and every other board.
 
     The task's own default stays 0, so whatever else queues it (the
     scan_unnormalized backlog, the admin button) never goes ahead of the boards.
