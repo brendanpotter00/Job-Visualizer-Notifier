@@ -65,8 +65,8 @@ function stateOf(file, name) {
 const FLIP = { '===': '!==', '!==': '===', '==': '!=', '!=': '==', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '??': '&&' };
 const LOOKS = new Set(['key', 'sx', 'style', 'className', 'variant', 'size', 'color', 'component', 'data-testid', 'spacing', 'direction', 'alignItems', 'justifyContent', 'gutterBottom', 'fontWeight', 'elevation', 'width', 'height', 'maxWidth', 'fontSize', 'noWrap', 'sizes', 'fullWidth', 'margin', 'padding', 'ref', 'timeout', 'container', 'square', 'dense', 'disableGutters', 'underline', 'textAlign', 'edge', 'placement', 'severity', 'loading', 'decoding']);
 const QUIET = /^(await )?(console|logger|log)\b/;
-function bugsIn(file) {
-  const p = `${NEW}/src/frontend/${file}`;
+function bugsIn(file, base = 'src/frontend') {
+  const p = `${NEW}/${base}/${file}`;
   if (!fs.existsSync(p)) return [];
   const src = fs.readFileSync(p, 'utf8');
   const sf = ts.createSourceFile(p, src, ts.ScriptTarget.Latest, true, p.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -144,7 +144,34 @@ for (const [file, { map, sm }] of Object.entries(stmts)) {
 }
 console.log('possible bugs', bugs, 'tied to a counted statement', tied);
 
+async function planApi() {
+  // The proxies in api/ were not part of the coverage run: try every bug in every file against all proxy tests.
+  const gone = [];
+  for (const d of fs.readdirSync(COV).filter((x) => /^all-fe-\d-cov$/.test(x))) {
+    for (const f of fs.readdirSync(`${COV}/${d}`).filter((x) => x.endsWith('.jsonl') && x.includes('api__serverless'))) {
+      for await (const line of readline.createInterface({ input: fs.createReadStream(`${COV}/${d}/${f}`) })) {
+        const r = line && JSON.parse(line);
+        const name = r && [r.cls, r.name].filter(Boolean).join(' > ');
+        if (r && stateOf(r.file, name)) gone.push([r.file, name]);
+      }
+    }
+  }
+  const tests = fs.readdirSync(`${NEW}/src/frontend/src/__tests__/api/serverless`).filter((x) => /\.test\.ts$/.test(x)).map((x) => `src/__tests__/api/serverless/${x}`);
+  const files = ['api', 'api/_utils'].flatMap((d) => fs.readdirSync(`${NEW}/${d}`).filter((x) => /\.ts$/.test(x) && !/\.(test|d)\.ts$/.test(x)).map((x) => `${d}/${x}`));
+  const plan = [];
+  for (const f of files) {
+    const stem = path.basename(f, '.ts');
+    const keep = [...tests].sort((a, b) => Number(b.includes(stem)) - Number(a.includes(stem)));
+    for (const b of bugsIn(f, '.')) plan.push({ f, n: b.line, a: b.a, z: b.z, new: b.new, k: b.k, was: b.was, keep, nkeep: keep.length, gone, for: 'deleted' });
+  }
+  for (let i = plan.length - 1; i > 0; i -= 1) { const j = Math.floor(rnd() * (i + 1)); [plan[i], plan[j]] = [plan[j], plan[i]]; }
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  fs.writeFileSync(OUT, JSON.stringify(plan));
+  console.log('planned', plan.length, 'in', files.length, 'proxy files; deleted or trimmed proxy tests', gone.length, '; surviving test files', tests.length);
+}
+
 (async () => {
+  if (process.env.API) return planApi();
   const rows = [];
   const who = new Map(); // "file#stmt id" -> row numbers
   for (const d of fs.readdirSync(COV).filter((x) => /^all-fe-\d-cov$/.test(x))) {

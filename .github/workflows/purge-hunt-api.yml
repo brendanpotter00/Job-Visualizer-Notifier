@@ -1,0 +1,71 @@
+name: Purge bug hunt (proxies)
+
+# Temporary, only on this branch: plants one small bug at a time on the lines
+# that deleted or trimmed tests used to run, and checks that a surviving test
+# notices. Removed before the PR opens.
+on:
+  push:
+    branches: [claude/project-thread-xq2idx]
+    paths: [.github/purge-hunt-api.ref]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan-api:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: all-fe-*-cov
+          path: ${{ runner.temp }}/cov
+          run-id: 51713946247
+          github-token: ${{ github.token }}
+      - run: npm ci
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/old" 250391bc
+          echo '{}' > "$RUNNER_TEMP/stmts.json"
+          (cd src/frontend && npx vitest list --json="$RUNNER_TEMP/new.json")
+          API=1 node .github/purge-lab/plan_ts.cjs . "$RUNNER_TEMP/old" "$RUNNER_TEMP/cov" "$RUNNER_TEMP/stmts.json" "$RUNNER_TEMP/new.json" plan/plan.json 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hunt-api
+          path: plan/plan.json
+          retention-days: 5
+
+  api:
+    needs: plan-api
+    name: api ${{ matrix.lane }}
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: hunt-api
+          path: ${{ runner.temp }}/plan
+      - run: npm ci
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/old" 250391bc
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/old/node_modules"
+          [ -d src/frontend/node_modules ] && ln -s "$PWD/src/frontend/node_modules" "$RUNNER_TEMP/old/src/frontend/node_modules" || true
+      - run: python3 .github/purge-lab/run_ts.py "$RUNNER_TEMP/plan/plan.json" "$RUNNER_TEMP/old" ${{ matrix.lane }} 4
