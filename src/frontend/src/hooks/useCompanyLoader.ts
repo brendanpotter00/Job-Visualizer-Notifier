@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { setSelectedCompanyId } from '../features/app/appSlice';
@@ -51,14 +51,6 @@ export function useCompanyLoader() {
     skip: !isAuthenticated || !CUSTOM_COMPANIES_CONFIG.isEnabled,
   });
   const userCompanyIds = useAppSelector(selectUserCompanyIdSet);
-  // Read by the mount effect below WITHOUT being one of its dependencies. The
-  // effect must fire exactly once per arrival on the page — re-running it when
-  // the id set changes (a board added or removed mid-session) would re-read the
-  // URL and overwrite whatever the user has since selected.
-  const userCompanyIdsRef = useRef(userCompanyIds);
-  useEffect(() => {
-    userCompanyIdsRef.current = userCompanyIds;
-  }, [userCompanyIds]);
 
   // THE COLD-LOAD GATE, and the reason it keys off the RAW parameter.
   //
@@ -79,27 +71,36 @@ export function useCompanyLoader() {
     !needsOwnedIds ||
     (!authLoading && (!isAuthenticated || ownedCompanies.isSuccess || ownedCompanies.isError));
 
-  // Initialize selected company from the URL on transition onto the Companies
-  // page. We intentionally do NOT read `selectedCompanyId` inside this effect:
-  // dispatching `setSelectedCompanyId` with the already-selected id is
-  // idempotent for subscribers (useAppSelector returns the same string, so no
-  // component re-renders), and reading `selectedCompanyId` would force the
-  // effect to re-run on every company change and undo the user's selection.
-  // Adding `dispatch` to deps is safe because `dispatch` has stable identity
-  // (react-redux guarantee).
+  // WHICH COMPANY THIS VISIT OPENS ON, and why the jobs query waits for it.
+  //
+  // On arrival the store still names the last company shown (SpaceX on a fresh
+  // load) and only learns the URL's company from the effect below. A query that
+  // runs before then downloads the wrong company's whole job list.
+  //
+  //   undefined  the URL has not been read yet
+  //   an id      read, and on its way into the store
+  //   null       in the store; from here on the selection is the user's
+  //
+  // The URL is read ONCE per arrival. Reading it again when the selection or the
+  // owned ids change would overwrite whatever the user has since selected.
+  const canReadUrl = isCompaniesPage && ownedIdsReady;
+  const [arrivingId, setArrivingId] = useState<string | null>();
+  if (!canReadUrl) {
+    if (arrivingId !== undefined) setArrivingId(undefined);
+  } else if (arrivingId === undefined) {
+    setArrivingId(getInitialCompanyId(userCompanyIds));
+  } else if (arrivingId === selectedCompanyId) {
+    setArrivingId(null);
+  }
   useEffect(() => {
-    if (!isCompaniesPage) return;
-    if (!ownedIdsReady) return;
-    dispatch(setSelectedCompanyId(getInitialCompanyId(userCompanyIdsRef.current)));
-  }, [isCompaniesPage, ownedIdsReady, dispatch]);
+    if (arrivingId) dispatch(setSelectedCompanyId(arrivingId));
+  }, [arrivingId, dispatch]);
+  const hasArrived = arrivingId === null;
 
   // RTK Query hook - automatically fetches on mount and when companyId changes
-  // Skip fetching if not on Companies page, or while the gate above is still
-  // holding the selection: firing the default company's request during that
-  // window would be a wasted round trip for a company we are about to replace.
   const { data, isLoading, error, refetch } = useGetJobsForCompanyQuery(
     { companyId: selectedCompanyId },
-    { skip: !isCompaniesPage || !ownedIdsReady }
+    { skip: !hasArrived }
   );
 
   // Memoized retry handler
@@ -108,9 +109,9 @@ export function useCompanyLoader() {
   }, [refetch]);
 
   return {
-    // The gate window is a load, not an empty page: without this the chart
-    // would render with zero jobs for a beat before the real company is picked.
-    isLoading: isLoading || (isCompaniesPage && !ownedIdsReady),
+    // Waiting for the company is a load, not an empty page: without this the
+    // chart would render zero jobs, or the last company's, for a beat.
+    isLoading: isLoading || (isCompaniesPage && !hasArrived),
     error: error ? extractErrorMessage(error, 'Unknown error') : undefined,
     /** HTTP status behind `error`, so the page can tell 401/403 from a failure. */
     errorStatus: statusOf(error),
