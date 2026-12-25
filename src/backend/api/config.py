@@ -43,8 +43,10 @@ class Settings(BaseSettings):
     # Comma-separated pod hosts, the part of a Workday host after the tenant.
     workday_proxy_pods: str = "wd1.myworkdayjobs.com,wd5.myworkdayjobs.com"
 
-    # Database pool
-    db_pool_min: int = Field(default=1, ge=1, le=20)
+    # Database pool. psycopg2 closes every returned connection above the minimum,
+    # and a new one costs about 440 ms in prod, one at a time. 8 is what a
+    # signed-in page sends at once.
+    db_pool_min: int = Field(default=8, ge=1, le=20)
     db_pool_max: int = Field(default=15, ge=1, le=50)
     db_pool_timeout: int = Field(default=5, ge=1, le=30)
 
