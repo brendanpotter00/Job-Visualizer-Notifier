@@ -554,6 +554,7 @@ src/backend/api/
     ├── heartbeat.py                 # Per-lane heartbeat tasks (bulk + interactive) backing /health/worker
     ├── job_board.py                 # The one fetch → guard → store → record path, and the one fan-out, for Greenhouse, Ashby, Lever and Gem
     ├── {greenhouse,ashby,lever,gem}_board.py  # One board each: its `JobBoard` record + its two Procrastinate tasks. A new board of this kind is one such file, its line in `tasks/__init__.py` and its queue in `_BULK_QUEUES` (`main.py`)
+    ├── prune_run_logs.py            # Hourly deletes: finished queue jobs (14 days) + scrape_runs (30 days); see docs/run-log-retention.md
     ├── enqueue_{eightfold,workday}_fan_out.py  # Fan-out tasks for the two ATSs with their own handling
     ├── enqueue_recipe_fan_out.py    # 7th fan-out: */30 over `ats='recipe'` PUBLISHED boards; defers `fetch_custom_company` on `recipe_fetch` with `visibility='public'`
     ├── fetch_{eightfold,workday,custom}_company.py  # Leaf tasks with their own handling (custom covers custom/recipe boards)

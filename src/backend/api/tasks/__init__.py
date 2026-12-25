@@ -18,6 +18,7 @@ from . import discover_custom_company  # noqa: F401  (registers E7 discovery lea
 from . import reconcile_discovering  # noqa: F401  (registers the wedged-row sweep)
 from . import reap_ownerless_companies  # noqa: F401  (registers the ownerless-row sweep)
 from . import heartbeat  # noqa: F401  (registers heartbeat + cleanup periodic tasks)
+from . import prune_run_logs  # noqa: F401  (registers the queue-job + scrape-run log cleanup)
 from . import normalize_location  # noqa: F401
 from . import scan_unnormalized  # noqa: F401
 from . import send_email_digest  # noqa: F401  (registers the daily email digest periodic task)
