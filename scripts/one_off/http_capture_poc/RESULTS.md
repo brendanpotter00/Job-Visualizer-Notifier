@@ -5,6 +5,9 @@ thesis: use a Browserbase session **once** to discover a job board's underlying 
 API, then replay it **cheaply with plain HTTP** (no browser, no LLM). Ran against
 `amazon.jobs` on a paid Browserbase plan.
 
+The scripts named below are gone from the tree; read them with
+`git show 724924e4:scripts/one_off/http_capture_poc/<name>`. Only `browser_fetch_pin_repro.py` is kept.
+
 ## Verdict: ✅ VALIDATED (on Amazon — the clean-public-API case)
 
 ## What ran

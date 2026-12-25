@@ -19,7 +19,7 @@ Job Posting Analytics - A monorepo containing a TypeScript + React frontend, Pyt
 ├── src/backend/api/       # FastAPI backend (see src/backend/AGENTS.md)
 ├── scripts/               # Python scrapers (see scripts/AGENTS.md)
 ├── api/                   # Vercel serverless functions (ATS proxies)
-└── docs/                  # Docs: local setup, implementations, incidents, analysis, enrichment, animations
+└── docs/                  # Docs: local setup, implementations, incidents, analysis, enrichment
 ```
 
 ## Commands (run from project root)
