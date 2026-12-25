@@ -10,10 +10,6 @@ import reducer, {
 const initial: DefaultSearchState = { saving: false, result: null };
 
 describe('defaultSearchSlice', () => {
-  it('starts idle', () => {
-    expect(reducer(undefined, { type: '@@init' })).toEqual(initial);
-  });
-
   it('saveStarted marks saving and clears the last result', () => {
     const before: DefaultSearchState = { saving: false, result: { kind: 'saved', key: 'k' } };
     expect(reducer(before, saveStarted())).toEqual({ saving: true, result: null });

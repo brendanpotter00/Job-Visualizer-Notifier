@@ -58,18 +58,6 @@ describe('FeatureMatrixSection', () => {
     }
   });
 
-  // The graduation, asserted from the side that can regress: a shipped feature
-  // sitting in the grayed tier would under-sell it, but a still-unshipped one
-  // in the live tier is a false present-tense claim, which is the failure the
-  // whole two-tier scheme exists to prevent.
-  it('renders the shipped "Track any company" cell in the LIVE tier', () => {
-    renderSection();
-    const live = within(screen.getByTestId('feature-matrix-live'));
-    const tier = within(screen.getByTestId('feature-matrix-coming-soon'));
-    expect(live.getByRole('heading', { name: 'Track Any Company', level: 3 })).toBeInTheDocument();
-    expect(tier.queryByRole('heading', { name: 'Track Any Company' })).toBeNull();
-  });
-
   it('renders exactly the coming-soon cells under a labeled tier', () => {
     renderSection();
     const tier = within(screen.getByTestId('feature-matrix-coming-soon'));

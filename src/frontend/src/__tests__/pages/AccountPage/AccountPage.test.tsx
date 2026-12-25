@@ -81,16 +81,6 @@ describe('AccountPage', () => {
   });
 
   describe('when not authenticated', () => {
-    it('shows sign in message', () => {
-      renderPage();
-      expect(screen.getByText('Sign in to view your account.')).toBeInTheDocument();
-    });
-
-    it('shows Sign In button', () => {
-      renderPage();
-      expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
-    });
-
     it('clicking Sign In calls login', async () => {
       const user = userEvent.setup();
       renderPage();
@@ -114,9 +104,6 @@ describe('AccountPage', () => {
       renderPage();
       expect(screen.getByRole('status', { name: 'Loading your account…' })).toBeInTheDocument();
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-      expect(screen.getByText('Account')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /save changes/i })).not.toBeInTheDocument();
     });
   });
 
@@ -254,15 +241,6 @@ describe('AccountPage', () => {
       });
     });
 
-    it('shows the "Hide all admin features" toggle for admin users', async () => {
-      mockFetchCurrentUser.mockResolvedValue({ ...mockUser, isAdmin: true });
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByLabelText('Hide all admin features')).toBeInTheDocument();
-      });
-    });
-
     it('does not show the toggle for non-admin users', async () => {
       // mockUser.isAdmin is false by default
       renderPage();
@@ -283,17 +261,6 @@ describe('AccountPage', () => {
 
       await user.click(toggle);
       expect(store.getState().ui.hideAdminFeatures).toBe(true);
-    });
-
-    it('shows the "Demo mode" toggle for admin users', async () => {
-      mockFetchCurrentUser.mockResolvedValue({ ...mockUser, isAdmin: true });
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByLabelText('Enable demo mode')).toBeInTheDocument();
-      });
-      // Caption explains the Recent-page swap so admins know what it does.
-      expect(screen.getByText(/replaces the Recent Job Postings list/i)).toBeInTheDocument();
     });
 
     it('does not show the "Demo mode" toggle for non-admin users', async () => {

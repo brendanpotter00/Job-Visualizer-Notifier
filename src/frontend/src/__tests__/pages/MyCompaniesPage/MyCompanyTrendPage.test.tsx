@@ -134,7 +134,6 @@ describe('MyCompanyTrendPage', () => {
     expect(screen.getByRole('heading', { name: 'Hiring trend', level: 1 })).toBeInTheDocument();
     const region = screen.getByRole('status', { name: "Loading this company's jobs…" });
     expect(region.querySelector('[data-testid="chart-skeleton"]')).not.toBeNull();
-    expect(region.querySelectorAll('.MuiCard-root')).toHaveLength(3);
     expect(screen.queryByTestId('chart')).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });

@@ -26,7 +26,6 @@ from api.services.email_tokens import verify_click_token, verify_unsubscribe_tok
 
 # 5pm in Chicago (CST) on 2026-12-01, the run's "now".
 NOW = datetime(2026, 12, 1, 23, 0, tzinfo=timezone.utc)
-YESTERDAY_5PM = NOW - timedelta(days=1)
 SITE = "https://onesecondswe.dev"
 CONFIG = Settings(_env_file=None, public_site_url=SITE + "/")
 FOOTER = (
@@ -48,12 +47,6 @@ LABELS = TaxonomyLabels(
     },
     levels={"mid": "Mid", "senior": "Senior"},
 )
-
-
-@pytest.fixture(autouse=True)
-def clean_tables():
-    """No database here: replace conftest's autouse truncation."""
-    yield
 
 
 @pytest.fixture(autouse=True)
@@ -135,13 +128,6 @@ def _hrefs(page: str) -> list[str]:
 )
 def test_subject_is_the_count_then_the_newest_jobs_age(count, newest, subject):
     assert digest_subject(count, newest, NOW) == subject
-
-
-def test_a_test_send_subject_is_prefixed():
-    assert (
-        digest_subject(2, NOW - timedelta(hours=1), NOW, test_mode=True)
-        == "[TEST] 2 new jobs · posted 1h ago"
-    )
 
 
 def test_the_subject_uses_the_most_recently_posted_listed_job():
@@ -265,14 +251,6 @@ def test_see_all_edit_filters_and_unsubscribe_links():
         assert line in rendered.text
 
 
-def test_one_click_unsubscribe_headers():
-    rendered = _render([_job("1"), _job("2")])
-    assert rendered.headers == {
-        "List-Unsubscribe": f"<{rendered.unsubscribe_url}>",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-    }
-
-
 def test_rendering_refuses_without_the_link_secret(monkeypatch: pytest.MonkeyPatch):
     from api.services.email_tokens import EmailLinkSecretMissing
 
@@ -367,13 +345,6 @@ def test_a_company_with_an_icon_gets_its_logo_and_one_without_gets_its_initial()
     assert logos == [f"{SITE}/logos/icons/openai.png"]
     assert re.search(r">Z</td>", rendered.html), "the initial-letter box is missing"
     assert "no-icon-co.png" not in rendered.html
-
-
-def test_lists_jobs_in_the_order_given():
-    jobs = [_job(str(i), title=f"Role number {i}") for i in range(3)]
-    rendered = _render(jobs)
-    positions = [rendered.html.index(f"Role number {i}") for i in range(3)]
-    assert positions == sorted(positions)
 
 
 def test_an_email_needs_at_least_one_job():

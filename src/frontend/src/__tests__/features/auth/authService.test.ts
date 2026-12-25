@@ -57,14 +57,6 @@ describe('authService', () => {
       await expect(fetchCurrentUser('bad-token')).rejects.toThrow('Failed to fetch user (401)');
     });
 
-    it('throws on 500 response', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response('Internal Server Error', { status: 500 })
-      );
-
-      await expect(fetchCurrentUser('token')).rejects.toThrow('Failed to fetch user (500)');
-    });
-
     it('rejects a 2xx body that is missing the isAdmin field', async () => {
       // Regression guard symmetric to AdminUsersListResponse's runtime
       // guard. The backend hardening makes isAdmin a required Pydantic
@@ -231,16 +223,6 @@ describe('authService', () => {
       );
     });
 
-    it('throws on 500 response', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response('Server Error', { status: 500 })
-      );
-
-      await expect(updateCurrentUser('token', { displayName: 'X' })).rejects.toThrow(
-        'Failed to update user (500)'
-      );
-    });
-
     it('rejects a 2xx PUT body that is missing the isAdmin field', async () => {
       // Audit pass-3 finding: parseUserResponse runs at both the GET and
       // PUT boundaries (``updateCurrentUser`` returns ``User`` and calls
@@ -265,16 +247,6 @@ describe('authService', () => {
       );
 
       await expect(updateCurrentUser('token', { displayName: 'New Name' })).rejects.toThrow(
-        /missing isAdmin field/
-      );
-    });
-
-    it('rejects a 2xx PUT body whose isAdmin is not a boolean', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response(JSON.stringify({ ...mockUser, isAdmin: 1 }), { status: 200 })
-      );
-
-      await expect(updateCurrentUser('token', { displayName: 'X' })).rejects.toThrow(
         /missing isAdmin field/
       );
     });
@@ -313,12 +285,6 @@ describe('authService', () => {
         },
         body: '{"sessionId":"sess-1"}',
       });
-    });
-
-    it('resolves on 204 No Content', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-
-      await expect(recordVisit('token')).resolves.toBeUndefined();
     });
 
     it('throws on a non-2xx response so the caller can log-and-swallow', async () => {

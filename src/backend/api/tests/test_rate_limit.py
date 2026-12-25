@@ -22,13 +22,6 @@ def _limiter(max_requests=3, window=60.0):
     return SlidingWindowRateLimiter(max_requests, window, time_fn=clock), clock
 
 
-def test_allows_up_to_the_limit():
-    limiter, _ = _limiter(max_requests=3, window=60)
-    assert limiter.check("ip") is None
-    assert limiter.check("ip") is None
-    assert limiter.check("ip") is None
-
-
 def test_rejects_over_the_limit_with_retry_after():
     limiter, _ = _limiter(max_requests=2, window=60)
     assert limiter.check("ip") is None

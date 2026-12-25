@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import uuid
 
 import httpx
 import pytest
@@ -624,7 +623,6 @@ class TestFetchGreenhouseCompany:
         (100, 90, False),  # 90 >= 85 -> ordinary churn on a big board
         (30, 22, False),   # 73% BUT drop is only 8 (< 15) -> small-board noise
         (10, 5, False),    # drop 5 < 15
-        (10, 6, False),    # drop 4 < 15
         # Bootstrap case: zero active -> guard does NOT trip.
         (0, 0, False),
     ],

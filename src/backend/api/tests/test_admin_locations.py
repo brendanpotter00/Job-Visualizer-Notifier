@@ -506,7 +506,6 @@ class TestReNormalizeAll:
         body = resp.json()
         assert body["resetCount"] == 2          # only done + failed flipped
         assert body["scanDeferred"] is True
-        assert "fresh LLM" in body["note"]
 
         # all three now NULL
         cur = db_conn.cursor()

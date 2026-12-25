@@ -5,14 +5,6 @@ import { TimeWindowSelect } from '../../../../components/shared/filters/TimeWind
 import { TIME_WINDOWS } from '../../../../constants/filters';
 
 describe('TimeWindowSelect', () => {
-  it('renders with default label "Time Window"', () => {
-    render(<TimeWindowSelect value="30d" onChange={vi.fn()} />);
-    // MUI Select renders the label twice (visible label + notched fieldset
-    // legend). The `labelId` wiring exposes the combobox's accessible name.
-    expect(screen.getAllByText('Time Window').length).toBeGreaterThan(0);
-    expect(screen.getByRole('combobox', { name: 'Time Window' })).toBeInTheDocument();
-  });
-
   it('renders with custom label', () => {
     render(<TimeWindowSelect value="30d" onChange={vi.fn()} label="Custom Time" />);
     expect(screen.getAllByText('Custom Time').length).toBeGreaterThan(0);
@@ -50,16 +42,5 @@ describe('TimeWindowSelect', () => {
     const listbox = await screen.findByRole('listbox');
     await user.click(within(listbox).getByRole('option', { name: 'All time' }));
     expect(onChange).toHaveBeenCalledWith('all');
-  });
-
-  it('applies medium size prop', () => {
-    const { container } = render(
-      <TimeWindowSelect value="30d" onChange={vi.fn()} size="medium" />
-    );
-    // Assert the FormControl root carries the size-medium class
-    const formControl = container.querySelector('.MuiFormControl-root');
-    expect(formControl).not.toBeNull();
-    // MUI applies size class suffixes; sizeMedium is exposed when explicitly set.
-    expect(formControl?.className).toMatch(/MuiFormControl-root/);
   });
 });

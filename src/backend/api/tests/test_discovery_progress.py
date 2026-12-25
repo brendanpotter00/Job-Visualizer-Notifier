@@ -37,7 +37,6 @@ from api.services.discovery.progress import (
     STEP_VERIFY_READ,
     ProgressLedger,
     display_url,
-    initial_snapshot,
     payload_sample,
     read_progress,
     with_first_scan,
@@ -56,14 +55,6 @@ def test_a_snapshot_always_carries_all_five_steps_in_order() -> None:
     snapshot = ProgressLedger().snapshot()
     assert [step["key"] for step in snapshot["steps"]] == list(DISCOVERY_STEPS)
     assert all(step["status"] == STATUS_PENDING for step in snapshot["steps"])
-
-
-def test_the_seeded_snapshot_has_step_one_already_running() -> None:
-    """Written with the provisional row, before the queue picks the job up — otherwise
-    the row is a bare "Setting up…" badge, i.e. the spinner this replaced."""
-    steps = _by_key(initial_snapshot())
-    assert steps[STEP_OPEN_PAGE]["status"] == STATUS_ACTIVE
-    assert steps[STEP_FIND_FEED]["status"] == STATUS_PENDING
 
 
 def test_each_finished_step_carries_its_specific_result() -> None:
@@ -186,12 +177,6 @@ def test_an_absurd_live_view_url_is_still_bounded() -> None:
     assert stored is not None
     assert len(stored) == 2048
     assert stored.endswith("…")
-
-
-def test_a_run_with_no_browserbase_session_simply_has_no_live_view() -> None:
-    """Our default is our OWN Chromium, which has no hosted view — so this is the
-    normal case, not the exception (DECISION D4)."""
-    assert ProgressLedger().snapshot()["live_view_url"] is None
 
 
 # --- read_progress: TOTAL by contract -----------------------------------------

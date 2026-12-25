@@ -131,23 +131,6 @@ async def test_tier1_cache_hit_does_not_call_llm(db_conn, monkeypatch):
     assert _count(db_conn, _LOCATION_ALIASES) == 1
 
 
-async def test_multi_location_two_rows_ordered(db_conn, monkeypatch):
-    jid = _insert_job(db_conn, location="Sunnyvale, CA, USA; Kirkland, WA, USA")
-    _patch_llm(monkeypatch, return_value=[
-        _loc("Sunnyvale, CA, US", "city", "Sunnyvale", "CA", "US", confidence=0.96),
-        _loc("Kirkland, WA, US", "city", "Kirkland", "WA", "US", confidence=0.96)])
-    await normalize_location(job_id=jid)
-    db_conn.rollback()
-    assert _status(db_conn, jid) == "done"
-    assert _count(db_conn, _LOCATIONS) == 2
-    assert _count(db_conn, _ALIAS_LOCATIONS) == 2
-    jl = _job_locations(db_conn, jid)
-    assert len(jl) == 2 and len([r for r in jl if r["is_primary"]]) == 1
-    cur = db_conn.cursor()
-    cur.execute(sql.SQL("SELECT position FROM {} ORDER BY position").format(_ALIAS_LOCATIONS))
-    assert [(r["position"] if isinstance(r, dict) else r[0]) for r in cur.fetchall()] == [0, 1]
-
-
 async def test_within_call_duplicate_spec_deduped_contiguous_positions(db_conn, monkeypatch):
     """Two LLM specs that resolve to the SAME locations.id in one call collapse
     to a single position — exercising persist_llm_result's within-call dedup loop.

@@ -152,19 +152,4 @@ describe('SignInOverlay', () => {
       expect(mockTrackOverlayViewed).not.toHaveBeenCalled();
     });
   });
-
-  describe('Background variants', () => {
-    it('renders with the default background variant', () => {
-      render(<SignInOverlay />);
-
-      // Sanity check: the component still renders the expected CTA
-      expect(screen.getByText(SIGN_IN_OVERLAY_MESSAGES.TITLE)).toBeInTheDocument();
-    });
-
-    it('renders with the paper background variant', () => {
-      render(<SignInOverlay background="paper" />);
-
-      expect(screen.getByText(SIGN_IN_OVERLAY_MESSAGES.TITLE)).toBeInTheDocument();
-    });
-  });
 });

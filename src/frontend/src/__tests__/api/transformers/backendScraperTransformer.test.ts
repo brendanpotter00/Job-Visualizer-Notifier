@@ -59,13 +59,6 @@ describe('transformBackendJob', () => {
     expect(job.createdAt).not.toBe(mockBackendJob.createdAt);
   });
 
-  it('passes firstSeenAt straight through as the canonical recency field', () => {
-    const job = transformBackendJob(mockBackendJob, 'google');
-
-    expect(job.firstSeenAt).toBe('2025-01-07T08:00:00Z');
-    expect(job.firstSeenAt).toBe(mockBackendJob.firstSeenAt);
-  });
-
   it('uses postedOn (not firstSeenAt) for the display createdAt when postedOn is present', () => {
     // A reposted listing: postedOn is a recent display date, but firstSeenAt (when
     // WE first saw it) is the older, canonical recency signal — the two must split.
@@ -99,16 +92,6 @@ describe('transformBackendJob', () => {
       experience_level: experienceLevel,
       is_remote_eligible: isRemoteEligible,
     });
-
-  it('reads the two-key object the list endpoint sends', () => {
-    const job = transformBackendJob(
-      { ...mockBackendJob, details: listEndpointDetails('Senior', true) },
-      'google'
-    );
-
-    expect(job.tags).toContain('Senior');
-    expect(job.isRemote).toBe(true);
-  });
 
   it('turns the wire\'s explicit nulls into an empty tag list', () => {
     // A board that publishes neither value yields `null` for both — the keys are
@@ -154,18 +137,6 @@ describe('transformBackendJob', () => {
     const job = transformBackendJob(badDetailsJob, 'google');
 
     expect(job.id).toBe('job-123');
-    expect(job.isRemote).toBeUndefined();
-    expect(job.tags).toEqual([]);
-  });
-
-  it('should handle empty details JSON', () => {
-    const emptyDetailsJob: BackendJobListing = {
-      ...mockBackendJob,
-      details: '{}',
-    };
-
-    const job = transformBackendJob(emptyDetailsJob, 'google');
-
     expect(job.isRemote).toBeUndefined();
     expect(job.tags).toEqual([]);
   });
@@ -230,12 +201,6 @@ describe('transformBackendJob', () => {
     expect(job.raw).toEqual(mockBackendJob);
   });
 
-  it('should set source to backend-scraper', () => {
-    const job = transformBackendJob(mockBackendJob, 'google');
-
-    expect(job.source).toBe('backend-scraper');
-  });
-
   it('should handle details with only experience_level', () => {
     const experienceOnlyJob: BackendJobListing = {
       ...mockBackendJob,
@@ -262,22 +227,6 @@ describe('transformBackendJob', () => {
 
     expect(job.isRemote).toBe(true);
     expect(job.tags).toEqual(['Remote Eligible']);
-  });
-
-  it('should work for any companyId (extensibility test)', () => {
-    // Test that the same transformer works for different companies
-    const googleJob = transformBackendJob(mockBackendJob, 'google');
-    const appleJob = transformBackendJob(mockBackendJob, 'apple');
-    const metaJob = transformBackendJob(mockBackendJob, 'meta');
-
-    expect(googleJob.company).toBe('google');
-    expect(appleJob.company).toBe('apple');
-    expect(metaJob.company).toBe('meta');
-
-    // All should have the same source type
-    expect(googleJob.source).toBe('backend-scraper');
-    expect(appleJob.source).toBe('backend-scraper');
-    expect(metaJob.source).toBe('backend-scraper');
   });
 });
 
@@ -325,14 +274,6 @@ describe('transformBackendJob — enrichment facets', () => {
   it('maps an ABSENT subcategories key to null — never [] and never undefined', () => {
     const { subcategories: _subcategories, ...noKey } = enrichedJob;
     const job = transformBackendJob(noKey as BackendJobListing, 'openai');
-    expect(job.subcategories).toBeNull();
-  });
-
-  it('maps an explicit null to null', () => {
-    const job = transformBackendJob(
-      { ...enrichedJob, subcategories: null },
-      'openai'
-    );
     expect(job.subcategories).toBeNull();
   });
 

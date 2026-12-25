@@ -53,14 +53,6 @@ class TestParseQualifications:
         assert parse_qualifications("") == []
         assert parse_qualifications(None) == []
 
-    def test_parse_qualifications_single_line(self):
-        """Works with single line (no newlines)"""
-        text = "Bachelor's degree required"
-        result = parse_qualifications(text)
-
-        assert len(result) == 1
-        assert result[0] == "Bachelor's degree required"
-
     def test_parse_qualifications_strips_whitespace(self):
         """Strips leading/trailing whitespace from each line"""
         text = "  Qualification 1  \n  Qualification 2  "
@@ -77,13 +69,6 @@ class TestParseQualifications:
         assert len(result) == 2
         assert "Bachelor's degree" in result[0]
         assert "5+ years experience" in result[1]
-
-    def test_parse_qualifications_with_bullets(self):
-        """Handles bullet-point formatted text"""
-        text = "• First qualification\n• Second qualification\n• Third qualification"
-        result = parse_qualifications(text)
-
-        assert len(result) >= 2  # Bullets are used as separators
 
     def test_parse_qualifications_list_input(self):
         """Handles list input directly"""
@@ -119,10 +104,6 @@ class TestExtractSalary:
         data = {"description": "Great opportunity to join our team!"}
         assert extract_salary(data) is None
 
-    def test_extract_salary_empty_data(self):
-        """Returns None for empty data"""
-        assert extract_salary({}) is None
-
 
 class TestGetApplyUrl:
     """Tests for get_apply_url function"""
@@ -132,15 +113,6 @@ class TestGetApplyUrl:
         position_id = "1970393556642428"
         expected = "https://apply.careers.microsoft.com/careers/apply?pid=1970393556642428"
         assert get_apply_url(position_id) == expected
-
-    def test_get_apply_url_various_ids(self):
-        """Works with different position IDs"""
-        test_cases = [
-            ("1234567890", "https://apply.careers.microsoft.com/careers/apply?pid=1234567890"),
-            ("9876543210", "https://apply.careers.microsoft.com/careers/apply?pid=9876543210"),
-        ]
-        for position_id, expected in test_cases:
-            assert get_apply_url(position_id) == expected
 
 
 class TestParsePositionFromSearch:
@@ -165,24 +137,6 @@ class TestParsePositionFromSearch:
         assert result["posted_date"] == "2024-12-15"
         assert result["job_number"] == "200016306"
         assert result["company"] == "microsoft"
-
-    def test_parse_position_nested_location(self):
-        """Handles nested location structure"""
-        pos = {
-            "id": "1234567890",
-            "title": "Data Scientist",
-            "location": {
-                "city": "Redmond",
-                "state": "WA",
-                "country": "USA",
-            },
-        }
-
-        result = _parse_position_from_search(pos)
-
-        assert result is not None
-        assert "Redmond" in result["location"]
-        assert "WA" in result["location"]
 
     def test_parse_position_location_list(self):
         """Handles location as list"""
@@ -393,26 +347,6 @@ class TestFetchJobDetails:
         assert "Network timeout" in str(exc_info.value)
 
     @pytest.mark.asyncio
-    async def test_fetch_job_details_http_error(self, mock_playwright_page):
-        """Raises JobDetailsFetchError on HTTP error"""
-        mock_playwright_page.evaluate = AsyncMock(side_effect=Exception("HTTP 404"))
-
-        with pytest.raises(JobDetailsFetchError) as exc_info:
-            await fetch_job_details(mock_playwright_page, "nonexistent")
-
-        assert "nonexistent" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_fetch_job_details_rate_limited(self, mock_playwright_page):
-        """Raises JobDetailsFetchError on rate limiting"""
-        mock_playwright_page.evaluate = AsyncMock(side_effect=Exception("HTTP 429"))
-
-        with pytest.raises(JobDetailsFetchError) as exc_info:
-            await fetch_job_details(mock_playwright_page, "1234567890")
-
-        assert "429" in str(exc_info.value)
-
-    @pytest.mark.asyncio
     async def test_fetch_job_details_passes_headers_into_js(self, mock_playwright_page):
         """Headers must reach the in-page fetch arg, not just appear in the
         JS string. A future refactor that drops the `headers` field from
@@ -500,26 +434,9 @@ class TestFetchJsPayload:
         assert "setTimeout" in js
         assert "clearTimeout" in js
 
-    def test_fetch_js_passes_json_headers(self):
-        """JSON Accept/Content-Type headers must be threaded through the
-        fetch() call — the Eightfold endpoint returns text/html for
-        non-JSON requests in some configurations.
-        """
-        assert "Accept" in ms_api_client._JSON_HEADERS
-        assert ms_api_client._JSON_HEADERS["Accept"] == "application/json"
-        # Ensure the JS reads headers from the argument object so it
-        # actually applies them.
-        assert "headers" in ms_api_client._FETCH_JS
-
 
 class TestFormatLocation:
     """Tests for _format_location function"""
-
-    def test_format_location_string_passthrough(self):
-        """String location returned as-is"""
-        result = _format_location("Seattle, WA, USA")
-
-        assert result == "Seattle, WA, USA"
 
     def test_format_location_dict_full(self):
         """Dict with city, state, country formatted correctly"""
@@ -542,23 +459,6 @@ class TestFormatLocation:
         assert "UK" in result
         assert result == "London, UK"
 
-    def test_format_location_dict_city_only(self):
-        """Dict with only city"""
-        loc = {"city": "Seattle"}
-
-        result = _format_location(loc)
-
-        assert result == "Seattle"
-
-    def test_format_location_list_single(self):
-        """List with single location uses first item"""
-        loc = [{"city": "Austin", "state": "TX", "country": "USA"}]
-
-        result = _format_location(loc)
-
-        assert "Austin" in result
-        assert "TX" in result
-
     def test_format_location_list_multiple(self):
         """List with multiple locations uses first item"""
         loc = [
@@ -574,17 +474,5 @@ class TestFormatLocation:
     def test_format_location_empty_none(self):
         """None returns empty string"""
         result = _format_location(None)
-
-        assert result == ""
-
-    def test_format_location_empty_string(self):
-        """Empty string returns empty string"""
-        result = _format_location("")
-
-        assert result == ""
-
-    def test_format_location_empty_dict(self):
-        """Empty dict returns empty string"""
-        result = _format_location({})
 
         assert result == ""

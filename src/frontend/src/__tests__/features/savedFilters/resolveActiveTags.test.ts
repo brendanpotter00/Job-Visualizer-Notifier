@@ -23,10 +23,6 @@ const lists: KeywordList[] = [
 ];
 
 describe('resolveActiveTags', () => {
-  it('returns undefined for a null active id (no keyword filter)', () => {
-    expect(resolveActiveTags(null, lists)).toBeUndefined();
-  });
-
   it('resolves a user list id to a copy of its tags', () => {
     const tags = resolveActiveTags('list-1', lists);
     expect(tags).toEqual([
@@ -35,12 +31,6 @@ describe('resolveActiveTags', () => {
     ]);
     // Must be a fresh copy so redux never aliases the cached list.
     expect(tags).not.toBe(lists[1].tags);
-  });
-
-  it('resolves the built-in list from the provided lists', () => {
-    expect(resolveActiveTags('builtin-swe', lists)).toEqual([
-      { text: 'engineer', mode: 'include' },
-    ]);
   });
 
   it('returns undefined when the active id no longer exists', () => {

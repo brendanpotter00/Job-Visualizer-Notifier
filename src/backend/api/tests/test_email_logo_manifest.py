@@ -11,17 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from api.services.email_digest_render import logo_icon_ids
 
 ICONS_DIR = Path(__file__).resolve().parents[4] / "src" / "frontend" / "public" / "logos" / "icons"
-
-
-@pytest.fixture(autouse=True)
-def clean_tables():
-    """No database here: replace conftest's autouse truncation."""
-    yield
 
 
 def test_the_manifest_lists_exactly_the_icon_files():

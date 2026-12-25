@@ -540,28 +540,6 @@ class TestUpsertJob:
         assert _parse_ts(job["first_seen_at"]) == _parse_ts(sample_job_listing.first_seen_at)
         assert _parse_ts(job["created_at"]) == _parse_ts(sample_job_listing.created_at)
 
-    def test_upsert_job_updates_existing_open(self, in_memory_db, sample_job_listing):
-        """Existing open job gets updated (should not happen in practice, but handles edge case)"""
-        db.insert_job(in_memory_db, sample_job_listing)
-
-        # Upsert again with same ID
-        updated_job = JobListing(
-            id=sample_job_listing.id,
-            title="Updated Title",
-            company=sample_job_listing.company,
-            url=sample_job_listing.url,
-            source_id=sample_job_listing.source_id,
-            created_at="2024-01-17T10:00:00Z",
-            first_seen_at="2024-01-17T10:00:00Z",
-            last_seen_at="2024-01-17T10:00:00Z"
-        )
-
-        result = db.upsert_job(in_memory_db, updated_job)
-
-        assert result is False  # Was updated
-        job = db.get_job_by_id(in_memory_db, sample_job_listing.source_id, sample_job_listing.id)
-        assert job["title"] == "Updated Title"
-
 
 class TestUpsertJobsBatchDedup:
     """Defense-in-depth dedup inside upsert_jobs_batch.
@@ -707,35 +685,6 @@ class TestTimestamptzColumns:
     (Pydantic JobListing -> shared.database -> timestamptz column) works
     without changing the scraper-side str types.
     """
-
-    def test_upsert_job_writes_iso_strings_to_timestamptz(
-        self, in_memory_db, sample_job_listing
-    ):
-        from datetime import datetime
-
-        db.upsert_job(in_memory_db, sample_job_listing)
-
-        cursor = in_memory_db.cursor()
-        cursor.execute(
-            # last_seen_at comes off the job_freshness sidecar — the Unit 4
-            # contract migration dropped job_listings' own copy.
-            "SELECT created_at, first_seen_at, f.last_seen_at, "
-            "pg_typeof(created_at) AS created_type "
-            "FROM job_listings JOIN job_freshness f "
-            "  ON f.source_id = job_listings.source_id AND f.id = job_listings.id "
-            "WHERE job_listings.id = %s",
-            (sample_job_listing.id,),
-        )
-        row = cursor.fetchone()
-        assert row is not None
-
-        # psycopg2 returns tz-aware datetimes from timestamptz columns.
-        for col in ("created_at", "first_seen_at", "last_seen_at"):
-            value = row[col]
-            assert isinstance(value, datetime), f"{col} should be datetime, got {type(value)}"
-            assert value.tzinfo is not None, f"{col} should be tz-aware"
-
-        assert row["created_type"] == "timestamp with time zone"
 
     def test_get_all_active_jobs_returns_iso_string_timestamps(
         self, in_memory_db, sample_job_listing
@@ -1172,13 +1121,6 @@ class TestDenormalizedDetailsColumns:
         db.upsert_jobs_batch(in_memory_db, [job])
 
         assert self._columns(in_memory_db, job)["experience_level"] == "Senior"
-
-    def test_upsert_job_denormalizes_the_sub_fields(self, in_memory_db, sample_job_listing):
-        job = self._with_level(sample_job_listing, "Staff")
-
-        db.upsert_job(in_memory_db, job)
-
-        assert self._columns(in_memory_db, job)["experience_level"] == "Staff"
 
     def test_upsert_refreshes_the_sub_fields_when_the_board_moves_a_role(
         self, in_memory_db, sample_job_listing

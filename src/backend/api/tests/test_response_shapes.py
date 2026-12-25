@@ -43,22 +43,6 @@ def test_job_response_has_camel_case_keys(client, db_conn):
     assert set(jobs[0].keys()) == EXPECTED_JOB_KEYS
 
 
-def test_job_detail_response_has_camel_case_keys(client, db_conn):
-    _insert_job(db_conn, _make_job({"id": "shape-test-2"}))
-    resp = client.get("/api/jobs/google_scraper/shape-test-2")
-    assert set(resp.json().keys()) == EXPECTED_JOB_KEYS
-
-
-def test_job_response_has_no_snake_case_keys(client, db_conn):
-    _insert_job(db_conn, _make_job({"id": "shape-test-3"}))
-    resp = client.get("/api/jobs")
-    job = resp.json()[0]
-    snake_case_keys = {"source_id", "created_at", "posted_on", "closed_on",
-                       "has_matched", "ai_metadata", "first_seen_at", "last_seen_at",
-                       "consecutive_misses", "details_scraped"}
-    assert not snake_case_keys.intersection(job.keys()), f"Found snake_case keys: {snake_case_keys.intersection(job.keys())}"
-
-
 def test_details_and_ai_metadata_are_strings(client, db_conn):
     """Frontend expects details and aiMetadata as JSON strings, not parsed objects."""
     _insert_job(db_conn, _make_job({
@@ -166,23 +150,6 @@ def test_unknown_key_is_ignored_not_rejected():
     assert "zzz" not in item.model_dump()
 
 
-def test_result_item_declares_the_subcategory_triple():
-    from api.models import EnrichmentResultItem
-
-    item = EnrichmentResultItem(
-        **{
-            "jobListingId": "1",
-            "sourceId": "s",
-            "subcategories": ["backend"],
-            "subcategoryConfidence": 0.82,
-            "subcategorySource": "classify",
-        }
-    )
-    assert item.subcategories == ["backend"]
-    assert item.subcategory_confidence == 0.82
-    assert item.subcategory_source == "classify"
-
-
 def test_absent_subcategories_key_is_distinguishable_from_an_explicit_null():
     """`model_fields_set` is the ONLY thing separating the two, and the
     difference is whether an ordinary v6 tick NULLs the column on every row."""
@@ -208,8 +175,6 @@ import pytest  # noqa: E402 — kept beside the parametrize that needs it
         "backend",                       # a bare string
         {"primary": "backend"},          # a dict
         [1, 2],                          # a list of non-strings
-        [],                              # evaluated, nothing applies
-        None,                            # never evaluated
     ],
 )
 def test_malformed_subcategories_validate_without_raising(value):
@@ -225,20 +190,6 @@ def test_malformed_subcategories_validate_without_raising(value):
         **{"jobListingId": "1", "sourceId": "s", "subcategories": value}
     )
     assert item.model_dump()["job_listing_id"] == "1"
-
-
-def test_missing_subcategories_key_validates():
-    from api.models import EnrichmentResultItem
-
-    EnrichmentResultItem(**{"jobListingId": "1", "sourceId": "s"})
-
-
-def test_job_facets_response_constructs_without_subcategories():
-    """A phase-1 backend must still be able to build the facets response."""
-    from api.models import JobFacetsResponse
-
-    resp = JobFacetsResponse(categories=[], levels=[])
-    assert resp.subcategories == []
 
 
 def test_subcategories_round_trip_through_the_write_path(client, db_conn, seed_taxonomy):

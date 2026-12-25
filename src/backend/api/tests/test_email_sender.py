@@ -23,12 +23,6 @@ from api.services.email_sender import (
 FROM = "onesecondswe <jobs@onesecondswe.dev>"
 
 
-@pytest.fixture(autouse=True)
-def clean_tables():
-    """No database here: replace conftest's autouse truncation."""
-    yield
-
-
 class FakeEmails:
     """Stands in for ``resend.Emails.send``; records each call."""
 

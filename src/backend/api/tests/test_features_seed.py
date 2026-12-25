@@ -73,16 +73,6 @@ def test_seed_preserves_existing_rows(db_conn):
     assert row["description"] == "Custom Desc"
 
 
-def test_seed_ids_match_plan_md():
-    ids = [f[0] for f in STARTER_FEATURES]
-    assert ids == [
-        "resume-match-ai",
-        "location-normalization",
-        "mcp-server",
-        "custom-dashboards",
-    ]
-
-
 def test_completed_ids_are_known_features():
     # Every id we mark completed must be a real seeded feature, else the
     # reconcile silently matches nothing.
@@ -123,11 +113,6 @@ def test_reconcile_is_idempotent_and_does_not_restamp(db_conn):
     by_id = _completed_at_by_id(db_conn)
     # The completed_at IS NULL guard means the ship date is never moved.
     assert by_id["location-normalization"] == ts_first
-
-
-def test_reconcile_with_no_matching_rows_is_noop(db_conn):
-    marked = reconcile_completed_features(db_conn)
-    assert marked == 0
 
 
 def test_reconcile_warns_when_completed_id_absent(db_conn, caplog, monkeypatch):

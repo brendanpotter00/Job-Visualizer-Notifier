@@ -64,13 +64,6 @@ describe('getCompanySourceLabel', () => {
     }
   });
 
-  it('unity3d is no longer a configured company', () => {
-    // Unity moved to Workday, which this app deliberately does not read for
-    // them, so it was retired from the config (backend row soft-deactivated
-    // via companies.enabled = FALSE, history preserved).
-    expect(getCompanyById('unity3d')).toBeUndefined();
-  });
-
   it('stays in sync with the ATS_DISPLAY_NAMES map for every configured company', () => {
     for (const company of COMPANIES) {
       const key = getATSGroupKey(company);

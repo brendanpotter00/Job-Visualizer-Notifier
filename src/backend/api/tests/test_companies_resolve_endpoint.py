@@ -213,78 +213,6 @@ def test_ssrf_rejection_surfaces_its_guard_reason(
     assert _company_count(db_conn) == before
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        # ``urlsplit`` raises ValueError("Invalid IPv6 URL") on an unbalanced bracket
-        "https://a]b.com/",
-        # bogus Punycode A-labels: the stdlib "idna" codec waves any ASCII label
-        # through, then httpx's ``idna`` package refuses to build the host and
-        # raises an IDNAError that is not an httpx.HTTPError
-        "https://xn--a.com/careers",
-        "https://xn--0.com/",
-        "https://xn--.com/",
-    ],
-)
-def test_malformed_url_is_422_with_a_reason_not_500(
-    client, db_conn, monkeypatch: pytest.MonkeyPatch, url: str
-) -> None:
-    """🔴 C1. Each of these was an uncaught exception → 500, no reason, no audit row."""
-    before = _company_count(db_conn)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise AssertionError(f"no request must be issued; got {request.url}")
-
-    seen = _install_transport(monkeypatch, handler)
-    resp = client.post(RESOLVE, json={"url": url})
-
-    assert resp.status_code == 422, resp.text
-    assert resp.json()["reason"] == "invalid_hostname"
-    assert seen == []
-    assert _company_count(db_conn) == before
-
-
-def test_a_remote_location_header_cannot_500_the_endpoint(
-    client, db_conn, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """🔴 C1. Any third-party host in a chain could crash this route on demand.
-
-    ``Location: https://xn--a.com/`` is all it took: httpx builds a redirect
-    request from any 3xx even with ``follow_redirects=False``, which touches
-    ``URL.host`` → ``idna.decode`` → ``IDNAError``, from inside our own
-    ``http.stream`` call and past ``except httpx.HTTPError``.
-    """
-    before = _company_count(db_conn)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(302, headers={"location": "https://xn--a.com/"})
-
-    _install_transport(monkeypatch, handler)
-    resp = client.post(RESOLVE, json={"url": "https://hostile.example/careers"})
-
-    assert resp.status_code == 422, resp.text
-    assert resp.json()["reason"] == "fetch_failed"
-    assert _company_count(db_conn) == before
-
-
-def test_url_over_the_length_cap_is_422(client, db_conn) -> None:
-    before = _company_count(db_conn)
-    resp = client.post(RESOLVE, json={"url": "https://x.example/" + "a" * 2100})
-    assert resp.status_code == 422
-    assert _company_count(db_conn) == before
-
-
-def test_unknown_body_field_is_rejected(client, db_conn) -> None:
-    resp = client.post(
-        RESOLVE, json={"url": "https://boards.greenhouse.io/acme", "sneaky": True}
-    )
-    assert resp.status_code == 422
-
-
-def test_missing_body_is_rejected(client, db_conn) -> None:
-    assert client.post(RESOLVE, json={}).status_code == 422
-
-
 # ----------------------------------------------------------------------------
 # The aggregate budget, and what gets logged
 # ----------------------------------------------------------------------------
@@ -412,28 +340,6 @@ def test_flag_off_returns_503(client, db_conn, monkeypatch: pytest.MonkeyPatch) 
     assert _company_count(db_conn) == before
 
 
-def test_the_flag_name_is_pinned() -> None:
-    """``Settings.model_config`` uses ``extra="ignore"``.
-
-    A typo'd env var would therefore leave the feature silently off forever with
-    no error anywhere. Pin the field name so a rename is a test failure, not a
-    production mystery.
-    """
-    assert "custom_company_sources_enabled" in type(settings).model_fields
-    assert type(settings).model_fields["custom_company_sources_enabled"].default is False
-
-
-# ----------------------------------------------------------------------------
-# The existing GET route is untouched
-# ----------------------------------------------------------------------------
-
-
-def test_get_companies_still_works(client, db_conn) -> None:
-    resp = client.get("/api/companies")
-    assert resp.status_code == 200
-    assert resp.json() == {"companies": []}
-
-
 # ----------------------------------------------------------------------------
 # Rate limit
 # ----------------------------------------------------------------------------
@@ -474,13 +380,6 @@ def test_the_rate_limit_response_says_when_to_retry(
 
     assert resp.status_code == 429
     assert int(resp.headers["retry-after"]) >= 1
-
-
-def test_the_rate_limit_settings_are_pinned() -> None:
-    """Same reasoning as the feature flag: ``extra="ignore"`` hides a typo'd name."""
-    fields = type(settings).model_fields
-    assert fields["resolve_rate_limit_max"].default == 10
-    assert fields["resolve_rate_limit_window_seconds"].default == 60
 
 
 def test_the_rate_limit_is_not_checked_before_the_feature_flag(

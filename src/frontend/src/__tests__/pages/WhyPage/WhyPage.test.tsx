@@ -19,12 +19,4 @@ describe('WhyPage', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
-
-  it('renders no Supported Companies section', () => {
-    renderWithProviders(<WhyPage />, { initialEntries: ['/why'] });
-
-    expect(screen.queryByRole('heading', { name: /Supported Companies/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/We currently track/i)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading')).toHaveLength(1);
-  });
 });

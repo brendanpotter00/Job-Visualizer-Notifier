@@ -69,11 +69,6 @@ def workflow_text() -> str:
     return WORKFLOW.read_text()
 
 
-def test_workflow_file_exists_and_is_non_empty(workflow_text: str) -> None:
-    assert workflow_text.strip()
-    assert workflow_text.startswith("name:")
-
-
 def test_workflow_is_manual_only(workflow_text: str) -> None:
     """Pins the 2026-08-05 owner decision: daily alerting is owned by the
     scraper-health-watch LaunchAgent (scripts/health_watch/), not a second

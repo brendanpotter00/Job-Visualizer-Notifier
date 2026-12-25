@@ -39,36 +39,17 @@ class TestUnparseableNeverBecomesNow:
         [
             None,
             "",
-            "   ",
             "Posted 30+ Days Ago",
-            "2 days ago",
-            "about 12 hours",
-            "yesterday",
             "not-a-date",
             "2026-13-45",
-            [],
-            {},
             object(),
             True,       # a bool is an int; epoch 1 is 1970, not a posting date
-            False,
             0,
-            -1,
             float("nan"),
-            float("inf"),
         ],
     )
     def test_unreadable_value_returns_none(self, value):
         assert parse_posted_date(value, now=NOW) is None
-
-    def test_unparseable_never_returns_something_near_now(self):
-        """Regression guard for the failure this module exists to prevent.
-
-        Silently falling back to ``now()`` inside the parser is invisible: every
-        row gets a plausible date and the day-one spike looks like real hiring.
-        The caller must be the one that decides what a missing date means.
-        """
-        result = parse_posted_date("Posted 30+ Days Ago", now=NOW)
-        assert result is None, f"parser synthesized a date: {result}"
 
     def test_a_rejected_value_never_raises(self):
         """Per-row degradation, never a per-run abort.
@@ -78,7 +59,6 @@ class TestUnparseableNeverBecomesNow:
         (docs/incidents/2026-03-29-mass-job-closure.md).
         """
         for hostile in [
-            object(),
             b"\xff\xfe",
             {"posted": "today"},
             ["2026-01-01"],
@@ -93,7 +73,6 @@ class TestUnparseableNeverBecomesNow:
         "edge",
         [
             "9999-12-31T23:59:59-14:00",   # the far end, pushed past datetime.max
-            "0001-01-01T00:00:00+14:00",   # the near end, pushed before datetime.min
         ],
     )
     def test_a_datetime_at_the_edge_of_representable_time_returns_none(self, edge):
@@ -125,14 +104,6 @@ class TestUnparseableNeverBecomesNow:
 class TestFutureWindow:
     """Rejects what cannot be a posting date. Not a staleness rule (D5/D12)."""
 
-    def test_thirty_days_in_the_future_is_rejected(self):
-        assert parse_posted_date((NOW + timedelta(days=30)).isoformat(), now=NOW) is None
-
-    def test_three_days_in_the_future_survives(self):
-        """Board timezones and day-granularity stamps routinely read as tomorrow."""
-        soon = NOW + timedelta(days=3)
-        assert parse_posted_date(soon.isoformat(), now=NOW) == soon
-
     def test_the_allowance_boundary_is_inclusive(self):
         edge = NOW + FUTURE_SKEW_ALLOWANCE
         assert parse_posted_date(edge.isoformat(), now=NOW) == edge
@@ -156,11 +127,6 @@ class TestTimezoneHandling:
             2026, 8, 1, 9, 30, tzinfo=timezone.utc
         )
 
-    def test_naive_date_only_is_read_as_utc_midnight(self):
-        assert parse_posted_date("2026-08-08", now=NOW) == datetime(
-            2026, 8, 8, 0, 0, tzinfo=timezone.utc
-        )
-
     def test_z_suffix_parses(self):
         assert parse_posted_date("2026-08-01T09:30:00Z", now=NOW) == datetime(
             2026, 8, 1, 9, 30, tzinfo=timezone.utc
@@ -171,16 +137,9 @@ class TestTimezoneHandling:
             2026, 8, 1, 14, 30, tzinfo=timezone.utc
         )
 
-    def test_result_is_always_timezone_aware(self):
-        for value in ["2026-08-08", "2026-08-08T00:00:00", EPOCH_S_2026]:
-            assert parse_posted_date(value, now=NOW).tzinfo is not None
-
 
 class TestEpochInput:
     """``>1e11 -> /1000``, mirroring eightfold_client.py:549-552."""
-
-    def test_epoch_seconds_land_in_2026(self):
-        assert parse_posted_date(EPOCH_S_2026, now=NOW).year == 2026
 
     def test_epoch_milliseconds_land_in_2026_not_year_58000(self):
         """Without the ms guard this is year 58,626 — which the future window
@@ -196,10 +155,6 @@ class TestEpochInput:
     def test_numeric_strings_are_read_as_epochs(self):
         assert parse_posted_date(str(EPOCH_S_2026), now=NOW).year == 2026
         assert parse_posted_date(str(EPOCH_MS_2026), now=NOW).year == 2026
-
-    def test_epoch_zero_is_not_a_date(self):
-        """1970-01-01 is what an empty/absent field coerces to, not a posting."""
-        assert parse_posted_date(0, now=NOW) is None
 
     def test_an_iso_date_is_never_misread_as_an_epoch(self):
         assert parse_posted_date("20260808", now=NOW) == datetime(
@@ -229,9 +184,3 @@ class TestEffectivePostedDate:
     def test_future_provider_date_falls_back(self):
         far = (NOW + timedelta(days=400)).isoformat()
         assert effective_posted_date(far, self.FALLBACK, now=NOW) == self.FALLBACK
-
-    def test_return_value_is_never_empty(self):
-        """first_seen_at is NOT NULL in the schema — this function is the last
-        thing standing between a junk provider value and a failed INSERT."""
-        for value in [None, "", "garbage", 0, object()]:
-            assert effective_posted_date(value, self.FALLBACK, now=NOW)

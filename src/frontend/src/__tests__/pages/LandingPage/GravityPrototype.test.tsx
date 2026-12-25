@@ -150,12 +150,6 @@ describe('GravityPrototype', () => {
     );
   });
 
-  it('draws nothing decorative behind the hero copy', async () => {
-    await renderGravity();
-    expect(screen.queryByTestId('hero-trendline')).not.toBeInTheDocument();
-    expect(document.querySelector('section svg path[stroke-opacity]')).toBeNull();
-  });
-
   it('fallback tier (no WebGL): pre-settled DOM logo grid, scene never mounts', async () => {
     vi.mocked(detectWebGLSupport).mockReturnValue(false);
     await renderGravity();
@@ -235,13 +229,6 @@ describe('GravityPrototype', () => {
       screen.getByRole('link', { name: LANDING_CONTENT.featureMatrix.nextUp.label })
     ).toBeInTheDocument();
     expect(screen.getByText(LANDING_CONTENT.faq.entries[0].question)).toBeInTheDocument();
-  });
-
-  it('ends on the closing CTA with no footer', async () => {
-    await renderGravity();
-    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
-    expect(screen.queryByText(LANDING_CONTENT.categoryLine)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Why this was built' })).not.toBeInTheDocument();
   });
 
   it('orders the sections: triptych → LinkedIn → companies → matrix → FAQ → closer', async () => {

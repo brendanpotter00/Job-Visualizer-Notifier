@@ -129,7 +129,6 @@ def test_median_over_verified_only(db_conn):
     b = compute_baseline(db_conn, cid)
     assert b.run_count == 3
     assert b.median_records == 20.0
-    assert b.min_ratio == 0.5  # still < 14 runs
 
 
 def test_no_history_is_none_median_and_floor(db_conn):

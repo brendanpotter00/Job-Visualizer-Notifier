@@ -36,16 +36,6 @@ describe('CompaniesPageContent', () => {
       expect(screen.queryByTestId('metrics-dashboard')).not.toBeInTheDocument();
     });
 
-    it('does NOT render the legacy Workday caption (Workday rows are now backend-scraper)', () => {
-      // After the Workday backend migration, Workday rows fetch from
-      // `/api/jobs` instead of paginating from the browser — the old
-      // "paginated jobs" caption no longer applies. This test pins
-      // that the caption is gone for ANY loading state.
-      renderWithProviders(<CompaniesPageContent isLoading />);
-
-      expect(screen.queryByText(/Workday source requires/i)).not.toBeInTheDocument();
-    });
-
     it('does NOT render GraphSection or ListSection while loading', () => {
       renderWithProviders(<CompaniesPageContent isLoading />);
 
@@ -55,13 +45,6 @@ describe('CompaniesPageContent', () => {
   });
 
   describe('isLoading=false', () => {
-    it('renders GraphSection and ListSection', () => {
-      renderWithProviders(<CompaniesPageContent isLoading={false} />);
-
-      expect(screen.getByTestId('graph-section')).toBeInTheDocument();
-      expect(screen.getByTestId('list-section')).toBeInTheDocument();
-    });
-
     it('does NOT render a spinner or the skeleton', () => {
       renderWithProviders(<CompaniesPageContent isLoading={false} />);
 

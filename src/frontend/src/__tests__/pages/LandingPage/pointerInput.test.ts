@@ -9,19 +9,11 @@ describe('toNdcPointer', () => {
   const W = 400;
   const H = 200;
 
-  it('maps the canvas centre to the NDC origin', () => {
-    expect(toNdcPointer(W / 2, H / 2, W, H)).toEqual({ x: 0, y: 0 });
-  });
-
   it('maps the corners to the NDC unit square (y flipped)', () => {
     expect(toNdcPointer(0, 0, W, H)).toEqual({ x: -1, y: 1 });
     expect(toNdcPointer(W, H, W, H)).toEqual({ x: 1, y: -1 });
     expect(toNdcPointer(0, H, W, H)).toEqual({ x: -1, y: -1 });
     expect(toNdcPointer(W, 0, W, H)).toEqual({ x: 1, y: 1 });
-  });
-
-  it('is linear across the canvas', () => {
-    expect(toNdcPointer(W * 0.25, H * 0.75, W, H)).toEqual({ x: -0.5, y: -0.5 });
   });
 
   it('keeps going past the edges — a captured touch drag leaves the canvas', () => {

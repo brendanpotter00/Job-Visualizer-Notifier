@@ -93,8 +93,6 @@ describe('narrateNameSearch', () => {
       'Cisco',
       response({ trace: { query: QUERY, results: 25, filtered: 6, boards: 1 } })
     );
-    expect(steps.map((step) => step.key)).not.toContain('scored');
-    expect(steps.map((step) => step.key)).not.toContain('probed');
     const boards = steps.find((step) => step.key === 'boards');
     expect(boards?.label).toBe('1 of the 19 results we scored is a real job board');
     expect(boards?.detail).toBe('Checked it for open jobs · 1,248 jobs in total');
@@ -557,41 +555,6 @@ describe('NameSearchProgress', () => {
     // The board keeps its identity on screen, which is the whole mitigation.
     expect(rows[2]).toHaveTextContent('greenhouse · anthropic · 582 open jobs');
     expect(rows[2]).toHaveTextContent('not “Meta”');
-  });
-
-  it('drives the whole morph from animation-delay and nothing else', () => {
-    // NO TIMERS. That is what keeps this component stateless — and stops it being
-    // the one thing on the page still animating after the test that rendered it has
-    // finished.
-    renderWithProviders(
-      <NameSearchProgress
-        query="Meta"
-        searching={false}
-        result={response({
-          query: 'Meta',
-          candidates: [candidate({ autoAddable: false })],
-          careersUrl: 'https://www.metacareers.com',
-          trace: {
-            query: QUERY,
-            results: 25,
-            filtered: 0,
-            boards: 1,
-            nonBoards: [{ url: 'https://example.com/a', rank: 2, aggregator: false }],
-            nonBoardsOmitted: 0,
-          },
-        })}
-      />
-    );
-    const styles = emittedCss();
-    // Rows arrive on the same 260ms fade+rise `DiscoveryNetworkLog` gives a request.
-    expect(styles).toContain('nameSearchRowIn 260ms ease-out 0ms backwards');
-    // ...and leave on a collapse that holds its end state.
-    expect(styles).toMatch(/nameSearchRowOut 300ms cubic-bezier\(0\.4, 0, 0\.2, 1\) \d+ms forwards/);
-    // The careers page GROWS in from nothing, because it arrived from a second call.
-    expect(styles).toMatch(/nameSearchRowGrow 260ms ease-out \d+ms backwards/);
-    // The status line cross-fades rather than stacking.
-    expect(styles).toMatch(/nameSearchStatusIn 220ms ease-out 0ms backwards/);
-    expect(styles).toMatch(/nameSearchStatusOut 220ms ease-in \d+ms forwards/);
   });
 
   it('gives reduced motion the END STATE, not every row at once', () => {

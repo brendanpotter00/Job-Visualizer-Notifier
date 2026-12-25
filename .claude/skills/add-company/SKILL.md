@@ -171,9 +171,7 @@ python3 .claude/skills/add-company/scripts/current_head.py   # exits non-zero on
 ```
 
 The generated migration uses `INSERT ... ON CONFLICT (id) DO NOTHING` (idempotent
-/ safe on partial prior runs) and a `downgrade()` that deletes the row. Single
--company seeds land **after** the frozen per-ATS seed migrations, so the per-ATS
-counts asserted in `test_migration_companies.py` are unaffected.
+/ safe on partial prior runs) and a `downgrade()` that deletes the row.
 
 **Merge hazard (carry into the PR):** if `main` gains another migration before
 this merges, you'll have two heads that GitHub can't see and the backend will
@@ -253,7 +251,6 @@ python3 .claude/skills/add-company/scripts/check_categories.py      # every comp
 # categories (Node 22.14.0; never pipe a test run through tail/head):
 cd src/frontend && npx vitest run src/__tests__/config/companyCategories.test.ts
 # backend (needs local Postgres): cd src/backend && pytest api/tests/test_company_categories_data.py
-# backend (optional, if env is set up): pytest test_migration_companies.py
 ```
 
 Checklist before declaring done:

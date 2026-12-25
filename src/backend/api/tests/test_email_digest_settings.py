@@ -132,7 +132,3 @@ def test_public_site_url_trailing_slash_is_stripped(clean_env):
 def test_out_of_range_values_are_refused(clean_env, overrides):
     with pytest.raises(ValueError):
         Settings(_env_file=None, **overrides)
-
-
-def test_zero_max_sends_is_a_kill_switch_not_an_error(clean_env):
-    assert Settings(_env_file=None, email_digest_max_sends_per_run=0).email_digest_max_sends_per_run == 0

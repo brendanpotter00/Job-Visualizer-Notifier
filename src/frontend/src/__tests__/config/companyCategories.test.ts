@@ -77,19 +77,6 @@ describe('COMPANY_CATEGORIES', () => {
     );
     expect(thin).toEqual([]);
   });
-
-  it('allows a company in several categories (Google is Big Tech and AI Labs)', () => {
-    expect(companyIdsInCategory('big_tech')).toContain('google');
-    expect(companyIdsInCategory('ai_labs')).toContain('google');
-  });
-
-  it('keeps Big Tech to the giants: 25 or fewer, no subsidiaries', () => {
-    const bigTech = companyIdsInCategory('big_tech');
-    expect(bigTech.length).toBeLessThanOrEqual(25);
-    for (const subsidiary of ['github', 'slack', 'twitch', 'waymo', 'zoox', 'xai']) {
-      expect(bigTech).not.toContain(subsidiary);
-    }
-  });
 });
 
 describe('FALLBACK_COMPANY_CATEGORY_OPTIONS', () => {

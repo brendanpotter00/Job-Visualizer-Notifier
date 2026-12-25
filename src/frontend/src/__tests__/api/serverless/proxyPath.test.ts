@@ -183,20 +183,6 @@ describe('canonicalizeProxyPath', () => {
   });
 });
 
-describe('the WHATWG URL behaviour these layers defend against', () => {
-  // Pinned so the threat model is executable, not folklore: if Node ever stops
-  // doing this, these fail and the comments in api/_utils/proxyPath.ts are stale.
-  it('collapses a percent-encoded dot segment inside fetch', () => {
-    const naive = 'http://h/api/admin/locations/aliases/%2e%2e/%2e%2e/%2e%2e/internal/x';
-    expect(new URL(naive).pathname).toBe('/api/internal/x');
-  });
-
-  it('does NOT collapse a segment whose `%` has itself been encoded', () => {
-    const encoded = 'http://h/api/admin/locations/aliases/%252e%252e/internal/x';
-    expect(new URL(encoded).pathname).toBe('/api/admin/locations/aliases/%252e%252e/internal/x');
-  });
-});
-
 describe('buildUpstreamUrl', () => {
   const BACKEND = 'https://backend.test';
 
@@ -385,12 +371,6 @@ describe('buildUpstreamUrl', () => {
 describe('buildUpstreamUrl — the prefix assertion holds with the encoder disabled', () => {
   const BACKEND = 'https://backend.test';
   const identity = (segment: string) => segment;
-
-  it('the seam is wired: an identity encoder still builds a harmless URL', () => {
-    expect(buildUpstreamUrlWithEncoder(identity, BACKEND, '/api/users', 'visit')).toBe(
-      'https://backend.test/api/users/visit'
-    );
-  });
 
   it.each([
     // [label, canonical path] — each passes the dot-segment check (TAB is

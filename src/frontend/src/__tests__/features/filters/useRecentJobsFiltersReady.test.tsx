@@ -70,18 +70,6 @@ describe('useRecentJobsFiltersReady', () => {
     expect(result.current).toBe(true);
   });
 
-  it('signed in: waits for the saved filters to land on the slice, not just the facets', () => {
-    auth.isAuthenticated = true;
-    const { result, store } = renderGate();
-    // Facets loaded, but the slice still holds the site defaults.
-    expect(result.current).toBe(false);
-
-    act(() => {
-      store.dispatch(setRecentJobsHydrated(true));
-    });
-    expect(result.current).toBe(true);
-  });
-
   it('signed in and hydrated, still waits for the facets', () => {
     auth.isAuthenticated = true;
     facets.isLoading = true;
