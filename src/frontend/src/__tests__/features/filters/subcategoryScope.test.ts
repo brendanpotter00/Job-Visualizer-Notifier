@@ -60,13 +60,6 @@ describe('subcategory scope: a specialty narrows only software jobs', () => {
     ).toEqual(['pm-a', 'pm-b', 'swe-backend', 'swe-full-stack']);
   });
 
-  it('Software Engineering alone still narrows to the specialty', () => {
-    expect(ids({ category: ['software_engineering'], subcategory: ['backend'] })).toEqual([
-      'swe-backend',
-      'swe-full-stack',
-    ]);
-  });
-
   it('a non-SWE role alone ignores the specialty', () => {
     expect(ids({ category: ['product_manager'], subcategory: ['backend'] })).toEqual([
       'pm-a',

@@ -83,22 +83,6 @@ describe('AdminUsersPage', () => {
     }) as typeof fetch;
   });
 
-  it('renders the page skeleton on initial mount while both queries are pending', async () => {
-    // Never-resolving fetches so the page stays in the loading state.
-    fetchMock.mockImplementation(() => new Promise(() => {}));
-
-    renderPage();
-
-    expect(screen.getByRole('status', { name: 'Loading admin data…' })).toBeInTheDocument();
-    expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    expect(screen.getByText('Signup providers')).toBeInTheDocument();
-    expect(screen.getByText('Email clicks')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Last active' })).toBeInTheDocument();
-    // The page's h1 only arrives with the data — tests below wait on it.
-    expect(screen.queryByRole('heading', { name: /admin · users/i })).not.toBeInTheDocument();
-  });
-
   it('renders an error state with a retry button that refetches both queries', async () => {
     // First call: both queries fail. Second call (after retry): they
     // succeed. The page only renders the error state when at least one

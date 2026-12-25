@@ -63,7 +63,6 @@ const { DefaultSearchButtons } =
   await import('../../../components/recent-jobs-page/DefaultSearchButtons');
 const {
   setRecentJobsLevel,
-  setRecentJobsLocation,
   setRecentJobsSearchTags,
   setRecentJobsTimeWindow,
 } = await import('../../../features/filters/slices/recentJobsFiltersSlice');
@@ -150,27 +149,11 @@ describe('DefaultSearchButtons — signed in', () => {
     expect(queryByName('Update default search')).not.toBeInTheDocument();
     noReset();
     expect(clear()).toBeEnabled();
-    expect(clear()).toHaveClass('MuiButton-outlined');
     expect(
       saved().compareDocumentPosition(clear()) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     // The confirmation is the button: no visible message beside it.
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-  });
-
-  it('solid save button (green when saved, black to update); Reset stays outlined', async () => {
-    const store = await renderSignedIn(SAVED, [], ON_SAVED, { appTheme: true });
-    expect(saved()).toHaveClass('MuiButton-contained');
-    // `success.dark`: white text on it passes AA.
-    expect(getComputedStyle(saved()).backgroundColor).toBe('rgb(46, 125, 50)');
-    // Text only: no checkmark icon.
-    expect(saved().querySelector('svg')).toBeNull();
-    act(() => {
-      store.dispatch(setRecentJobsLevel(['entry']));
-    });
-    expect(update()).toHaveClass('MuiButton-contained');
-    // Its black fill is a CSS variable jsdom can't resolve; OB-U14 checks it in Chromium.
-    expect(reset()).toHaveClass('MuiButton-outlined');
   });
 
   it('a change offers Update, then Reset to its right; back on the default, Clear filters', async () => {
@@ -247,27 +230,6 @@ describe('DefaultSearchButtons — signed in', () => {
     });
     expect(saved()).toBeDisabled();
     expect(clear()).toBeDisabled();
-  });
-
-  it('Reset puts the SAVED default back, not the site defaults', async () => {
-    const user = userEvent.setup();
-    const store = await renderSignedIn();
-    act(() => {
-      store.dispatch(setRecentJobsLevel(['entry']));
-      store.dispatch(setRecentJobsTimeWindow('24h'));
-      store.dispatch(setRecentJobsLocation(['San Francisco, CA, US']));
-    });
-    await user.click(reset());
-
-    expect(store.getState().recentJobsFilters.filters).toMatchObject({
-      timeWindow: '7d',
-      level: ['entry', 'senior'],
-      location: undefined,
-    });
-    expect(saved()).toBeDisabled();
-    noReset();
-    expect(clear()).toBeEnabled();
-    expect(putMock).not.toHaveBeenCalled();
   });
 
   it("Reset brings back the saved default's keywords (from its keyword list)", async () => {

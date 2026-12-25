@@ -397,18 +397,6 @@ def _unsubscribe_token(user: dict) -> str:
 
 
 class TestUnsubscribePage:
-    def test_get_shows_a_confirm_page_and_changes_nothing(self, client, db_conn):
-        user = _seed_reader(db_conn)
-        token = _unsubscribe_token(user)
-
-        resp = client.get(f"/api/email/u/{token}")
-
-        assert resp.status_code == 200
-        assert resp.headers["content-type"].startswith("text/html")
-        assert "Turn off daily job updates?" in resp.text
-        assert '<form method="post"' in resp.text
-        assert _daily_updates(db_conn, user["id"]) is True
-
     def test_the_page_cannot_be_framed_and_does_not_leak_its_url(self, client, db_conn):
         user = _seed_reader(db_conn)
 

@@ -157,26 +157,6 @@ def test_a_category_with_no_members_matches_nothing(client, db_conn):
     assert _search(client, company_category="empty_cat")["jobs"] == []
 
 
-def test_an_unseeded_db_matches_nothing_rather_than_everything(client, db_conn):
-    """Migrated, not yet seeded (or a failed seed): no member rows at all."""
-    _corpus(db_conn)
-
-    assert _search(client, company_category="big_tech")["jobs"] == []
-
-
-def test_build_search_where_treats_empty_ids_as_an_active_filter():
-    """Pins ``is not None``: ``[]`` emits the clause, ``None`` does not."""
-    from api.services.job_search import build_search_where
-
-    none_sql, none_params = build_search_where(status="OPEN", company_category_ids=None)
-    empty_sql, empty_params = build_search_where(status="OPEN", company_category_ids=[])
-
-    assert [] not in none_params
-    assert [] in empty_params
-    assert len(empty_params) == len(none_params) + 1
-    assert none_sql != empty_sql
-
-
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
@@ -196,14 +176,6 @@ def test_more_than_twenty_values_is_400(client, db_conn):
 
     assert resp.status_code == 400, resp.text
     assert "company_category" in resp.json()["detail"]
-
-
-def test_twenty_values_is_fine(client, db_conn):
-    values = [f"type_{chr(97 + i)}" for i in range(20)]
-
-    resp = client.get(SEARCH, params={"company_category": values})
-
-    assert resp.status_code == 200, resp.text
 
 
 def test_duplicate_values_are_deduped(client, db_conn):

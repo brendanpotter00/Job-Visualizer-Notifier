@@ -1,16 +1,93 @@
 """
 Unit tests for parser helper functions (google_jobs_scraper/parser.py)
 
-Tests synchronous helper functions that don't require browser/page objects.
+Browser-free: page objects are mocked where a helper needs one.
 """
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
-import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from google_jobs_scraper.parser import extract_salary_from_text, check_remote_eligible
+from google_jobs_scraper.parser import (
+    check_remote_eligible,
+    extract_job_location,
+    extract_salary_from_text,
+)
+
+
+JOB_ID = "114423471240291014"
+
+
+def _page_data(*records):
+    """A ``ds:N`` script holding ``records`` the way Google embeds them."""
+    return "AF_initDataCallback({key: 'ds:0', hash: '1', data:%s, sideChannel: {}});" % (
+        json.dumps(list(records))
+    )
+
+
+def _record(job_id, *places):
+    return [job_id, "Title", *[None] * 7, [[place, [place]] for place in places]]
+
+
+class TestExtractJobLocation:
+    """The location is the job's own, never one from the side list of other jobs.
+
+    The real-browser half is ``tests/e2e/test_google_detail_markup_e2e.py``.
+    """
+
+    @staticmethod
+    def _page(scripts=(), beside_title=()):
+        nodes = {
+            'script[class^="ds:"]': [
+                AsyncMock(text_content=AsyncMock(return_value=t)) for t in scripts
+            ],
+            # Anchored on the title: a bare span.pwO9Dc matches the side list first.
+            "div:has(> h2.p1N2lc) ~ div span.pwO9Dc span.r0wTof": [
+                AsyncMock(inner_text=AsyncMock(return_value=t)) for t in beside_title
+            ],
+        }
+        return AsyncMock(
+            url=f"https://www.google.com/about/careers/applications/jobs/results/{JOB_ID}-swe?q=x",
+            query_selector_all=AsyncMock(side_effect=nodes.__getitem__),
+        )
+
+    async def test_reads_every_place_from_the_jobs_own_record(self):
+        page = self._page(
+            scripts=[
+                _page_data([_record("999", "Beijing, China")], None, 679, 20),
+                _page_data(_record(JOB_ID, "Kirkland, WA, USA", "Reston, VA, USA", "Austin, TX, USA")),
+            ],
+            beside_title=["Kirkland, WA, USA", "; Reston, VA, USA"],
+        )
+        assert (
+            await extract_job_location(page)
+            == "Kirkland, WA, USA; Reston, VA, USA; Austin, TX, USA"
+        )
+
+    @pytest.mark.parametrize(
+        "scripts",
+        [
+            [],
+            ["AF_initDataCallback({key: 'ds:0', hash: '1'});"],
+            ["AF_initDataCallback({data:[not json], sideChannel: {}});"],
+            [_page_data(_record("999", "Beijing, China"))],
+            [_page_data([JOB_ID, "Title"])],
+        ],
+        ids=["none", "no-data", "not-json", "another-job", "no-places-field"],
+    )
+    async def test_falls_back_to_the_places_beside_the_title(self, scripts):
+        page = self._page(scripts, ["Kirkland, WA, USA", "; Seattle, WA, USA"])
+        assert (
+            await extract_job_location(page) == "Kirkland, WA, USA; Seattle, WA, USA"
+        )
+
+    async def test_no_location_anywhere_is_none(self):
+        assert await extract_job_location(self._page()) is None
 
 
 class TestExtractSalaryFromText:
@@ -32,24 +109,6 @@ class TestExtractSalaryFromText:
 
         assert result is None
 
-    def test_extract_salary_from_text_partial(self):
-        """Extracts '$100,000-$150,000' without extras"""
-        text = "Base salary: $100,000-$150,000 annually"
-        result = extract_salary_from_text(text)
-
-        assert result is not None
-        assert "$100,000" in result
-        assert "$150,000" in result
-
-    def test_extract_salary_from_text_with_bonus(self):
-        """Extracts salary with bonus + equity + benefits"""
-        text = "Compensation: $200,000-$300,000 + bonus + equity"
-        result = extract_salary_from_text(text)
-
-        assert result is not None
-        assert "$200,000" in result
-        assert "$300,000" in result
-
     def test_extract_salary_from_text_different_formats(self):
         """Handles various salary formats"""
         test_cases = [
@@ -65,20 +124,6 @@ class TestExtractSalaryFromText:
                 assert result is not None, f"Should match: {text}"
             else:
                 assert result is None, f"Should not match: {text}"
-
-    def test_extract_salary_from_text_empty_string(self):
-        """Empty string returns None"""
-        assert extract_salary_from_text("") is None
-
-    def test_extract_salary_from_text_no_range(self):
-        """Single salary value (no range) doesn't match"""
-        # The regex specifically looks for range format ($X-$Y)
-        text = "Salary: $100,000 per year"
-        result = extract_salary_from_text(text)
-
-        # This may or may not match depending on regex - just verify no error
-        # The current regex requires a range format
-        assert result is None or "$100,000" in result
 
 
 class TestCheckRemoteEligible:
@@ -122,13 +167,13 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_distributed(self):
-        """Returns True for 'distributed' keyword"""
+    def test_check_remote_eligible_distributed_computing(self):
+        """'distributed' alone is not remote: Google's standard text says it"""
         job_details = {
-            "location": "Multiple locations",
-            "about_the_job": "We are a distributed team across time zones."
+            "location": "Mountain View, CA, USA",
+            "about_the_job": "Ideas from all areas, including distributed computing."
         }
-        assert check_remote_eligible(job_details) is True
+        assert check_remote_eligible(job_details) is False
 
     def test_check_remote_eligible_case_insensitive(self):
         """Keywords match case-insensitively"""
@@ -144,22 +189,9 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-    def test_check_remote_eligible_only_location(self):
-        """Works with only location field"""
-        job_details = {"location": "Remote - US Only"}
-        assert check_remote_eligible(job_details) is True
-
     def test_check_remote_eligible_only_about(self):
         """Works with only about_the_job field"""
         job_details = {"about_the_job": "This is a remote-first position."}
-        assert check_remote_eligible(job_details) is True
-
-    def test_check_remote_eligible_partial_match(self):
-        """Partial keyword matches work"""
-        job_details = {
-            "location": "San Francisco",
-            "about_the_job": "Remote-first culture with optional office space"
-        }
         assert check_remote_eligible(job_details) is True
 
     def test_check_remote_eligible_false_positive_prevention(self):

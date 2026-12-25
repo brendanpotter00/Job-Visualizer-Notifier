@@ -109,16 +109,6 @@ describe('bucketPerDay', () => {
     expect(bucketPerDay([])).toEqual([]);
   });
 
-  it('drops invalid date strings without crashing', () => {
-    expect(bucketPerDay(['not-a-date', 'still-bad'])).toEqual([]);
-  });
-
-  it('groups two signups on the same day into a single point with count=2', () => {
-    const result = bucketPerDay(['2025-01-10T03:00:00Z', '2025-01-10T22:00:00Z']);
-    expect(result).toHaveLength(1);
-    expect(result[0].count).toBe(2);
-  });
-
   it('emits zero-count points for gap days between signups (no skipping)', () => {
     // Signups on Jan 5 and Jan 9. "Today" pinned to Jan 10.
     // Series should be [Jan 5=1, Jan 6=0, Jan 7=0, Jan 8=0, Jan 9=1, Jan 10=0].

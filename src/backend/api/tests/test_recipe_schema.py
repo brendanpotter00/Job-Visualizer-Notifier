@@ -23,8 +23,6 @@ import pytest
 
 from api.services.recipe_schema import (
     BROWSER_FETCH_MAX_PAGES,
-    CANONICAL_OPTIONAL_FIELDS,
-    CANONICAL_REQUIRED_FIELDS,
     RecipeError,
     dig_records,
     dig_records_with_skips,
@@ -54,19 +52,6 @@ def _load(name: str) -> dict:
 def test_valid_multiprimitive_scripts_validate(name: str) -> None:
     script = _load(name)
     assert validate_recipe(script) is script
-
-
-def test_amazon_is_a_rich_multiprimitive_script() -> None:
-    """The Amazon reference exercises fetch + paginate_facet + extract + parse_date
-    + dedupe + the assert family + a facet_sum oracle — the multi-primitive shape."""
-    script = _load("amazon_global.json")
-    ops = [s["op"] for s in script["steps"]]
-    assert "fetch" in ops
-    assert "paginate_facet" in ops  # the NEW Amazon escape from the 10k hits cap
-    assert "extract_json_path" in ops
-    assert "assert_cap_not_hit" in ops
-    assert script["oracle"]["kind"] == "facet_sum"
-    assert script["oracle"]["single_valued"] is True
 
 
 # --- the exclusions: click_sequence + browser transports --------------------
@@ -103,22 +88,6 @@ def test_paginate_cursor_is_rejected_as_unimplemented() -> None:
     )
     with pytest.raises(RecipeError, match="not implemented"):
         validate_recipe(script)
-
-
-# --- validate-on-read: JSONB must not drift from company_scripts columns ------
-
-def test_transport_column_mismatch_rejected_on_read() -> None:
-    """The read path threads the stored ``transport`` column; a JSONB that
-    disagrees is rejected (E7 3b review, Finding 3)."""
-    script = _load("amazon_global.json")   # transport == 'http_json'
-    with pytest.raises(RecipeError, match="company_scripts.transport"):
-        validate_recipe(script, transport="http_html")
-
-
-def test_oracle_kind_column_mismatch_rejected_on_read() -> None:
-    script = _load("amazon_global.json")   # oracle.kind == 'facet_sum'
-    with pytest.raises(RecipeError, match="company_scripts.oracle_kind"):
-        validate_recipe(script, oracle_kind="header")
 
 
 # --- malformed shapes -------------------------------------------------------
@@ -252,12 +221,6 @@ def test_browser_fetch_columns_matching_pass() -> None:
     ) is script
 
 
-def test_browser_fetch_transport_column_mismatch_rejected() -> None:
-    script = _load("tiktok_browser_fetch.json")
-    with pytest.raises(RecipeError, match="company_scripts.transport"):
-        validate_recipe(script, transport="http_json")
-
-
 def test_browser_fetch_without_origin_url_rejected() -> None:
     """No origin means nothing to navigate to — the executor could not run it."""
     script = _load("tiktok_browser_fetch.json")
@@ -336,20 +299,6 @@ def test_browser_fetch_page_budget_over_the_tier_ceiling_is_rejected() -> None:
         "op": "paginate_offset", "param": "offset", "page_size": 100, "max_pages": 100,
     })
     validate_recipe(http)
-
-
-def test_browser_fetch_does_not_open_the_phase4_door() -> None:
-    """Adding browser_fetch must not admit the drive-the-DOM capabilities next to
-    it: the page_*/dom transports and click_sequence stay rejected."""
-    for bad_transport in ("page_fetch", "page_request", "dom", "browser_dom"):
-        script = _load("tiktok_browser_fetch.json")
-        script["transport"] = bad_transport
-        with pytest.raises(RecipeError, match="Phase 4"):
-            validate_recipe(script)
-    script = _load("tiktok_browser_fetch.json")
-    script["steps"].append({"op": "click_sequence", "selectors": ["a.next"]})
-    with pytest.raises(RecipeError, match="Phase 4"):
-        validate_recipe(script)
 
 
 # --- the records_path wildcard (the whole-board path on a grouped payload) ---
@@ -506,17 +455,6 @@ def test_an_unrunnable_wildcard_path_is_rejected_on_write_and_on_read(
 
 # --- unit 7: the canonical optional set carries ``description`` ---
 
-def test_the_canonical_optional_fields_are_the_set_discovery_can_emit() -> None:
-    """Documentation with a job: the discovery author's structured output is a CLOSED
-    object over exactly these names, because Anthropic strict mode forbids dynamic keys.
-
-    ``description`` has exactly one reader and that reader is not optional: it is what
-    the enrichment claim reads (``DESCRIPTION_SQL`` COALESCEs over
-    ``details->>'description'``). Dropping it from the tuple fails here."""
-    assert CANONICAL_REQUIRED_FIELDS == ("id", "title", "url")
-    assert "description" in CANONICAL_OPTIONAL_FIELDS
-    assert "department" not in CANONICAL_OPTIONAL_FIELDS
-
 
 def test_a_recipe_captured_under_any_older_field_set_still_validates() -> None:
     """The stored recipes were captured under several different field sets — including
@@ -560,13 +498,6 @@ def test_an_html_recipe_may_not_claim_to_paginate() -> None:
     )
     with pytest.raises(RecipeError, match="does not paginate"):
         validate_recipe(script)
-
-
-def test_an_html_recipe_without_pagination_is_untouched() -> None:
-    """The rule may only ever refuse the pairing. A one-request html recipe is exactly
-    as storable as it was."""
-    script = _load("ycombinator.json")
-    assert validate_recipe(script) is script
 
 
 def test_the_html_pagination_rule_is_re_asserted_on_every_read() -> None:

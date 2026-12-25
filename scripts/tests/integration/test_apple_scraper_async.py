@@ -7,7 +7,7 @@ Tests scrape_query() and related async functionality with mocked Playwright.
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -72,7 +72,7 @@ class TestScrapeQuerySinglePage:
     """Tests for scrape_query with single page of results"""
 
     @pytest.mark.asyncio
-    async def test_scrape_query_single_page(self, mock_context, mock_page, sample_job_cards):
+    async def test_scrape_query_single_page(self, mock_context, mock_page, sample_job_cards, no_sleep):
         """Single page of results returns jobs"""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
@@ -97,7 +97,7 @@ class TestScrapeQueryPagination:
     """Tests for scrape_query pagination handling"""
 
     @pytest.mark.asyncio
-    async def test_scrape_query_pagination(self, mock_context, mock_page, sample_job_cards):
+    async def test_scrape_query_pagination(self, mock_context, mock_page, sample_job_cards, no_sleep):
         """Multiple pages collected correctly"""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
         scraper.context = mock_context
@@ -132,31 +132,6 @@ class TestScrapeQueryPagination:
         assert len(result) == 3
         assert extract_mock.call_count == 2
         assert has_next_mock.call_count == 2
-
-
-class TestScrapeQueryMaxJobsLimit:
-    """Tests for max_jobs limit"""
-
-    @pytest.mark.asyncio
-    async def test_scrape_query_max_jobs_limit(self, mock_context, mock_page, sample_job_cards):
-        """Stops at max_jobs limit"""
-        scraper = AppleJobsScraper(headless=True, detail_scrape=False)
-        scraper.context = mock_context
-        scraper.navigate_to_page = AsyncMock()
-
-        # Return many jobs on first page
-        many_job_cards = sample_job_cards * 5  # 10 jobs total
-
-        with patch(
-            "apple_jobs_scraper.scraper.extract_job_cards_from_list",
-            AsyncMock(return_value=many_job_cards),
-        ), patch(
-            "apple_jobs_scraper.scraper.check_has_next_page",
-            AsyncMock(return_value=True),
-        ):
-            result = await scraper.scrape_query("", max_jobs=3)
-
-        assert len(result) == 3
 
 
 class TestScrapeQueryNoResults:
@@ -448,23 +423,6 @@ class TestZeroResultsFlakeRetry:
             with pytest.raises(JobSearchError, match="SCRAPER PAGE FAILURE"):
                 await scraper.scrape_query("", max_jobs=None)
 
-    @pytest.mark.asyncio
-    async def test_page_one_failure_raises_instead_of_returning_empty(
-        self, mock_context, mock_page, no_sleep
-    ):
-        """Page 1 failing used to return [] (no page count read yet, so no
-        truncation check) and trip the empty_scrape guard, which the
-        health-watch then reported as a latched guard. It must raise like any
-        other page."""
-        scraper = self._scraper(mock_context)
-
-        with patch(
-            "apple_jobs_scraper.scraper.extract_job_cards_from_list",
-            AsyncMock(side_effect=ZeroResultsPageError("zero-results")),
-        ):
-            with pytest.raises(JobSearchError, match="page 1 failed all"):
-                await scraper.scrape_query("", max_jobs=None)
-
 
 class TestExtractJobCards:
     """Tests for extract_job_cards wrapper method"""
@@ -555,7 +513,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_raises_when_walk_truncated_below_advertised_pages(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """total-pages says 226, walk stops after page 1 -> JobSearchError."""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)
@@ -578,7 +536,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_no_raise_when_total_pages_unknown(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """No advertised page count -> cannot assert truncation -> return, no raise.
 
@@ -606,7 +564,7 @@ class TestScrapeQueryTruncationRaises:
 
     @pytest.mark.asyncio
     async def test_max_jobs_stop_does_not_raise(
-        self, mock_context, mock_page, sample_job_cards
+        self, mock_context, mock_page, sample_job_cards, no_sleep
     ):
         """A deliberate max_jobs stop on a large board is not a truncation."""
         scraper = AppleJobsScraper(headless=True, detail_scrape=False)

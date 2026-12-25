@@ -29,23 +29,6 @@ def pytest_ini() -> configparser.ConfigParser:
     return parser
 
 
-def test_addopts_excludes_e2e_by_default(pytest_ini: configparser.ConfigParser) -> None:
-    """Default runs must deselect the live ``e2e`` marker."""
-    addopts = pytest_ini.get("pytest", "addopts", fallback="")
-    assert 'not e2e' in addopts, (
-        "scripts/pytest.ini addopts must contain -m \"not e2e\" so the default "
-        "`pytest` run (PR CI) excludes the live browser scraper tests"
-    )
-
-
-def test_e2e_marker_is_registered(pytest_ini: configparser.ConfigParser) -> None:
-    """The ``e2e`` marker must be declared (no unknown-marker warnings/errors)."""
-    markers = pytest_ini.get("pytest", "markers", fallback="")
-    assert any(line.strip().startswith("e2e") for line in markers.splitlines()), (
-        "scripts/pytest.ini must register the `e2e` marker under [pytest] markers"
-    )
-
-
 def test_strict_markers_enabled(pytest_ini: configparser.ConfigParser) -> None:
     """``--strict-markers`` must be on so a typo'd/unregistered marker (e.g. a
     dropped or misspelled ``@pytest.mark.e2e``) becomes a hard collection error

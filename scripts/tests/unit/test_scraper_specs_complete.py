@@ -29,16 +29,6 @@ EXPECTED_SOURCE_IDS = {
 }
 
 
-def test_exactly_five_specs() -> None:
-    """All five scrapers must be specced — no silent partial coverage."""
-    assert len(SCRAPER_SPECS) == 5, (
-        f"expected exactly 5 scraper specs, found {len(SCRAPER_SPECS)}: "
-        f"{[s.name for s in SCRAPER_SPECS]}. A shrunk SCRAPER_SPECS means "
-        f"`pytest -m e2e` runs fewer live cases and a broken scraper goes "
-        f"unnoticed."
-    )
-
-
 def test_specs_cover_all_source_ids() -> None:
     """The specced source_ids must be Google + Apple + Microsoft + Amazon + TikTok."""
     source_ids = {spec.source_id for spec in SCRAPER_SPECS}

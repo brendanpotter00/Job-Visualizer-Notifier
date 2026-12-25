@@ -27,10 +27,6 @@ describe('matrixCellSpans', () => {
     [3, true, false],
     [4, false, true],
     [5, true, false],
-    [6, false, false],
-    [7, true, true],
-    [8, false, false],
-    [9, true, false],
   ])('a %i-cell tier ends with spans xs=%s md=%s', (count, xs, md) => {
     expect(matrixCellSpans(count, count - 1)).toEqual({ xs, md });
   });

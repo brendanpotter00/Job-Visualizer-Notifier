@@ -6,7 +6,11 @@ const mockIdentify = vi.fn();
 const mockReset = vi.fn();
 
 vi.mock('@posthog/react', () => ({
-  usePostHog: () => ({ identify: mockIdentify, reset: mockReset }),
+  usePostHog: () => ({ identify: mockIdentify }),
+}));
+
+vi.mock('../../../lib/posthogConsent', () => ({
+  resetTrackingIdentity: () => mockReset(),
 }));
 
 vi.mock('../../../config/posthog', () => ({
@@ -54,15 +58,14 @@ describe('usePostHogIdentify', () => {
     });
   });
 
-  it('calls reset when there is no user', () => {
+  it('does nothing while there is no user, so a page load keeps the consent choice', () => {
     renderHook(() => usePostHogIdentify());
-    expect(mockReset).toHaveBeenCalled();
+    expect(mockReset).not.toHaveBeenCalled();
     expect(mockIdentify).not.toHaveBeenCalled();
   });
 
-  it('re-identifies when user changes', () => {
+  it('identifies once the user loads', () => {
     const { rerender } = renderHook(() => usePostHogIdentify());
-    expect(mockReset).toHaveBeenCalledTimes(1);
 
     mockCurrentUser = { user: mockUser, loading: false, error: null };
     rerender();
@@ -76,6 +79,6 @@ describe('usePostHogIdentify', () => {
 
     mockCurrentUser = { user: null, loading: false, error: null };
     rerender();
-    expect(mockReset).toHaveBeenCalled();
+    expect(mockReset).toHaveBeenCalledTimes(1);
   });
 });

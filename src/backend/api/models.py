@@ -22,18 +22,14 @@ from pydantic.alias_generators import to_camel
 # to a raw string key in the admin dashboard.
 SignupProvider = Literal["google", "email", "other"]
 
-# Shared validation pattern for company name query parameters.
-# Backend-scraped companies only (google, apple, microsoft) — no dots needed.
-COMPANY_PATTERN = r"^[a-zA-Z0-9_-]+$"
-
-# Pattern for frontend company IDs stored in user preferences. Allows interior
-# dots so IDs like ``happyrobot.ai`` round-trip, but still rejects leading/
-# trailing dots and ``..`` — no path-traversal shapes reach the DB layer.
-ENABLED_COMPANY_ID_PATTERN = r"^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$"
+# Validation pattern for company ids, in query parameters and in user
+# preferences. Allows interior dots (``happyrobot.ai``), but still rejects
+# leading/trailing dots and ``..`` — no path-traversal shapes reach the DB layer.
+COMPANY_ID_PATTERN = r"^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$"
 
 CompanyId = Annotated[
     str,
-    StringConstraints(pattern=ENABLED_COMPANY_ID_PATTERN, min_length=1, max_length=64),
+    StringConstraints(pattern=COMPANY_ID_PATTERN, min_length=1, max_length=64),
 ]
 
 
@@ -2371,6 +2367,7 @@ class AdminEmailDigestPreviewResponse(BaseModel):
     would_send: bool
     window_start: datetime
     min_confidence: float
+    min_subcategory_confidence: float
     min_jobs: int
     max_jobs: int
     matched_count: int

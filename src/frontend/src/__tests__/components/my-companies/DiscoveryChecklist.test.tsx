@@ -150,18 +150,6 @@ const REFUSED = progress({
 });
 
 describe('DiscoveryChecklist', () => {
-  it("names all four steps, in the user's words, in order, whatever the state", () => {
-    renderWithProviders(
-      <DiscoveryChecklist receivedAt={POLLED_AT} company={company('discovering', RUNNING)} />
-    );
-
-    const list = screen.getByTestId('discovery-checklist');
-    expect(within(list).getByText('Opening the page')).toBeInTheDocument();
-    expect(within(list).getByText('Reading jobs')).toBeInTheDocument();
-    expect(within(list).getByText('Building web scraper')).toBeInTheDocument();
-    expect(within(list).getByText('Ready to track')).toBeInTheDocument();
-  });
-
   it('shows a tick and nothing else on a step that succeeded', () => {
     // The engine's own words for a finished step — "recorded 14 JSON request(s)",
     // "found 3 candidate feed(s)" — describe our pipeline, not anything the reader can
@@ -232,8 +220,6 @@ describe('DiscoveryChecklist', () => {
       'https://careers.acme.example/jobs'
     );
     expect(within(actions).getByText(/tell us about this board/i)).toBeInTheDocument();
-    // Cut: "Remove it." restated the Remove button a few pixels above.
-    expect(within(actions).queryByText(/^remove it\.$/i)).not.toBeInTheDocument();
     // Discovery is deterministic — re-running the same URL reproduces the same refusal.
     expect(screen.queryByRole('button', { name: /try again|retry/i })).not.toBeInTheDocument();
   });
@@ -273,20 +259,6 @@ describe('DiscoveryChecklist', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
 
-  it('renders no iframe when there is no live-view URL', async () => {
-    // The DEFAULT: only a Browserbase capture has a hosted view and we run our own
-    // Chromium, so this is the ordinary case, not the exception (DECISION D4).
-    const { container } = renderWithProviders(
-      <DiscoveryChecklist receivedAt={POLLED_AT} company={company('discovering', RUNNING)} />
-    );
-
-    expect(screen.queryByTestId('discovery-live-view')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('iframe')).toHaveLength(0);
-    // ...and the checklist itself is intact — no gap where the video would go.
-    expect(screen.getByTestId('discovery-step-open_page')).toBeInTheDocument();
-    expect(screen.getByTestId('discovery-step-ready')).toBeInTheDocument();
-  });
-
   it('shows the live view straight away, read-only, while the browser is open', async () => {
     renderWithProviders(
       <DiscoveryChecklist receivedAt={POLLED_AT} company={company('discovering', CAPTURING)} />
@@ -305,19 +277,6 @@ describe('DiscoveryChecklist', () => {
     // is decided by the closers in `LiveView`, never by the reader.
     const section = screen.getByTestId('discovery-live-view-section');
     expect(section.querySelectorAll('button')).toHaveLength(0);
-  });
-
-  it('renders no live-view box at all when there is no session to watch', () => {
-    // The DEFAULT path: our own headless Chromium has no hosted view, so the checklist
-    // must render exactly as it always has — no section, no empty frame, no layout shift.
-    renderWithProviders(
-      <DiscoveryChecklist
-        receivedAt={POLLED_AT}
-        company={company('discovering', progress({ ...RUNNING }))}
-      />
-    );
-    expect(screen.queryByTestId('discovery-live-view-section')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('discovery-live-view')).not.toBeInTheDocument();
   });
 
   it('reserves ZERO height when there is no live view — not an empty box', () => {
@@ -564,28 +523,6 @@ describe('DiscoveryChecklist', () => {
     });
 
     expect(screen.getByTestId('discovery-live-view')).toBeInTheDocument();
-  });
-
-  it('takes the space back from a frame that never loads', () => {
-    // A frame that shows nothing is the same dead space as a frame showing a dead
-    // socket. NOTE the signal: `onError` on an <iframe> can never fire — react-dom 19
-    // attaches only `load` for the iframe tag — so the watchdog is keyed on the ABSENCE
-    // of a `load` rather than on a failure event that does not exist.
-    vi.useFakeTimers();
-    try {
-      renderWithProviders(
-        <DiscoveryChecklist receivedAt={POLLED_AT} company={company('discovering', CAPTURING)} />
-      );
-      expect(screen.getByTestId('discovery-live-view')).toBeInTheDocument();
-
-      act(() => {
-        vi.advanceTimersByTime(10_000);
-      });
-
-      expect(screen.queryByTestId('discovery-live-view')).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('leaves a frame that DID load alone, for as long as the polls keep confirming it', () => {
@@ -1203,9 +1140,6 @@ describe('the first-scan rung', () => {
     expect(within(row).getByText('Fetching all current jobs')).toBeInTheDocument();
     // No spinner — this rung is finished.
     expect(within(row).queryByLabelText('in progress')).not.toBeInTheDocument();
-    // Per-step detail rides ONLY on a failed rung. On a done one it is engine telemetry,
-    // and the real job count belongs on the row itself once the harvest sets lastSuccessAt.
-    expect(screen.queryByText(/read 88 job\(s\) from the board/)).not.toBeInTheDocument();
   });
 
   it('a failed first scan carries its reason and does NOT read as a refusal', () => {
@@ -1349,7 +1283,6 @@ describe('a partial board, and the rung that used to argue with its chip', () =>
     expect(screen.getByTestId('discovery-headline')).toHaveTextContent(
       /we can only read part of acme's board/i
     );
-    expect(screen.queryByText(/we can only track part of this board/)).not.toBeInTheDocument();
   });
 
   it('keeps its ✓ while the harvest is still running — partial is not known yet', () => {

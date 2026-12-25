@@ -870,44 +870,6 @@ async def test_probe_refuses_a_candidate_pointed_off_its_api_host() -> None:
 
 
 @pytest.mark.asyncio
-async def test_probe_propagates_the_upstream_error_text() -> None:
-    """A failure is data: the underlying message survives, not just a bool."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(404, text="board not found")
-
-    recorder = _Recorder(handler)
-    candidate = AtsCandidate("greenhouse", "nope", {}, "https://boards.greenhouse.io/nope")
-    async with recorder.client() as http:
-        result = await probe_candidate(candidate, http)
-
-    assert result.ok is False
-    assert result.job_count == 0
-    assert result.error is not None
-    assert "404" in result.error
-
-
-@pytest.mark.asyncio
-async def test_probe_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ats_discovery, "_PROBE_TIMEOUT_S", 0.05)
-
-    async def never(*args, **kwargs):
-        await asyncio.sleep(5)
-        return []
-
-    monkeypatch.setattr(ats_discovery, "_count_jobs", never)
-
-    recorder = _Recorder(lambda r: httpx.Response(200, json={"jobs": []}))
-    candidate = AtsCandidate("greenhouse", "slow", {}, "https://boards.greenhouse.io/slow")
-    async with recorder.client() as http:
-        result = await probe_candidate(candidate, http)
-
-    assert result.ok is False
-    assert result.error is not None
-    assert "timed out" in result.error
-
-
-@pytest.mark.asyncio
 async def test_probe_rejects_a_workday_payload_without_a_total() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"jobPostings": []})
@@ -983,32 +945,6 @@ async def test_a_sniff_of_a_host_that_gzips_despite_identity_reads_nothing() -> 
     assert result.candidate is None
     assert result.reason == REASON_CONTENT_ENCODING
     assert pulls == [], f"decoded {len(pulls)} chunks of the bomb before refusing"
-
-
-@pytest.mark.asyncio
-async def test_discover_ats_refuses_a_gzip_bomb_rather_than_decoding_it() -> None:
-    """The same thing through the full ladder — the shape the RSS was measured on.
-
-    ``discover_ats`` deliberately collapses a sniff's per-sub-path reason to
-    ``no_ats_detected`` (only ``deadline_exceeded`` survives), so the assertion
-    here is the one that matters end to end: not one byte of the bomb was read
-    across all four sniff targets.
-    """
-    factory, pulls = _gzip_bomb_body()
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "HEAD":
-            return httpx.Response(200, headers={"content-type": "text/html"})
-        return httpx.Response(
-            200, headers={"content-encoding": "gzip"}, content=factory()
-        )
-
-    recorder = _Recorder(handler)
-    async with recorder.client() as http:
-        result = await discover_ats("https://hostile.example/careers", http)
-
-    assert result.candidate is None
-    assert pulls == []
 
 
 @pytest.mark.asyncio

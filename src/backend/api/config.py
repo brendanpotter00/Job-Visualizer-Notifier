@@ -43,8 +43,10 @@ class Settings(BaseSettings):
     # Comma-separated pod hosts, the part of a Workday host after the tenant.
     workday_proxy_pods: str = "wd1.myworkdayjobs.com,wd5.myworkdayjobs.com"
 
-    # Database pool
-    db_pool_min: int = Field(default=1, ge=1, le=20)
+    # Database pool. psycopg2 closes every returned connection above the minimum,
+    # and a new one costs about 440 ms in prod, one at a time. 8 is what a
+    # signed-in page sends at once.
+    db_pool_min: int = Field(default=8, ge=1, le=20)
     db_pool_max: int = Field(default=15, ge=1, le=50)
     db_pool_timeout: int = Field(default=5, ge=1, le=30)
 
@@ -345,8 +347,13 @@ class Settings(BaseSettings):
     # Unset means sending refuses to run: a link we cannot sign is a link we
     # cannot honour.
     email_link_secret: str | None = None
-    # D2: a job is listed only if its labels' confidence is at least this.
+    # D2: a job is listed only if its category / level confidence is at least this.
     email_digest_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    # D2: and, when the user filters by subcategory, only if the confidence
+    # of its main (first) subcategory is at least this. A match through the
+    # second subcategory, whose confidence is not stored, is not checked further
+    # (accepted 2026-12-25). Lower since 2026-12-25; 0.9 restores one bar.
+    email_digest_min_subcategory_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
     # D3: send only when at least this many jobs clear the bar (one or more).
     email_digest_min_jobs: int = Field(default=1, ge=1)
     # Jobs listed per email; the rest are behind "See all your matches".

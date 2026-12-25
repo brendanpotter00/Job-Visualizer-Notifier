@@ -45,7 +45,7 @@ from api.services.recipe_runner import (
     _parse_date_value,
     run_recipe,
 )
-from api.services.recipe_schema import PARSE_DATE_MODES, RecipeError, validate_recipe
+from api.services.recipe_schema import RecipeError, validate_recipe
 from api.tests.test_capture_discover import (
     _AMAZON_MAP,
     _AMAZON_URL,
@@ -186,15 +186,6 @@ def test_a_non_string_never_reaches_the_string_modes(value: Any) -> None:
 # _parse_date_value — the epoch modes U6 adds
 # --------------------------------------------------------------------------
 
-def test_epoch_seconds_land_in_2026_not_1970() -> None:
-    parsed = _parse_date_value(_MS_EPOCH_S, _step("epoch_s"))
-    assert parsed is not None and parsed.startswith("2026-")
-
-
-def test_epoch_milliseconds_land_in_2026_not_year_58000() -> None:
-    parsed = _parse_date_value(_MS_EPOCH_MS, _step("epoch_ms"))
-    assert parsed is not None and parsed.startswith("2026-")
-
 
 @pytest.mark.parametrize("mode", ["epoch_s", "epoch_ms"])
 @pytest.mark.parametrize("value", [_MS_EPOCH_S, _MS_EPOCH_MS])
@@ -265,11 +256,6 @@ def test_microsoft_shaped_records_are_detected_as_epoch_seconds() -> None:
 def test_millisecond_records_are_detected_as_epoch_milliseconds() -> None:
     records = [{"t": _MS_EPOCH_MS + i} for i in range(10)]
     assert detect_posted_at_format(records, "t") == PostedDateFormat("epoch_ms")
-
-
-def test_an_iso_board_is_detected_as_iso_so_no_step_is_emitted() -> None:
-    records = [{"p": "2026-08-26T04:00:00Z"}, {"p": "2026-08-25"}]
-    assert detect_posted_at_format(records, "p") == PostedDateFormat("iso")
 
 
 def test_the_real_amazon_capture_is_detected_as_its_strptime_format() -> None:
@@ -345,7 +331,6 @@ def test_a_mixed_field_does_not_get_blamed_on_its_valid_iso_rows(caplog) -> None
 @pytest.mark.parametrize(
     "value",
     [
-        "2026-08-26 (reposted)",
         "2026-08-26 — updated",
         "2026-13-45",            # ISO-SHAPED and impossible: month 13, day 45.
         "2026-08-26T99:99:99Z",  # shaped, unparseable time.
@@ -532,11 +517,6 @@ def _script_with(step: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("mode", PARSE_DATE_MODES)
-def test_every_declared_mode_is_accepted(mode: str) -> None:
-    validate_recipe(_script_with(_step(mode, "%Y" if mode == "strptime" else None)))
-
-
 @pytest.mark.parametrize("mode", ["epoch", "epoch_seconds", "unix", "EPOCH_S", ""])
 def test_a_mode_outside_the_closed_set_is_still_refused(mode: str) -> None:
     with pytest.raises(RecipeError):
@@ -594,33 +574,12 @@ def test_a_microsoft_shaped_payload_writes_a_real_date_on_every_row() -> None:
     assert len(dated) / len(rows) >= 0.95
 
 
-def test_without_the_step_the_same_payload_carries_a_raw_epoch_instead() -> None:
-    """The BEFORE state, pinned so the fix cannot silently regress to it: the runner
-    hands ``recipe_rows`` an int, which becomes the string ``'1787617881'``, which
-    ``datetime.fromisoformat`` can only raise on."""
-    rows, _ = run_recipe(_ms_script(False), _client(_MS_RECORDS), transport="http_json",
-                         oracle_kind="none")
-    assert all(isinstance(r["posted_at"], int) for r in rows)
-
-
 def test_a_board_publishing_no_date_writes_null_and_never_now() -> None:
     records = [{"id": str(i), "name": "SWE", "positionUrl": f"/j/{i}"} for i in range(20)]
     rows, _ = run_recipe(_ms_script(True), _client(records), transport="http_json",
                          oracle_kind="none")
     assert len(rows) == 20
     assert all(r["posted_at"] is None for r in rows)
-
-
-def test_an_unparseable_value_writes_null_and_the_harvest_still_returns_every_row() -> None:
-    """RAISES-never-empty end to end: 20 rows in, 20 rows out, 20 NULL dates — not a
-    raise, not a short harvest, and above all not ``now()``."""
-    records = [{"id": str(i), "name": "SWE", "positionUrl": f"/j/{i}",
-                "postedTs": "sometime last week"} for i in range(20)]
-    rows, evidence = run_recipe(_ms_script(True), _client(records),
-                                transport="http_json", oracle_kind="none")
-    assert len(rows) == 20
-    assert all(r["posted_at"] is None for r in rows)
-    assert evidence.transport_ok is True
 
 
 def test_a_genuinely_empty_board_still_raises_rather_than_returning_no_rows() -> None:

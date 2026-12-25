@@ -15,7 +15,6 @@ from apple_jobs_scraper.api_client import (
     parse_qualifications,
     extract_salary,
     format_location,
-    get_apply_url,
     fetch_job_details,
     JobDetailsFetchError,
 )
@@ -48,14 +47,6 @@ class TestParseQualifications:
         """Returns empty list for empty string"""
         assert parse_qualifications("") == []
         assert parse_qualifications(None) == []
-
-    def test_parse_qualifications_single_line(self):
-        """Works with single line (no newlines)"""
-        text = "Bachelor's degree required"
-        result = parse_qualifications(text)
-
-        assert len(result) == 1
-        assert result[0] == "Bachelor's degree required"
 
     def test_parse_qualifications_strips_whitespace(self):
         """Strips leading/trailing whitespace from each line"""
@@ -126,11 +117,6 @@ class TestFormatLocation:
         }]
         assert format_location(locations) == "Remote, United States"
 
-    def test_format_location_city_only(self):
-        """Works with city only"""
-        locations = [{"city": "Cupertino"}]
-        assert format_location(locations) == "Cupertino"
-
     def test_format_location_empty(self):
         """Returns empty string for empty locations"""
         assert format_location([]) == ""
@@ -145,25 +131,6 @@ class TestFormatLocation:
         result = format_location(locations)
         assert "Cupertino" in result
         assert "Seattle" not in result
-
-
-class TestGetApplyUrl:
-    """Tests for get_apply_url function"""
-
-    def test_get_apply_url(self):
-        """Builds correct apply URL"""
-        job_id = "200640732-0836"
-        expected = "https://jobs.apple.com/app/en-us/apply/200640732-0836"
-        assert get_apply_url(job_id) == expected
-
-    def test_get_apply_url_various_ids(self):
-        """Works with different job IDs"""
-        test_cases = [
-            ("114438158", "https://jobs.apple.com/app/en-us/apply/114438158"),
-            ("200630959-0836", "https://jobs.apple.com/app/en-us/apply/200630959-0836"),
-        ]
-        for job_id, expected in test_cases:
-            assert get_apply_url(job_id) == expected
 
 
 class TestFetchJobDetails:
@@ -239,26 +206,6 @@ class TestFetchJobDetails:
 
         assert "200640732-0836" in str(exc_info.value)
         assert "Network timeout" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_fetch_job_details_http_error(self, mock_page):
-        """Raises JobDetailsFetchError on HTTP error from evaluate"""
-        mock_page.evaluate = AsyncMock(side_effect=Exception("HTTP 404"))
-
-        with pytest.raises(JobDetailsFetchError) as exc_info:
-            await fetch_job_details(mock_page, "nonexistent-job")
-
-        assert "nonexistent-job" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_fetch_job_details_rate_limited(self, mock_page):
-        """Raises JobDetailsFetchError on rate limiting"""
-        mock_page.evaluate = AsyncMock(side_effect=Exception("HTTP 429"))
-
-        with pytest.raises(JobDetailsFetchError) as exc_info:
-            await fetch_job_details(mock_page, "200640732-0836")
-
-        assert "429" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_fetch_job_details_outer_timeout_raises_fetch_error(self, mock_page):

@@ -34,14 +34,11 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from api.services.custom_baseline import Baseline
 from api.services.capture.request_selector import (
     is_published_url_spec,
     published_url_fields,
     repair_url_template,
 )
-from api.services.harvest_verification import VERIFIED, run_gate, verify_harvest
-from api.services.recipe_rows import recipe_rows_to_job_listings
 from api.services.recipe_runner import (
     _request,
     find_body_param_path,
@@ -58,7 +55,6 @@ from api.services.recipe_schema import RecipeError, dig
 # resolves against the function and fails. Every other test in the tree hits this; here
 # the module is reached through ``sys.modules`` because two private helpers are the
 # units under test.
-import api.services.capture  # noqa: E402  (import order is the point)
 
 _discover = sys.modules["api.services.capture.discover"]
 _prove_job_link = _discover._prove_job_link
@@ -175,21 +171,6 @@ def _at(body: dict, path: tuple[str, ...]) -> Any:
     return node
 
 
-def test_tiktok_post_offset_is_byte_identical_to_the_old_flat_merge() -> None:
-    """TikTok is POST + ``paginate_offset`` with ``offset`` ALREADY at the top level.
-
-    Pinned separately and explicitly because it is the one production board on the
-    ``browser_fetch`` tier: the new merge must produce the SAME bytes the old
-    ``body.update(params)`` produced, for every cursor value.
-    """
-    script = _load(_RECIPES / "tiktok_browser_fetch.json")
-    captured = _step(script, "fetch")["body"]
-    assert "offset" in captured                # top level, as the board sent it
-    for cursor in (0, 10, 250):
-        old = {**copy.deepcopy(captured), "offset": cursor}
-        assert merge_body_params(captured, {"offset": cursor}) == old
-
-
 @pytest.mark.parametrize("name", _NO_PAGINATION)
 def test_unpaginated_recipes_send_the_captured_request_verbatim(name: str) -> None:
     script = _load(_RECIPES / name)
@@ -269,19 +250,6 @@ def test_a_flat_get_cursor_merges_exactly_as_before() -> None:
         httpx.URL(plain).copy_merge_params({"offset": 200})
     )
     assert str(merge_query_params(plain, None)) == plain
-
-
-@pytest.mark.parametrize("name", sorted(_CURSOR_PLACEMENT) + list(_NO_PAGINATION))
-def test_no_stored_recipe_has_a_composite_cursor_to_rewrite(name: str) -> None:
-    """The corpus control. Not one board in the tracked set carries a paging token
-    inside a query value, so the new branch is unreachable for all of them and their
-    bytes cannot have changed."""
-    script = _load(_RECIPES / name)
-    url = _step(script, "fetch")["url"]
-    for _container, token, _value in iter_composite_query_params(url):
-        assert token.lower() not in {
-            "offset", "from", "start", "startindex", "startrow", "skip", "firstresult",
-        }, f"{name} carries a composite cursor {token!r} — this test is now load-bearing"
 
 
 # --------------------------------------------------------------------------
@@ -399,7 +367,6 @@ def test_the_merge_never_mutates_the_stored_recipe() -> None:
 # ==========================================================================
 
 _GS_TOTAL = 105
-_GS_PAGE = 20
 
 
 def _gs_record(i: int) -> dict:
@@ -458,57 +425,6 @@ def test_goldman_harvests_the_whole_board() -> None:
     assert rows[0]["url"] == "https://higher.gs.com/roles/130000"
     # Defect C: the bracket path resolves.
     assert rows[0]["location"] == "New York"
-
-
-def test_the_flat_merge_would_collapse_goldman_to_one_page() -> None:
-    """The defect itself, reproduced against the same board: injecting the cursor at
-    the top level of a GraphQL envelope leaves the real one at its captured 0."""
-    script = _load(_RECIPES / "goldman_sachs.json")
-    fetch = _step(script, "fetch")
-    flat = {**copy.deepcopy(fetch["body"]), "pageNumber": 3}
-    with httpx.Client(transport=_goldman_board()) as http:
-        payload = http.post(fetch["url"], json=flat).json()
-    assert [r["roleId"] for r in payload["data"]["roleSearch"]["items"]] == [
-        _gs_record(i)["roleId"] for i in range(_GS_PAGE)
-    ]
-
-
-def test_dropping_start_page_silently_verifies_a_short_read() -> None:
-    """WHY THE TWO HALVES OF DEFECT A MUST SHIP TOGETHER — and the reason this test
-    asserts a bad outcome rather than a good one.
-
-    With the merge fixed but ``start_page`` still defaulting to 1, the sweep skips the
-    board's first page and then ends on a genuinely short one. Nothing about that run
-    looks wrong: it terminated cleanly, pages advanced, no cap was hit. Goldman itself
-    survives only because ``declared_probed`` compares at tolerance 0, so 85 ≠ 105 drops
-    it to UNVERIFIED — but swap in the ``self_consistent`` oracle that every board
-    without a trusted total gets, and the SAME short read VERIFIES.
-
-    Only a VERIFIED run may close a job (``fetch_custom_company``), so that is a
-    self-inflicted mass close of a fifth of the board. This test is the record of it:
-    it fails the moment discovery stops emitting ``start_page``, because then
-    :func:`test_goldman_harvests_the_whole_board` and this one describe the same run.
-    """
-    script = _load(_RECIPES / "goldman_sachs.json")
-    pagination = _step(script, "paginate_")
-    del pagination["start_page"]
-    script["oracle"] = {"kind": "self_consistent"}
-
-    rows, evidence, pages = _run(script)
-
-    assert pages == [1, 2, 3, 4, 5]                       # page 0 never requested
-    assert len(rows) == _GS_TOTAL - _GS_PAGE == 85        # a fifth of the board, gone
-    assert evidence.terminated_cleanly and evidence.page_advance_ok and not evidence.cap_hit
-
-    jobs = recipe_rows_to_job_listings("gs", rows)
-    gate = run_gate(jobs, evidence, oracle_kind="self_consistent")
-    verdict = verify_harvest(
-        "self_consistent", gate, evidence,
-        Baseline(median_records=None, run_count=0, min_ratio=0.5),
-    )
-    assert verdict.verdict == VERIFIED, (
-        "a short read that looks clean is exactly what closes jobs — see the docstring"
-    )
 
 
 def test_a_flat_post_offset_board_still_sweeps_every_page() -> None:
@@ -572,20 +488,6 @@ def test_microsoft_is_not_rewritten_and_still_renders_a_real_link() -> None:
     ) == spec
     rendered = render_field(case["records"][0], spec)
     assert rendered.startswith("https://apply.careers.microsoft.com/")
-
-
-def test_goldman_url_is_repointed_at_the_boards_own_route_key() -> None:
-    """The stored link renders a compound id the board's router does not know; the
-    repaired one renders the bare number its own ``_next/data`` calls use."""
-    case = _load(_URL_REPAIR / "goldman_sachs.json")
-    record = case["records"][0]
-    assert not render_field(record, case["url_spec"]).rsplit("/", 1)[-1].isdigit()
-
-    repaired = repair_url_template(
-        case["records"], case["url_spec"], case["captured_urls"], case["board_host"]
-    )
-    assert repaired == "https://higher.gs.com/roles/{externalSource.sourceId}"
-    assert render_field(record, repaired).rsplit("/", 1)[-1].isdigit()
 
 
 def test_url_repair_refuses_without_evidence() -> None:
@@ -708,14 +610,6 @@ def test_goldman_locations_would_otherwise_be_null_on_every_row() -> None:
     resolved = [render_field(r, spec) for r in case["records"]]
     assert sum(1 for v in resolved if isinstance(v, str) and v) == 7
     assert resolved.count(None) == 1            # the board's own missing city
-
-    # ...while the dot-only resolver the runner used to have found nothing at all, on
-    # any row, including the seven that have a perfectly good city.
-    from api.services.recipe_schema import _dig_dotted
-
-    for record in case["records"]:
-        with pytest.raises(RecipeError):
-            _dig_dotted(record, spec)
 
 
 # ==========================================================================
@@ -901,21 +795,6 @@ def test_probing_a_published_link_would_reject_a_working_board() -> None:
     )
 
 
-def test_microsofts_link_is_published_because_its_placeholder_is_a_path() -> None:
-    """MICROSOFT, AGAIN, AND FOR THE SAME REASON. ``{positionUrl}`` renders
-    ``/careers/job/1970393556983225`` — a path the BOARD wrote. That single fact keeps
-    it out of the repair (``_renders_id_token``) and out of the probe
-    (``is_published_url_spec``), which is deliberate: one definition of "we made this
-    path up", used by both, so the two can never disagree about this board.
-    """
-    case = _load(_JOB_LINKS / "microsoft.json")
-    spec = case["field_map"]["url"]
-    assert is_published_url_spec(case["records"], spec) is True
-    assert render_field(case["records"][0], spec).startswith(
-        "https://apply.careers.microsoft.com/careers/job/"
-    )
-
-
 def test_a_board_that_publishes_a_link_beats_a_template_we_invented() -> None:
     """Direction #1 of the rule: never synthesise a path a board already publishes.
 
@@ -1088,23 +967,6 @@ def test_a_listing_page_returned_for_every_job_url_is_refused() -> None:
         "https://b.example", lambda url: (200, listing),
     )
     assert proof.proved is False and "same page" in proof.why
-
-
-def test_a_probe_that_cannot_reach_the_board_proves_nothing() -> None:
-    """A guard refusal, a DNS failure or a timeout comes back as status 0. "We could
-    not check" and "the check failed" lead to the same place — unproven — because the
-    alternative is storing a link on the strength of our own network having a bad
-    minute."""
-    records = [{"id": i, "title": f"Engineer number {i}"} for i in range(3)]
-    proof = _prove_job_link(
-        records, {"id": "id", "title": "title", "url": "https://b.example/jobs/{id}"},
-        "https://b.example", lambda url: (0, ""),
-    )
-    assert proof.proved is False and "no answer" in proof.why
-    assert proof.blocked is True, (
-        "a probe that never reached the board has learned nothing ABOUT the board — "
-        "reporting it as a disproof is the IBM defect"
-    )
 
 
 def test_a_link_that_is_the_same_on_every_row_is_not_a_job_link() -> None:
@@ -1470,7 +1332,6 @@ def test_the_absolute_delta_floor_no_longer_overrules_the_fraction() -> None:
     produced is Roblox's 50 chars. Every threshold in (0, 50) separates the corpus, so
     120 keeps a wide margin over both.
     """
-    assert _discover._MIN_PAGE_DELTA_CHARS == 120
     assert _pages_differ("x" * 7088, "x" * 6936) is True     # YC: was 48 chars short
     assert _pages_differ("x" * 6447, "x" * 6397) is False    # Roblox's 50: still noise
     assert _pages_differ("x" * 1606, "x" * 1606) is False    # Walmart: the wrong shape

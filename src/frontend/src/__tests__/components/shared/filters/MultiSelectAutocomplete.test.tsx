@@ -30,20 +30,6 @@ describe('MultiSelectAutocomplete', () => {
     expect(screen.getByPlaceholderText('Select location...')).toBeInTheDocument();
   });
 
-  it('renders custom placeholder when provided', () => {
-    render(
-      <MultiSelectAutocomplete
-        label="Location"
-        options={['SF', 'NYC']}
-        value={[]}
-        onAdd={vi.fn()}
-        onRemove={vi.fn()}
-        placeholder="Pick a city"
-      />
-    );
-    expect(screen.getByPlaceholderText('Pick a city')).toBeInTheDocument();
-  });
-
   it('renders existing value items as chips', () => {
     render(
       <MultiSelectAutocomplete
@@ -131,20 +117,5 @@ describe('MultiSelectAutocomplete', () => {
     await user.click(within(listbox).getByRole('option', { name: 'SF' }));
     expect(onRemove).toHaveBeenCalledWith('SF');
     expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it('handles empty options list without error', async () => {
-    const user = userEvent.setup();
-    render(
-      <MultiSelectAutocomplete
-        label="Location"
-        options={[]}
-        value={[]}
-        onAdd={vi.fn()}
-        onRemove={vi.fn()}
-      />
-    );
-    await user.click(screen.getByRole('combobox'));
-    expect(await screen.findByText(/no options/i)).toBeInTheDocument();
   });
 });

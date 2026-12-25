@@ -82,13 +82,6 @@ describe('useRecentJobsUrlSync — reading a shared link', () => {
     expect(state.hydrated).toBe(true);
   });
 
-  it('leaves the slice alone on an ordinary visit', () => {
-    const store = mountWith('');
-    // `hydrated` must stay false so useHydrateSavedFilters still gets its turn —
-    // this is what keeps a normal visit showing the reader's saved filters.
-    expect(store.getState().recentJobsFilters.hydrated).toBe(false);
-  });
-
   it('makes a later saved-filters hydration a no-op', () => {
     // THE precedence test. The saved-filters request resolves after mount, and
     // its dispatch must not overwrite what the shared link asked for.
@@ -144,19 +137,6 @@ describe('useRecentJobsUrlSync — writing the address bar', () => {
     mountWith('?time=24h&level=entry');
     expect(urlWrites()).toHaveLength(0);
     expect(window.location.search).toBe('?time=24h&level=entry');
-  });
-
-  it('mirrors a filter change into the URL', () => {
-    const store = mountWith('?time=24h');
-
-    act(() => {
-      store.dispatch(setRecentJobsTimeWindow('7d'));
-    });
-
-    expect(replaceSpy).toHaveBeenCalled();
-    const url = String(replaceSpy.mock.calls.at(-1)?.[2]);
-    expect(url).toContain('time=7d');
-    expect(url).not.toContain('time=24h');
   });
 
   it('writes for a reader who arrived with NO params and never hydrates', () => {

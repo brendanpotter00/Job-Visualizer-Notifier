@@ -147,8 +147,8 @@ JOBS: tuple[SeedJob, ...] = (
             "software_engineering", "mid", ["backend"], 0.97, 0.95, 1.0,
             why="alice: clears the bar"),
     SeedJob("a2", "cloudflare", "Backend Engineer, API Gateway (e2e a2)",
-            "software_engineering", "mid", ["backend"], 0.92, 0.91, 2.0,
-            why="alice: clears the bar"),
+            "software_engineering", "mid", ["backend"], 0.92, 0.70, 2.0,
+            why="alice: clears the bar (the subcategory needs only 0.6)"),
     SeedJob("a3", "e2e-labs", "Backend Engineer, Billing (e2e a3)",
             "software_engineering", "mid", ["backend"], 0.95, None, 3.0,
             why="alice: NULL subcategory confidence passes (a rule set it); no companies row -> initial-letter logo"),
@@ -156,8 +156,8 @@ JOBS: tuple[SeedJob, ...] = (
             "software_engineering", "mid", ["backend"], 0.85, 0.95, 1.5,
             why="dropped by the bar: classify_confidence 0.85"),
     SeedJob("x-low-subcat", "discord", "Backend Engineer, Messaging (e2e x-low-subcat)",
-            "software_engineering", "mid", ["backend"], 0.95, 0.80, 2.5,
-            why="dropped by the bar: alice filters by subcategory and its confidence is 0.80"),
+            "software_engineering", "mid", ["backend"], 0.95, 0.55, 2.5,
+            why="dropped by the bar: alice filters by subcategory and its confidence is 0.55"),
     SeedJob("x-closed", "datadog", "Backend Engineer, Metrics (e2e x-closed)",
             "software_engineering", "mid", ["backend"], 0.99, 0.99, 1.0, status="CLOSED",
             why="CLOSED"),
@@ -524,7 +524,8 @@ class Runner:
             "INTERNAL_API_KEY", "POSTHOG_PROJECT_TOKEN", "PERPLEXITY_API_KEY",
             "ANTHROPIC_API_KEY", "STRIPE_SECRET_KEY", "BROWSERBASE_API_KEY",
             "PYTEST_SCHEMA", "EMAIL_DIGEST_TEST_RECIPIENTS", "EMAIL_DIGEST_MAX_SENDS_PER_RUN",
-            "EMAIL_DIGEST_MIN_CONFIDENCE", "EMAIL_DIGEST_MIN_JOBS", "EMAIL_DIGEST_MAX_JOBS",
+            "EMAIL_DIGEST_MIN_CONFIDENCE", "EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE",
+            "EMAIL_DIGEST_MIN_JOBS", "EMAIL_DIGEST_MAX_JOBS",
         ):
             os.environ.pop(name, None)
         if self.internal_key:

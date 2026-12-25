@@ -295,6 +295,7 @@ def _select_in_window(
         window_start=window.start,
         window_end=window.end,
         min_confidence=config.email_digest_min_confidence,
+        min_subcategory_confidence=config.email_digest_min_subcategory_confidence,
         limit=config.email_digest_max_jobs,
     )
     conn.rollback()

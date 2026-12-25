@@ -85,7 +85,7 @@ All configuration via environment variables:
 | `SCRAPER_TIMEOUT_MINUTES` | Max time per scrape | `90` |
 | `SCRAPER_SCRIPTS_PATH` | Path to Python scripts | `../../scripts` (local) / `/app/scripts` (Docker) |
 | `SCRAPER_PYTHON_PATH` | Python interpreter path | `python3` |
-| `DB_POOL_MIN` | Minimum database connections in pool | `1` |
+| `DB_POOL_MIN` | Database connections kept open in the pool. A returned connection above this number is closed, so a burst larger than it reconnects (about 440 ms each in prod) | `8` |
 | `DB_POOL_MAX` | Maximum database connections in pool | `15` |
 | `DB_POOL_TIMEOUT` | Database pool connection timeout (seconds) | `5` |
 | `PORT` | Server port | `8080` |
@@ -121,7 +121,8 @@ All configuration via environment variables:
 | `RESEND_WEBHOOK_SECRET` | Svix signing secret of the Resend webhook. Unset: the webhook answers 503 (`settings.email_webhook_configured`) | *(optional)* |
 | `EMAIL_FROM` | The digest's From address | `onesecondswe <jobs@onesecondswe.dev>` |
 | `EMAIL_LINK_SECRET` | HMAC key for the click (`/c/<token>`) and unsubscribe (`/u/<token>`) tokens. Unset: sending refuses to run (also part of `email_sending_configured`) | *(optional)* |
-| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its label confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` | D2: when the user filters by subcategory, a job is listed only if the confidence of its main (first) subcategory is at least this (0-1), or NULL. A job can also match through its second subcategory, whose own confidence is not stored or checked (accepted 2026-12-25, so some weaker matches get through). `0.9` restores the single bar used until 2026-12-25 | `0.6` |
 | `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar (one or more) | `1` |
 | `EMAIL_DIGEST_MAX_JOBS` | Jobs listed per email; the rest are behind "See all your matches" | `10` |
 | `EMAIL_DIGEST_MAX_SENDS_PER_RUN` | **The digest's named cost cap**: emails one run may send, keeping a run under Resend's free 100 a day. `0` sends nothing | `90` |
@@ -129,7 +130,7 @@ All configuration via environment variables:
 | `EMAIL_LINK_RATE_LIMIT_MAX` / `..._WINDOW_SECONDS` | Per-client-IP sliding window on the email's public links, one bucket each for the click redirect and the unsubscribe POST. In-memory, like the feedback limiter. **An over-limit click still redirects**; it only skips logging the click. An over-limit unsubscribe POST gets a 429 page | `120` / `60` |
 | `DEV_RESET_ENABLED` | **LOCAL DEVELOPMENT ONLY. Never set this in Railway.** Registers `GET/POST /api/users/dev-reset` (`routers/dev_reset.py`), which deletes every `visibility='user'` company the caller owns and everything it owns — jobs, freshness/location/tag/enrichment sidecars, `company_scripts`, `company_harvests`, `scrape_runs`, `user_companies`, and the `company_add_attempts` audit (so the 20/month quota is refunded too). It exists because the add flow is only testable once per board: after the first add the endpoint answers "you already track this". **Off means the router is NOT registered** — the path 404s like one that was never written, rather than 403ing and advertising itself. **The flag is not the real guard**: the endpoint independently re-derives at call time that `DATABASE_URL` parses to a **loopback** host (`services/dev_reset.assert_local_database` — parsed with libpq's own `parse_dsn`, not substring-matched and not `urlsplit` alone, because a DSN's `?host=`/`?hostaddr=` parameter overrides the URL authority and would otherwise read as "localhost" while connecting to production; fail-closed on anything unparseable) **and** asks the live connection where it actually is (`assert_local_connection` — `conn.info.host` plus `SELECT inet_server_addr()`), 403ing otherwise, so setting this on the wrong machine still deletes nothing. It is also **never proxied** — absent from every `PROXIED_ROUTES` in `api/*.ts` and pinned in `NOT_PROXIED` by `src/backend/api/tests/test_proxy_path_allowlists.py`, so the QA page calls the backend origin directly. Scoped to the caller by default (`?scope=mine`); **`?scope=all` clears every user's and requires an `admins` grant** (two of its DELETEs have no WHERE clause). CLI equivalent: `scripts/one_off/dev_reset_custom_companies.py` | `false` |
 
-**Table names are env-agnostic.** All environments share bare names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). Test isolation uses per-worker Postgres **schemas** via `PYTEST_SCHEMA=test_<hex>` + `SET search_path`; inside the schema the table names are the same as prod. See `docs/implementations/envAgnosticTables/PLAN.md`.
+**Table names are env-agnostic.** All environments share bare names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). Test isolation uses throwaway Postgres **schemas** via `PYTEST_SCHEMA=test_<hex>` + `SET search_path`; inside the schema the table names are the same as prod. See `docs/implementations/envAgnosticTables/PLAN.md`.
 
 ## API Endpoints
 
@@ -425,7 +426,7 @@ a copy.
 - `GET /api/admin/locations/problem-jobs` - Jobs with problematic location data (requires admin)
 - `POST /api/admin/locations/re-normalize-all` - Break-glass: reset all normalization_status to NULL and re-queue (requires admin)
 - `GET /api/admin/email-digest/stats?days=30` - Email clicks for Admin · Users (requires admin; `days` 1-365, default 30): `{days, daily: [{date, sends, clicks, uniqueClickers}], topUsers: [{userId, email, displayName, clicks, sends, lastClickAt}], totals: {sends, clicks, uniqueClickers, clicksAll}}`. `daily` is one row per America/Chicago date, today included, oldest first, zero-filled over `metrics.email_clicks_daily` (which has rows only for days with a send or a click). `clicks` and `uniqueClickers` leave out suspected bots, `clicksAll` keeps them; `totals.uniqueClickers` is distinct people over the window, not a sum of days. `topUsers` is the 10 people with the most non-bot email clicks (ties: latest click first), with their real sends in the window. Internal accounts, admin test sends and the clicks on them are left out everywhere, as in the view. `services/email_digest_stats.py`; reads only
-- `GET /api/admin/email-digest/preview?user_id=` - Dry run of one user's digest (requires admin): the D1 verdict with every failing reason, their Recent search, the newest `EMAIL_DIGEST_MAX_JOBS` jobs before (`matched`) and after (`cleared`) the confidence bar with whole-window counts, the subject/preheader it would use, `alreadySentToday`, and `wouldSend` (eligible AND enough jobs AND no real digest yet today). Reads only, rolled back; 404 for an unknown user
+- `GET /api/admin/email-digest/preview?user_id=` - Dry run of one user's digest (requires admin): the D1 verdict with every failing reason, their Recent search, the newest `EMAIL_DIGEST_MAX_JOBS` jobs before (`matched`) and after (`cleared`) the confidence bar (`minConfidence`, `minSubcategoryConfidence`) with whole-window counts, the subject/preheader it would use, `alreadySentToday`, and `wouldSend` (eligible AND enough jobs AND no real digest yet today). Reads only, rolled back; 404 for an unknown user
 - `POST /api/admin/email-digest/send-test` - Send the CALLING admin their own digest now (requires admin). The recipient is the caller's stored `users.email`, found by the token's email claim; the request carries no address or user id (any body is ignored). Their saved filters, the last 24 hours, one job is enough, subject `[TEST] …`, recorded with `test_mode = true` (exempt from the one-a-day index, never moves the window or blocks a job from the real digest). Refused for a suppressed address (409); 503 without `RESEND_API_KEY` / `EMAIL_LINK_SECRET`. No new job → 200 with `sent: false`, nothing recorded
 - `POST /api/admin/email-digest/run-now` - Run today's digest now, exactly as the 5pm task does (requires admin): the send cap, idempotent per America/Chicago day. If today's run exists (done, running or failed) it sends nothing and returns that run's counts with `skipReason: "already_ran"`; a run-now before 5pm means the 5pm task finds today done. Runs inline on the request's connection (about 0.6 s per email), so a large run can outlast the Vercel proxy's timeout while still finishing on Railway; 503 unconfigured
 
@@ -682,6 +683,16 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
     (the 11-16 plan's 7-15 GB for all tenants). Setting it is Brendan's call; it
     needs a paid plan (DataImpulse was used in November).
   - Move a pod in or out by editing `WORKDAY_PROXY_PODS` in Railway; no deploy.
+- **A job in several places costs one extra read, once.** The list says only
+  "3 Locations" for these, so `read_locations` gets the job's own page (~5 KB
+  gzipped, through the same proxy and retries) for a new or reopened job, a changed
+  count, or a read that failed before. `details.locations_text` keeps the list's text, and
+  `_keep_stored_locations` uses it to tell which jobs are already read. Reads
+  start after the main work has committed and get their own 60s; the rest wait for
+  the next run. Unlike a list page, a read that fails does not fail the run. Each run with reads logs one
+  `workday_location_reads` line (wanted, read, kb) and sets
+  `scrape_runs.details_fetched`. Only `fetch_workday_company` does this, not the
+  Workday branch of `fetch_custom_company`.
 - If challenges come back elsewhere, test the client and the IP separately before
   changing anything (see the incident doc's follow-ups).
 
@@ -697,7 +708,7 @@ For a human-readable overview of every table — an ER diagram plus per-column n
 - After migrations and the pool, the lifespan runs three soft-fail seeds, in order: `features_seed.seed_starter_features`, `companies_seed.seed_company_profiles` (`data/company_profiles.json`), then `company_categories.seed_company_categories` (`data/company_categories.json`, idempotent: upsert categories and members, delete what the file dropped). A failed seed is logged and boot continues on the last-good rows. After a deploy that changes the categories file, `SELECT count(*) FROM company_category_members` should equal the file's membership count (472 at launch).
 - Tables are bare across all envs (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). The Alembic tracker is the default `alembic_version`; `src/backend/alembic/env.py` does NOT pass `version_table=`.
 - To add a schema change: edit `db_models.py`, then `alembic revision --autogenerate`, then review the generated file per the combined-ALTER-TABLE rule in `docs/implementations/alembicMigration/DEPLOY.md`. Never hand-write a revision file — always autogenerate.
-- Tests bootstrap the schema via `Base.metadata.create_all` + `apply_alembic_migrations(db_url)` inside a per-worker Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`). See `src/backend/api/tests/conftest.py::db_conn` and `scripts/tests/conftest.py::postgres_db`. Teardown is `DROP SCHEMA … CASCADE`; no per-table cleanup.
+- Tests bootstrap the schema via `Base.metadata.create_all` + `stamp_alembic_head(db_url)` inside a throwaway Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`): one per test module in `src/backend/api/tests/conftest.py::db_conn`, one per run in `scripts/tests/conftest.py::postgres_db`. Tables are emptied before each test that uses the database; teardown is `DROP SCHEMA … CASCADE`.
 
 See `docs/implementations/envAgnosticTables/DEPLOY.md` for the env-suffix removal runbook (rename migration, Railway env-var cleanup, rollback with `-x env=prod`). The prior `docs/implementations/alembicMigration/DEPLOY.md` is historical — its `alembic_version_<env>` and `SCRAPER_ENVIRONMENT` references no longer match the live code. See `docs/incidents/2026-04-18-migration-filled-postgres-volume/` for why combined ALTER TABLE is load-bearing.
 

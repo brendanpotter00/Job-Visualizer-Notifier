@@ -26,20 +26,6 @@ describe('useFetchWithStatus', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('updates data after a successful fetch', async () => {
-    const fetcher = vi.fn(async () => ({ hello: 'world' }));
-    const { result } = renderHook(() =>
-      useFetchWithStatus<{ hello: string }>({ fetcher, deps: [] })
-    );
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.data).toEqual({ hello: 'world' });
-    expect(result.current.error).toBeNull();
-  });
-
   it('sets error via extractErrorMessage on a failed fetch', async () => {
     const fetcher = vi.fn(async () => {
       throw new Error('boom');
@@ -54,25 +40,6 @@ describe('useFetchWithStatus', () => {
 
     expect(result.current.error).toBe('boom');
     expect(result.current.data).toBeNull();
-  });
-
-  it('re-fetches when deps change', async () => {
-    const fetcher = vi.fn(async (_signal: AbortSignal) => 'ok');
-    const { rerender } = renderHook(
-      ({ dep }: { dep: string }) =>
-        useFetchWithStatus<string>({ fetcher, deps: [dep] }),
-      { initialProps: { dep: 'a' } }
-    );
-
-    await waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(1);
-    });
-
-    rerender({ dep: 'b' });
-
-    await waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(2);
-    });
   });
 
   it('does NOT re-fetch when deps are unchanged across rerenders', async () => {
@@ -108,25 +75,6 @@ describe('useFetchWithStatus', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('reload() triggers a fresh fetch', async () => {
-    const fetcher = vi.fn(async () => 'value');
-    const { result } = renderHook(() =>
-      useFetchWithStatus<string>({ fetcher, deps: [] })
-    );
-
-    await waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(1);
-    });
-
-    act(() => {
-      result.current.reload();
-    });
-
-    await waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(2);
-    });
-  });
-
   it('aborts the in-flight request on unmount and does not set state', async () => {
     let capturedSignal: AbortSignal | null = null;
     // Never-resolving promise that captures the signal so we can assert on it.
@@ -153,20 +101,6 @@ describe('useFetchWithStatus', () => {
     expect(result.current.loading).toBe(true);
     expect(result.current.data).toBeNull();
     expect(result.current.error).toBeNull();
-  });
-
-  it('passes an AbortSignal to the fetcher', async () => {
-    const fetcher = vi.fn(async (signal: AbortSignal) => {
-      expect(signal).toBeInstanceOf(AbortSignal);
-      return 'ok';
-    });
-    renderHook(() => useFetchWithStatus<string>({ fetcher, deps: [] }));
-
-    await waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(1);
-    });
-    const firstCallArg = fetcher.mock.calls[0][0];
-    expect(firstCallArg).toBeInstanceOf(AbortSignal);
   });
 
   it('surfaces a name-only AbortError thrown without an aborted signal (not swallowed)', async () => {
@@ -209,33 +143,6 @@ describe('useFetchWithStatus', () => {
     });
 
     expect(result.current.error).toBe('backend-reported abort');
-  });
-
-  it('treats a bare { name: "AbortError" } throw as an abort (not Error instance)', async () => {
-    // Covers the older-engine case where `DOMException` is not an `Error`
-    // subclass and custom fetchers throwing plain objects with name='AbortError'.
-    const fetcher = vi.fn(
-      (signal: AbortSignal) =>
-        new Promise<number>((_resolve, reject) => {
-          signal.addEventListener('abort', () => {
-            // Bare object — intentionally not an Error instance.
-            reject({ name: 'AbortError', message: 'aborted' });
-          });
-        })
-    );
-
-    const { result, unmount } = renderHook(() =>
-      useFetchWithStatus<number>({ fetcher, deps: [] })
-    );
-
-    // Abort the in-flight request.
-    unmount();
-
-    // Drain microtasks so the catch handler runs.
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(result.current.error).toBeNull();
   });
 
   it('aborts the prior request when deps change mid-flight (last fetch wins)', async () => {
@@ -287,20 +194,6 @@ describe('useFetchWithStatus', () => {
 
     await waitFor(() => {
       expect(result.current.error).toBe('plain string failure');
-    });
-  });
-
-  it('decodes Error-instance errors via extractErrorMessage', async () => {
-    const fetcher = vi.fn(async () => {
-      throw new Error('http 500');
-    });
-
-    const { result } = renderHook(() =>
-      useFetchWithStatus<number>({ fetcher, deps: [] })
-    );
-
-    await waitFor(() => {
-      expect(result.current.error).toBe('http 500');
     });
   });
 

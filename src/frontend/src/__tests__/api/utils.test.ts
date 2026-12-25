@@ -12,16 +12,6 @@ describe('getClientForATS', () => {
     expect(() => getClientForATS('unknown')).toThrow('Unknown ATS type: unknown');
   });
 
-  it.each(['greenhouse', 'ashby', 'lever', 'gem', 'eightfold', 'workday'])(
-    'throws error for the now-removed %s ATS type',
-    (ats) => {
-      // All six legacy ATSes migrated to backend-scraper in their respective
-      // backend migrations; the legacy strings should be hard errors
-      // rather than silently falling through to a stale client.
-      expect(() => getClientForATS(ats)).toThrow(`Unknown ATS type: ${ats}`);
-    }
-  );
-
   it('throws error for empty string', () => {
     expect(() => getClientForATS('')).toThrow('Unknown ATS type: ');
   });

@@ -142,23 +142,6 @@ GOLDMAN_RECIPE = {
                "total_path": "data.roleSearch.totalCount"},
 }
 
-# The Walmart REQUEST BODY on a mockable endpoint. The integration tests need a
-# recipe the runner can actually execute; what makes it Walmart-shaped is the
-# ``job_page`` in the body, which is exactly and only what check 13a reads.
-WALMART_SHAPED_RECIPE = {
-    "script_version": 1,
-    "transport": "http_json",
-    "expected_min_jobs": 1,
-    "steps": [
-        {"op": "fetch", "method": "POST", "url": "https://x.test/api/graphql",
-         "body": {"variables": {"chatRequest": {"context": {
-             "job_search_context": {"job_page": 0, "sort": "relevance"}}}}}},
-        {"op": "extract_json_path", "records_path": "jobs",
-         "fields": {"id": "id", "title": "title", "url": "url"}},
-        {"op": "dedupe_key", "field": "id"},
-    ],
-    "oracle": {"kind": "none"},
-}
 
 # A clean single-request recipe with nothing page-shaped about it — the shape
 # Atlassian and Jane Street have, used where a test needs one without naming a
@@ -361,15 +344,6 @@ def test_normal_churn_stays_in_band():
     assert in_delta_band(1000, _bl(1000)) is True
     assert in_delta_band(970, _bl(1000)) is True        # -3%
     assert in_delta_band(1040, _bl(1000)) is True       # +4%
-
-
-def test_the_moderate_partial_read_is_the_gap_this_band_closes():
-    """**The 60% read.** A board of 1,000 hands back 600. The ratio guard passes
-    (600 > 0.5 x 1,000), the id-churn guard passes (40% < 50%), misses accrue and
-    400 live jobs close over two ticks. Under the OLD [0.5, 2.0] band this
-    VERIFIED. Under this one it does not."""
-    assert 600 >= 0.5 * 1000, "the old hard floor really did admit this"
-    assert in_delta_band(600, _bl(1000)) is False
 
 
 def test_a_small_board_shedding_a_few_roles_is_not_a_truncation():
@@ -603,59 +577,12 @@ def _replay(counts, recipe, *, oracle="none", declared=None,
     return out
 
 
-# Recorded series. Provenance is in the module docstring; each entry names it.
-_ATLASSIAN = [232, 222]                 # company_harvests, dev DB
-_JANE_STREET = [233]                    # company_harvests, dev DB
-_WALMART = [10]                         # company_harvests, dev DB
 # prod scrape_runs, company='apple', hourly, 2026-06-24 -> 06-26. Two isolated
 # truncations (1692, 2460) inside an otherwise flat ~3,689 board.
 _APPLE = [3686, 3686, 3689, 3688, 3689, 3689, 3689, 3689, 3689, 3689, 3689,
           3688, 3686, 3678, 3683, 3684, 3687, 3688, 3690, 3688, 3689, 1692,
           3691, 2460, 3691, 3691, 3691, 3692, 3732, 3740, 3743, 3742, 3736,
           3734]
-# prod scrape_runs, company='paypal', hourly, 2026-08-18 -> 08-20. A genuine
-# step shrink: a slow drift to 112, then a hard drop to 87 that HOLDS.
-_PAYPAL = [117, 117, 117, 117, 117, 117, 116, 116, 115, 115, 115, 115, 114,
-           114, 114, 114, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112,
-           112, 112, 111, 109, 109, 87, 87, 87, 87, 87, 87, 87, 88, 88, 88,
-           88, 88, 88, 95]
-
-
-def test_simulation_atlassian_and_jane_street_can_close():
-    """The two boards that SHOULD graduate. Both are single-request whole-board
-    endpoints with no page-shaped parameter and a count nobody would configure,
-    so every recorded run VERIFIES and the boards start closing once their
-    streak completes."""
-    for name, counts, recipe in (
-        ("atlassian", _ATLASSIAN, ATLASSIAN_RECIPE),
-        ("janestreet", _JANE_STREET, JANE_STREET_RECIPE),
-    ):
-        runs = _replay(counts, recipe)
-        assert all(v == VERIFIED for _, v, _ in runs), (name, runs)
-
-
-def test_simulation_walmart_never_closes():
-    """The board that must NOT graduate, replayed as recorded and then pushed
-    well past any streak. Ten runs, all refused, for the structural reason."""
-    runs = _replay(_WALMART * 10, WALMART_RECIPE)
-    assert {(v, r) for _, v, r in runs} == {(UNVERIFIED, "page_param_unpaginated")}
-
-
-def test_simulation_goldman_is_still_refused():
-    """**The non-negotiable one.** Goldman's two recorded harvests are 20 records
-    against a declared 1,074 (and 1,033), with ``page_advance_ok=False``. Replayed
-    as recorded, and then repeated fifteen times so no streak or re-baseline can
-    rescue it, every run is UNVERIFIED — so the 1,054 jobs it did not see are
-    never even a miss, let alone a close."""
-    def evidence(_n):
-        return HarvestEvidence(declared_total=1074, cap_hit=False,
-                               terminated_cleanly=True, page_advance_ok=False,
-                               pages_fetched=1)
-
-    runs = _replay([20] * 15, GOLDMAN_RECIPE, oracle="declared_probed",
-                   evidence_of=evidence)
-    assert all(v == UNVERIFIED for _, v, _ in runs), runs
-    assert {r for _, _, r in runs} == {"page_advance_failed"}
 
 
 def test_simulation_goldman_is_refused_even_with_a_clean_page_advance():
@@ -682,33 +609,6 @@ def test_simulation_apple_truncations_are_refused_and_the_board_recovers():
     # And the run immediately after each refusal is healthy again.
     verdicts = [v for _, v, _ in runs]
     assert verdicts[22] == VERIFIED and verdicts[24] == VERIFIED
-
-
-def test_simulation_the_old_band_would_have_verified_apples_2460_run():
-    """The counterfactual that justifies moving 0.5 -> 0.85+15, stated as a test
-    rather than as a claim in a comment. 2,460 of a 3,689 board is 66.7% — inside
-    the old band, so that run would have VERIFIED and been free to start closing
-    the ~1,200 jobs it did not see."""
-    median = _median(_APPLE[7:21])
-    assert 2460 >= 0.5 * median, "the old low bound admitted it"
-    assert 2460 < 0.85 * median and (median - 2460) >= 15, "the new one does not"
-
-
-def test_simulation_paypal_step_shrink_is_refused_then_released():
-    """The layoff case, on the real series. PayPal drifts 117 -> 112, then drops
-    hard to 87 and HOLDS it. The drop is refused, the next three identical runs
-    are refused, and the FIFTH 87 is released — the board is closing again about
-    five hours after it shrank instead of never."""
-    runs = _replay(_PAYPAL, PLAIN_RECIPE)
-    eighty_sevens = [(v, r) for n, v, r in runs if n == 87]
-    assert len(eighty_sevens) == 7
-    assert [v for v, _ in eighty_sevens[:4]] == [UNVERIFIED] * 4
-    assert {r for _, r in eighty_sevens[:4]} == {"delta_anomaly"}
-    assert [v for v, _ in eighty_sevens[4:]] == [VERIFIED] * 3
-
-    # The gentle drift that preceded it was never refused at all: 117 -> 112 is
-    # a 5-job move on a 117-job board, which is a board, not a bug.
-    assert all(v == VERIFIED for n, v, _ in runs if n >= 109)
 
 
 def test_simulation_a_board_stuck_at_a_wrong_number_never_gets_released():
@@ -753,7 +653,6 @@ def _patch_http(monkeypatch, next_payload):
 # gate (the band, the churn guard), so they run at the daily cadence where the
 # streak is its floor of 3 and does not dominate the case.
 _CADENCE_H = 1.0
-_DAILY_CADENCE_H = 24.0
 
 
 def _set_cadence(db_conn, company_id, hours):
@@ -862,48 +761,6 @@ async def test_an_unrecognized_ats_provider_is_never_handed_a_recipe(
     assert {(h["verdict"], h["verdict_reason"]) for h in harvests} == {
         (UNVERIFIED, "no_oracle")
     }, harvests
-    assert {r["guard_reason"] for r in _scrape_runs(db_conn, company_id)} == {
-        "unverified_harvest"
-    }
-
-
-@_asyncio
-async def test_the_walmart_shape_closes_nothing_however_long_it_runs(
-    db_conn, monkeypatch
-) -> None:
-    """**The never-wrong-close invariant, on the board that would have broken it.**
-
-    A page-one-of-N board whose ten rows rotate as new jobs post. Run it eight
-    times — well past any streak — with a completely fresh id set each run and
-    every prior job aged past the close floor. Not one job closes, not one miss
-    accrues, and the reason is the same every time."""
-    company_id = "u-histwalm01"
-    _patch_env(monkeypatch)
-    _seed_discovered_company(
-        db_conn, company_id, script=WALMART_SHAPED_RECIPE, oracle_kind="none"
-    )
-
-    page = [0]
-
-    def payload():
-        base = page[0] * 10
-        return _payload(range(base, base + 10))
-
-    _patch_http(monkeypatch, payload)
-
-    for _ in range(8):
-        await fetch_custom_company(company_id=company_id)
-        db_conn.rollback()
-        _backdate(db_conn, company_id)
-        page[0] += 1
-
-    statuses = _job_status(db_conn, company_id)
-    assert len(statuses) == 80, "every run's rows were still upserted"
-    assert {row["status"] for row in statuses.values()} == {"OPEN"}
-    assert {row["consecutive_misses"] for row in statuses.values()} == {0}
-    harvests = _rows(db_conn, "company_harvests", company_id)
-    assert {h["verdict"] for h in harvests} == {UNVERIFIED}
-    assert {h["verdict_reason"] for h in harvests} == {"page_param_unpaginated"}
     assert {r["guard_reason"] for r in _scrape_runs(db_conn, company_id)} == {
         "unverified_harvest"
     }

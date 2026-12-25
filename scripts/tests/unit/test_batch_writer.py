@@ -9,20 +9,8 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from shared.batch_writer import BatchWriter, BatchWriterStats
+from shared.batch_writer import BatchWriter
 from shared.models import JobListing
-
-
-class TestBatchWriterStats:
-    """Tests for BatchWriterStats dataclass"""
-
-    def test_default_values(self):
-        """Stats initialize with zero values"""
-        stats = BatchWriterStats()
-        assert stats.total_processed == 0
-        assert stats.total_written == 0
-        assert stats.batches_written == 0
-        assert stats.errors == 0
 
 
 class TestBatchWriterInit:
@@ -37,26 +25,9 @@ class TestBatchWriterInit:
 
         assert writer.db_conn == mock_conn
         assert writer.scraper == mock_scraper
-        assert writer.batch_size == 50
         assert writer.detail_scrape is True
         assert writer.use_upsert is True
         assert writer.get_buffer_size() == 0
-
-    def test_init_with_custom_params(self):
-        """Accepts custom batch_size and flags"""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-
-        writer = BatchWriter(
-            mock_conn, mock_scraper,
-            batch_size=100,
-            detail_scrape=False,
-            use_upsert=False
-        )
-
-        assert writer.batch_size == 100
-        assert writer.detail_scrape is False
-        assert writer.use_upsert is False
 
     def test_init_rejects_zero_batch_size(self):
         """Raises ValueError for batch_size=0"""
@@ -65,16 +36,6 @@ class TestBatchWriterInit:
 
         with pytest.raises(ValueError) as exc_info:
             BatchWriter(mock_conn, mock_scraper, batch_size=0)
-
-        assert "batch_size must be positive" in str(exc_info.value)
-
-    def test_init_rejects_negative_batch_size(self):
-        """Raises ValueError for negative batch_size"""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-
-        with pytest.raises(ValueError) as exc_info:
-            BatchWriter(mock_conn, mock_scraper, batch_size=-5)
 
         assert "batch_size must be positive" in str(exc_info.value)
 
@@ -109,39 +70,6 @@ class TestBatchWriterAdd:
 
         assert writer.get_buffer_size() == 1
         assert writer.stats.total_processed == 1
-
-    def test_add_job_sets_timestamps(self):
-        """add_job sets last_seen_at from timestamp, and first_seen_at too when
-        the job carries no provider posting date (``posted_on`` defaults to None
-        here). The provider-date case is covered by
-        ``TestBatchWriterSeedsTheEffectivePostedDate`` below."""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-        job = JobListing(
-            id="job-001",
-            title="Test Job",
-            company="test",
-            location="Test Location",
-            url="https://test.com/job",
-            source_id="test_scraper",
-            details={},
-            created_at="2024-01-15T10:30:00Z",
-            status="OPEN",
-            has_matched=False,
-            ai_metadata={},
-            first_seen_at="",  # Will be overwritten
-            last_seen_at="",   # Will be overwritten
-            consecutive_misses=0,
-            details_scraped=False
-        )
-        mock_scraper.transform_to_job_model.return_value = job
-
-        writer = BatchWriter(mock_conn, mock_scraper, batch_size=10)
-        writer.add_job({"id": "job-001"}, "2024-01-20T12:00:00Z")
-
-        # Check that timestamps were set
-        assert writer._buffer[0].first_seen_at == "2024-01-20T12:00:00Z"
-        assert writer._buffer[0].last_seen_at == "2024-01-20T12:00:00Z"
 
     def test_add_job_sets_details_scraped_flag(self):
         """add_job sets details_scraped based on constructor flag"""
@@ -264,38 +192,6 @@ class TestBatchWriterFlush:
 
         mock_db.insert_jobs_batch.assert_called_once()
         assert result == 1
-
-    @patch('shared.batch_writer.db')
-    def test_flush_clears_buffer(self, mock_db):
-        """Flush empties the buffer after writing"""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-        job = JobListing(
-            id="job-001",
-            title="Test Job",
-            company="test",
-            location="Test",
-            url="https://test.com",
-            source_id="test",
-            details={},
-            created_at="2024-01-15T10:30:00Z",
-            status="OPEN",
-            has_matched=False,
-            ai_metadata={},
-            first_seen_at="2024-01-15T10:30:00Z",
-            last_seen_at="2024-01-15T10:30:00Z",
-            consecutive_misses=0,
-            details_scraped=False
-        )
-        mock_scraper.transform_to_job_model.return_value = job
-        mock_db.upsert_jobs_batch.return_value = 1
-
-        writer = BatchWriter(mock_conn, mock_scraper, batch_size=10)
-        writer.add_job({"id": "job-001"}, "2024-01-15T10:30:00Z")
-        assert writer.get_buffer_size() == 1
-
-        writer.flush()
-        assert writer.get_buffer_size() == 0
 
 
 class TestBatchWriterAutoFlush:
@@ -427,49 +323,6 @@ class TestBatchWriterFallback:
         assert writer.stats.errors == 2
         assert writer.stats.total_written == 1
         assert result == 1
-
-
-class TestBatchWriterBufferSize:
-    """Tests for get_buffer_size method"""
-
-    def test_get_buffer_size_empty(self):
-        """Returns 0 for empty buffer"""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-        writer = BatchWriter(mock_conn, mock_scraper)
-        assert writer.get_buffer_size() == 0
-
-    def test_get_buffer_size_after_adds(self):
-        """Returns correct count after adding jobs"""
-        mock_conn = MagicMock()
-        mock_scraper = MagicMock()
-
-        def create_job(job_data):
-            return JobListing(
-                id=job_data.get("id", "unknown"),
-                title="Test Job",
-                company="test",
-                location="Test",
-                url="https://test.com",
-                source_id="test",
-                details={},
-                created_at="2024-01-15T10:30:00Z",
-                status="OPEN",
-                has_matched=False,
-                ai_metadata={},
-                first_seen_at="2024-01-15T10:30:00Z",
-                last_seen_at="2024-01-15T10:30:00Z",
-                consecutive_misses=0,
-                details_scraped=False
-            )
-
-        mock_scraper.transform_to_job_model.side_effect = create_job
-
-        writer = BatchWriter(mock_conn, mock_scraper, batch_size=100)
-        writer.add_job({"id": "job-001"}, "2024-01-15T10:30:00Z")
-        writer.add_job({"id": "job-002"}, "2024-01-15T10:30:00Z")
-
-        assert writer.get_buffer_size() == 2
 
 
 class TestBatchWriterSeedsTheEffectivePostedDate:

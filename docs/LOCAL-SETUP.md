@@ -50,7 +50,7 @@ python scripts/run_scraper.py --company google --max-jobs 10
 
 | Tool | Minimum Version | Install |
 |------|----------------|---------|
-| Node.js | 18+ | https://nodejs.org or `nvm install 18` |
+| Node.js | 20.19+, 22.13+ or 24+ (CI runs 22) | https://nodejs.org or `nvm install 22` |
 | npm | 9+ | Bundled with Node.js |
 | Python | 3.13+ | https://python.org or `pyenv install 3.13` |
 | Docker | Any recent | https://docker.com/get-started |
@@ -306,7 +306,7 @@ Schema is managed by **Alembic** (source of truth: `src/backend/api/db_models.py
 - `users` -- authenticated user profiles
 - `user_enabled_companies` -- per-user company preferences
 
-Table names are the same across every environment (local, prod, per-worker test schemas). Test isolation uses per-worker Postgres schemas via `PYTEST_SCHEMA` + `SET search_path`, not table-name suffixing. Data persists in a Docker volume (`postgres_data`).
+Table names are the same across every environment (local, prod, test schemas). Test isolation uses throwaway Postgres schemas via `PYTEST_SCHEMA` + `SET search_path`, not table-name suffixing. Data persists in a Docker volume (`postgres_data`).
 
 ---
 

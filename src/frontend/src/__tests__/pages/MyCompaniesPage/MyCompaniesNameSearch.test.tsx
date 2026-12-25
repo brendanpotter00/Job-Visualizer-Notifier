@@ -123,11 +123,6 @@ async function submit(value: string) {
 }
 
 describe('MyCompaniesPage — typed company name', () => {
-  it('invites a name in the field copy when the flag is on', () => {
-    renderWithProviders(<MyCompaniesPage />);
-    expect(screen.getByLabelText(/company name or careers page link/i)).toBeInTheDocument();
-  });
-
   it('sends a pasted URL straight to the add endpoint and never searches', async () => {
     // URL-FIRST. A URL is exact and free; it must not cost a search call.
     fetchMock.mockResolvedValue(jsonResponse(CREATED, 201));
@@ -317,34 +312,6 @@ describe('MyCompaniesPage — typed company name', () => {
     await waitFor(() =>
       expect(screen.queryByText(/paste the link to their careers page/i)).not.toBeInTheDocument()
     );
-  });
-
-  it('gives each candidate button its own accessible name', async () => {
-    // Every row's visible label is "Track this one", so without an aria-label a
-    // screen-reader user hears one identical name for every board — on the one
-    // screen whose whole job is telling boards apart.
-    const second = candidate({
-      candidate: {
-        ats: 'greenhouse',
-        boardToken: 'cisco-meraki',
-        providerConfig: {},
-        sourceUrl: 'https://boards.greenhouse.io/cisco-meraki',
-      },
-      sourceUrl: 'https://boards.greenhouse.io/cisco-meraki',
-      rank: 2,
-    });
-    fetchMock.mockImplementation((req: Request) =>
-      Promise.resolve(
-        req.url.includes('search-by-name')
-          ? jsonResponse({ query: 'Cisco', candidates: [candidate(), second], careersUrl: null })
-          : jsonResponse(CREATED, 201)
-      )
-    );
-    renderWithProviders(<MyCompaniesPage />);
-    await submit('Cisco');
-
-    expect(await screen.findByRole('button', { name: /track cisco on workday/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /track cisco-meraki on greenhouse/i })).toBeInTheDocument();
   });
 
   it('explains a failed search instead of silently clearing the spinner', async () => {

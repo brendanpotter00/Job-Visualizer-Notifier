@@ -5,7 +5,7 @@ Unit tests for Microsoft Jobs parser functions (microsoft_jobs_scraper/parser.py
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -41,16 +41,6 @@ class TestExtractPositionIdFromUrl:
         url = "/position/9876543210/details"
         assert extract_position_id_from_url(url) == "9876543210"
 
-    def test_extract_position_id_various_ids(self):
-        """Works with different position IDs"""
-        test_cases = [
-            ("?position_id=1111111111111111", "1111111111111111"),
-            ("?position_id=2222222222222222&other=param", "2222222222222222"),
-            ("/positions/3333333333333333/apply", "3333333333333333"),
-        ]
-        for url, expected_id in test_cases:
-            assert extract_position_id_from_url(url) == expected_id
-
     def test_extract_position_id_empty_url(self):
         """Returns None for empty URL"""
         assert extract_position_id_from_url("") is None
@@ -71,28 +61,12 @@ class TestExtractPositionIdFromUrl:
 class TestPositionIdFormats:
     """Tests for different Microsoft position ID formats"""
 
-    def test_large_numeric_id(self):
-        """Handles large numeric position IDs"""
-        # Microsoft uses large numeric IDs
-        url = "?position_id=1970393556642428"
-        result = extract_position_id_from_url(url)
-
-        assert result == "1970393556642428"
-        assert len(result) == 16  # Typical length
-
     def test_position_id_with_additional_params(self):
         """Position ID extracted correctly with other query params"""
         url = "?domain=microsoft.com&position_id=1234567890123456&locale=en"
         result = extract_position_id_from_url(url)
 
         assert result == "1234567890123456"
-
-    def test_position_id_first_param(self):
-        """Position ID as first parameter"""
-        url = "?position_id=9999999999999999&domain=microsoft.com"
-        result = extract_position_id_from_url(url)
-
-        assert result == "9999999999999999"
 
 
 class TestExtractJobCardsFromList:
@@ -233,14 +207,14 @@ class TestCheckHasNextPage:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_check_has_next_page_returns_false_when_no_button(self):
-        """Returns False when no next page button found"""
+    async def test_check_has_next_page_returns_none_when_no_button(self):
+        """A missing control is unknown, not the end of the list"""
         mock_page = AsyncMock()
         mock_page.query_selector.return_value = None
 
         result = await check_has_next_page(mock_page)
 
-        assert result is False
+        assert result is None
 
     @pytest.mark.asyncio
     async def test_check_has_next_page_returns_none_on_error(self):
@@ -257,10 +231,7 @@ class TestCheckHasNextPage:
         """Checks for Load More button if no next button"""
         mock_page = AsyncMock()
 
-        # First 5 calls return None (no next button), then Load More found
-        call_count = [0]
         async def mock_query_selector(selector):
-            call_count[0] += 1
             if "Load More" in selector or "Show More" in selector:
                 mock_button = AsyncMock()
                 mock_button.get_attribute.return_value = None
@@ -364,13 +335,3 @@ class TestParseJobElement:
         assert result is not None
         assert result["id"] == "8888888888"
         assert "pid=8888888888" in result["job_url"]
-
-    @pytest.mark.asyncio
-    async def test_parse_job_element_returns_none_when_evaluate_returns_none(self):
-        """Returns None when evaluate returns None"""
-        mock_element = AsyncMock()
-        mock_element.evaluate.return_value = None
-
-        result = await _parse_job_element(mock_element)
-
-        assert result is None

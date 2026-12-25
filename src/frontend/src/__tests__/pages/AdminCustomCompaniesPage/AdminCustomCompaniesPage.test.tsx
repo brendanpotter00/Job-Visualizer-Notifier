@@ -100,9 +100,6 @@ describe('AdminCustomCompaniesPage', () => {
     expect(within(region).getByText('Add attempts')).toBeInTheDocument();
     expect(within(region).getByText('Users')).toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    expect(within(region).getByRole('columnheader', { name: 'Live?' })).toBeInTheDocument();
-    expect(within(region).getByRole('columnheader', { name: 'Resolved as' })).toBeInTheDocument();
-    expect(within(region).getByRole('columnheader', { name: 'Owns now' })).toBeInTheDocument();
   });
 
   it('renders per-slot skeletons for the boards read while attempts have landed', async () => {

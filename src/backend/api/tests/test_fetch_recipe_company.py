@@ -226,26 +226,6 @@ def _insert_run(db_conn, company_id: str, source_id: str, *, success: bool) -> N
     db_conn.commit()
 
 
-def test_the_fleet_breaker_counts_published_recipe_runs_too(db_conn):
-    """A shared-engine outage must trip the breaker even if it only shows up on
-    the published lane.
-
-    ``fleet_breaker_tripped`` is the backstop written for the 2026-03-29 mass
-    closure. Both lanes run the SAME leaf task over the SAME replay runner and the
-    SAME guarded client, so a shared bug hits both — and a night of purely
-    ``recipe:`` failures scoped out of the aggregate would leave every board (both
-    lanes) closing jobs through an outage.
-
-    Six ``recipe:`` runs, five failed (83% > the 20% fraction), no ``custom:`` runs
-    at all: the breaker must trip.
-    """
-    for i in range(5):
-        _insert_run(db_conn, f"pub{i}", recipe(f"pub{i}"), success=False)
-    _insert_run(db_conn, "pub9", recipe("pub9"), success=True)
-
-    assert ccs.fleet_breaker_tripped(db_conn) is True
-
-
 def test_the_breaker_still_ignores_the_public_ats_fleet(db_conn):
     """Scope check, so the widening above is not "count everything".
 

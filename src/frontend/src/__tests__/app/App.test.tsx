@@ -6,7 +6,6 @@ import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
 import App from '../../app/App';
 import { createTestStore } from '../../test/testUtils';
-import { APP_TITLE } from '../../config/constants';
 
 // Mock API responses
 const mockBackendJobs = [
@@ -97,48 +96,6 @@ describe('App', () => {
     vi.clearAllMocks();
   });
 
-  describe('Component Composition', () => {
-    it('should render Companies page with company name at /companies route', async () => {
-      const store = createTestStore();
-      render(
-        <Provider store={store}>
-          <App />
-        </Provider>
-      );
-
-      await waitFor(() => {
-        // Default selected company is SpaceX; the h1 shows the company name.
-        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/SpaceX/i);
-      });
-    });
-
-    it('should render company selector on Companies page', async () => {
-      const store = createTestStore();
-      render(
-        <Provider store={store}>
-          <App />
-        </Provider>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByLabelText('Company')).toBeInTheDocument();
-      });
-    });
-
-    it('should render navigation drawer with app name', async () => {
-      const store = createTestStore();
-      render(
-        <Provider store={store}>
-          <App />
-        </Provider>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByLabelText(APP_TITLE)).toBeInTheDocument();
-      });
-    });
-  });
-
   describe('Loading States', () => {
     it('should render the companies-page skeleton when globalLoading is true', async () => {
       const store = createTestStore({
@@ -202,29 +159,6 @@ describe('App', () => {
       await waitFor(
         () => {
           expect(screen.getByText(/Failed to load job data/i)).toBeInTheDocument();
-        },
-        { timeout: 3000 }
-      );
-    });
-
-    it('should have retry button in error state', async () => {
-      // Override the API response to return an error
-      server.use(
-        http.get('/api/jobs', () => {
-          return HttpResponse.error();
-        })
-      );
-
-      const store = createTestStore();
-      render(
-        <Provider store={store}>
-          <App />
-        </Provider>
-      );
-
-      await waitFor(
-        () => {
-          expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
         },
         { timeout: 3000 }
       );

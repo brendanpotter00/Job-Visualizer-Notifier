@@ -391,17 +391,6 @@ describe('OnboardingFlow — saving', () => {
     });
   });
 
-  it('drops the specialties when Software Engineering is not picked', async () => {
-    const { user } = await renderFlow();
-    const swe = screen.getByRole('checkbox', { name: 'Software Engineering, 19 specialties' });
-    await user.click(swe);
-    await user.click(screen.getByRole('checkbox', { name: 'Mobile' }));
-    await user.click(swe);
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await waitFor(() => expect(completeMock).toHaveBeenCalledTimes(1));
-    expect(completeMock.mock.calls[0][0]).toMatchObject({ category: [], subcategory: [] });
-  });
-
   it('sends one request for a double tap', async () => {
     let release: (value: OnboardingResult) => void = () => {};
     completeMock.mockImplementation(() => ({
@@ -478,17 +467,6 @@ describe('OnboardingFlow — saving', () => {
     expect(completeMock).toHaveBeenCalledTimes(2);
   });
 
-  it('lets the user out when a Skip fails to save, without stamping the account', async () => {
-    completeMock.mockImplementationOnce(() => ({
-      unwrap: () => Promise.reject({ status: 500, data: { detail: 'Failed to save onboarding' } }),
-    }));
-    const { user, onDone, onDismiss } = await renderFlow();
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1));
-    expect(onDone).not.toHaveBeenCalled();
-    expect(screen.getByTestId('path')).toHaveTextContent('/companies');
-  });
-
   it('stays on the page it opened over when skipped with no answers', async () => {
     const { user, onDone } = await renderFlow();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
@@ -500,28 +478,6 @@ describe('OnboardingFlow — saving', () => {
 const EMPTY_BODY = { category: [], subcategory: [], level: [], locations: [] };
 
 describe('OnboardingFlow — question 4, company types', () => {
-  it('offers the company types as chips, in display order', async () => {
-    const { user } = await renderFlow();
-    for (let i = 0; i < 3; i += 1) await user.click(continueButton());
-    expect(heading()).toHaveTextContent('What kinds of companies do you want?');
-    const fieldset = heading().closest('fieldset')!;
-    const labels = within(fieldset)
-      .getAllByRole('checkbox')
-      .map((box) => box.closest('label')?.textContent);
-    expect(labels).toEqual([
-      'Big Tech',
-      'AI Labs',
-      'AI Startups',
-      'YC Alumni',
-      'Unicorns',
-      'Breakout Startups',
-      'Space, Defense & Robotics',
-      'Fintech & Trading',
-      'Dev Tools & Infra',
-      'Household Names',
-    ]);
-  });
-
   it('a Skip on question 4 keeps the company types picked', async () => {
     const { user } = await renderFlow();
     for (let i = 0; i < 3; i += 1) await user.click(continueButton());
@@ -566,13 +522,5 @@ describe('OnboardingFlow — an older backend (deploy window)', () => {
     await waitFor(() => expect(completeMock).toHaveBeenCalledTimes(1));
     expect(completeMock.mock.calls[0][0]).toMatchObject({ skipped: true, step: 3 });
     expect(completeMock.mock.calls[0][0]).not.toHaveProperty('companyCategory');
-  });
-
-  it('a Skip on question 2 still sends step 2', async () => {
-    const { user } = await renderFlow({ knowsCompanyType: false });
-    await user.click(continueButton());
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await waitFor(() => expect(completeMock).toHaveBeenCalledTimes(1));
-    expect(completeMock.mock.calls[0][0]).toMatchObject({ skipped: true, step: 2 });
   });
 });

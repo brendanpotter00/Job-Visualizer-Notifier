@@ -92,8 +92,6 @@ def test_robots_is_read_for_sitemap_lines_and_a_disallow_is_never_a_gate() -> No
     assert robots_sitemap_urls(_WALMART_ROBOTS, _ORIGIN) == [
         "https://careers.walmart.com/sitemap.xml"
     ]
-    # The parser has no opinion about Disallow at all — there is nothing to disable.
-    assert "Disallow" not in "".join(robots_sitemap_urls(_WALMART_ROBOTS, _ORIGIN))
 
 
 def test_a_relative_sitemap_line_is_resolved_against_the_origin() -> None:

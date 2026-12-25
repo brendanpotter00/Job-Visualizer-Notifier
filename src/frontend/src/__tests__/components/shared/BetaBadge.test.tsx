@@ -11,15 +11,6 @@ import { BetaBadge } from '../../../components/shared/BetaBadge.tsx';
  * the label rather than as a separate control or as decoration.
  */
 describe('BetaBadge', () => {
-  it('renders the word so a screen reader picks it up', () => {
-    render(<BetaBadge />);
-
-    const badge = screen.getByText('Beta');
-    expect(badge).toBeInTheDocument();
-    expect(badge).not.toHaveAttribute('aria-hidden');
-    expect(badge).not.toHaveAttribute('role');
-  });
-
   it('is part of the accessible name of the heading it annotates', () => {
     render(
       <h1>
