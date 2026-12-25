@@ -45,9 +45,10 @@ Pipeline recap: **Tier 1** is a deterministic Postgres alias cache
 (`location_aliases` → `alias_locations` → `locations`); **Tier 2** is Claude Haiku
 (`claude-haiku-4-5-20251001`) on cache misses, cached so the next occurrence is free.
 It runs on the Procrastinate worker, queue `normalize`. Status machine on
-`job_listings.normalization_status`: **`NULL`** (never attempted / no-key dormant) →
+`job_listings.normalization_status`: **`NULL`** (never attempted, no-key dormant, or the
+Anthropic call failed; a later scan queues it again) →
 **`'done'`** (≥1 `job_locations` row) → **`'failed'`** (blank location, low-confidence
-`< 0.5`, or permanently unparseable after 5 attempts).
+`< 0.5`, or permanently unparseable after 5 retries).
 
 ---
 
@@ -117,13 +118,13 @@ emits:
 
 | Search pattern | Meaning | Severity |
 |---|---|---|
-| `ANTHROPIC_API_KEY unset` | `normalize_location.py:138` + `scan_unnormalized.py:55`. Pre-key: expected. Post-key: key lost. | pre `info` / post `crit` |
-| `permanently unparseable after` | `normalize_location.py:161` — terminal-unparseable tail. A few are normal; a spike is a parse/quality problem (cross-check B2 `failed_nonblank`). | `warn` (spike) |
-| `low-confidence (max=` | `normalize_location.py:178` — low-confidence drops. Elevated rate = model returning vague output on real strings. | `warn` (elevated) |
-| `alias cache invariant violated` | `normalize_location.py:110` — the C2 zero-children bug at runtime (silent Tier-2 re-spend). | `warn` |
+| `ANTHROPIC_API_KEY unset` | `normalize_location.py` + `scan_unnormalized.py:55`. Pre-key: expected. Post-key: key lost. | pre `info` / post `crit` |
+| `permanently unparseable after` | `normalize_location.py` — terminal-unparseable tail. A few are normal; a spike is a parse/quality problem (cross-check B2 `failed_nonblank`). | `warn` (spike) |
+| `low-confidence (max=` | `normalize_location.py` — low-confidence drops. Elevated rate = model returning vague output on real strings. | `warn` (elevated) |
+| `alias cache invariant violated` | `normalize_location.py` — the C2 zero-children bug at runtime (silent Tier-2 re-spend). | `warn` |
 | `ALL` + `defer(s) FAILED` | `scan_unnormalized.py:108` — `scan_unnormalized` made zero progress this tick (safety-net of last resort broken). | `crit` |
 | `pool` / `too many clients` / `connection` errors | the 2026-05-17 pool-exhaustion anti-pattern returned (a connection held across the LLM await). | `crit` |
-| `Tier-1 cache HIT` vs `normalized via Tier-2` | `normalize_location.py:117` / `:188` — cache-hit-rate proxy: count HIT vs Tier-2 over the window. | `info` (warn if < ~70% sustained post-warmup) |
+| `Tier-1 cache HIT` vs `normalized via Tier-2` | `normalize_location.py` — cache-hit-rate proxy: count HIT vs Tier-2 over the window. | `info` (warn if < ~70% sustained post-warmup) |
 
 Also confirm worker boot health: around the latest deploy, the worker should register
 the `normalize` queue / `normalize_location` + `scan_unnormalized` tasks with no
@@ -299,7 +300,7 @@ These start as **proposals**; the first steady-state run sets the real numbers
 | `src/backend/docs/job-listings-bloat.md` | Sibling runbook owning group **S** (index bloat, HOT churn, sidecar anti-joins). |
 | `src/backend/api/tests/test_monitor_prod.py` | Pure-function tests (thresholds/verdict/dormancy/read-only guard) — runs in normal CI. |
 | `src/backend/api/eval/` (`eval_locations.py`, `README.md`, `eval-baseline.json`) | The Tier-2 quality eval the monitor invokes (F2) and feeds (§5). |
-| `src/backend/api/tasks/normalize_location.py` | Status machine, `CONFIDENCE_FLOOR=0.5` (`:43`), `_RETRY_MAX_ATTEMPTS=5` (`:49`), the group-E log lines. |
+| `src/backend/api/tasks/normalize_location.py` | Status machine, `CONFIDENCE_FLOOR=0.5`, `_RETRY_MAX_ATTEMPTS=5`, the group-E log lines. |
 | `src/backend/api/tasks/scan_unnormalized.py` | `*/5` safety-net, `SCAN_LIMIT=100` (`:40`), skip-when-no-key, the all-defers-failed line (`:108`). |
 | `src/backend/api/db_models.py` | Schema of the 4 location tables + `normalization_status`; the `job_locations` no-FK / `id`-unique note (C3). |
 | `docs/implementations/locationNormalization/MONITORING_PLAN.md` | The original build plan this runbook + CLI were built from (historical). |
