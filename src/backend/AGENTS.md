@@ -644,11 +644,20 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   3 for later pages, and at most 240s of sleep per run
   (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
   timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
-  so Procrastinate never re-runs it); the run fails before any upsert or close, as
-  before. Each retry logs `workday_challenge_retry`, and each challenged run logs one
+  so Procrastinate never re-runs it), and the run fails (next bullet).
+  Each retry logs `workday_challenge_retry`, and each challenged run logs one
   `workday_challenge_summary` line (challenges, retries, recovered, exhausted, sleep).
   No shared cookie jar and no browser impersonation. See
   `docs/incidents/2026-12-01-workday-cloudflare-recurrence.md`.
+- **A blocked run stores the pages it got.** `_store_blocked_read` upserts the jobs from
+  the pages before the refused one. It closes nothing, counts no misses, skips the guard
+  and sends Workday nothing more. The run always ends with the original
+  `WorkdayBlockedError`, even if storing fails: Procrastinate would re-run a storing error,
+  and each re-run reads the whole board again through the paid proxy. Its `scrape_runs`
+  row keeps `jobs_seen = 0` and `new_jobs = 0`, which is how the guard's release count and
+  the health watch know a failed fetch. The number stored is only in the log
+  (`read blocked; stored N job(s)`). Only `fetch_workday_company` does this, not the
+  Workday branch of `fetch_custom_company`.
 - **Cadence is `*/30`**, like the other fan-outs.
 - **Task timeout is 600s** (`_TASK_TIMEOUT_S`): the biggest tenants already took
   111–120s. A timeout is not re-run by Procrastinate; the next tick retries.

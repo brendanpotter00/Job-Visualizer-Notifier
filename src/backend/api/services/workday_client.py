@@ -91,6 +91,7 @@ import random
 import re
 import ssl
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -263,7 +264,11 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
     task's retry strategy skips it too.
+
+    ``postings`` is what the list pages before the refused one held.
     """
+
+    postings: Sequence[dict] = ()
 
 
 # Statuses a Cloudflare challenge BODY is trusted on: 403 (challenge /
@@ -925,8 +930,9 @@ async def fetch_jobs_with_meta(
                 break
             offset += WORKDAY_PAGE_SIZE
         outcome = "ok"
-    except WorkdayBlockedError:
+    except WorkdayBlockedError as e:
         outcome = "blocked"
+        e.postings = all_postings
         raise
     except asyncio.CancelledError:
         # The task's wait_for timeout cancels us mid-sleep or mid-request.
