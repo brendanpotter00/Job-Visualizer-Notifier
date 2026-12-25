@@ -433,7 +433,7 @@ Every scraper lists `intern` in `INCLUDE_TITLE_KEYWORDS` and matches its INCLUDE
 2. **Detail Scraping is Slow**: `--detail-scrape` makes individual requests for each job - expect 15-30 min for 500 jobs vs 2-3 min without
 3. **Checkpoints Auto-Delete on Success** (JSON mode): `.checkpoint.json` only persists if scrape is interrupted - deleted automatically on completion
 4. **Location Filtering is Restrictive**: Currently hardcoded to US-only jobs for both scrapers
-5. **Google DOM Changes Break Parsers**: Google scraper relies on specific CSS selectors - if Google redesigns careers site, update `google_jobs_scraper/parser.py` selectors
+5. **Google DOM Changes Break Parsers**: Google scraper relies on specific CSS selectors, plus the job page's embedded `ds:N` data for location - if Google redesigns careers site, update `google_jobs_scraper/parser.py`
 6. **Apple Uses Location-Based Filtering**: Apple doesn't support keyword search - it filters by location only, then applies title keyword filters client-side
 7. **Rate Limiting is Conservative**: 2-5s delays prevent rate limiting but slow scraping - adjust `config.py` at your own risk
 8. **Run from Project Root**: Always execute as `python scripts/run_scraper.py` not `cd scripts && python run_scraper.py` - path setup depends on project root
