@@ -490,16 +490,17 @@ class TestFetchWorkdayCompany:
     ):
         """A board at the cap hides the rest, so a missing job may be live.
 
-        One page of 20 stands in for the 2,000 cap. The 30 seeded jobs are all
-        missing and one miss from closing, and 20 seen against 30 open would trip
-        the safety guard. The second run has the real cap, so it does close them.
+        One page of 20 stands in for the 2,000 cap. The 40 seeded jobs are all
+        missing and one miss from closing, and 20 seen against 40 open trips the
+        partial_scrape guard. The second run has the real cap, so it does close
+        them.
         """
         from api.services import workday_client
 
         monkeypatch.setattr(workday_client, "WORKDAY_MAX_PAGES", 1)
         company = "overthecap"
         _seed_company(db_conn, company, company)
-        seeded = [f"JR-OLD-{i}" for i in range(30)]
+        seeded = [f"JR-OLD-{i}" for i in range(40)]
         for job_id in seeded:
             _seed_job(db_conn, job_id, company, consecutive_misses=1)
 
@@ -537,8 +538,41 @@ class TestFetchWorkdayCompany:
         )
         run = await run_once()
 
-        assert run["closed_jobs"] == 30
+        assert run["closed_jobs"] == 40
         assert _job_row(db_conn, seeded[0])["status"] == "CLOSED"
+
+    async def test_nearly_empty_read_at_the_cap_still_trips_empty_scrape(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """A board reporting 2,000 jobs counts as the cap, but 2 seen of 30 open
+        is under the 10% empty_scrape floor, so the run writes nothing."""
+        company = "emptycap"
+        _seed_company(db_conn, company, company)
+        seeded = [f"JR-OLD-{i}" for i in range(30)]
+        for job_id in seeded:
+            _seed_job(db_conn, job_id, company)
+
+        board = [_make_raw_workday_posting(f"JR-NEW-{i}") for i in range(2)]
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=_make_workday_response(board, total=2000))
+
+        _patch_httpx(monkeypatch, handler)
+        _patch_normalize_defer(monkeypatch)
+
+        await fetch_workday_company.defer_async(
+            company_id=company, board_token=company, provider_config=_PROVIDER_CONFIG,
+        )
+        await _drain()
+        db_conn.rollback()
+
+        run = _scrape_runs(db_conn, company)[0]
+        assert run["guard_reason"] == "empty_scrape"
+        assert (run["new_jobs"], run["closed_jobs"]) == (0, 0)
+        assert _job_row(db_conn, "JR-NEW-0") is None
+        for job_id in seeded:
+            row = _job_row(db_conn, job_id)
+            assert (row["status"], row["consecutive_misses"]) == ("OPEN", 0)
 
     async def test_http_5xx_records_failed_run_and_raises(
         self, procrastinate_open, db_conn, monkeypatch
