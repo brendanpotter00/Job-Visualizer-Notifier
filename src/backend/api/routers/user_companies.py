@@ -1064,7 +1064,7 @@ async def add_company(
 
 
 @router.get("", response_model=UserCompanyListResponse)
-async def list_companies(
+def list_companies(
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
 ) -> UserCompanyListResponse:
@@ -1113,7 +1113,7 @@ async def list_companies(
 
 
 @router.get("/jobs", response_model=list[JobListingResponse])
-async def get_all_owned_jobs(
+def get_all_owned_jobs(
     response: Response,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -1195,7 +1195,7 @@ async def get_all_owned_jobs(
 
 
 @router.patch("/{company_id}", response_model=UserCompanyResponse)
-async def rename_company(
+def rename_company(
     payload: RenameUserCompanyRequest,
     company_id: str = Path(max_length=64),
     conn: Connection = Depends(get_db),
@@ -1279,7 +1279,7 @@ async def rename_company(
 
 
 @router.delete("/{company_id}", status_code=204)
-async def delete_company(
+def delete_company(
     company_id: str = Path(max_length=64),
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -1309,7 +1309,7 @@ async def delete_company(
 
 
 @router.get("/{company_id}/jobs", response_model=list[JobListingResponse])
-async def get_company_jobs(
+def get_company_jobs(
     company_id: str = Path(max_length=64),
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
