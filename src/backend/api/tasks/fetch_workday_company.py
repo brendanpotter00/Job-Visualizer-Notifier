@@ -56,6 +56,14 @@ stale OPEN rows pile up while a board stays over the cap, and that rule would
 take them for a truncated read and block new jobs. Once a full read is possible
 again, the guard's auto-release and the normal miss count close the stale rows.
 
+Jobs in several places
+----------------------
+The list says only ``"3 Locations"`` for these, so their places come from one
+extra read of the job's own page. ``_keep_stored_locations`` picks the few jobs
+that need it, and the rest keep their stored location. The reads run after the
+main work has committed and are best effort: a job whose read fails is stored
+without a location and read again on the next run.
+
 Bookkeeping
 -----------
 ``record_scrape_run`` writes one row with start + complete already
@@ -88,7 +96,7 @@ from scripts.shared.incremental import (
     SCRAPER_GUARD_MIN_RATIO,
     resolve_safety_guard,
 )
-from scripts.shared.models import ScrapeRun
+from scripts.shared.models import JobListing, ScrapeRun
 from scripts.shared.utils import get_iso_timestamp
 
 from ..config import settings
@@ -97,6 +105,7 @@ from ..services.workday_client import (
     WorkdayRateLimitedError,
     _validate_provider_config,
     fetch_jobs_with_meta,
+    read_locations,
     transform_to_job_listings,
     workday_http_client,
 )
@@ -139,6 +148,71 @@ class _NoRetryOnRateLimit(RetryStrategy):
         return super().get_retry_decision(exception=exception, job=job)
 
 
+def _keep_stored_locations(
+    conn: psycopg2.extensions.connection, jobs: list[JobListing]
+) -> list[JobListing]:
+    """Give multi-place jobs their stored location; return the ones to read.
+
+    The upsert overwrites ``location``, and the list never has it for these
+    jobs, so without this every run would erase what an earlier read found.
+    Edits ``jobs`` in place.
+
+    A job is read when it is new, when its last read failed, or when the list's
+    count changed since ("Austin" or "2 Locations" is now "3 Locations"). Until
+    a read succeeds it keeps the old location with the old ``locations_text``,
+    so the next run sees the difference and tries again.
+
+    Open rows from before these reads existed have neither a location nor a
+    ``locations_text``. They are left as they are. To fill them in, set any
+    ``locations_text`` in their ``details`` and the next runs will read them.
+    """
+    multi_place = [
+        j for j in jobs if j.location is None and j.details.get("locations_text")
+    ]
+    if not multi_place:
+        return []
+    stored = db.get_stored_locations(conn, SOURCE_ID, [j.id for j in multi_place])
+    to_read: list[JobListing] = []
+    for job in multi_place:
+        row = stored.get(job.id)
+        never_read = row is None or (
+            row["location"] is None and row["locations_text"] is None
+        )
+        if never_read:
+            if row is not None and row["status"] == "OPEN":
+                del job.details["locations_text"]
+            else:
+                to_read.append(job)
+            continue
+        if (
+            row["location"] is None
+            or row["locations_text"] != job.details["locations_text"]
+        ):
+            to_read.append(job.model_copy(deep=True))
+        job.location = row["location"]
+        job.details["locations_text"] = row["locations_text"]
+    return to_read
+
+
+async def _read_and_store_locations(
+    conn: psycopg2.extensions.connection,
+    provider_config: dict,
+    jobs: list[JobListing],
+) -> int:
+    """Read ``jobs``' own pages and store the places found. Returns how many."""
+    # Don't sit in an open transaction while we wait on the network.
+    await asyncio.to_thread(conn.commit)
+    async with workday_http_client() as http:
+        found = await read_locations(provider_config, jobs, http)
+    located = [
+        job.model_copy(update={"location": found[job.id]})
+        for job in jobs
+        if job.id in found
+    ]
+    await asyncio.to_thread(db.upsert_jobs_batch, conn, located)
+    return len(located)
+
+
 @procrastinate_app.task(
     queue="workday_fetch",
     name="fetch_workday_company",
@@ -172,10 +246,12 @@ async def fetch_workday_company(
     jobs_seen = 0
     new_jobs_count = 0
     closed_jobs_count = 0
+    details_fetched = 0
     error_count = 0
     skipped_update = False
     guard_reason: GuardReason | None = None
     new_ids: Set[str] = set()
+    unread_jobs: list[JobListing] = []
     scrape_error: BaseException | None = None
 
     # Acquire a sync psycopg2 connection in a thread. libpq connect_timeout=10
@@ -193,7 +269,7 @@ async def fetch_workday_company(
         try:
             async def _work() -> None:
                 nonlocal jobs_seen, new_jobs_count, closed_jobs_count, error_count
-                nonlocal new_ids, skipped_update, guard_reason
+                nonlocal new_ids, skipped_update, guard_reason, unread_jobs
 
                 # Validate provider_config BEFORE doing any IO so a bad row
                 # doesn't waste an HTTP round-trip. ValueError lands in the
@@ -279,6 +355,9 @@ async def fetch_workday_company(
                 # fetch_ashby_company / fetch_lever_company verbatim.
                 # =================================================================
 
+                unread_jobs = await asyncio.to_thread(
+                    _keep_stored_locations, conn, jobs
+                )
                 if jobs:
                     await asyncio.to_thread(db.upsert_jobs_batch, conn, jobs)
 
@@ -347,6 +426,13 @@ async def fetch_workday_company(
 
             await asyncio.wait_for(_work(), timeout=_TASK_TIMEOUT_S)
 
+            # After _work so slow reads can't cost the run its jobs, and before
+            # the defer below so new jobs are tagged with their places.
+            if unread_jobs:
+                details_fetched = await _read_and_store_locations(
+                    conn, provider_config, unread_jobs
+                )
+
             # ===== Unit 6: defer normalize_location for new ids =====
             # new_ids = seen_ids - pre_upsert_active (same set as new_jobs_count).
             # Run AFTER wait_for so deferring isn't charged against
@@ -414,7 +500,7 @@ async def fetch_workday_company(
             jobs_seen=jobs_seen,
             new_jobs=new_jobs_count,
             closed_jobs=closed_jobs_count,
-            details_fetched=0,
+            details_fetched=details_fetched,
             error_count=error_count,
             skipped_update=skipped_update,
             guard_reason=guard_reason,

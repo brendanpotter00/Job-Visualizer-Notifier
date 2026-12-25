@@ -52,12 +52,20 @@ Workday's list endpoint returns very little structured metadata —
 ``bulletFields`` array of opaque strings. Detail pages (description,
 team, employment type, compensation) require a second round-trip per
 job, which the frontend deliberately skipped because the list view
-shows enough to drive the visualization. We mirror that scope:
+shows enough to drive the visualization. We mirror that scope, except
+for a job in several places (next section):
 ``details`` is populated with the keys other migrated providers emit
 (``experience_level``, ``is_remote_eligible``, ``team``,
 ``employment_type``, ``secondary_locations``, ``compensation_summary``,
 ``description_html``, ``tags``), all set to ``None`` / ``[]``. Only
 ``published_at`` (the parsed ``postedOn``) carries data.
+
+Jobs in several places
+----------------------
+For these the list only says ``"3 Locations"``. ``_transform_one`` leaves
+``location`` empty and keeps that text in ``details.locations_text``, and
+``read_locations`` gets the places from each job's own page.
+``fetch_workday_company`` decides which jobs need that read.
 
 Date parsing
 ------------
@@ -96,6 +104,7 @@ from scripts.shared.utils import get_iso_timestamp
 from ..config import settings
 from .harvest_meta import HarvestEvidence
 from .job_details import has_description
+from .location_join import join_locations
 from .posted_date import effective_posted_date
 
 logger = logging.getLogger(__name__)
@@ -172,6 +181,11 @@ WORKDAY_CHALLENGE_PROXY_MAX_SLEEP_SECONDS = 2.0
 # no longer bounds the run's length.
 WORKDAY_CHALLENGE_RETRY_WINDOW_SECONDS = 420.0
 
+# Time one run may spend reading job pages for their places (``read_locations``).
+# It runs after the task's 600s-capped work, so it can't cost a run its jobs. A
+# run needs 0-3 reads; a brand-new board with hundreds spreads them over runs.
+WORKDAY_LOCATION_READ_SECONDS = 60.0
+
 # pod key -> monotonic deadline. Process-local: one worker process per Railway
 # deploy, and a restart clearing it is fine (worst case is one more 429).
 _cooldown_until: dict[str, float] = {}
@@ -242,7 +256,7 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
     so a challenged page is retried in place a few times first (see
     ``WORKDAY_CHALLENGE_*``). This raises only when the page's tries, the run's
     sleep budget or its retry window run out. Through ``WORKDAY_PROXY_URL`` each
-    retry gets a new exit IP (see ``_post_page``).
+    retry gets a new exit IP (see ``_request_page``).
 
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
@@ -527,20 +541,25 @@ def _log_non_2xx(response: httpx.Response, url: str, label: str) -> str:
     return body
 
 
-async def _post(http: httpx.AsyncClient, url: str, body: dict) -> httpx.Response:
-    """One CXS POST on ``http``. No status handling; see ``_post_page``."""
+async def _send(
+    http: httpx.AsyncClient, url: str, body: Optional[dict]
+) -> httpx.Response:
+    """One CXS request on ``http``: a POST of ``body``, or a GET when it is None.
+
+    No status handling; see ``_request_page``.
+    """
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        # Workday's CXS endpoint is usually fine without a UA but
+        # some tenants 403 a missing one. Mirror what `api/workday.ts`
+        # sent so behavior is preserved across the migration.
+        "User-Agent": "Job-Visualizer-Notifier/1.0",
+    }
+    if body is None:
+        return await http.get(url, headers=headers, timeout=DEFAULT_TIMEOUT_SECONDS)
     return await http.post(
-        url,
-        json=body,
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            # Workday's CXS endpoint is usually fine without a UA but
-            # some tenants 403 a missing one. Mirror what `api/workday.ts`
-            # sent so behavior is preserved across the migration.
-            "User-Agent": "Job-Visualizer-Notifier/1.0",
-        },
-        timeout=DEFAULT_TIMEOUT_SECONDS,
+        url, json=body, headers=headers, timeout=DEFAULT_TIMEOUT_SECONDS
     )
 
 
@@ -556,17 +575,20 @@ def _challenge_sleep_seconds(proxied: bool) -> float:
     )
 
 
-async def _post_page(
+async def _request_page(
     clients: _PageClient,
     url: str,
     pod: str,
-    body: dict,
+    body: Optional[dict],
     label: str,
     *,
     page: int,
     challenges: _ChallengeStats,
 ) -> httpx.Response:
-    """POST one page, retrying 429 and Cloudflare challenges in place.
+    """Get one page, retrying 429 and Cloudflare challenges in place.
+
+    A list page is a POST of ``body``. A job's own page has no body (a GET), and
+    its ``page`` is 0.
 
     Other statuses pass through. A challenge is retried (``WORKDAY_CHALLENGE_*``),
     and raises ``WorkdayBlockedError`` once the page's tries, the run's sleep
@@ -606,7 +628,7 @@ async def _post_page(
         transport_error: Optional[httpx.TransportError] = None
         response: Optional[httpx.Response] = None
         try:
-            response = await _post(clients.current, url, body)
+            response = await _send(clients.current, url, body)
         except httpx.TransportError as e:
             if not proxied:
                 raise
@@ -850,7 +872,7 @@ async def fetch_jobs_with_meta(
                 "searchText": "",
             }
 
-            response = await _post_page(
+            response = await _request_page(
                 clients, url, pod, body, label, page=page_idx, challenges=challenges,
             )
             response.raise_for_status()
@@ -980,6 +1002,93 @@ async def fetch_jobs(
     """
     postings, _ = await fetch_jobs_with_meta(provider_config, http)
     return postings
+
+
+async def read_locations(
+    provider_config: dict,
+    jobs: list[JobListing],
+    http: httpx.AsyncClient,
+) -> dict[str, str]:
+    """Read each job's own page for its places: ``{job id: "A; B; C"}``.
+
+    One GET of about 5 KB per job (gzipped; 72 jobs on 15 boards, 2026-12-24),
+    through the proxy on proxied pods. So pass only jobs that need it.
+
+    Never raises for a read that failed: that job is left out of the result and
+    the caller tries it again on a later run. One bad page skips that job. A 429,
+    a challenge that outlasts its retries, or ``WORKDAY_LOCATION_READ_SECONDS``
+    running out ends the reads, and what was read so far is returned.
+    """
+    base_url = str(provider_config["base_url"]).rstrip("/")
+    tenant_slug = provider_config["tenant_slug"]
+    career_site_slug = provider_config["career_site_slug"]
+    site_url = f"{base_url}/wday/cxs/{tenant_slug}/{career_site_slug}"
+    pod = _pod_key(site_url)
+    label = f"{tenant_slug}/{career_site_slug}"
+
+    found: dict[str, str] = {}
+    bytes_read = 0
+    challenges = _ChallengeStats(
+        budget_seconds=WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS,
+        deadline=time.monotonic() + WORKDAY_LOCATION_READ_SECONDS,
+    )
+    clients = _PageClient(http)
+    stopped = "done"
+    try:
+        async with asyncio.timeout(WORKDAY_LOCATION_READ_SECONDS):
+            for i, job in enumerate(jobs):
+                if i > 0:
+                    await asyncio.sleep(WORKDAY_INTER_PAGE_DELAY_SECONDS)
+                # The page needs only the slug, not the place before it in
+                # externalPath: checked on 30 jobs over 15 boards.
+                slug = job.url.rsplit("/", 1)[-1]
+                try:
+                    response = await _request_page(
+                        clients, f"{site_url}/job/{slug}", pod, None, label,
+                        page=0, challenges=challenges,
+                    )
+                    response.raise_for_status()
+                    bytes_read += response.num_bytes_downloaded
+                    location = _places_from_job_page(response.json())
+                except WorkdayRateLimitedError:
+                    raise
+                except (httpx.HTTPError, ValueError) as e:
+                    logger.warning(
+                        "Could not read the places of Workday job %s (%s): %s",
+                        job.id, label, e,
+                    )
+                    continue
+                found[job.id] = location
+    except WorkdayRateLimitedError as e:
+        stopped = "blocked"
+        logger.warning("Stopped reading Workday job pages for %s: %s", label, e)
+    except TimeoutError:
+        stopped = "time"
+    finally:
+        await clients.aclose()
+
+    # One line per run with reads, so their proxy traffic can be summed from logs.
+    logger.info(
+        "workday_location_reads label=%s wanted=%d read=%d kb=%.1f retries=%d "
+        "stopped=%s egress=%s",
+        label, len(jobs), len(found), bytes_read / 1000, challenges.retries,
+        stopped, _egress(site_url),
+    )
+    return found
+
+
+def _places_from_job_page(payload: Any) -> str:
+    """Every place on a job's own page, joined. ``ValueError`` when there is none."""
+    info = payload.get("jobPostingInfo") if isinstance(payload, dict) else None
+    if not isinstance(info, dict):
+        raise ValueError("job page has no 'jobPostingInfo'")
+    more = info.get("additionalLocations")
+    location = join_locations(
+        [info.get("location"), *(more if isinstance(more, list) else [])]
+    )
+    if location is None:
+        raise ValueError("job page lists no location")
+    return location
 
 
 def transform_to_job_listings(
@@ -1113,13 +1222,15 @@ def _transform_one(
         # "details/" tail.
         url = f"{base_url}/{career_site_slug}"
 
-    # Location filtering: the frontend transformer dropped "X Locations"
-    # generic counts. Mirror exactly so the visualization shows the same
-    # data (and Recent Jobs city-filtering still works).
+    # "3 Locations" is a count, not a place, so it never becomes the location.
+    # It is kept in `details` instead: see "Jobs in several places" at the top.
     location_raw = raw.get("locationsText")
     location: Optional[str] = None
+    locations_text: Optional[str] = None
     if isinstance(location_raw, str) and location_raw:
-        if not _GENERIC_LOCATION_COUNT_RE.match(location_raw):
+        if _GENERIC_LOCATION_COUNT_RE.match(location_raw):
+            locations_text = location_raw
+        else:
             location = location_raw
 
     posted_on = _parse_workday_date(raw.get("postedOn"))
@@ -1157,6 +1268,8 @@ def _transform_one(
         "experience_level": None,
         "tags": [],
     }
+    if locations_text is not None:
+        details["locations_text"] = locations_text
 
     return JobListing(
         id=job_id,
@@ -1197,9 +1310,7 @@ def _transform_one(
     )
 
 
-# Frontend (`workdayTransformer.ts`) filters out `"<N> Locations"` /
-# `"<N> Location"` generic counts. Mirror the regex shape exactly so
-# both sides agree on what counts as "real" location text.
+# `"<N> Locations"` / `"<N> Location"`: a count in place of a location.
 _GENERIC_LOCATION_COUNT_RE = re.compile(r"^\d+\s+Locations?$", re.IGNORECASE)
 
 
