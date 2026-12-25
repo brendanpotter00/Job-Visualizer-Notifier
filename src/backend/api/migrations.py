@@ -15,6 +15,7 @@ import os
 import time
 from pathlib import Path
 
+import psycopg
 import psycopg2
 from alembic import command
 from alembic.config import Config
@@ -105,12 +106,18 @@ def apply_alembic_migrations(database_url: str) -> None:
 
 _CONNECTIVITY_RETRY_INTERVAL_S = 15.0
 
+# Both drivers, because SQLAlchemy chooses which one a postgresql:// URL gets:
+# psycopg2 up to 2.0, psycopg 3 since 2.1. While only psycopg2 was listed here,
+# that upgrade silently turned the boot wait off.
+_DRIVER_OPERATIONAL_ERRORS = (psycopg2.OperationalError, psycopg.OperationalError)
+
 # Server-unreachable signatures worth waiting out at boot. Deliberately NOT
 # "any OperationalError": auth failures, DiskFull (the 2026-04-18 incident
 # class), QueryCanceled etc. are all OperationalError subclasses and must
 # fail the deploy immediately, not retry for the whole boot budget.
 _RETRYABLE_MARKERS = (
     "could not translate host name",
+    "failed to resolve host",  # the same failure, as psycopg 3 words it
     "connection refused",
     "timeout expired",
     "server closed the connection unexpectedly",
@@ -118,6 +125,7 @@ _RETRYABLE_MARKERS = (
     "no route to host",
     "network is unreachable",
     "ssl syscall error",
+    "ssl error: unexpected eof while reading",  # "EOF detected", from psycopg 3
     "the database system is starting up",
     "the database system is not yet accepting connections",
     "the database system is in recovery mode",
@@ -129,9 +137,14 @@ def _is_connectivity_error(exc: BaseException) -> bool:
     root: BaseException = exc
     if isinstance(exc, sqlalchemy_exc.OperationalError) and exc.orig is not None:
         root = exc.orig
-    if not isinstance(root, psycopg2.OperationalError):
+    if not isinstance(root, _DRIVER_OPERATIONAL_ERRORS):
         return False
     msg = str(root).lower()
+    # One message can report several addresses of a host (localhost is ::1 and
+    # 127.0.0.1). If one refused but another rejected the password, the server
+    # is up and waiting can't help.
+    if "password authentication failed" in msg:
+        return False
     return any(marker in msg for marker in _RETRYABLE_MARKERS)
 
 
@@ -153,7 +166,7 @@ def apply_alembic_migrations_with_retry(
         try:
             apply_alembic_migrations(augmented_url)
             return
-        except (psycopg2.OperationalError, sqlalchemy_exc.OperationalError) as exc:
+        except (*_DRIVER_OPERATIONAL_ERRORS, sqlalchemy_exc.OperationalError) as exc:
             if not _is_connectivity_error(exc):
                 raise
             remaining = deadline - time.monotonic()

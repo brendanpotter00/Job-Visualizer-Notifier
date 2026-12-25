@@ -1,19 +1,31 @@
 """Unit tests for the DB watchdog and the boot-time migration retry.
 
-No database needed: the watchdog's probe and fatal hooks are injectable, and
-the migration retry is tested against a monkeypatched apply function. Timing
-uses tiny intervals plus generous wait ceilings so the tests are fast without
-being flaky under load.
+The watchdog's probe and fatal hooks are injectable, and the migration retry's
+loop is tested against a monkeypatched apply function. What the retry RECOGNISES
+is tested on errors the drivers really raise, against closed ports and a small
+scripted TCP server, because hand-made errors kept passing after SQLAlchemy 2.1
+switched to a driver the retry did not know. Only the unknown-revision test uses
+the test database. Timing uses tiny intervals plus generous wait ceilings so the
+tests are fast without being flaky under load.
 """
 
+import contextlib
+import socket
+import struct
 import threading
 import time
+from collections.abc import Callable, Iterator
 
+import psycopg
 import psycopg2
 import pytest
+from alembic.util import CommandError
+from sqlalchemy import create_engine, exc as sqlalchemy_exc, pool
 
 from api import migrations
 from api.services.db_watchdog import DbWatchdog
+
+from .conftest import TEST_DB_URL
 
 
 _WAIT_CEILING_S = 10.0
@@ -177,21 +189,22 @@ class TestApplyMigrationsWithRetry:
             migrations.apply_alembic_migrations_with_retry("postgresql://x", 60.0)
         assert calls["n"] == 1
 
-    def test_disk_full_raises_immediately(self, monkeypatch) -> None:
+    @pytest.mark.parametrize("driver", [psycopg2, psycopg], ids=lambda d: d.__name__)
+    def test_disk_full_raises_immediately(self, monkeypatch, driver) -> None:
         # DiskFull subclasses OperationalError (the 2026-04-18 incident
         # class) — must fail the deploy, not retry.
         calls = {"n": 0}
 
         def fake_apply(database_url: str) -> None:
             calls["n"] += 1
-            raise psycopg2.errors.DiskFull(
+            raise driver.errors.DiskFull(
                 "could not extend file: No space left on device"
             )
 
         monkeypatch.setattr(migrations, "apply_alembic_migrations", fake_apply)
         monkeypatch.setattr(migrations.time, "sleep", lambda s: None)
 
-        with pytest.raises(psycopg2.OperationalError):
+        with pytest.raises(driver.OperationalError):
             migrations.apply_alembic_migrations_with_retry("postgresql://x", 60.0)
         assert calls["n"] == 1
 
@@ -215,3 +228,158 @@ class TestApplyMigrationsWithRetry:
 
         with pytest.raises(psycopg2.OperationalError):
             migrations.apply_alembic_migrations_with_retry("postgresql://x", 0.0)
+
+
+def _closed_port() -> int:
+    """A local port nobody listens on."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@contextlib.contextmanager
+def _scripted_server(answer: Callable[[socket.socket], None]) -> Iterator[int]:
+    """Listen on a local port and run `answer` on each connection's first bytes."""
+    server = socket.create_server(("127.0.0.1", 0))
+    clients: list[socket.socket] = []
+
+    def _serve() -> None:
+        while True:
+            try:
+                client, _ = server.accept()
+            except OSError:  # closed below
+                return
+            clients.append(client)
+            with contextlib.suppress(OSError):
+                client.recv(4096)
+                answer(client)
+
+    threading.Thread(target=_serve, daemon=True).start()
+    try:
+        yield server.getsockname()[1]
+    finally:
+        with contextlib.suppress(OSError):
+            server.shutdown(socket.SHUT_RDWR)  # wakes accept() on Linux
+        server.close()
+        for client in clients:
+            client.close()
+
+
+def _never_answer(client: socket.socket) -> None:
+    """A frozen Postgres on a live kernel: the 2026-08-10 outage."""
+
+
+def _hang_up(client: socket.socket) -> None:
+    client.close()
+
+
+def _hang_up_during_tls(client: socket.socket) -> None:
+    client.sendall(b"S")  # "yes, let's speak TLS"
+    client.recv(4096)
+    client.close()
+
+
+def _fatal(sqlstate: str, message: str) -> Callable[[socket.socket], None]:
+    """Refuse the way Postgres does, with a FATAL ErrorResponse."""
+
+    def answer(client: socket.socket) -> None:
+        fields = f"SFATAL\0VFATAL\0C{sqlstate}\0M{message}\0\0".encode()
+        client.sendall(b"E" + struct.pack("!I", len(fields) + 4) + fields)
+        client.close()
+
+    return answer
+
+
+_WRONG_PASSWORD = _fatal("28P01", 'password authentication failed for user "u"')
+
+
+def _connect_error(driver: str, address: str, options: str = "") -> Exception:
+    """The error Alembic's env.py would get from this driver, not a copy of it."""
+    engine = create_engine(
+        f"postgresql+{driver}://u:p@{address}/d?gssencmode=disable&{options}",
+        poolclass=pool.NullPool,
+    )
+    with pytest.raises(sqlalchemy_exc.OperationalError) as caught:
+        engine.connect()
+    return caught.value
+
+
+class TestRetryRecognisesRealErrors:
+    def test_refused_connection_is_waited_out_whatever_the_driver(
+        self, monkeypatch
+    ) -> None:
+        # Real Alembic, real refusal; only the sleep and the database's return are
+        # faked. No driver is named, so this fails the day SQLAlchemy picks one the
+        # retry doesn't know, as it did with psycopg 3 in 2.1.
+        real_apply = migrations.apply_alembic_migrations
+        attempts: list[str] = []
+
+        def database_is_back_on_third_try(database_url: str) -> None:
+            attempts.append(database_url)
+            if len(attempts) < 3:
+                real_apply(database_url)
+
+        monkeypatch.setattr(
+            migrations, "apply_alembic_migrations", database_is_back_on_third_try
+        )
+        monkeypatch.setattr(migrations.time, "sleep", lambda s: None)
+
+        migrations.apply_alembic_migrations_with_retry(
+            f"postgresql://u:p@127.0.0.1:{_closed_port()}/d", 60.0
+        )
+        assert len(attempts) == 3
+
+    @pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+    def test_refused_connection(self, driver: str) -> None:
+        error = _connect_error(driver, f"127.0.0.1:{_closed_port()}")
+        assert migrations._is_connectivity_error(error), error
+
+    @pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+    def test_host_name_that_does_not_resolve(self, driver: str) -> None:
+        error = _connect_error(driver, "no-such-host.invalid:5432")
+        assert migrations._is_connectivity_error(error), error
+
+    @pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+    @pytest.mark.parametrize(
+        ("answer", "options"),
+        [
+            # 2 s is the shortest connect_timeout either driver accepts.
+            pytest.param(
+                _never_answer, "sslmode=disable&connect_timeout=2", id="never-answers"
+            ),
+            pytest.param(_hang_up, "sslmode=disable", id="hangs-up"),
+            pytest.param(_hang_up_during_tls, "sslmode=require", id="hangs-up-in-tls"),
+            pytest.param(
+                _fatal("57P03", "the database system is starting up"),
+                "sslmode=disable",
+                id="starting-up",
+            ),
+        ],
+    )
+    def test_server_that_cannot_serve_yet(self, driver: str, answer, options) -> None:
+        with _scripted_server(answer) as port:
+            error = _connect_error(driver, f"127.0.0.1:{port}", options)
+        assert migrations._is_connectivity_error(error), error
+
+    @pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+    def test_wrong_password_is_not_waited_out(self, driver: str, host: str) -> None:
+        # localhost is ::1 as well, where this server refuses, so the message
+        # says both "Connection refused" and "password authentication failed".
+        with _scripted_server(_WRONG_PASSWORD) as port:
+            error = _connect_error(driver, f"{host}:{port}", "sslmode=disable")
+        assert "password authentication failed" in str(error)
+        assert not migrations._is_connectivity_error(error), error
+
+    def test_unknown_revision_raises_immediately(self, monkeypatch, db_conn) -> None:
+        # A real migration error through the real Alembic call: this database was
+        # migrated by a newer build. db_conn's schema is at head until we say not.
+        sleeps: list[float] = []
+        monkeypatch.setattr(migrations.time, "sleep", sleeps.append)
+        with db_conn.cursor() as cur:
+            cur.execute("UPDATE alembic_version SET version_num = 'ffffffffffff'")
+        db_conn.commit()
+
+        with pytest.raises(CommandError, match="Can't locate revision"):
+            migrations.apply_alembic_migrations_with_retry(TEST_DB_URL, 60.0)
+        assert sleeps == []
