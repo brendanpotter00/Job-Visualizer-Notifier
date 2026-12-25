@@ -635,6 +635,22 @@ def test_the_subcategory_has_its_own_lower_bar(db_conn, seed_taxonomy):
     assert sorted(_ids(unfiltered.jobs)) == ["exactly-the-bar", "just-under", "rule-backend"]
 
 
+def test_a_match_through_the_second_subcategory_is_listed(db_conn, seed_taxonomy):
+    """The 0.65 is backend's; the match is on ai_engineering (D2, 2026-12-25)."""
+    user_id = _user(db_conn)
+    _job(
+        db_conn, "two-specialties",
+        subcategories=["backend", "ai_engineering"], subcategory_confidence=0.65,
+    )
+    search = replace(
+        _no_filters(),
+        categories=["software_engineering"],
+        subcategories=["ai_engineering"],
+    )
+
+    assert _ids(_candidates(db_conn, user_id, search).jobs) == ["two-specialties"]
+
+
 def test_a_subcategory_bar_of_0_9_is_the_old_single_bar(db_conn, seed_taxonomy):
     """The way back: EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE=0.9."""
     user_id = _user(db_conn)

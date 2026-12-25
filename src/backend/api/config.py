@@ -347,8 +347,10 @@ class Settings(BaseSettings):
     email_link_secret: str | None = None
     # D2: a job is listed only if its category / level confidence is at least this.
     email_digest_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
-    # D2: and, when the user filters by subcategory, only if its subcategory
-    # confidence is at least this. Lower since 2026-12-25; 0.9 restores one bar.
+    # D2: and, when the user filters by subcategory, only if the confidence
+    # of its main (first) subcategory is at least this. A match through the
+    # second subcategory, whose confidence is not stored, is not checked further
+    # (accepted 2026-12-25). Lower since 2026-12-25; 0.9 restores one bar.
     email_digest_min_subcategory_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
     # D3: send only when at least this many jobs clear the bar (one or more).
     email_digest_min_jobs: int = Field(default=1, ge=1)

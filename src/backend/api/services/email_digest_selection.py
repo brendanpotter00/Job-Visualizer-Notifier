@@ -51,7 +51,8 @@ only:
 Then the confidence bar: ``job_enrichment.classify_confidence >= min_confidence``
 and, when the user filters by subcategory, ``subcategory_confidence >=
 min_subcategory_confidence``, a lower number (NULL counts as passing: a rule
-assigned it, not the model). A job with no enrichment row fails.
+assigned it, not the model). That is the confidence of the job's main (first)
+subcategory; a match through its second is accepted unchecked. A job with no enrichment row fails.
 Ordering is the Recent page's: ``first_seen_at DESC, source_id DESC, id DESC``.
 """
 
@@ -445,7 +446,7 @@ def _confidence_bar(
     min_confidence: float,
     min_subcategory_confidence: float,
 ) -> tuple[sql.Composable, list[Any]]:
-    """D2's quality bar on the labels the job matched on.
+    """D2's quality bar on the job's category / level and main subcategory.
 
     The category / level label always (``classify_confidence``, against
     ``min_confidence``). The subcategory label, against
@@ -457,6 +458,10 @@ def _confidence_bar(
     Software Engineering or not, is checked. The same
     ``subcategory_whole_categories`` rule decides both. A NULL subcategory
     confidence passes (a rule assigned the label, not the model).
+
+    ``subcategory_confidence`` is for the job's main (first) subcategory. A job
+    can also match through its second one, whose own confidence is not stored or
+    checked; accepted on 2026-12-25, so some weaker matches get through.
     """
     parts: list[sql.Composable] = [sql.SQL("je.classify_confidence >= %s")]
     params: list[Any] = [min_confidence]
