@@ -297,13 +297,28 @@ def parse_locations_text(text: str, raw: str = "") -> list[CanonicalLocation]:
     return locations
 
 
+def is_refusal(exc: BaseException) -> bool:
+    """True when Anthropic refused the request, so asking again soon won't help.
+
+    A refusal is a 4xx: no credits left (400), a bad key (401), a retired model
+    (404). 408, 409 and 429 can clear on their own, so they are not refusals. They
+    are the same 4xx codes the Anthropic SDK itself treats as retryable.
+    """
+    return (
+        isinstance(exc, anthropic.APIStatusError)
+        and exc.status_code < 500
+        and exc.status_code not in (408, 409, 429)
+    )
+
+
 async def normalize_location_via_llm(raw: str) -> list[CanonicalLocation]:
     """Normalize one raw location string via Claude Haiku 4.5.
 
     Raises:
         MissingAnthropicKeyError: no key configured. No client built, no call made.
         LocationLLMError: response unparseable into >=1 valid location.
-        anthropic.APIError / anthropic.APITimeoutError: propagate so Procrastinate retries.
+        anthropic.APIError: propagates (timeouts included). Procrastinate retries it,
+            unless Anthropic refused the request (``_NoRetryOnRefusal`` in the task).
     """
     api_key = settings.anthropic_api_key  # read at call time
     if not api_key:
