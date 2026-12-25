@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from api.models import ENABLED_COMPANY_ID_PATTERN
+from api.models import COMPANY_ID_PATTERN
 from api.services.company_categories import DATA_PATH, load_company_categories
 
 _PROFILES_PATH = Path(__file__).resolve().parents[1] / "data" / "company_profiles.json"
-_COMPANY_ID_RE = re.compile(ENABLED_COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
+_COMPANY_ID_RE = re.compile(COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
 
 # The approved set, in display order. Changing it needs the owner's yes.
 APPROVED_SLUGS = [

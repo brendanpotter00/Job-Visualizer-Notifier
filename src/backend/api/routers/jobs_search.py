@@ -30,7 +30,7 @@ from psycopg2.extensions import connection as Connection
 from ..auth.dependencies import TokenClaims, get_optional_user_lenient
 from ..dependencies import get_db
 from ..models import (
-    ENABLED_COMPANY_ID_PATTERN,
+    COMPANY_ID_PATTERN,
     JobListingResponse,
     JobSearchMeta,
     JobSearchResponse,
@@ -170,7 +170,7 @@ _SLOW_SEARCH_MS = 2500.0
 # matching no row, so the caller gets a silent 200 with zero results instead of the
 # 400/422 the contract promises. Exactly the hazard ``pagination.py`` documents at
 # ``_SOURCE_ID_RE``, where the same fix applies.
-_COMPANY_ID_RE = re.compile(ENABLED_COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
+_COMPANY_ID_RE = re.compile(COMPANY_ID_PATTERN.rstrip("$") + r"\Z")
 _CATEGORY_RE = re.compile(r"\A[a-z_]{1,40}\Z")
 _LEVEL_RE = re.compile(r"\A[a-z_]{1,20}\Z")
 # Same ``\A``/``\Z`` rule and the same reason: ``?subcategory=backend%0A`` would
