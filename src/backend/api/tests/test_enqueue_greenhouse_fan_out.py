@@ -129,7 +129,6 @@ class TestEnqueueGreenhouseFanOut:
             assert args["company_id"] in enabled_ids
             assert args["board_token"] == args["company_id"]
 
-
     async def test_full_45_company_fan_out(
         self, procrastinate_open, db_conn
     ):

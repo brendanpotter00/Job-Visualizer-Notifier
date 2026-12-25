@@ -252,7 +252,6 @@ class TestPageCapAndSession:
                     await scraper.scrape_query("software engineer")
         assert fetch.await_count == 3
 
-
     async def test_establishes_same_origin_session_first(self, mock_context):
         """No CORS header on the API — the page must be on lifeattiktok.com."""
         s = TikTokJobsScraper(headless=True, detail_scrape=False)

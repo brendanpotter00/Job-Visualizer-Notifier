@@ -31,7 +31,6 @@ class TestCalculateJobDiff:
         assert still_active == set()
         assert missing_jobs == set()
 
-
     def test_calculate_job_diff_all_missing(self):
         """Database IDs not in current scrape"""
         current_ids = set()  # Empty scrape results
@@ -73,7 +72,6 @@ class TestEvaluateSafetyGuard:
     """
 
     # --- the seven real Apple truncations (base board ~3,550 OPEN) --------
-
 
     def test_apple_truncation_2859_of_3550_is_partial(self):
         """2859/3550 = 0.8053. This is the run that rules OUT a 0.80
@@ -191,7 +189,6 @@ class TestPerCompanyMinRatio:
     ``empty_scrape`` (10%) is a hard floor unaffected by the override.
     """
 
-
     def test_the_05_knee_is_a_strict_less_than(self):
         # 49/100 breaches 0.5 (drop 51 >= 15) → trips; 50/100 sits exactly on
         # the knee → does NOT trip (strict `<`).
@@ -283,7 +280,6 @@ class TestGuardEnvOverrides:
 
         assert value == 1.0
         assert "outside the sane range" in caplog.text
-
 
     @pytest.mark.parametrize("hostile", ["nan", "NaN", "-nan"])
     def test_nan_falls_back_instead_of_being_clamped(self, hostile, caplog):

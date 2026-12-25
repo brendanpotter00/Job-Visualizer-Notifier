@@ -23,7 +23,6 @@ class TestExtractJobIdFromUrl:
         url = "/en-us/details/114438158/us-specialist-full-time?team=APPST"
         assert extract_job_id_from_url(url) == "114438158"
 
-
     def test_extract_job_id_no_match(self):
         """Returns None if no /details/ in URL"""
         assert extract_job_id_from_url("https://jobs.apple.com/en-us/search") is None

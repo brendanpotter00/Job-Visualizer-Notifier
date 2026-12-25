@@ -245,7 +245,6 @@ class TestExtractJobCardsFromListError:
 class TestCheckHasNextPageFalse:
     """Tests for check_has_next_page returning False"""
 
-
     @pytest.mark.asyncio
     async def test_check_has_next_page_false_disabled_empty_string(self, mock_page):
         """Returns False when button has disabled=""  """

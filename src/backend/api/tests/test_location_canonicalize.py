@@ -95,7 +95,6 @@ class TestCanonicalize:
         assert (c.region, c.country) == (None, "DE")
         assert c.canonical_name == "Berlin, DE"
 
-
     def test_country_label_derived_from_code(self):
         c = canonicalize(_Loc("United States", "country", None, None, "USA"))
         assert c.country == "US"
@@ -104,7 +103,6 @@ class TestCanonicalize:
         # derivation reproduces the intended label without depending on the
         # model to spell it the same way twice.
         assert c.canonical_name == "United States"
-
 
     def test_remote_label_is_derived_not_echoed(self):
         """A junk label + junk scope still produces the canonical rendering."""
@@ -176,7 +174,6 @@ class TestCanonicalRemoteScope:
         assert canonical_remote_scope("remote", kind="remote", canon_country=None) is None
         assert canonical_remote_scope("fully remote", kind="remote", canon_country="US") == "us"
 
-
     def test_whole_label_in_the_scope_column_is_unwrapped(self):
         assert canonical_remote_scope("Remote (US)", kind="remote", canon_country="US") == "us"
         assert canonical_remote_scope(
@@ -221,7 +218,6 @@ class TestRenderCanonicalName:
             kind="region", city=None, region="EMEA", country=None,
             remote_scope=None) is None
 
-
     def test_remote_other_countries_use_display_names(self):
         """ISO-2 collides with USPS: a bare 'Remote (CA)' would read as California."""
         assert render_canonical_name(
@@ -230,7 +226,6 @@ class TestRenderCanonicalName:
         assert render_canonical_name(
             kind="remote", city=None, region=None, country="BR",
             remote_scope="br") == "Remote (Brazil)"
-
 
     def test_remote_unscoped(self):
         assert render_canonical_name(
@@ -277,7 +272,6 @@ class TestUsRegionDropOnlyWhenItRestatesTheCountry:
         assert len({r.canonical_name for r in results}) == 3, (
             f"labels collapsed: {[r.canonical_name for r in results]}"
         )
-
 
     def test_country_restating_region_derives_a_clean_label(self):
         c = canonicalize(_Loc("Remote (United States)", "remote", None,
@@ -349,7 +343,6 @@ class TestReviewBlockers:
 
 class TestPr307ReviewFindings:
     """Regression cover for what the Opus review of #307 found."""
-
 
     def test_guard_covers_every_country_not_just_curated_ones(self):
         """H2: the guard keyed on _ISO2_TO_DISPLAY, which is 'do we have a

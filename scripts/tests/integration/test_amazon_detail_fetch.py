@@ -34,7 +34,6 @@ class TestStreamingPassThrough:
         out = [j async for j in scraper.scrape_job_details_streaming(cards)]
         assert out == cards
 
-
     async def test_empty_input(self, scraper):
         assert [j async for j in scraper.scrape_job_details_streaming([])] == []
 

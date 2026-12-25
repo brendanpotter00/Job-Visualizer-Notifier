@@ -532,7 +532,6 @@ class TestCloseBrowserStepHardening:
         assert scraper.browser is None
         assert scraper.playwright is None
 
-
     @pytest.mark.asyncio
     async def test_double_close_browser_emits_no_logs(self, caplog):
         """A second close is a no-op: with all attrs already None from the

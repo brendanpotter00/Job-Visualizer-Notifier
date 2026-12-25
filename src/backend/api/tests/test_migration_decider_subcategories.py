@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 
-
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _SCRIPT_LOCATION = _REPO_ROOT / "src" / "backend" / "alembic"
 _SRC_BACKEND = _REPO_ROOT / "src" / "backend"

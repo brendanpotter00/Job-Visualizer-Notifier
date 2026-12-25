@@ -142,6 +142,20 @@ class TestProcessNewJobs:
 class TestUpdateExistingJobs:
     """Tests for update_existing_jobs function"""
 
+    def test_update_existing_jobs_active_resets_misses(self, in_memory_db, sample_job_listing):
+        """A job that shows up again after a missed run starts from zero misses"""
+        db.insert_job(in_memory_db, sample_job_listing)
+        db.increment_consecutive_misses(
+            in_memory_db, sample_job_listing.source_id, [sample_job_listing.id]
+        )
+
+        closed_count = update_existing_jobs(
+            in_memory_db, SourceId.GOOGLE, {sample_job_listing.id}, set()
+        )
+
+        job = db.get_job_by_id(in_memory_db, sample_job_listing.source_id, sample_job_listing.id)
+        assert job["consecutive_misses"] == 0
+        assert closed_count == 0
 
     def test_update_existing_jobs_missing_increment(self, in_memory_db, sample_job_listing):
         """Missing jobs get misses incremented but not closed until threshold"""
@@ -369,7 +383,6 @@ class TestRunIncrementalScrape:
         assert result.skipped_update is False
         assert result.closed_jobs == 0
 
-
     @pytest.mark.asyncio
     async def test_apple_style_partial_scrape_does_not_increment_misses(
         self, in_memory_db, mock_scraper
@@ -447,7 +460,6 @@ class TestRunIncrementalScrape:
             "WHERE company = 'apple' AND status = 'OPEN'"
         )
         assert cursor.fetchone()["n"] == active_total
-
 
     @pytest.mark.asyncio
     async def test_guard_trip_is_persisted_on_the_scrape_run_row(
@@ -618,7 +630,6 @@ class TestBoundedAutoReleaseEndToEnd:
             "without this the company is frozen forever"
         )
 
-
     @pytest.mark.asyncio
     async def test_released_run_closes_nothing_when_jobs_carry_prior_misses(
         self, in_memory_db, mock_scraper
@@ -766,7 +777,6 @@ class TestBoundedAutoReleaseEndToEnd:
         )
         assert cursor.fetchone()["status"] == "CLOSED"
 
-
     @pytest.mark.asyncio
     async def test_alternating_outage_and_truncation_never_releases(
         self, in_memory_db, mock_scraper
@@ -887,7 +897,6 @@ class TestBoundedAutoReleaseEndToEnd:
 
 class TestScrapeResult:
     """Tests for ScrapeResult class"""
-
 
     def test_scrape_result_with_values(self):
         """ScrapeResult accepts custom values"""

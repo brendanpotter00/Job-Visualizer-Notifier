@@ -168,7 +168,6 @@ class TestGetOrCreateUser:
                 email="b@example.com",
             )
 
-
     def test_unique_violation_retries_once(self, db_conn):
         """Simulated UniqueViolation on first attempt retries and succeeds.
 
@@ -367,7 +366,6 @@ class TestRecordVisitLog:
         record_visit(db_conn, user["id"])
         assert _count_visit_rows(db_conn, user["id"]) == 1
         assert get_user_visit_count(db_conn, user["id"]) == 1
-
 
     def test_deleted_user_inserts_no_row_and_does_not_raise(self, db_conn):
         """A 0-row UPDATE match (user deleted mid-request) must skip the INSERT

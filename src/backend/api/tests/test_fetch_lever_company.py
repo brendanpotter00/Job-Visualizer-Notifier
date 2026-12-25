@@ -309,7 +309,6 @@ class TestFetchLeverCompany:
         assert runs[0]["closed_jobs"] == 0
         assert runs[0]["error_count"] == 0
 
-
     async def test_partial_scrape_trips_guard_and_skips_destructive_writes(
         self, procrastinate_open, db_conn, monkeypatch
     ):
@@ -376,7 +375,6 @@ class TestFetchLeverCompany:
         # The guard returns before new_ids is populated, so nothing is
         # deferred for location normalization either.
         assert defer_mock.await_count == 0
-
 
     async def test_programmer_error_propagates(
         self, procrastinate_open, db_conn, monkeypatch

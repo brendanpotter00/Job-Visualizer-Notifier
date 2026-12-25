@@ -511,7 +511,6 @@ class TestTransformDedup:
 
 class TestParseEightfoldEpoch:
 
-
     def test_garbage_string_returns_none(self):
         assert _parse_eightfold_epoch("nope") is None
 

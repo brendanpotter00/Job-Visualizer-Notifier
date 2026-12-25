@@ -66,7 +66,6 @@ class TestTransformToJobModel:
         assert result.details["salary_range"] == "$175,000 - $295,000"
         assert result.details["is_remote_eligible"] is False
 
-
     def test_an_unreadable_card_date_falls_back_rather_than_storing_junk(
         self, scraper, sample_apple_job_data
     ):
@@ -235,7 +234,6 @@ class TestFilterJob:
         assert scraper.filter_job("Software Engineer") is True
         assert scraper.filter_job("Senior Software Engineer") is True
 
-
     def test_filter_job_excludes_non_tech(self, scraper):
         """Non-tech roles filtered out"""
         # These depend on EXCLUDE_TITLE_KEYWORDS in config
@@ -246,7 +244,6 @@ class TestFilterJob:
 
 class TestScraperInit:
     """Tests for scraper initialization"""
-
 
     def test_init_with_custom_values(self):
         """Scraper accepts custom headless and detail_scrape"""

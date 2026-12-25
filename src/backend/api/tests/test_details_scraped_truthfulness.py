@@ -45,7 +45,6 @@ class TestHasDescription:
         about the same row."""
         assert has_description({"about_the_job": ""}) is False
 
-
     def test_empty_and_missing_details_do_not_count(self) -> None:
         assert has_description({}) is False
         assert has_description(None) is False

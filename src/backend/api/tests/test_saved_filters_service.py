@@ -100,7 +100,6 @@ class TestGetSavedFilters:
         assert got["category"] == []
         assert got["level"] == []
 
-
     def test_company_category_none_keeps_the_stored_value(self, db_conn):
         """The one exception to full-replace: ``None`` (key absent) keeps it."""
         user_id = _seed_user(db_conn)
@@ -216,7 +215,6 @@ class TestCreateKeywordList:
         with pytest.raises(DuplicateListName):
             create_keyword_list(db_conn, user_id, name="backend", tags=[])
 
-
     def test_reserved_builtin_name_is_case_insensitive(self, db_conn):
         user_id = _seed_user(db_conn)
         with pytest.raises(DuplicateListName):
@@ -315,7 +313,6 @@ class TestDeleteKeywordList:
         a_list = create_keyword_list(db_conn, a, name="A list", tags=[])
         with pytest.raises(KeywordListNotFound):
             delete_keyword_list(db_conn, b, a_list["id"])
-
 
     def test_delete_removes_list(self, db_conn):
         user_id = _seed_user(db_conn)

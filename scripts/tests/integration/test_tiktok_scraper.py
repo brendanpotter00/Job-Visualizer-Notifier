@@ -22,7 +22,6 @@ class TestTransformToJobModel:
         assert job.status == "OPEN"
         assert job.closed_on is None
 
-
     def test_timestamps_converge_because_tiktok_publishes_no_date(
         self, tiktok_scraper, sample_tiktok_job_data
     ):
@@ -89,7 +88,6 @@ class TestDeduplicateJobs:
         c = dict(sample_tiktok_job_data, id="333")
         out = tiktok_scraper.deduplicate_jobs([sample_tiktok_job_data, b, c])
         assert [j.id for j in out] == ["7613184212766607621", "222", "333"]
-
 
     def test_skips_falsy_ids(self, tiktok_scraper, sample_tiktok_job_data):
         out = tiktok_scraper.deduplicate_jobs([{"id": "", "title": "x"}, sample_tiktok_job_data])

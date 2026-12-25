@@ -184,7 +184,6 @@ class TestTransformToJobListings:
         result = transform_to_job_listings("retool", [raw])
         assert result[0].id == "4123456"
 
-
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         job = result[0]
@@ -214,7 +213,6 @@ class TestTransformToJobListings:
         result = transform_to_job_listings("retool", [raw])
         assert result[0].location is None
 
-
     def test_is_remote_eligible_truthy(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         assert result[0].details["is_remote_eligible"] is True
@@ -243,7 +241,6 @@ class TestTransformToJobListings:
     def test_office_passthrough(self):
         result = transform_to_job_listings("retool", [ONE_JOB_RAW])
         assert result[0].details["office"] == "San Francisco"
-
 
     def test_secondary_offices_empty_when_only_one_office(self):
         result = transform_to_job_listings("retool", [TWO_JOB_FIXTURE[1]])

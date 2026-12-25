@@ -447,7 +447,6 @@ class TestAdminEnrichmentCorrect:
         assert self._subcats(db_conn)["subcats"] == ["backend"]
         assert self._confidence(db_conn) == 0.88
 
-
     def test_ordered_dedupe_preserves_primary_first(self, client, db_conn):
         _seed_flagged_job(db_conn)
         resp = client.post(
@@ -478,7 +477,6 @@ class TestAdminEnrichmentCorrect:
         )
         assert resp.status_code == 409
         assert "ai_ml" in resp.json()["detail"]
-
 
     def test_non_swe_forces_the_terminal_empty_array(self, client, db_conn):
         """Re-categorizing to a category WITHOUT subcategories ends the row's

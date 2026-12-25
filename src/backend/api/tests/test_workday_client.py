@@ -525,7 +525,6 @@ class TestParseWorkdayDate:
         # NULL is the honest answer; the caller falls back to first sight.
         assert _parse_workday_date(bucket, now=self.NOW) is None
 
-
     def test_case_insensitive(self) -> None:
         assert _parse_workday_date("posted TODAY", now=self.NOW) == self.TODAY_MIDNIGHT
         assert _parse_workday_date("POSTED 5 DAYS AGO", now=self.NOW) == "2026-05-14T00:00:00.000Z"
@@ -713,7 +712,6 @@ class TestFetchJobsRateLimit:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             assert await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http) == []
         assert "wd5.myworkdayjobs.com" not in workday_client._cooldown_until
-
 
     async def test_pod_key(self) -> None:
         assert (
@@ -939,7 +937,6 @@ class TestCloudflareChallenge:
             }
             assert await fetch_jobs(other_tenant_same_pod, http) == []
         assert ok_calls["n"] == 1
-
 
     @pytest.mark.parametrize("status", [503, 520, 400])
     async def test_cf_mitigated_header_is_blocked_at_any_status(self, status: int) -> None:

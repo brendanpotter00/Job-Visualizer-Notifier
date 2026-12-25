@@ -136,7 +136,6 @@ class TestFilterJobInterns:
         assert self._has_no_other_include_keyword(title), title
         assert meta_scraper.filter_job(title) is True
 
-
     @pytest.mark.parametrize("title", [
         "Internet Policy Lead",
         "Internal Communications Partner",

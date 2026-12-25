@@ -238,7 +238,6 @@ class TestWorkerWatchdog:
         finally:
             wd.stop()
 
-
     def test_start_twice_raises(self) -> None:
         wd = self._make(lambda: _FRESH_BEAT, lambda: None, window=10.0)
         wd.start()

@@ -156,7 +156,6 @@ class TestTransformToJobListings:
         assert len(result) == 1
         assert result[0].id == "uuid-1"
 
-
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("notion", ONE_JOB_FIXTURE["jobs"])
         job = result[0]
@@ -169,7 +168,6 @@ class TestTransformToJobListings:
         assert job.consecutive_misses == 0
         assert job.closed_on is None
         assert job.has_matched is False
-
 
     def test_is_remote_eligible_truthy(self):
         result = transform_to_job_listings("notion", ONE_JOB_FIXTURE["jobs"])

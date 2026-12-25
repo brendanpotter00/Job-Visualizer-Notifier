@@ -94,7 +94,6 @@ class TestParseListJob:
         card = parse_list_job({"id": "1", "title": "SWE"})
         assert card["department"] is None
 
-
     def test_missing_id_dropped(self):
         assert parse_list_job({"title": "SWE"}) is None
         assert parse_list_job({"id": "", "title": "SWE"}) is None
@@ -152,7 +151,6 @@ class TestReducePayloads:
 
 class TestJobCount:
 
-
     def test_accepts_suffixed_variant(self):
         assert list(_iter_job_counts({"total_job_count": 42})) == [42]
 
@@ -182,7 +180,6 @@ class TestIsTruncated:
 
 class TestDecodeGraphqlPayload:
 
-
     def test_invalid_json_small_is_none(self):
         assert _decode_graphql_payload("not json") is None
 
@@ -204,7 +201,6 @@ class TestDecodeGraphqlPayload:
 # --- _has_job_payload ---------------------------------------------------------
 
 class TestHasJobPayload:
-
 
     def test_false_for_nothing(self):
         assert _has_job_payload([]) is False

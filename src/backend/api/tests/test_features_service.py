@@ -64,7 +64,6 @@ class TestListFeaturesWithUpvotes:
         assert rows_b[0]["has_upvoted"] is False
         assert rows_b[0]["upvote_count"] == 1
 
-
     def test_completed_at_returned_when_set(self, db_conn):
         shipped = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
         _insert_feature(db_conn, "f1", completed_at=shipped)

@@ -39,7 +39,6 @@ class TestNavigateToPage:
     deleting the method "because the base class works") would silently
     re-introduce ~30 s of dead time per pagination step."""
 
-
     @pytest.mark.asyncio
     async def test_navigate_to_page_uses_domcontentloaded(self, scraper, page):
         await scraper.navigate_to_page(page, "https://jobs.apple.com/x", timeout=30000)

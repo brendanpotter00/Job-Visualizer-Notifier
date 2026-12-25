@@ -213,7 +213,6 @@ class TestPostOnboarding:
         assert row["level"] == []
         assert _caller_row(db_conn)["onboarding_completed_at"] is not None
 
-
     def test_subcategory_is_dropped_without_software_engineering(self, client, db_conn):
         resp = client.post(
             "/api/users/onboarding",

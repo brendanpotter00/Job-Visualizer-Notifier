@@ -300,7 +300,6 @@ class TestGetStaleCompanies:
 
         assert _entry(result, "mixedco")["openJobs"] == 1
 
-
     def test_leaves_no_open_transaction(self, db_conn):
         """SELECT-only contract: an idle-in-transaction pooled connection
         pins the xmin horizon and blocks vacuum."""
@@ -463,7 +462,6 @@ class TestProxyAllowlistInvariant:
             )
         return gated, ungated
 
-
     def test_every_allowlisted_path_is_admin_gated(self):
         """Direction 1: nothing reachable through the proxy may rely on the
         internal key alone for authorization."""
@@ -498,7 +496,6 @@ class TestProxyAllowlistInvariant:
         )
         reachable = ungated & allowlist
         assert not reachable, sorted(reachable)
-
 
     def test_allowlist_is_minimal(self):
         """The allowlist must stay at exactly what the browser needs.

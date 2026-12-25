@@ -53,7 +53,6 @@ class TestParseQualifications:
         assert parse_qualifications("") == []
         assert parse_qualifications(None) == []
 
-
     def test_parse_qualifications_strips_whitespace(self):
         """Strips leading/trailing whitespace from each line"""
         text = "  Qualification 1  \n  Qualification 2  "
@@ -70,7 +69,6 @@ class TestParseQualifications:
         assert len(result) == 2
         assert "Bachelor's degree" in result[0]
         assert "5+ years experience" in result[1]
-
 
     def test_parse_qualifications_list_input(self):
         """Handles list input directly"""
@@ -139,7 +137,6 @@ class TestParsePositionFromSearch:
         assert result["posted_date"] == "2024-12-15"
         assert result["job_number"] == "200016306"
         assert result["company"] == "microsoft"
-
 
     def test_parse_position_location_list(self):
         """Handles location as list"""
@@ -322,7 +319,6 @@ class TestFetchJobDetails:
         assert "1234567890" in str(exc_info.value)
         assert "Network timeout" in str(exc_info.value)
 
-
     @pytest.mark.asyncio
     async def test_fetch_job_details_passes_headers_into_js(self, mock_playwright_page):
         """Headers must reach the in-page fetch arg, not just appear in the
@@ -415,7 +411,6 @@ class TestFetchJsPayload:
 class TestFormatLocation:
     """Tests for _format_location function"""
 
-
     def test_format_location_dict_full(self):
         """Dict with city, state, country formatted correctly"""
         loc = {"city": "Redmond", "state": "WA", "country": "USA"}
@@ -436,7 +431,6 @@ class TestFormatLocation:
         assert "London" in result
         assert "UK" in result
         assert result == "London, UK"
-
 
     def test_format_location_list_multiple(self):
         """List with multiple locations uses first item"""

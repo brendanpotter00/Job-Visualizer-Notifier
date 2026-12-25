@@ -149,7 +149,6 @@ class TestSelection:
         jobs = _recipe_jobs(db_conn)
         assert {j["args"]["company_id"] for j in jobs} == set(wanted)
 
-
     async def test_no_recipe_companies_returns_zero(self, procrastinate_open, db_conn):
         _seed_company(db_conn, "stripe", ats="greenhouse")
         deferred = await enqueue_recipe_fan_out(timestamp=0)

@@ -44,7 +44,6 @@ class TestTitleMatchesKeyword:
         # Fully plural variant (intern + ship + s) must be covered explicitly.
         assert title_matches_keyword("intern", "Summer Internships Program") is True
 
-
     def test_intern_false_friends_do_not_match(self):
         # Words that merely contain "intern" as a substring must NOT match.
         assert title_matches_keyword("intern", "Internet Policy Lead") is False
@@ -68,7 +67,6 @@ class TestTitleMatchesKeyword:
         assert title_matches_keyword("ML", "HTML Designer") is True
         assert title_matches_keyword("software", "Senior Software Engineer") is True
 
-
     def test_non_intern_keyword_non_substring_returns_false(self):
         assert title_matches_keyword("python", "Data Scientist") is False
 
@@ -90,7 +88,6 @@ class TestShouldIncludeJob:
         assert should_include_job("Data Scientist", include_keywords, exclude_keywords) is True
         assert should_include_job("Senior Developer", include_keywords, exclude_keywords) is True
 
-
     def test_should_include_job_exclude_takes_priority(self, include_keywords, exclude_keywords):
         """Exclude wins over include when both match"""
         # "Software Recruiter" has both "software" (include) and "recruiter" (exclude)
@@ -102,7 +99,6 @@ class TestShouldIncludeJob:
         """No matching keywords returns False"""
         assert should_include_job("Product Designer", include_keywords, exclude_keywords) is False
         assert should_include_job("Marketing Analyst", include_keywords, exclude_keywords) is False
-
 
     def test_should_include_job_partial_match(self, include_keywords, exclude_keywords):
         """Partial keyword matches work (substring matching)"""
@@ -133,7 +129,6 @@ class TestExtractJobIdFromUrl:
         """Extracts ID before first hyphen"""
         url = "https://www.google.com/about/careers/applications/jobs/results/114423471240291014-software-engineer-iii-cloud"
         assert extract_job_id_from_url(url) == "114423471240291014"
-
 
     def test_extract_job_id_from_url_no_match(self):
         """Returns None if no /jobs/results/ in URL"""
@@ -166,7 +161,6 @@ class TestGetIsoTimestamp:
             parsed = False
 
         assert parsed is True
-
 
     def test_get_iso_timestamp_is_recent(self):
         """Timestamp is close to current time (within 1 second)"""

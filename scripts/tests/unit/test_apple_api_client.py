@@ -48,7 +48,6 @@ class TestParseQualifications:
         assert parse_qualifications("") == []
         assert parse_qualifications(None) == []
 
-
     def test_parse_qualifications_strips_whitespace(self):
         """Strips leading/trailing whitespace from each line"""
         text = "  Qualification 1  \n  Qualification 2  "
@@ -117,7 +116,6 @@ class TestFormatLocation:
             "countryName": "United States"
         }]
         assert format_location(locations) == "Remote, United States"
-
 
     def test_format_location_empty(self):
         """Returns empty string for empty locations"""
@@ -208,7 +206,6 @@ class TestFetchJobDetails:
 
         assert "200640732-0836" in str(exc_info.value)
         assert "Network timeout" in str(exc_info.value)
-
 
     @pytest.mark.asyncio
     async def test_fetch_job_details_outer_timeout_raises_fetch_error(self, mock_page):

@@ -156,7 +156,6 @@ class TestScrapeQueryPagination:
         assert len(result) == 3
         assert fetch_mock.call_count == 2
 
-
     @pytest.mark.asyncio
     async def test_scrape_query_calls_random_delay(self, mock_context, mock_page, sample_job_cards):
         """Delay called between pages"""
@@ -190,7 +189,6 @@ class TestScrapeQueryPagination:
 
 class TestScrapeQueryMaxJobsLimit:
     """Tests for max_jobs limit"""
-
 
     @pytest.mark.asyncio
     async def test_scrape_query_max_jobs_stops_early(self, mock_context, mock_page, sample_job_cards):

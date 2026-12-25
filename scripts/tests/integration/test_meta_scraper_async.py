@@ -136,7 +136,6 @@ class TestRaiseInvariant:
         with pytest.raises(MetaCaptureError, match="zero GraphQL POST responses"):
             await scraper.scrape_query("all")
 
-
     async def test_healthy_fetch_all_filtered_out_raises(self):
         """A COMPLETE fetch whose every job is non-US must RAISE, not return [].
 

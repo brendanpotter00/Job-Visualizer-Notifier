@@ -309,7 +309,6 @@ class TestApplyResult:
         assert audit["taxonomy_version"] == "v1"
         assert audit["needs_human"] is False
 
-
     def test_intern_level_is_accepted_not_nulled(self, db_conn):
         """`intern` is a first-class level: it must be in LEVEL_SLUGS AND seeded
         in job_levels (the FK target), so an incoming intern result persists
@@ -899,7 +898,6 @@ class TestApplySubcategories:
         assert _fetch_listing_facets(db_conn, job_id)["enrichment_subcategories"] == subs
         assert not any("subcategor" in w for w in warnings), warnings
 
-
     def test_full_stack_suppresses_frontend_and_backend(self, db_conn):
         self._seed(db_conn, "sub-fs")
         apply_result(
@@ -1043,7 +1041,6 @@ class TestApplySubcategories:
         assert facets["enrichment_subcategory_source"] == "human"
         assert any("skipped: human-corrected" in w for w in warnings)
 
-
     def test_demote_nulls_the_array_unconditionally(self, db_conn):
         """A row re-flagged for a human must not keep stale published labels."""
         self._seed(db_conn, "sub-demote", subcats=["backend"], source="classify")
@@ -1094,7 +1091,6 @@ class TestClaim:
         # CLOSED row untouched.
         assert _fetch_listing_facets(db_conn, "p-closed")["enrichment_status"] is None
 
-
     def test_claims_most_recently_first_seen_first(self, db_conn):
         """The claim prioritizes the jobs we saw most recently (ORDER BY
         first_seen_at DESC). With a backlog deeper than the limit, the newest
@@ -1143,7 +1139,6 @@ class TestClaim:
         assert ids == {"r-freshseen-oldpost"}
         assert _fetch_listing_facets(db_conn, "r-oldseen-freshpost")["enrichment_status"] is None
 
-
     def test_tier_order_is_entry_then_swe_then_rest(self, db_conn):
         """Full tier sequence: entry-level (tier 0) -> software-engineering (tier 1)
         -> everything else (tier 2), even when the lower tiers were first seen more
@@ -1173,7 +1168,6 @@ class TestClaim:
         assert claim_one() == {"t-intern"}   # tier 0 first (oldest, but top tier)
         assert claim_one() == {"t-swe"}      # tier 1 next (before the newer misc)
         assert claim_one() == {"t-misc"}     # tier 2 last
-
 
     def test_intern_false_friend_not_prioritized(self, db_conn):
         """Whole-word (\\y) matching: 'International' / 'Internal' titles must NOT be
@@ -1513,7 +1507,6 @@ class TestClaimCustomShare:
         assert len(custom) == 6
         assert len(published) == 54
 
-
     def test_custom_slice_round_robins_across_companies(
         self, db_conn
     ):
@@ -1611,7 +1604,6 @@ class TestClaimCustomShare:
         _bulk_insert_jobs(db_conn, _custom_jobs("u-noisy", 20))
 
         assert drain(2) == baseline
-
 
     def test_short_custom_slice_spills_back_to_published_same_tick(
         self, db_conn
@@ -1797,7 +1789,6 @@ class TestPublishedRecipeBoardsAreNotCustom:
         )
         assert len(custom_rows) + len(recipe_rows) == len(jobs)
 
-
     def test_a_recipe_row_does_not_consume_a_slot_reserved_for_custom(
         self, db_conn
     ):
@@ -1825,7 +1816,6 @@ class TestWritePath:
     """One batch of results through ``_write_sync``: each row validated into an
     ``EnrichmentResultItem`` and written by ``apply_result`` inside its own
     SAVEPOINT, so one bad row fails alone. Returns (written, failed, nulled)."""
-
 
     def test_a_row_missing_source_id_fails_alone(self, db_conn):
         """F4/F6: a result missing the required source_id fails its own row; a
@@ -1870,7 +1860,6 @@ class TestWritePath:
         assert facets["enrichment_status"] == "needs_human"
         assert facets["enrichment_category"] is None
         assert _fetch_tags(db_conn, "r-demote") == set()
-
 
     # --- F12: a NON-DICT location element degrades, does NOT fail the item --- #
 
@@ -2043,7 +2032,6 @@ class TestJobsFilterParams:
         ids = {j["id"] for j in resp.json()}
         assert ids == {"f-entry", "f-ng"}  # senior excluded
 
-
     def test_category_and_level_combined(self, client, db_conn):
         _seed_facet_job(db_conn, "f-c1", "software_engineering", "entry")
         _seed_facet_job(db_conn, "f-c2", "business_ops", "entry")
@@ -2172,7 +2160,6 @@ class TestTaxonomyParity:
         assert SUBCATEGORY_SLUGS.isdisjoint(CATEGORY_SLUGS)
         assert SUBCATEGORY_SLUGS.isdisjoint(LEVEL_SLUGS)
 
-
     def test_subcategory_code_matches_migration_seed(self):
         """The code map equals the newest seed's whole dimension, IMPORTED not
         re-typed, and it is exactly what the seeds add and remove in turn."""
@@ -2198,7 +2185,6 @@ class TestTaxonomyParity:
         assert (r5_slugs - newest.REMOVED_SLUGS) | newest.ADDED_SLUGS == set(
             SUBCATEGORY_PARENT_BY_SLUG
         )
-
 
     def test_subcategory_seed_parents_exist(self):
         """Every seeded parent_slug is a LIVE category.
@@ -2299,7 +2285,6 @@ class TestWriterWarnings:
         cur.execute("SELECT enrichment_category, enrichment_level FROM job_listings WHERE id='fb-1'")
         row = cur.fetchone()
         assert row["enrichment_category"] is None and row["enrichment_level"] == "mid"
-
 
     def test_an_in_taxonomy_category_warns_about_nothing(self, db_conn):
         """The tripwire must stay quiet on the 6 categories actually in use, or the
@@ -2414,7 +2399,6 @@ class TestRecordTick:
         )
         row = cur.fetchone()
         assert row["n"] == 1 and row["status"] == "ok"
-
 
     def test_oversized_scorecard_is_rejected(self):
         with pytest.raises(ValidationError):

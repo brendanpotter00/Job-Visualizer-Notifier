@@ -150,14 +150,12 @@ class TestCompanyCategorySavedFilter:
         assert resp.status_code == 200, resp.text
         assert resp.json()["companyCategory"] == ["fintech"]
 
-
     def test_an_empty_list_clears_it(self, sf_client):
         _create_user_row(sf_client)
         sf_client.put(PREFIX, json={**_BASE_PUT, "companyCategory": ["fintech"]})
         resp = sf_client.put(PREFIX, json={**_BASE_PUT, "companyCategory": []})
         assert resp.status_code == 200, resp.text
         assert resp.json()["companyCategory"] == []
-
 
     def test_an_empty_slug_is_rejected(self, sf_client):
         _create_user_row(sf_client)
@@ -457,7 +455,6 @@ class TestAuthRequired:
             json={"recentTimeWindow": "3h", "trendTimeWindow": "7d", "locations": []},
         )
         assert resp.status_code == 401
-
 
     def test_post_keyword_list_401(self, no_auth_client):
         resp = no_auth_client.post(

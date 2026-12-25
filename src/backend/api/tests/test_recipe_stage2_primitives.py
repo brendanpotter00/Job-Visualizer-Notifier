@@ -236,7 +236,6 @@ class TestRegexCaptureDegradesToAbsent:
             "Senior Recruiter Corporate Functions"
         )
 
-
     @pytest.mark.parametrize("value", [
         "https://bloomberg.avature.net/careers/AgentCreate",   # no slug/id pair
         "",                                                     # empty
@@ -331,7 +330,6 @@ class TestShapingMayNotEmptyARequiredField:
 # ==========================================================================
 
 class TestBodyEncodingSchema:
-
 
     def test_an_unknown_encoding_is_rejected(self) -> None:
         with pytest.raises(RecipeError, match="body_encoding"):
@@ -505,7 +503,6 @@ def _rsc_script(**overrides: Any) -> dict[str, Any]:
 
 class TestRscFlightSchema:
 
-
     @pytest.mark.parametrize("transport", ["http_json", "browser_fetch"])
     def test_it_is_rejected_on_a_transport_that_never_sees_the_document(
         self, transport: str
@@ -553,7 +550,6 @@ class TestRscFlightRowFraming:
         return ("<html><body>"
                 + "".join(f"<script>{s}</script>" for s in self._scripts(stream, at=30))
                 + "</body></html>")
-
 
     def test_a_multibyte_text_row_does_not_desync_the_rows_after_it(self) -> None:
         rows = parse_rsc_flight(self._scripts(self.STREAM))

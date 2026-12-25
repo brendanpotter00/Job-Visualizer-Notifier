@@ -49,7 +49,6 @@ def _add_enabled_row(db_conn, user_id, cid):
 
 class TestListEnabledCompanies:
 
-
     def test_isolates_users(self, db_conn):
         user_a = _seed_user(db_conn, {"email": "a@example.com", "auth0_id": "auth0|a"})
         user_b = _seed_user(db_conn, {"email": "b@example.com", "auth0_id": "auth0|b"})
@@ -66,7 +65,6 @@ class TestSetEnabledCompanies:
         assert result == ["a", "b", "c"]
         assert list_enabled_companies(db_conn, user_id) == ["a", "b", "c"]
 
-
     def test_empty_list_clears_existing(self, db_conn):
         user_id = _seed_user(db_conn)
         set_enabled_companies(db_conn, user_id, ["a", "b"])
@@ -79,7 +77,6 @@ class TestSetEnabledCompanies:
         set_enabled_companies(db_conn, user_id, ["a", "b", "c"])
         set_enabled_companies(db_conn, user_id, ["x", "y"])
         assert list_enabled_companies(db_conn, user_id) == ["x", "y"]
-
 
     def test_cascade_delete_when_user_removed(self, db_conn):
         user_id = _seed_user(db_conn)

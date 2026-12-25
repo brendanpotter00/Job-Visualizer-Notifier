@@ -18,7 +18,6 @@ from microsoft_jobs_scraper.scraper import MicrosoftJobsScraper
 class TestNormalizePostedDate:
     """Tests for _normalize_posted_date method"""
 
-
     def test_normalize_string_iso_format(self):
         """ISO string format preserved"""
         scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
@@ -66,7 +65,6 @@ class TestNormalizePostedDate:
 
         assert result is not None
         assert result.startswith("2024-01-15"), result
-
 
     def test_transform_stores_null_rather_than_failing_the_batch(self):
         """End-to-end through `transform_to_job_model`: the real shape a
@@ -196,7 +194,6 @@ class TestRandomDelay:
             delay = mock_sleep.call_args[0][0]
             # From config.py: REQUEST_DELAY_MIN = 2.0, REQUEST_DELAY_MAX = 5.0
             assert 2.0 <= delay <= 5.0
-
 
     @pytest.mark.asyncio
     async def test_random_delay_varies(self):

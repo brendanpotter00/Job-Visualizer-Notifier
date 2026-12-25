@@ -31,7 +31,6 @@ class TestExtractSalaryFromText:
 
         assert result is None
 
-
     def test_extract_salary_from_text_different_formats(self):
         """Handles various salary formats"""
         test_cases = [
@@ -112,12 +111,10 @@ class TestCheckRemoteEligible:
         }
         assert check_remote_eligible(job_details) is True
 
-
     def test_check_remote_eligible_only_about(self):
         """Works with only about_the_job field"""
         job_details = {"about_the_job": "This is a remote-first position."}
         assert check_remote_eligible(job_details) is True
-
 
     def test_check_remote_eligible_false_positive_prevention(self):
         """Doesn't false match on similar words"""

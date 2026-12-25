@@ -66,7 +66,6 @@ class TestFlattenLocation:
             "San Jose, California, United States of America"
         )
 
-
     def test_skips_blank_levels(self):
         ci = {
             "en_name": "Singapore",

@@ -219,7 +219,6 @@ class TestGrantAdmin:
         _insert_user(db_conn, caller)
         return caller
 
-
     def test_grant_admin_unknown_user_returns_404(self, client, db_conn):
         self._setup_caller(db_conn)
 
@@ -376,7 +375,6 @@ class TestRevokeAdmin:
         _insert_user(db_conn, caller)
         _insert_admin(db_conn, caller["id"])
         return caller
-
 
     def test_revoke_admin_idempotent_on_non_admin(self, client, db_conn):
         self._setup_caller_with_grant(db_conn)
@@ -725,7 +723,6 @@ def _insert_feedback(
 
 class TestAdminFeedbackList:
     """GET /api/admin/feedback — gate + payload shape."""
-
 
     def test_non_admin_returns_403(self, test_app, db_conn):
         from api.auth.dependencies import require_admin

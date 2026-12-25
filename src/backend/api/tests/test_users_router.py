@@ -40,7 +40,6 @@ class TestGetMe:
         }
         assert set(data.keys()) == expected_keys
 
-
     def test_is_admin_true_when_user_has_admin_grant(self, client, db_conn):
         """The frontend admin UI gate (AdminRoute / NavigationDrawer) is
         driven entirely by the ``isAdmin`` field on this response. If a
@@ -61,7 +60,6 @@ class TestGetMe:
         second = client.get("/api/users")
         assert second.status_code == 200
         assert second.json()["isAdmin"] is True
-
 
     def test_get_me_surfaces_is_admin_by_email_failure_as_500(
         self, test_app, monkeypatch
@@ -517,7 +515,6 @@ class TestEnabledCompanies:
         assert resp.status_code == 200
         assert resp.json()["autoEnrollNewCompanies"] is True
 
-
     def test_put_rejects_extra_fields(self, client):
         client.get("/api/users")
         resp = client.put(
@@ -714,7 +711,6 @@ class TestRecordVisit:
         )
         return cursor.fetchone()["n"]
 
-
     def test_visit_creates_row_and_counts_one(self, client, db_conn):
         """The first visit upserts the user row (it can race ahead of
         GET /api/users on a brand-new user's first load) and counts as 1."""
@@ -751,7 +747,6 @@ class TestRecordVisit:
         row = self._read_visit_row(db_conn)
         assert row["display_name"] == "Custom Name"
         assert row["visit_count"] == 1
-
 
     def test_visit_log_rows_track_the_counter(self, client, db_conn):
         """The log and the denormalized counter stay in step: N posts ⇒ N rows
@@ -942,7 +937,6 @@ class TestApplyClick:
         )
         assert resp.status_code == 422
         assert self._rows(db_conn) == []
-
 
     def test_email_surface_is_rejected(self, client, db_conn):
         """Email clicks are logged only by the server's click redirect. A client

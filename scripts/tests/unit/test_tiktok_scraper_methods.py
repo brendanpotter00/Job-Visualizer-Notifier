@@ -23,7 +23,6 @@ class TestIdentity:
     def test_source_id(self, tiktok_scraper):
         assert tiktok_scraper.SOURCE_ID == SourceId.TIKTOK == "tiktok_scraper"
 
-
     def test_defaults(self):
         s = TikTokJobsScraper()
         assert s.headless is True
@@ -102,7 +101,6 @@ class TestFilterJobInterns:
     def test_keeps_intern_only_titles(self, tiktok_scraper, title):
         assert self._has_no_other_include_keyword(title), title
         assert tiktok_scraper.filter_job(title) is True
-
 
     @pytest.mark.parametrize("title", [
         "International Growth Strategist",

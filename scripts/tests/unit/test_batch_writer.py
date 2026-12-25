@@ -29,7 +29,6 @@ class TestBatchWriterInit:
         assert writer.use_upsert is True
         assert writer.get_buffer_size() == 0
 
-
     def test_init_rejects_zero_batch_size(self):
         """Raises ValueError for batch_size=0"""
         mock_conn = MagicMock()
@@ -71,7 +70,6 @@ class TestBatchWriterAdd:
 
         assert writer.get_buffer_size() == 1
         assert writer.stats.total_processed == 1
-
 
     def test_add_job_sets_details_scraped_flag(self):
         """add_job sets details_scraped based on constructor flag"""

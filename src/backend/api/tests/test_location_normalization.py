@@ -18,7 +18,6 @@ from api.services.location_normalization import lookup_alias, normalize_string
 
 class TestNormalizeString:
 
-
     def test_collapses_tabs_and_newlines(self):
         assert normalize_string("San\tFrancisco\n,\nCA") == "san francisco , ca"
 
@@ -167,7 +166,6 @@ class TestLookupAlias:
         _insert_alias_location(db_conn, key, sunnyvale, position=0)
         result = lookup_alias(db_conn, "Sunnyvale, CA, USA; Kirkland, WA, USA")
         assert result == [sunnyvale, kirkland]
-
 
     def test_present_but_empty_alias_returns_empty_list_not_none(self, db_conn):
         _insert_alias(db_conn, "ghost city")

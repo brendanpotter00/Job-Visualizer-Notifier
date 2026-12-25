@@ -391,7 +391,6 @@ class TestToggleChangeTracking:
         assert _user_row(db_conn, user_id)["daily_updates_changed_at"] is None
         assert posthog.calls == []
 
-
     def test_each_real_change_moves_the_stamp(self, client, db_conn, posthog):
         user_id = _seed_caller(db_conn)
         client.put(URL, json={"dailyUpdatesEnabled": False})

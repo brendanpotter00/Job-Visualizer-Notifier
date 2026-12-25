@@ -63,7 +63,6 @@ def _slugs(rows: list[dict]) -> set[str]:
 class TestArtifactMatchesCode:
     """Arm 1: taxonomy.json == the code constants."""
 
-
     def test_subcategory_parents(self, artifact):
         assert {r["slug"]: r["parent_slug"] for r in artifact["subcategories"]} == dict(
             SUBCATEGORY_PARENT_BY_SLUG
@@ -135,7 +134,6 @@ class TestArtifactMatchesTheApi:
 
 
 class TestArtifactShape:
-
 
     def test_categories_carry_no_parent(self, artifact):
         assert {row["parent_slug"] for row in artifact["categories"]} == {None}

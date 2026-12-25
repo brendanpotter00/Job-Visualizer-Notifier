@@ -54,7 +54,6 @@ class TestBuildSearchUrl:
 class TestRandomDelay:
     """The zero-arg override is the JVN convention — the base takes two args."""
 
-
     def test_delay_within_configured_bounds(self, amazon_scraper):
         with patch("asyncio.sleep", new=AsyncMock()) as slept:
             asyncio.run(amazon_scraper._random_delay())

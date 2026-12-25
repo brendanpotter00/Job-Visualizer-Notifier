@@ -153,7 +153,6 @@ class TestTransformToJobListings:
         assert len(result) == 1
         assert result[0].id == "7546284"
 
-
     def test_basic_fields_match_fixture(self):
         result = transform_to_job_listings("stripe", ONE_JOB_FIXTURE["jobs"])
         job = result[0]
@@ -180,7 +179,6 @@ class TestTransformToJobListings:
         raw["location"] = None
         result = transform_to_job_listings("stripe", [raw])
         assert result[0].location is None
-
 
     def test_posted_on_unparseable_becomes_none(self, caplog):
         # Per feedback_correctness_over_dont_crash: a malformed timestamp

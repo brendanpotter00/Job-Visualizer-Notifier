@@ -79,7 +79,6 @@ class TestPostUpvote:
             "hasUpvoted": True,
         }
 
-
     def test_404_on_unknown_feature(self, client):
         resp = client.post("/api/features/does-not-exist/upvote")
         assert resp.status_code == 404
@@ -107,7 +106,6 @@ class TestDeleteUpvote:
             "upvoteCount": 0,
             "hasUpvoted": False,
         }
-
 
     def test_404_on_unknown_feature(self, client):
         resp = client.delete("/api/features/does-not-exist/upvote")

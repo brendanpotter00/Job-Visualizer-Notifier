@@ -155,7 +155,6 @@ class TestParsePostedDate:
     def test_single_space_english_date(self):
         assert parse_posted_date("May 14, 2026") == "2026-05-14"
 
-
     def test_tz_aware_normalised_to_utc(self):
         assert parse_posted_date("2026-05-15T15:00:00-04:00") == "2026-05-15T19:00:00+00:00"
 

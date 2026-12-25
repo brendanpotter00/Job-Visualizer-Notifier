@@ -258,7 +258,6 @@ class TestCardinalityGuard:
         locs = parse_locations_text(self._payload(4), "greater seattle area")
         assert len(locs) == 4
 
-
     def test_guard_skipped_when_raw_not_supplied(self):
         """The eval's batch path calls this without `raw`; it scores against a
         curated expected set rather than needing the guard."""

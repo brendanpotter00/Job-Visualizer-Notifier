@@ -176,7 +176,6 @@ class TestApplyMigrationsWithRetry:
             migrations.apply_alembic_migrations_with_retry("postgresql://x", 60.0)
         assert calls["n"] == 1
 
-
     def test_budget_exhaustion_reraises_connectivity_error(self, monkeypatch) -> None:
         def fake_apply(database_url: str) -> None:
             raise psycopg2.OperationalError(

@@ -686,7 +686,6 @@ class TestTimestamptzColumns:
     without changing the scraper-side str types.
     """
 
-
     def test_get_all_active_jobs_returns_iso_string_timestamps(
         self, in_memory_db, sample_job_listing
     ):
@@ -1122,7 +1121,6 @@ class TestDenormalizedDetailsColumns:
         db.upsert_jobs_batch(in_memory_db, [job])
 
         assert self._columns(in_memory_db, job)["experience_level"] == "Senior"
-
 
     def test_upsert_refreshes_the_sub_fields_when_the_board_moves_a_role(
         self, in_memory_db, sample_job_listing

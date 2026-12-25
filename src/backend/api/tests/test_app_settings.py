@@ -35,7 +35,6 @@ class TestAdminSettings:
         assert row["updatedAt"] is None
         assert row["updatedBy"] is None
 
-
     def test_put_then_get_round_trips(self, client, db_conn):
         put = client.put(
             "/api/admin/settings/swe_subcategories_enabled", json={"value": True}

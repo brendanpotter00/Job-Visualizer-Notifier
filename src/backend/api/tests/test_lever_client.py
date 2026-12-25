@@ -181,7 +181,6 @@ class TestTransformToJobListings:
         }
         assert set(details.keys()) == expected_keys
 
-
     def test_description_falls_back_to_descriptionPlain(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "description"}
         listings = transform_to_job_listings("palantir", [raw])
@@ -200,7 +199,6 @@ class TestTransformToJobListings:
         }
         listings = transform_to_job_listings("palantir", [raw])
         assert listings[0].details["description_html"] is None
-
 
     def test_categories_object_missing_treated_as_empty_dict(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "categories"}
@@ -310,7 +308,6 @@ class TestSanitizeTags:
         # Expected: ["python", "typescript", "react", "rust"]
         assert listings[0].details["tags"] == ["python", "typescript", "react", "rust"]
 
-
     def test_missing_tags_yields_empty_list(self):
         raw = {k: v for k, v in ONE_JOB_FIXTURE[0].items() if k != "tags"}
         listings = transform_to_job_listings("palantir", [raw])
@@ -362,14 +359,12 @@ class TestMsToIso8601:
         from api.services.lever_client import _ms_to_iso8601
         assert _ms_to_iso8601(value) is None
 
-
     def test_bool_returns_none(self):
         """Python: bool is subclass of int. Reject explicitly so
         True/False don't silently become 1970-01-01T00:00:00.001 / epoch 0."""
         from api.services.lever_client import _ms_to_iso8601
         assert _ms_to_iso8601(True) is None
         assert _ms_to_iso8601(False) is None
-
 
     def test_float_accepted(self):
         from api.services.lever_client import _ms_to_iso8601

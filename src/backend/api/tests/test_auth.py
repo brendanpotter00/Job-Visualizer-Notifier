@@ -191,7 +191,6 @@ class TestValidateAuth0Token:
 class TestValidateGoogleToken:
     """Tests for Google One Tap token validation."""
 
-
     def test_expired_google_token_raises(self):
         """An expired Google token raises ExpiredSignatureError."""
         from api.auth.google_jwt import validate_google_token
@@ -225,7 +224,6 @@ class TestValidateGoogleToken:
 
 class TestTokenDispatch:
     """Tests for the validate_token issuer-based dispatcher."""
-
 
     def test_google_token_routes_to_google(self):
         """Token with Google issuer uses Google validation."""
@@ -443,7 +441,6 @@ class TestEmailVerifiedClaim:
     Google One Tap ID tokens carry it natively. ``None`` means "this token
     does not say", which the users row treats differently from ``False``.
     """
-
 
     def test_absent_on_a_token_without_it(self):
         from api.auth.claims import email_verified_claim

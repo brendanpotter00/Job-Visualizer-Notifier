@@ -41,7 +41,6 @@ class TestExtractPositionIdFromUrl:
         url = "/position/9876543210/details"
         assert extract_position_id_from_url(url) == "9876543210"
 
-
     def test_extract_position_id_empty_url(self):
         """Returns None for empty URL"""
         assert extract_position_id_from_url("") is None
@@ -61,7 +60,6 @@ class TestExtractPositionIdFromUrl:
 
 class TestPositionIdFormats:
     """Tests for different Microsoft position ID formats"""
-
 
     def test_position_id_with_additional_params(self):
         """Position ID extracted correctly with other query params"""

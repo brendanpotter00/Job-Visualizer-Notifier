@@ -126,7 +126,6 @@ class TestFreshnessTrigger:
             f"trigger seeded last_seen_at={row['last_seen_at']}, which is not now()"
         )
 
-
     def test_reupsert_advances_freshness_to_scrape_time(self, in_memory_db):
         """Unit 2: re-upserting an existing listing advances its sidecar
         ``last_seen_at`` to the scrape's timestamp and resets
@@ -360,7 +359,6 @@ class TestFreshnessWritePathDecoupled:
         # Sidecar advanced...
         sidecar = _freshness_row(in_memory_db, SourceId.GOOGLE, "dec-1")
         assert sidecar["last_seen_at"] == datetime(2024, 8, 20, 8, 0, tzinfo=timezone.utc)
-
 
     def test_reactivate_splits_status_and_freshness(self, in_memory_db):
         job = _make_job(

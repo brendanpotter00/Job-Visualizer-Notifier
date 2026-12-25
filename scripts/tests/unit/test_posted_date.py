@@ -51,7 +51,6 @@ class TestUnparseableNeverBecomesNow:
     def test_unreadable_value_returns_none(self, value):
         assert parse_posted_date(value, now=NOW) is None
 
-
     def test_a_rejected_value_never_raises(self):
         """Per-row degradation, never a per-run abort.
 
@@ -105,7 +104,6 @@ class TestUnparseableNeverBecomesNow:
 class TestFutureWindow:
     """Rejects what cannot be a posting date. Not a staleness rule (D5/D12)."""
 
-
     def test_the_allowance_boundary_is_inclusive(self):
         edge = NOW + FUTURE_SKEW_ALLOWANCE
         assert parse_posted_date(edge.isoformat(), now=NOW) == edge
@@ -129,7 +127,6 @@ class TestTimezoneHandling:
             2026, 8, 1, 9, 30, tzinfo=timezone.utc
         )
 
-
     def test_z_suffix_parses(self):
         assert parse_posted_date("2026-08-01T09:30:00Z", now=NOW) == datetime(
             2026, 8, 1, 9, 30, tzinfo=timezone.utc
@@ -143,7 +140,6 @@ class TestTimezoneHandling:
 
 class TestEpochInput:
     """``>1e11 -> /1000``, mirroring eightfold_client.py:549-552."""
-
 
     def test_epoch_milliseconds_land_in_2026_not_year_58000(self):
         """Without the ms guard this is year 58,626 — which the future window
@@ -159,7 +155,6 @@ class TestEpochInput:
     def test_numeric_strings_are_read_as_epochs(self):
         assert parse_posted_date(str(EPOCH_S_2026), now=NOW).year == 2026
         assert parse_posted_date(str(EPOCH_MS_2026), now=NOW).year == 2026
-
 
     def test_an_iso_date_is_never_misread_as_an_epoch(self):
         assert parse_posted_date("20260808", now=NOW) == datetime(

@@ -13,7 +13,6 @@ from shared.models import JobListing, ScrapeRun
 class TestJobListing:
     """Tests for JobListing Pydantic model"""
 
-
     def test_job_listing_defaults(self):
         """Verify default values (status='OPEN', consecutive_misses=0)"""
         job = JobListing(
@@ -38,7 +37,6 @@ class TestJobListing:
 
 class TestScrapeRun:
     """Tests for ScrapeRun Pydantic model"""
-
 
     def test_scrape_run_defaults(self):
         """Verify default counters are 0"""

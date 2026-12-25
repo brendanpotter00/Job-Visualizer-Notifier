@@ -97,7 +97,6 @@ class TestScrapeJobDetailsStreamingCore:
         assert results[0]["description"] == "Work on cutting-edge Azure cloud services"
         assert results[0]["salary_range"] == "$130,000 - $190,000"
 
-
     @pytest.mark.asyncio
     async def test_streaming_respects_delay(
         self, mock_context, mock_page, sample_job_cards, sample_api_details

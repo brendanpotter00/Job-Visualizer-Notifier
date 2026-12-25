@@ -96,7 +96,6 @@ class TestTransformToJobModel:
 class TestDeduplicateJobs:
     """Tests for deduplicate_jobs method"""
 
-
     def test_deduplicate_jobs_preserves_order(self, microsoft_scraper):
         """First occurrence kept"""
         jobs = [
@@ -136,7 +135,6 @@ class TestBuildSearchUrl:
 
         assert "start=10" in url
 
-
     def test_build_search_url_includes_location(self, microsoft_scraper):
         """URL includes location filter"""
         url = microsoft_scraper.build_search_url("data scientist", page_num=1)
@@ -157,7 +155,6 @@ class TestFilterJob:
         """'Software Engineer' passes filter"""
         assert microsoft_scraper.filter_job("Software Engineer") is True
         assert microsoft_scraper.filter_job("Senior Software Engineer") is True
-
 
     def test_filter_job_excludes_non_tech(self, microsoft_scraper):
         """Non-tech roles filtered out"""

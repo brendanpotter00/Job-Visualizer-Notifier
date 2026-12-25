@@ -45,7 +45,6 @@ class TestSubmitFeedbackAnonymous:
         finally:
             test_app.dependency_overrides.pop(get_optional_user_lenient, None)
 
-
     def test_no_users_row_created_for_anonymous(self, test_app, db_conn):
         test_app.dependency_overrides[get_optional_user_lenient] = lambda: None
         try:

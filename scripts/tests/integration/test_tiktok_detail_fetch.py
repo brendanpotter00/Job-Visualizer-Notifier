@@ -26,7 +26,6 @@ class TestStreamingPassThrough:
         cards = [sample_tiktok_job_data, dict(sample_tiktok_job_data, id="222")]
         assert [j async for j in scraper.scrape_job_details_streaming(cards)] == cards
 
-
     async def test_opens_no_page_and_takes_no_delay(self, scraper, sample_tiktok_job_data):
         _ = [j async for j in scraper.scrape_job_details_streaming([sample_tiktok_job_data])]
         scraper.context.new_page.assert_not_called()

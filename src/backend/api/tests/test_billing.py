@@ -548,7 +548,6 @@ class TestIsPro:
     def test_rule(self, overrides: dict[str, Any], expected: bool) -> None:
         assert entitlements.is_pro_row(_row(**overrides), now=NOW) is expected
 
-
     def test_grace_ends_three_days_after_past_due_since(self) -> None:
         row = _row(status="past_due", past_due_since=NOW)
         assert entitlements.grace_ends_at(row) == NOW + timedelta(days=3)

@@ -124,7 +124,6 @@ class TestDeduplicateJobs:
         out = amazon_scraper.deduplicate_jobs([sample_amazon_job_data, second, third])
         assert [j.id for j in out] == ["10496449", "222", "333"]
 
-
     def test_skips_falsy_ids(self, amazon_scraper, sample_amazon_job_data):
         out = amazon_scraper.deduplicate_jobs(
             [{"id": "", "title": "x"}, sample_amazon_job_data]

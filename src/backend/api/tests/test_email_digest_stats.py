@@ -274,7 +274,6 @@ class TestCounting:
         assert body["totals"]["uniqueClickers"] == 2
         assert body["totals"]["clicks"] == 4
 
-
     def test_rows_outside_the_window_are_left_out(self, client, db_conn):
         reader = _user(db_conn)
         old = _days_ago(40)
