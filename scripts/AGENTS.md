@@ -138,6 +138,8 @@ Cross-cutting business logic you otherwise have to reassemble from `shared/datab
 | **Closed** | `consecutive_misses >= MISSED_RUN_THRESHOLD` (2; 3 on an auto-released run) | `mark_jobs_closed` → `status='CLOSED'`, `closed_on = now` | untouched — misses stay frozen at the closing value |
 | **Reopened** | a CLOSED id reappears. It is not in `get_active_job_ids` (`status='OPEN'` only), so it lands in `new_ids` and goes through the **same** upsert a new job does — there is no separate reopen branch. | `_UPSERT_ON_CONFLICT` → `status='OPEN'`, `closed_on = NULL`, content columns refreshed | `_upsert_freshness` → `last_seen_at = now`, `consecutive_misses = 0` |
 
+**A Workday run that Cloudflare blocks partway fails, but still stores the pages it got.** The jobs on them count as seen (new, seen again or reopened). The other jobs do not count as missed.
+
 **`first_seen_at` is the effective posted date — not literally "when we first saw it".** It is seeded at INSERT from the board's own posting date when the board publishes a real one, and from first sight when it does not:
 
 ```

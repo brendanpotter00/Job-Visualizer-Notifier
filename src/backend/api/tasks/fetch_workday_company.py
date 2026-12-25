@@ -56,6 +56,15 @@ stale OPEN rows pile up while a board stays over the cap, and that rule would
 take them for a truncated read and block new jobs. Once a full read is possible
 again, the guard's auto-release and the normal miss count close the stale rows.
 
+Blocked reads
+-------------
+When Cloudflare refuses a page for good (``WorkdayBlockedError``), the run stores
+the jobs from the pages before it, then fails with that same error. It closes
+nothing, counts no misses, skips the guard and asks Workday for nothing more.
+Its ``scrape_runs`` row keeps ``jobs_seen=0`` and ``new_jobs=0``, because the
+guard's release count and the health watch know a failed fetch by that. The
+number stored is only in the log. ``scan_unnormalized`` tags the new jobs.
+
 Jobs in several places
 ----------------------
 The list says only ``"3 Locations"`` for these, so their places come from one
@@ -79,6 +88,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from collections.abc import Sequence
 from typing import Set
 
 import httpx
@@ -103,6 +113,7 @@ from scripts.shared.utils import get_iso_timestamp
 from ..config import settings
 from ..services.workday_client import (
     SOURCE_ID,
+    WorkdayBlockedError,
     WorkdayRateLimitedError,
     _validate_provider_config,
     fetch_jobs_with_meta,
@@ -211,6 +222,22 @@ async def _read_and_store_locations(
     ]
     await asyncio.to_thread(db.upsert_jobs_batch, conn, located)
     return len(located)
+
+
+def _store_blocked_read(
+    conn: psycopg2.extensions.connection,
+    company_id: str,
+    provider_config: dict,
+    postings: Sequence[dict],
+) -> int:
+    """Store what a blocked read got. Returns how many jobs.
+
+    The jobs ``_keep_stored_locations`` wants read are left for the next full
+    read: a blocked run must not ask Workday for more.
+    """
+    jobs = transform_to_job_listings(company_id, list(postings), provider_config)
+    _keep_stored_locations(conn, jobs)
+    return db.upsert_jobs_batch(conn, jobs)
 
 
 @procrastinate_app.task(
@@ -424,7 +451,29 @@ async def fetch_workday_company(
                     company_id, jobs_seen, new_jobs_count, closed_jobs_count,
                 )
 
-            await asyncio.wait_for(_work(), timeout=_TASK_TIMEOUT_S)
+            try:
+                await asyncio.wait_for(_work(), timeout=_TASK_TIMEOUT_S)
+            except WorkdayBlockedError as blocked:
+                # See "Blocked reads" in the module docstring.
+                if blocked.postings:
+                    try:
+                        stored = await asyncio.to_thread(
+                            _store_blocked_read,
+                            conn, company_id, provider_config, blocked.postings,
+                        )
+                        logger.info(
+                            "%s: read blocked; stored %d job(s) already read, "
+                            "closed none",
+                            company_id, stored,
+                        )
+                    except Exception:
+                        # Must not replace the block: the retry rule re-runs any
+                        # other error, and each re-run reads the whole board
+                        # again through the paid proxy.
+                        logger.exception(
+                            "%s: could not store a blocked read", company_id
+                        )
+                raise
 
             # After _work so slow reads can't cost the run its jobs, and before
             # the defer below so new jobs are tagged with their places.

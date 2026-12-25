@@ -1166,11 +1166,13 @@ PARTIAL_SKIP_LOOKBACK_ROWS = 50
 def _is_failed_fetch(row: dict) -> bool:
     """True for a run whose fetch failed before the safety guard could look.
 
-    Such a run saw nothing, wrote nothing and recorded an error, with no guard
-    reason and no skip. It says nothing about the board's size, so it neither
-    adds to a ``partial_scrape`` streak nor breaks one. Anything else stops the
-    count, including a legacy row whose ``skipped_update`` is NULL (``IS
-    False``, not falsy, on purpose): an unknown is never treated as a failure.
+    Such a run recorded no jobs seen and an error, with no guard reason and no
+    skip. A blocked Workday read is one too: it stores the pages it got, but
+    still records 0 jobs seen. It says nothing about the board's size, so it
+    neither adds to a ``partial_scrape`` streak nor breaks one. Anything else
+    stops the count, including a legacy row whose ``skipped_update`` is NULL
+    (``IS False``, not falsy, on purpose): an unknown is never treated as a
+    failure.
     """
     return (
         row["guard_reason"] is None

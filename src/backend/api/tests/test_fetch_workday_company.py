@@ -15,6 +15,7 @@ import os
 from typing import Any
 
 import httpx
+import psycopg2
 import pytest
 import pytest_asyncio
 from psycopg2 import sql
@@ -803,13 +804,18 @@ class _FakeBoard:
         self.texts = texts  # job id -> locationsText in the list
         self.pages = pages  # job id -> places on its page, or an error status
         self.pages_read: list[str] = []
+        self.blocked = False  # the list claims a second page, and it is refused
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
-            return httpx.Response(200, json=_make_workday_response([
+            if json.loads(request.content)["offset"] > 0:
+                return _cloudflare_challenge()
+            jobs = [
                 {**_make_raw_workday_posting(job_id), "locationsText": text}
                 for job_id, text in self.texts.items()
-            ]))
+            ]
+            total = len(jobs) + self.blocked
+            return httpx.Response(200, json=_make_workday_response(jobs, total))
         job_id = request.url.path.rsplit("_", 1)[-1]
         self.pages_read.append(job_id)
         places = self.pages[job_id]
@@ -837,7 +843,7 @@ class TestJobsInSeveralPlaces:
         await _drain()
         db_conn.rollback()
         run = _scrape_runs(db_conn, self.company)[0]
-        assert run["error_count"] == 0
+        assert run["error_count"] == int(board.blocked)
         return board.pages_read
 
     async def test_a_new_job_is_read_once_and_keeps_its_places(
@@ -974,6 +980,28 @@ class TestJobsInSeveralPlaces:
         assert await self._run(db_conn, monkeypatch, board) == ["JR-OLD"]
         assert _job_row(db_conn, "JR-OLD")["location"] == "Austin, TX; Boston, MA"
         assert await self._run(db_conn, monkeypatch, board) == []
+
+    async def test_a_blocked_run_keeps_stored_places_and_reads_no_job_page(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        _no_challenge_sleep(monkeypatch)
+        _seed_company(db_conn, self.company, self.company)
+        board = _FakeBoard(
+            {"JR-MANY": "2 Locations"},
+            {"JR-MANY": ["Austin, TX", "Boston, MA"], "JR-NEW": ["Reno, NV", "Rome"]},
+        )
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-MANY"]
+
+        board.texts["JR-NEW"] = "2 Locations"
+        board.blocked = True
+        assert await self._run(db_conn, monkeypatch, board) == []
+        assert _job_row(db_conn, "JR-MANY")["location"] == "Austin, TX; Boston, MA"
+        assert _job_row(db_conn, "JR-NEW")["location"] is None
+
+        # The next full read asks for the place the blocked one had to leave out.
+        board.blocked = False
+        assert await self._run(db_conn, monkeypatch, board) == ["JR-NEW"]
+        assert _job_row(db_conn, "JR-NEW")["location"] == "Reno, NV; Rome"
 
 
 @pytest.mark.asyncio
@@ -1129,6 +1157,12 @@ def _latest_job_status(db_conn) -> str:
     return row["status"]
 
 
+def _cloudflare_challenge() -> httpx.Response:
+    return httpx.Response(
+        429, headers={"cf-mitigated": "challenge"}, text="Just a moment...",
+    )
+
+
 def _no_challenge_sleep(monkeypatch) -> None:
     """The client sleeps 5-20s between challenge retries; not in tests."""
     from api.services import workday_client
@@ -1149,9 +1183,7 @@ async def test_persistent_cloudflare_challenge_fails_and_is_not_rerun(
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
-        return httpx.Response(
-            429, headers={"cf-mitigated": "challenge"}, text="Just a moment...",
-        )
+        return _cloudflare_challenge()
 
     _patch_httpx(monkeypatch, handler)
     company = "nvidia"
@@ -1168,30 +1200,34 @@ async def test_persistent_cloudflare_challenge_fails_and_is_not_rerun(
     runs = _scrape_runs(db_conn, company)
     assert len(runs) == 1
     assert runs[0]["error_count"] == 1
+    assert _stored_ids(db_conn) == set()
     assert _latest_job_status(db_conn) == "failed"
 
 
-async def test_challenge_on_a_later_page_raises_and_writes_nothing(
-    procrastinate_open, db_conn, monkeypatch
-):
-    """Page 3 of 5 challenged on every try: the whole fetch fails, so nothing
-    is upserted, no miss is counted, and nothing closes."""
+def _stored_ids(db_conn) -> set[str]:
+    cur = db_conn.cursor()
+    cur.execute("SELECT id FROM job_listings")
+    return {row["id"] for row in cur.fetchall()}
+
+
+async def _run_blocked_on_page_3(db_conn, monkeypatch, company: str) -> list[int]:
+    """One tick of a 5-page board whose page 3 is always refused.
+
+    Checks what every such run must leave behind, whatever it stored: one failed
+    run that saw 0 jobs, and no re-run. Returns the pages asked for, in order.
+    """
     _no_challenge_sleep(monkeypatch)
-    company = "nvidia"
-    _seed_company(db_conn, company, company)
-    _seed_job(db_conn, "JR-OLD", company, consecutive_misses=2)
+    asked: list[int] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         offset = json.loads(request.content)["offset"]
-        if offset == 40:  # page 3
-            return httpx.Response(
-                429, headers={"cf-mitigated": "challenge"}, text="Just a moment...",
-            )
+        asked.append(offset // 20 + 1)
+        if asked[-1] == 3:
+            return _cloudflare_challenge()
         jobs = [_make_raw_workday_posting(f"JR-{offset + i}") for i in range(20)]
         return httpx.Response(200, json=_make_workday_response(jobs, total=100))
 
     _patch_httpx(monkeypatch, handler)
-
     await fetch_workday_company.defer_async(
         company_id=company, board_token=company, provider_config=_PROVIDER_CONFIG,
     )
@@ -1200,15 +1236,72 @@ async def test_challenge_on_a_later_page_raises_and_writes_nothing(
 
     runs = _scrape_runs(db_conn, company)
     assert len(runs) == 1
-    assert runs[0]["error_count"] == 1
-    assert runs[0]["jobs_seen"] == 0
-    assert runs[0]["new_jobs"] == 0
-    assert runs[0]["closed_jobs"] == 0
-    assert _job_row(db_conn, "JR-0") is None, "page-1 jobs must not be upserted"
-    old = _job_row(db_conn, "JR-OLD")
-    assert old["status"] == "OPEN"
-    assert old["consecutive_misses"] == 2
+    expected = {
+        "error_count": 1, "jobs_seen": 0, "new_jobs": 0, "closed_jobs": 0,
+        "details_fetched": 0, "skipped_update": False, "guard_reason": None,
+    }
+    assert {key: runs[0][key] for key in expected} == expected
+    # "todo" here would mean Procrastinate is about to read the board again.
     assert _latest_job_status(db_conn) == "failed"
+    return asked
+
+
+async def test_challenge_on_a_later_page_stores_the_pages_before_it(
+    procrastinate_open, db_conn, monkeypatch
+):
+    """Adds and refreshes, never closes. A full read of 40 jobs against 62 open
+    ones would trip the partial_scrape guard, so this also shows it is skipped."""
+    company = "nvidia"
+    _seed_company(db_conn, company, company)
+    unread = {f"JR-OLD-{i}" for i in range(61)}
+    for job_id in unread:
+        _seed_job(db_conn, job_id, company, consecutive_misses=MISSED_RUN_THRESHOLD)
+    _seed_job(db_conn, "JR-1", company, consecutive_misses=1)
+    _seed_job(db_conn, "JR-2", company, status="CLOSED")
+
+    asked = await _run_blocked_on_page_3(db_conn, monkeypatch, company)
+
+    assert asked == [1, 2, 3, 3, 3], "nothing is asked for after the last refusal"
+    assert _stored_ids(db_conn) == unread | {f"JR-{i}" for i in range(40)}
+    for job_id in ("JR-0", "JR-1", "JR-2"):  # new, missed once, closed
+        row = _job_row(db_conn, job_id)
+        assert (row["status"], row["consecutive_misses"]) == ("OPEN", 0)
+    for job_id in unread:
+        row = _job_row(db_conn, job_id)
+        assert (row["status"], row["consecutive_misses"]) == (
+            "OPEN", MISSED_RUN_THRESHOLD,
+        )
+
+
+def _database_error(conn, jobs):
+    conn.cursor().execute("SELECT 1/0")  # leaves the transaction aborted
+
+
+def _lost_connection(conn, jobs):
+    conn.close()
+    raise psycopg2.OperationalError("server closed the connection unexpectedly")
+
+
+def _bug(conn, jobs):
+    raise TypeError("not a database error")
+
+
+@pytest.mark.parametrize("failure", [_database_error, _lost_connection, _bug])
+async def test_a_blocked_run_that_cannot_store_still_ends_as_blocked(
+    procrastinate_open, db_conn, monkeypatch, failure
+):
+    """Any other error would make Procrastinate read the whole board again, up
+    to five times, through a proxy that is paid by the byte."""
+    import api.tasks.fetch_workday_company as task_mod
+
+    company = "nvidia"
+    _seed_company(db_conn, company, company)
+    monkeypatch.setattr(task_mod.db, "upsert_jobs_batch", failure)
+
+    asked = await _run_blocked_on_page_3(db_conn, monkeypatch, company)
+
+    assert asked == [1, 2, 3, 3, 3], "the board is not asked again"
+    assert _stored_ids(db_conn) == set()
 
 
 async def test_challenge_that_clears_on_retry_completes_the_run(
@@ -1226,9 +1319,7 @@ async def test_challenge_that_clears_on_retry_completes_the_run(
         offset = json.loads(request.content)["offset"]
         if offset == 40 and not challenged["done"]:
             challenged["done"] = True
-            return httpx.Response(
-                429, headers={"cf-mitigated": "challenge"}, text="Just a moment...",
-            )
+            return _cloudflare_challenge()
         jobs = [_make_raw_workday_posting(f"JR-{offset + i}") for i in range(20)]
         return httpx.Response(200, json=_make_workday_response(jobs, total=100))
 
