@@ -190,6 +190,29 @@ suppressing "never ran yet" in A1 blinds nothing. A company younger than
 across 133 companies on 2026-07-25 and 2026-08-05. A 404-storm source writes ~6
 rows per tick, so A2's "last 3" can span minutes, not 90 — that is why A1 exists.)
 
+**A2 lists several companies on one ATS? Check for vendor maintenance first.**
+Workday takes whole pods (`wd1`, `wd5`) down for a few hours on most Saturdays. It
+ends on its own, loses nothing, and nobody here can act on it. The group is
+`vendor_maintenance:<ats>-<scope>` (§4.3) only if **all** of these hold. If any is
+unverified, it is DEGRADED as usual:
+
+1. Two or more companies share the ATS, and **none of them is in A1**.
+2. Their failed runs wrote nothing: `new_jobs = 0` and `closed_jobs = 0`.
+3. A live probe of one company **per pod** returns the vendor's maintenance page.
+   For Workday, fill the URL from the company's `provider_config`:
+
+   ```bash
+   curl -sS -o /dev/null -m 25 -w '%{http_code} %{redirect_url}\n' -X POST \
+     "<base_url>/wday/cxs/<tenant_slug>/<career_site_slug>/jobs" \
+     -H 'Content-Type: application/json' \
+     -d '{"appliedFacets":{},"limit":20,"offset":0,"searchText":""}'
+   ```
+
+   `303` to `community.workday.com/maintenance-page` is maintenance. Do not follow
+   the redirect: that page answers 403 to scripts, which looks like a different
+   failure. `200` means the pod is up, so the fault is ours. `404` means the board
+   moved (§6).
+
 **Check A3 — latched guard** (a company whose recent runs ALL got guard-skipped —
 it runs, returns a non-zero count, and writes **nothing** to `job_listings`).
 This is the check that was missing on 2026-08-28: the Apple scraper collapsed to
@@ -483,8 +506,8 @@ Severity — highest wins, and it decides the alert cadence (§4):
    items, not live outages, so nagging adds nothing: keys `notfound:<company>`,
    `board_move:<company>` (moved, but no repoint PR is possible),
    `script_error:<company>` (a `script` scraper erroring every run),
-   `upstream_down:<ats>-<cause>` and `vendor_maintenance:<ats>-<scope>` (a
-   vendor-side outage hitting many tenants of one ATS), `close_volume_high:global`,
+   `upstream_down:<ats>-<cause>` (a vendor-side outage hitting many tenants of
+   one ATS), `close_volume_high:global`,
    `drill:<scenario>`. Suppress the text if the same key was texted within 72h
    (with the 10 min slack in the state rules); still record the finding in the
    heartbeat line.
@@ -493,6 +516,12 @@ Severity — highest wins, and it decides the alert cadence (§4):
      dark-tenant count, re-counted live this run (never copied from the key's
      note): `Workday 429 day 10: 7 tenants dark, 6412 OPEN rows frozen`. Store
      `first_seen` on the key when it is first recorded so the day count survives.
+   - **`vendor_maintenance:<ats>-<scope>` is never texted** (rules in §2, Check
+     A2). The window comes back weekly, so a 72h cooldown has always run out by the
+     next one. Record it in the heartbeat only:
+     `suppressed=vendor_maintenance:workday-wd1+wd5(11)`. This cannot hide a real
+     outage: past `STALE_AFTER_HOURS` the companies enter A1, the rule stops
+     applying, and they text as DEGRADED.
    - **`board_empty:<company>` is change-driven, not on the 72h timer.** Text it
      on first detection and store `frozen_rows` (and `last_texted`) on the key.
      On later runs, re-text only if the frozen-row count differs from the stored
@@ -596,20 +625,11 @@ Skip this phase entirely if no company reached `found`/`unsupported`/`gone`.
    `{{DOWN_REVISION}}` (the current head) and later verify single-head with:
 
    ```bash
-   python3 - <<'EOF'
-   import re, pathlib
-   revs, downs = {}, set()
-   for p in pathlib.Path('src/backend/alembic/versions').glob('*.py'):
-       t = p.read_text()
-       m = re.search(r"^revision(?::\s*\w+)?\s*=\s*['\"]([0-9a-f]+)['\"]", t, re.M)
-       d = re.search(r"^down_revision(?::[^=]*)?\s*=\s*['\"]([0-9a-f]+)['\"]", t, re.M)
-       if m: revs[m.group(1)] = p.name
-       if d: downs.add(d.group(1))
-   heads = [r for r in revs if r not in downs]
-   print('HEADS:', [(h, revs[h]) for h in heads])
-   raise SystemExit(0 if len(heads) == 1 else 1)
-   EOF
+   python3 .claude/skills/add-company/scripts/current_head.py
    ```
+
+   It prints the head, and exits 1 if there is not exactly one. Run the worktree's
+   own copy: it reads the migrations next to it.
 
    Expected rowcounts for the stale-row close-out come from live SQL (read-only):
    `SELECT count(*) FROM job_listings WHERE company = '<id>' AND source_id = '<old_ats>_api' AND status = 'OPEN'`.
@@ -621,8 +641,20 @@ Skip this phase entirely if no company reached `found`/`unsupported`/`gone`.
    company's `createBackendScraperCompany(...)` entry into its new ATS section
    with the new `sourceAts` and board URL (`https://jobs.ashbyhq.com/<token>`
    form for Ashby). The `id` and `COMPANY_IDS` enum member never change (PK +
-   logo key). For soft-disables, remove the entry + enum member (unity3d
-   precedent, see commit `0a6ddf9`).
+   logo key).
+
+   **For soft-disables**, remove the company from every list that names it (#435 is
+   the precedent). #416 failed CI because it missed two of them:
+   - `src/frontend/src/config/companies.ts`: the entry and its `COMPANY_IDS` member
+   - `src/frontend/src/features/jobs/demoJobs.ts`
+   - `src/frontend/src/pages/LandingPage/content.ts`
+   - `src/backend/api/data/`: `company_categories.json`, `company_profiles.json`
+     and `email_logo_icons.json`
+   - `src/frontend/public/logos/{icons,wordmarks,lockups}/<id>.png`
+   - `src/backend/seed/companies_seed.sql`: keep the line, set `enabled` to `false`
+
+   Then read through `git grep -n -w '<id>' -- ':!src/backend/alembic/versions'`.
+   Only comments, test fixtures, eval data and that seed line should be left.
 4. **Checks (all inside the worktree):**
    - `npm ci --no-audit --no-fund` then `npm run type-check` (if `npm ci` fails,
      note "type-check not run: <reason>" in the PR body — degraded PR beats no PR)
