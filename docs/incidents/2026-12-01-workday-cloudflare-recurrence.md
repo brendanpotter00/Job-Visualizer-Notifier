@@ -105,3 +105,9 @@ removed during the outage (`closed_on` = recovery time). That is real, not a bug
   our cap of 2,000 (`WORKDAY_MAX_PAGES` x 20), so ~80 jobs are never seen. Whether
   any of its daily closures are false is unverified. (NVIDIA is not over the cap:
   with its configured facets the board reports 878.)
+- **12-25: a blocked run now keeps the pages it got.** This replaces "no partial
+  upserts" and "a failed run writes nothing" above. The jobs from the pages before
+  the refused one are stored. The rest is unchanged: the run still fails with
+  `WorkdayBlockedError`, is not re-run, closes nothing, counts no misses and records
+  `jobs_seen = 0`. From 12-18 to 12-24, 477 of the 3,387 runs on the 11 proxied
+  boards were blocked after at least one good page, and about 12,400 pages were lost.
