@@ -54,8 +54,19 @@ from .services.posthog_client import init_posthog, shutdown_posthog
 # so anything older than 35 min indicates the connector / scheduler is dead.
 # The 35 = 30 (worst-case */30 fan-out tick) + 5 (slack) framing covers the
 # fallback case where the heartbeat is also stuck. Consulted by Railway's
-# healthcheckPath at deploy cutover only (see railway.toml).
+# healthcheckPath, at deploy cutover and every 30 s after it (see railway.toml).
 _WORKER_FRESHNESS_SECONDS = 35 * 60
+
+# The newest event by primary key. NOT `MAX(at)`: `at` has no index, so that
+# read the whole table (~1 GB) on every 30 s probe and kept it in Postgres's
+# memory, which Railway bills. `scheduled` rows are left out because their `at`
+# is when a retry is DUE, often in the future, which would hide a dead worker.
+# Each one is written next to a `deferred` / `deferred_for_retry` row, so the
+# backward scan stops within a row or two.
+_LATEST_EVENT_SQL = (
+    "SELECT at AS latest FROM procrastinate_events "
+    "WHERE type IS DISTINCT FROM 'scheduled' ORDER BY id DESC LIMIT 1"
+)
 
 # Heartbeat freshness threshold. The heartbeat task fires every 5 min;
 # 10 min covers a single missed tick plus slack. The heartbeat's *write*
@@ -688,7 +699,8 @@ def health_worker(
     """Procrastinate worker liveness probe.
 
     Returns 503 when ANY stream is stale:
-      - the most recent `procrastinate_events` row is older than
+      - the most recent `procrastinate_events` row (`scheduled` ones aside,
+        see `_LATEST_EVENT_SQL`) is older than
         _WORKER_FRESHNESS_SECONDS (35 min — one */30 cron tick + slack), OR
       - the most recent `worker_heartbeats` row is older than
         _HEARTBEAT_FRESHNESS_SECONDS (10 min — one */5 cron tick + slack), OR
@@ -702,9 +714,11 @@ def health_worker(
 
     The streams are checked independently so a sick connector that
     breaks event-writes but leaves the periodic scheduler alive still
-    surfaces a freshness signal. This is Railway's healthcheckPath, which
-    gates deploy cutover only (see railway.toml); runtime liveness is
-    owned by services/db_watchdog.py.
+    surfaces a freshness signal. This is Railway's healthcheckPath: it gates
+    deploy cutover, and Railway then keeps calling it every 30 s and restarts
+    a replica that repeatedly fails (see railway.toml). So every query here
+    must stay cheap. services/db_watchdog.py and services/worker_watchdog.py
+    cover the same failures from inside the process.
 
     Uses the FastAPI sync pool (NOT Procrastinate's async connector) so a
     sick Procrastinate connector doesn't mask a sick worker.
@@ -715,11 +729,11 @@ def health_worker(
       failure; surfacing 503 lets Railway restart the container.
     - During the brief startup window before `init_pool` runs, `get_db`
       raises RuntimeError → FastAPI returns 500. Railway's
-      `healthcheckTimeout` (5min) absorbs this until lifespan completes.
+      `healthcheckTimeout` (10 min) absorbs this until lifespan completes.
     """
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT MAX(at) AS latest FROM procrastinate_events")
+            cur.execute(_LATEST_EVENT_SQL)
             events_row = cur.fetchone()
             cur.execute("SELECT MAX(at) AS latest FROM worker_heartbeats")
             heartbeat_row = cur.fetchone()

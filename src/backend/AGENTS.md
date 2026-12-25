@@ -473,7 +473,7 @@ a copy.
 
 **Health:**
 - `GET /health` - Health check (returns "OK" 200, or "UNAVAILABLE" 503 if pool is down)
-- `GET /health/worker` - Procrastinate worker liveness probe; checks `procrastinate_events` freshness, combined `worker_heartbeats` freshness, **and each lane's own heartbeat freshness** (`lanes` + `stale_lanes` in the payload name which worker is dead); returns 200 OK or 503; used as Railway's `healthcheckPath`
+- `GET /health/worker` - Procrastinate worker liveness probe; checks `procrastinate_events` freshness (newest row by id, `scheduled` rows left out), combined `worker_heartbeats` freshness, **and each lane's own heartbeat freshness** (`lanes` + `stale_lanes` in the payload name which worker is dead); returns 200 OK or 503; used as Railway's `healthcheckPath` and called every 30 s, so keep its queries off full-table scans
 
 ## Key Files
 
@@ -611,14 +611,13 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   3. **Auto-scraper loop** (`services/auto_scraper.py`) — asyncio task that periodically spawns subprocesses for the script-ats scrapers (Google, Apple, Microsoft, Amazon, TikTok).
 - **Scraper subprocess**: Runs `scripts/run_scraper.py` via `asyncio.create_subprocess_exec`
 - **Job lifecycle (first seen → missed → closed → reopened)**: every leaf task (`tasks/job_board.py` and `tasks/fetch_*_company.py`) writes through `scripts/shared/database.py`, so the lifecycle rules are shared with the script scrapers and documented once in **`scripts/AGENTS.md` § Job Lifecycle**. Read it before assuming anything about `first_seen_at`, `closed_on` or `consecutive_misses` — in particular, `first_seen_at` is stamped once at INSERT and is **never** updated when a closed job reopens, which is what makes it a safe keyset sort key (`api/pagination.py`). **What it now holds is the effective posted date, not "when we first saw it"** — seeded at INSERT from the board's own posting date when the board publishes a real one, from first sight otherwise; `created_at` is the true insert time and `posted_on` the raw board value. A board that publishes a bucket (`"Posted 30+ Days Ago"`) has published no date, and we never synthesise one.
-- **Two liveness watchdogs, partitioning the failure space** (both daemon threads that `os._exit` so Railway `ON_FAILURE` restarts the container; `/health/worker` is Railway's `healthcheckPath` but gates deploy cutover only and never restarts a live container):
+- **Two liveness watchdogs, partitioning the failure space** (both daemon threads that `os._exit` so Railway `ON_FAILURE` restarts the container; `/health/worker` is Railway's `healthcheckPath`: it gates deploy cutover, and since 2026-12-17 Railway also calls it every 30 s and restarts a replica that repeatedly fails, see `railway.toml`):
   - **DB watchdog** (`services/db_watchdog.py`, exit 70): probes the DB on fresh connections with hard wall-clock deadlines; exits after ~5-6 sustained minutes of **DB unreachability** (see the 2026-08-10 incident doc).
   - **Worker watchdog** (`services/worker_watchdog.py`, exit 75): reads `MAX(worker_heartbeats.at)` and exits when the worker heartbeat is stale past ~15 min **while the DB is reachable** — i.e. the executor is **wedged** but the DB is fine (the 2026-08-29 incident: `run_worker_async` hung mid-drain after a transient DB blip and never returned; nothing restarted it for 61h). Keys on `worker_heartbeats`, NOT `procrastinate_events`, because the periodic deferrer keeps writing events even with a dead executor. An unreachable DB is inconclusive here and left to the DB watchdog. Tunable via `WORKER_WATCHDOG_*` env vars; disabled under pytest by a conftest fixture.
     ⚠️ **It reads `MAX(at)` across ALL lanes, so it restarts on BOTH lanes dying, not one.**
     A single dead lane keeps `MAX(at)` fresh from its survivor and this watchdog stays
-    quiet — `/health/worker` still 503s on it (that probe is per-lane), but nothing
-    auto-restarts. Making the restart per-lane means grouping by `lane`, which is a
-    deliberate follow-up rather than part of the lane split.
+    quiet. `/health/worker` still 503s on it (that probe is per-lane), so the restart
+    for one dead lane comes from Railway's continuous healthcheck, not from here.
 
 ### Workday egress
 
