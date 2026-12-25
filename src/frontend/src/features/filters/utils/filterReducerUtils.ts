@@ -132,39 +132,6 @@ function appendWithinTagBudget(currentTags: SearchTag[], newTags: SearchTag[]): 
 }
 
 /**
- * Toggle software-only filter by adding/removing all software engineering tags
- */
-export function toggleSoftwareOnlyInFilters(filters: FiltersWithSoftwareOnly): void {
-  const seTagTexts = getSoftwareEngineeringTagTexts();
-  const currentTags = filters.searchTags || [];
-
-  // Check if all SE tags are present
-  const allPresent = seTagTexts.every((text) =>
-    currentTags.some((tag) => tag.text === text && tag.mode === 'include')
-  );
-
-  if (allPresent) {
-    // Remove all SE tags (smart removal - preserves non-SE tags)
-    filters.searchTags = currentTags.filter((tag) => !seTagTexts.includes(tag.text));
-    if (filters.searchTags.length === 0) {
-      filters.searchTags = undefined;
-    }
-  } else {
-    // Add all SE tags
-    const tagsToAdd = [...SOFTWARE_ENGINEERING_TAGS];
-    const existingTexts = new Set(currentTags.map((tag) => tag.text));
-
-    // Only add tags that don't already exist
-    const newTags = tagsToAdd.filter((tag) => !existingTexts.has(tag.text));
-
-    filters.searchTags = appendWithinTagBudget(currentTags, newTags);
-  }
-
-  // Keep softwareOnly in sync for backwards compatibility
-  filters.softwareOnly = !allPresent;
-}
-
-/**
  * Set software-only filter by adding/removing all software engineering tags
  */
 export function setSoftwareOnlyInFilters(filters: FiltersWithSoftwareOnly, enabled: boolean): void {

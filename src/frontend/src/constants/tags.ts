@@ -94,33 +94,8 @@ export const SOFTWARE_ENGINEERING_TAGS: readonly SearchTag[] = [
 ] as const;
 
 /**
- * Helper to check if a search tag is one of the predefined software engineering tags
- */
-export function isSoftwareEngineeringTag(tag: SearchTag): boolean {
-  return SOFTWARE_ENGINEERING_TAGS.some(
-    (seTag) => seTag.text === tag.text && seTag.mode === tag.mode
-  );
-}
-
-/**
  * Helper to get just the text values of software engineering tags
  */
 export function getSoftwareEngineeringTagTexts(): string[] {
   return SOFTWARE_ENGINEERING_TAGS.map((tag) => tag.text);
-}
-
-/**
- * Check if software-only mode is enabled
- * (all software engineering tags are present with 'include' mode)
- */
-export function isSoftwareOnlyEnabled(searchTags: SearchTag[] | undefined): boolean {
-  if (!searchTags || searchTags.length === 0) {
-    return false;
-  }
-
-  const seTagTexts = getSoftwareEngineeringTagTexts();
-
-  return seTagTexts.every((text) =>
-    searchTags.some((tag) => tag.text === text && tag.mode === 'include')
-  );
 }

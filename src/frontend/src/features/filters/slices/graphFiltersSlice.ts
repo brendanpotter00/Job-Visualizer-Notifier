@@ -64,7 +64,6 @@ export const {
   setGraphCategory,
   setGraphLevel,
   setGraphSubcategory,
-  toggleGraphSoftwareOnly,
   setGraphSoftwareOnly,
   hydrateGraphFilters,
   setGraphHydrated,

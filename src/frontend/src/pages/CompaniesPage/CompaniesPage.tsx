@@ -1,18 +1,15 @@
 import { Box, Button, Container, Paper, Typography } from '@mui/material';
 import { RESPONSIVE } from '../../config/responsive';
 import { ErrorState } from '../../components/shared/ErrorDisplay';
-import { useAppSelector, useCompanyLoader } from '../../app/hooks';
+import { useCompanyLoader } from '../../app/hooks';
 import { useAuth } from '../../features/auth/useAuth';
 import { CompaniesPageHeader } from './CompaniesPageHeader';
 import { CompaniesPageContent } from './CompaniesPageContent';
 import { BucketJobsModal } from '../../components/modals/BucketJobsModal/BucketJobsModal';
 
 export function CompaniesPage() {
-  const globalLoading = useAppSelector((state) => state.ui.globalLoading);
   const { isLoading, error, errorStatus, handleRetry } = useCompanyLoader();
   const { login } = useAuth();
-
-  const showLoading = globalLoading || isLoading;
 
   // Only a user-added board can answer either of these, and both mean something
   // specific enough that the generic "Failed to load job data" banner would be
@@ -56,7 +53,7 @@ export function CompaniesPage() {
                 </Box>
               )}
 
-              <CompaniesPageContent isLoading={showLoading} />
+              <CompaniesPageContent isLoading={isLoading} />
             </>
           )}
 

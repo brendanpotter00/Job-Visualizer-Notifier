@@ -2,21 +2,12 @@ import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '../../../app/store.ts';
 import { selectCurrentCompanyJobsRtk } from '../../jobs/jobsSelectors.ts';
 import { bucketJobsByTime } from '../../../lib/timeBucketing.ts';
-import { isSoftwareOnlyEnabled } from '../../../constants/tags.ts';
 import { filterJobsByFilters, matchesCategory, matchesLevel } from '../utils/jobFilteringUtils';
 import { selectLocationCatalog } from '../../locations/locationCatalogSlice.ts';
 import { CUSTOM_COMPANIES_CONFIG } from '../../../config/customCompanies.ts';
 import { isCustomCompanyId } from '../../userCompanies/customJobsClient.ts';
 
 export const selectGraphFilters = (state: RootState) => state.graphFilters.filters;
-
-/**
- * Select whether the software-only toggle is currently ON
- * (checks if all software engineering tags are present)
- */
-export const selectGraphSoftwareOnlyState = createSelector([selectGraphFilters], (filters) => {
-  return isSoftwareOnlyEnabled(filters.searchTags);
-});
 
 export const selectGraphFilteredJobs = createSelector(
   [selectCurrentCompanyJobsRtk, selectGraphFilters, selectLocationCatalog],

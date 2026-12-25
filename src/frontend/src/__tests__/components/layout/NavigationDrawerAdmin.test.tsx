@@ -104,8 +104,6 @@ describe('NavigationDrawer admin section', () => {
       {
         ui: {
           graphModal: { open: false },
-          globalLoading: false,
-          notifications: [],
           hideAdminFeatures: true,
           demoModeEnabled: false,
         },

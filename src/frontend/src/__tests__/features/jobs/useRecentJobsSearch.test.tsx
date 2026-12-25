@@ -159,8 +159,6 @@ function makeStore({
     },
     ui: {
       graphModal: { open: false },
-      globalLoading: false,
-      notifications: [],
       hideAdminFeatures: false,
       demoModeEnabled,
     },
@@ -615,8 +613,6 @@ describe('useRecentJobsSearch — when a prerequisite fails', () => {
       },
       ui: {
         graphModal: { open: false },
-        globalLoading: false,
-        notifications: [],
         hideAdminFeatures: false,
         demoModeEnabled: false,
       },

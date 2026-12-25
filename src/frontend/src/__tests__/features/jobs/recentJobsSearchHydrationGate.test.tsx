@@ -147,8 +147,6 @@ function makeStore() {
     },
     ui: {
       graphModal: { open: false },
-      globalLoading: false,
-      notifications: [],
       hideAdminFeatures: false,
       demoModeEnabled: false,
     },

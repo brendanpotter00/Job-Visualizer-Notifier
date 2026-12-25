@@ -1,27 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import graphFiltersReducer, {
-  toggleGraphSoftwareOnly,
   setGraphSoftwareOnly,
   type GraphFiltersState,
 } from '../../../features/filters/slices/graphFiltersSlice';
-import { selectGraphSoftwareOnlyState } from '../../../features/filters/selectors/graphFiltersSelectors';
-import type { RootState } from '../../../app/store';
 import { SOFTWARE_ENGINEERING_TAGS } from '../../../constants/tags';
-import type { SearchTag } from '../../../types';
-
-// Helper to create a minimal RootState for selector testing
-function createMockState(searchTags?: SearchTag[]): RootState {
-  return {
-    graphFilters: {
-      filters: {
-        timeWindow: '7d',
-        searchTags,
-        softwareOnly: false,
-      },
-      hydrated: false,
-    },
-  } as RootState;
-}
 
 describe('Software Engineering Toggle - Graph Filters', () => {
   const initialState: GraphFiltersState = {
@@ -33,73 +15,6 @@ describe('Software Engineering Toggle - Graph Filters', () => {
     hydrated: false,
     userModified: false,
   };
-
-  describe('toggleGraphSoftwareOnly', () => {
-    it('should add all 6 software engineering tags when toggled ON', () => {
-      const newState = graphFiltersReducer(initialState, toggleGraphSoftwareOnly());
-
-      expect(newState.filters.searchTags).toHaveLength(6);
-      expect(newState.filters.searchTags).toEqual([...SOFTWARE_ENGINEERING_TAGS]);
-      expect(newState.filters.softwareOnly).toBe(true);
-    });
-
-    it('should remove all 6 software engineering tags when toggled OFF', () => {
-      const stateWithTags: GraphFiltersState = {
-        filters: {
-          timeWindow: '30d',
-          searchTags: [...SOFTWARE_ENGINEERING_TAGS],
-          softwareOnly: true,
-        },
-        hydrated: false,
-        userModified: false,
-      };
-
-      const newState = graphFiltersReducer(stateWithTags, toggleGraphSoftwareOnly());
-
-      expect(newState.filters.searchTags).toBeUndefined();
-      expect(newState.filters.softwareOnly).toBe(false);
-    });
-
-    it('should preserve non-SE tags when toggling OFF (smart removal)', () => {
-      const customTag: SearchTag = { text: 'python', mode: 'include' };
-      const stateWithMixedTags: GraphFiltersState = {
-        filters: {
-          timeWindow: '30d',
-          searchTags: [...SOFTWARE_ENGINEERING_TAGS, customTag],
-          softwareOnly: true,
-        },
-        hydrated: false,
-        userModified: false,
-      };
-
-      const newState = graphFiltersReducer(stateWithMixedTags, toggleGraphSoftwareOnly());
-
-      expect(newState.filters.searchTags).toEqual([customTag]);
-      expect(newState.filters.softwareOnly).toBe(false);
-    });
-
-    it('should not add duplicate tags if some SE tags already exist', () => {
-      const stateWithSomeTags: GraphFiltersState = {
-        filters: {
-          timeWindow: '30d',
-          searchTags: [
-            { text: 'developer', mode: 'include' },
-            { text: 'python', mode: 'include' },
-          ],
-          softwareOnly: false,
-        },
-        hydrated: false,
-        userModified: false,
-      };
-
-      const newState = graphFiltersReducer(stateWithSomeTags, toggleGraphSoftwareOnly());
-
-      // Should add the 5 missing SE tags, not duplicate 'developer'
-      expect(newState.filters.searchTags).toHaveLength(7); // 2 original + 5 new SE tags
-      expect(newState.filters.searchTags?.filter((t) => t.text === 'developer')).toHaveLength(1);
-      expect(newState.filters.softwareOnly).toBe(true);
-    });
-  });
 
   describe('setGraphSoftwareOnly', () => {
     it('should add all SE tags when set to true', () => {
@@ -125,71 +40,5 @@ describe('Software Engineering Toggle - Graph Filters', () => {
       expect(newState.filters.searchTags).toBeUndefined();
       expect(newState.filters.softwareOnly).toBe(false);
     });
-  });
-
-  describe('selectGraphSoftwareOnlyState', () => {
-    it('should return true when all 6 SE tags are present', () => {
-      const state = createMockState([...SOFTWARE_ENGINEERING_TAGS]);
-      const isOn = selectGraphSoftwareOnlyState(state);
-
-      expect(isOn).toBe(true);
-    });
-
-    it('should return false when no tags are present', () => {
-      const state = createMockState(undefined);
-      const isOn = selectGraphSoftwareOnlyState(state);
-
-      expect(isOn).toBe(false);
-    });
-
-    it('should return false when only some SE tags are present', () => {
-      const state = createMockState([
-        { text: 'developer', mode: 'include' },
-        { text: 'engineer', mode: 'include' },
-      ]);
-      const isOn = selectGraphSoftwareOnlyState(state);
-
-      expect(isOn).toBe(false);
-    });
-
-    it('should return false when SE tag has wrong mode (exclude instead of include)', () => {
-      const tagsWithWrongMode = SOFTWARE_ENGINEERING_TAGS.map((tag, idx) =>
-        idx === 0 ? { ...tag, mode: 'exclude' as const } : tag
-      );
-      const state = createMockState([...tagsWithWrongMode]);
-      const isOn = selectGraphSoftwareOnlyState(state);
-
-      expect(isOn).toBe(false);
-    });
-
-    it('should return true even when non-SE tags are also present', () => {
-      const state = createMockState([
-        ...SOFTWARE_ENGINEERING_TAGS,
-        { text: 'python', mode: 'include' },
-        { text: 'remote', mode: 'include' },
-      ]);
-      const isOn = selectGraphSoftwareOnlyState(state);
-
-      expect(isOn).toBe(true);
-    });
-  });
-});
-
-describe('Edge cases', () => {
-  it('should handle toggle when tags array is undefined', () => {
-    const initialState: GraphFiltersState = {
-      filters: {
-        timeWindow: '30d',
-        searchTags: undefined,
-        softwareOnly: false,
-      },
-      hydrated: false,
-      userModified: false,
-    };
-
-    const newState = graphFiltersReducer(initialState, toggleGraphSoftwareOnly());
-
-    expect(newState.filters.searchTags).toBeDefined();
-    expect(newState.filters.searchTags).toHaveLength(6);
   });
 });

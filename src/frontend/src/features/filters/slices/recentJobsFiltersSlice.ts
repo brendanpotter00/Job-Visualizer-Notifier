@@ -39,7 +39,7 @@ export const recentJobsInitialFilters: RecentJobsFilters = {
 
 /**
  * Recent Jobs filter slice created via factory pattern.
- * Generates 19 action creators automatically, plus the Recent-only
+ * Generates 18 action creators automatically, plus the Recent-only
  * `setRecentJobsCompanyCategory` (the trend page is one company, so the graph
  * slice has no company type).
  */
@@ -70,7 +70,6 @@ export const {
   setRecentJobsLevel,
   setRecentJobsSubcategory,
   setRecentJobsCompanyCategory,
-  toggleRecentJobsSoftwareOnly,
   setRecentJobsSoftwareOnly,
   hydrateRecentJobsFilters,
   setRecentJobsHydrated,

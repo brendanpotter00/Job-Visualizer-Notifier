@@ -2,7 +2,7 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../app/store';
 
 /**
- * UI state (modals, notifications, etc.)
+ * UI state (the graph modal and the admin demo switches)
  */
 export interface UIState {
   /** Graph bucket detail modal */
@@ -12,16 +12,6 @@ export interface UIState {
     bucketEnd?: string;
     filteredJobIds?: string[];
   };
-
-  /** Global loading overlay */
-  globalLoading: boolean;
-
-  /** Toast notifications */
-  notifications: Array<{
-    id: string;
-    type: 'success' | 'error' | 'info' | 'warning';
-    message: string;
-  }>;
 
   /**
    * Demo-only: when true, hide admin-only UI affordances (the Admin section
@@ -41,8 +31,6 @@ const initialState: UIState = {
   graphModal: {
     open: false,
   },
-  globalLoading: false,
-  notifications: [],
   hideAdminFeatures: false,
   demoModeEnabled: false,
 };
@@ -68,16 +56,6 @@ const uiSlice = createSlice({
         open: false,
       };
     },
-    setGlobalLoading(state, action: PayloadAction<boolean>) {
-      state.globalLoading = action.payload;
-    },
-    addNotification(state, action: PayloadAction<Omit<UIState['notifications'][0], 'id'>>) {
-      const id = Date.now().toString();
-      state.notifications.push({ id, ...action.payload });
-    },
-    removeNotification(state, action: PayloadAction<string>) {
-      state.notifications = state.notifications.filter((n) => n.id !== action.payload);
-    },
     setHideAdminFeatures(state, action: PayloadAction<boolean>) {
       state.hideAdminFeatures = action.payload;
     },
@@ -87,15 +65,8 @@ const uiSlice = createSlice({
   },
 });
 
-export const {
-  openGraphModal,
-  closeGraphModal,
-  setGlobalLoading,
-  addNotification,
-  removeNotification,
-  setHideAdminFeatures,
-  setDemoModeEnabled,
-} = uiSlice.actions;
+export const { openGraphModal, closeGraphModal, setHideAdminFeatures, setDemoModeEnabled } =
+  uiSlice.actions;
 
 /**
  * Admin-only "Demo mode" flag. When true, the Recent Job Postings page swaps its

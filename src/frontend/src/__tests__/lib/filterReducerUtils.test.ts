@@ -10,7 +10,6 @@ import {
   addLocationToFilters,
   removeLocationFromFilters,
   clearLocations,
-  toggleSoftwareOnlyInFilters,
   setSoftwareOnlyInFilters,
 } from '../../features/filters/utils/filterReducerUtils';
 
@@ -272,74 +271,6 @@ describe('filterReducerUtils - Locations', () => {
 });
 
 describe('filterReducerUtils - Software Only', () => {
-  describe('toggleSoftwareOnlyInFilters', () => {
-    it('should add all SE tags when none are present', () => {
-      const filters = { searchTags: undefined, softwareOnly: false };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      expect(filters.searchTags).toHaveLength(6);
-      expect(filters.softwareOnly).toBe(true);
-      expect(filters.searchTags).toContainEqual({ text: 'software engineer', mode: 'include' });
-      expect(filters.searchTags).toContainEqual({ text: 'developer', mode: 'include' });
-      expect(filters.searchTags).toContainEqual({ text: 'engineer', mode: 'include' });
-      expect(filters.searchTags).toContainEqual({ text: 'data engineer', mode: 'include' });
-      expect(filters.searchTags).toContainEqual({ text: 'backend', mode: 'include' });
-      expect(filters.searchTags).toContainEqual({ text: 'frontend', mode: 'include' });
-    });
-
-    it('should remove all SE tags when all are present', () => {
-      const filters = {
-        searchTags: [
-          { text: 'software engineer', mode: 'include' as const },
-          { text: 'developer', mode: 'include' as const },
-          { text: 'engineer', mode: 'include' as const },
-          { text: 'data engineer', mode: 'include' as const },
-          { text: 'backend', mode: 'include' as const },
-          { text: 'frontend', mode: 'include' as const },
-        ],
-        softwareOnly: true,
-      };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      expect(filters.searchTags).toBeUndefined();
-      expect(filters.softwareOnly).toBe(false);
-    });
-
-    it('should preserve non-SE tags when removing SE tags', () => {
-      const filters = {
-        searchTags: [
-          { text: 'software engineer', mode: 'include' as const },
-          { text: 'developer', mode: 'include' as const },
-          { text: 'engineer', mode: 'include' as const },
-          { text: 'data engineer', mode: 'include' as const },
-          { text: 'backend', mode: 'include' as const },
-          { text: 'frontend', mode: 'include' as const },
-          { text: 'custom tag', mode: 'include' as const },
-        ],
-        softwareOnly: true,
-      };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      expect(filters.searchTags).toEqual([{ text: 'custom tag', mode: 'include' }]);
-      expect(filters.softwareOnly).toBe(false);
-    });
-
-    it('should add all SE tags when some are present', () => {
-      const filters = {
-        searchTags: [{ text: 'software engineer', mode: 'include' as const }],
-        softwareOnly: false,
-      };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      expect(filters.searchTags).toHaveLength(6);
-      expect(filters.softwareOnly).toBe(true);
-    });
-  });
-
   describe('setSoftwareOnlyInFilters', () => {
     it('should remove all SE tags when set to false', () => {
       const filters = {
@@ -388,10 +319,10 @@ describe('filterReducerUtils - Software Only', () => {
     });
   });
 
-  describe('the keyword budget applies to the bulk helpers too', () => {
-    // Both helpers append up to six tags in ONE action, so the per-add guard in
+  describe('the keyword budget applies to the bulk helper too', () => {
+    // `setSoftwareOnlyInFilters` appends up to six tags in ONE action, so the per-add guard in
     // `addSearchTagToFilters` never sees them. Twenty existing chips plus this
-    // toggle is twenty-six keywords, which is a hard 400 on every subsequent
+    // set is twenty-six keywords, which is a hard 400 on every subsequent
     // Recent Jobs request — and the page's only affordance is a Retry that
     // reissues the rejected request.
     const nearlyFull = () =>
@@ -399,14 +330,6 @@ describe('filterReducerUtils - Software Only', () => {
         text: `tag-${n}`,
         mode: 'include' as const,
       }));
-
-    it('toggleSoftwareOnlyInFilters stops at the cap instead of overflowing it', () => {
-      const filters = { searchTags: nearlyFull(), softwareOnly: false };
-
-      toggleSoftwareOnlyInFilters(filters);
-
-      expect(filters.searchTags).toHaveLength(MAX_SEARCH_TAGS);
-    });
 
     it('setSoftwareOnlyInFilters stops at the cap instead of overflowing it', () => {
       const filters = { searchTags: nearlyFull(), softwareOnly: false };
