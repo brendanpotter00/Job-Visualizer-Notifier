@@ -36,7 +36,7 @@ from api.services.enrichment_monitor import record_tick
 from api.services.enrichment_writer import apply_result
 from api.tasks.enrich_pending import _write_sync
 
-from .conftest import _insert_job, _make_job
+from .conftest import _empty_tables, _insert_job, _make_job
 
 # Mirrors the migration's CATEGORY_SEED / LEVEL_SEED. Parents (parent_slug None)
 # must be inserted before children for the job_levels self-FK (new_grad -> entry).
@@ -110,11 +110,11 @@ _SUBCATEGORY_SEED = [
     ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 41),
 ]
 
-# Enrichment-side tables this module truncates itself so writer state never leaks
+# Enrichment-side tables this module empties itself so writer state never leaks
 # between tests. locations + its alias cache are included so the one location test
 # starts from a clean slate. Most of these are tables conftest's clean_tables does
 # not touch; ``job_categories`` / ``job_levels`` are the exception — clean_tables
-# truncates those too, and the overlap is deliberate and harmless because
+# empties those too, and the overlap is deliberate and harmless because
 # ``_seed_taxonomy`` re-seeds them and is ON CONFLICT DO NOTHING. Dropping them
 # here would couple this module's per-test isolation to clean_tables' table list.
 _ENRICHMENT_TABLES = (
@@ -125,9 +125,6 @@ _ENRICHMENT_TABLES = (
     "alias_locations",
     "location_aliases",
     "locations",
-    # BEFORE job_categories: job_subcategories.parent_slug is a real FK onto it,
-    # so the child has to truncate first (TRUNCATE ... CASCADE would otherwise
-    # take a different path through the graph than the one intended).
     "job_subcategories",
     "job_categories",
     "job_levels",
@@ -136,16 +133,13 @@ _ENRICHMENT_TABLES = (
 
 @pytest.fixture(autouse=True)
 def _enrichment_isolation(db_conn, clean_tables):
-    """Truncate the enrichment-side tables and seed the taxonomy dimensions.
+    """Empty the enrichment-side tables and seed the taxonomy dimensions.
 
     Depends on conftest's ``clean_tables`` (listed as a param) so it runs AFTER
-    job_listings has been truncated — that ordering lets us safely truncate the
-    FK-target dimension tables without dangling references.
+    job_listings has been emptied.
     """
+    _empty_tables(db_conn, *_ENRICHMENT_TABLES)
     cur = db_conn.cursor()
-    cur.execute(
-        "TRUNCATE " + ", ".join(_ENRICHMENT_TABLES) + " CASCADE"
-    )
     cur.executemany(
         "INSERT INTO job_categories (slug, label, sort_order) VALUES (%s, %s, %s) "
         "ON CONFLICT (slug) DO NOTHING",

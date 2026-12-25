@@ -11,6 +11,7 @@ import os
 import uuid
 
 import psycopg2
+import psycopg2.extensions
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -322,31 +323,83 @@ def _insert_user(conn, user: dict) -> None:
     conn.commit()
 
 
+# A table up to this size that has never been analyzed is emptied with DELETE.
+# The planner prices a never-analyzed table as at least 10 pages (80 kB), so
+# below that limit an emptied table and a truncated one get the same plan.
+_DELETE_MAX_BYTES = 8 * 8192
+
+# The tables ``TRUNCATE <names> CASCADE`` would empty (the named ones plus every
+# table that reaches them through foreign keys), less those already pristine.
+_TABLES_TO_EMPTY = """
+WITH RECURSIVE doomed(oid) AS (
+    SELECT quote_ident(name)::regclass::oid FROM unnest(%s::text[]) AS name
+    UNION
+    SELECT fk.conrelid
+      FROM pg_constraint fk JOIN doomed ON fk.confrelid = doomed.oid
+     WHERE fk.contype = 'f'
+)
+SELECT c.oid::regclass::text,
+       pg_relation_size(c.oid) > %s OR c.reltuples >= 0 AS needs_truncate
+  FROM pg_class c
+ -- An array, not a join: a join sizes every relation in the database first.
+ WHERE c.oid = ANY (ARRAY(SELECT oid FROM doomed))
+   AND (pg_relation_size(c.oid) > 0 OR c.reltuples >= 0)
+"""
+
+
+def _empty_tables(conn, *names: str) -> None:
+    """Empty ``names`` and everything that references them, then commit.
+
+    Same result as ``TRUNCATE <names> CASCADE``, but much faster on a Postgres
+    with default settings. TRUNCATE gives every table, index and TOAST table in
+    the set a new file, used or not, and each checkpoint then has to fsync them
+    all.
+
+    Untouched tables are skipped and small ones get a DELETE. A table that grew
+    or was analyzed still gets TRUNCATE, so its size and planner statistics are
+    reset and a test that asserts a query plan sees what it always did.
+    """
+    with conn.cursor(cursor_factory=psycopg2.extensions.cursor) as cursor:
+        cursor.execute(_TABLES_TO_EMPTY, (list(names), _DELETE_MAX_BYTES))
+        rows = cursor.fetchall()
+        truncate = [name for name, needs_truncate in rows if needs_truncate]
+        delete = [name for name, needs_truncate in rows if not needs_truncate]
+        if truncate:
+            cursor.execute(f"TRUNCATE {', '.join(truncate)} CASCADE")
+        if delete:
+            # `replica` skips the foreign-key triggers, so order does not matter.
+            # The set is closed under foreign keys: nothing is left dangling.
+            # LOCAL: the setting ends with this transaction. Setting it needs a
+            # superuser, which docker-compose's and CI's `postgres` role is.
+            cursor.execute(
+                "SET LOCAL session_replication_role = replica; "
+                + "; ".join(f"DELETE FROM {name}" for name in delete)
+            )
+    conn.commit()
+
+
 def _clear_tables(conn) -> None:
-    """Truncate test tables between tests."""
-    cursor = conn.cursor()
-    # Comma-joined rather than a hand-counted "{}" format string: the
-    # placeholder count drifting from the identifier list is a silent footgun
-    # (#283 appended two tables and the "{}"s did not follow).
-    tables = (
-        sql.Identifier("feature_upvotes"),
-        sql.Identifier("features"),
-        # feedback FKs users with ON DELETE SET NULL, so a users CASCADE would
-        # only null user_id rather than remove the row — truncate it explicitly.
-        sql.Identifier("feedback"),
-        sql.Identifier("user_enabled_companies"),
+    """Empty the test tables between tests."""
+    _empty_tables(
+        conn,
+        "feature_upvotes",
+        "features",
+        # feedback FKs users, so emptying users would already clear it (the ON
+        # DELETE action is irrelevant here); list it explicitly for clarity.
+        "feedback",
+        "user_enabled_companies",
         # user_visits FKs users with ON DELETE CASCADE, so a users CASCADE would
         # already clear it; list it explicitly for clarity / future-proofing.
-        sql.Identifier("user_visits"),
+        "user_visits",
         # Same as user_visits: CASCADE from users would clear it already.
-        sql.Identifier("job_apply_clicks"),
+        "job_apply_clicks",
         # E7 custom-company tables. user_companies FKs users (CASCADE), the
         # other three are soft-linked (no FK) so they need explicit truncation.
-        sql.Identifier("user_companies"),
-        sql.Identifier("company_scripts"),
-        sql.Identifier("company_harvests"),
-        sql.Identifier("company_add_attempts"),
-        sql.Identifier("job_listings"),
+        "user_companies",
+        "company_scripts",
+        "company_harvests",
+        "company_add_attempts",
+        "job_listings",
         # job_tags and job_locations carry NO foreign key to job_listings — the
         # parent's PK is the composite (source_id, id), which a single-column FK
         # cannot reference (see JobLocation's docstring). So the job_listings
@@ -354,52 +407,48 @@ def _clear_tables(conn) -> None:
         # rows survive into the next test and silently join onto a later job that
         # happens to reuse an id. locations is truncated for the same reason
         # (job_locations FKs *it*, not the reverse).
-        sql.Identifier("job_tags"),
-        sql.Identifier("job_locations"),
-        sql.Identifier("locations"),
+        "job_tags",
+        "job_locations",
+        "locations",
         # The Tier-1 alias cache. Same reasoning as job_locations above: nothing
         # else here reaches them, so without this an alias written by one test
         # stays cached for every later test in the module's schema. That leak is
         # what forced the scan_unnormalized tests to TRUNCATE these tables
         # themselves (#283) — a test asserting "this key is COLD" silently
         # depended on no earlier test having warmed it.
-        sql.Identifier("alias_locations"),
-        sql.Identifier("location_aliases"),
-        sql.Identifier("scrape_runs"),
-        sql.Identifier("admins"),
-        sql.Identifier("user_subscriptions"),
-        sql.Identifier("stripe_events"),
+        "alias_locations",
+        "location_aliases",
+        "scrape_runs",
+        "admins",
+        "user_subscriptions",
+        "stripe_events",
         # Email digest. The sends (and their jobs) CASCADE from users; the run
         # log, the suppression list and the webhook dedupe log have no FK to
         # anything truncated here, so they must be listed.
-        sql.Identifier("email_digest_send_jobs"),
-        sql.Identifier("email_digest_sends"),
-        sql.Identifier("email_digest_runs"),
-        sql.Identifier("email_suppressions"),
-        sql.Identifier("resend_events"),
-        sql.Identifier("users"),
-        sql.Identifier("companies"),
-        sql.Identifier("worker_heartbeats"),
+        "email_digest_send_jobs",
+        "email_digest_sends",
+        "email_digest_runs",
+        "email_suppressions",
+        "resend_events",
+        "users",
+        "companies",
+        "worker_heartbeats",
         # The facet dimensions. Not truncating them made `seed_taxonomy`
         # ORDER-LEAKY: `_seed_taxonomy` is `ON CONFLICT DO NOTHING`, so once any
         # test in the session had opted into the fixture, its rows survived every
         # later truncation and a test that never asked for them still found
         # `enrichment_category`/`enrichment_level` FKs resolvable. Such a test
         # passes in a full run and fails alone, which is the worst way to learn
-        # about a missing fixture. `job_listings` is truncated above and both are
-        # in this same statement, so the FK from it is not an ordering problem.
-        sql.Identifier("job_categories"),
-        sql.Identifier("job_levels"),
+        # about a missing fixture. `job_listings` has an FK onto both, but order
+        # in this list does not matter (see `_empty_tables`).
+        "job_categories",
+        "job_levels",
         # Seeded from data/company_categories.json by the lifespan, never by
         # create_all, so tests seed them explicitly. Truncated for the same
         # order-leak reason as the facet dimensions above.
-        sql.Identifier("company_category_members"),
-        sql.Identifier("company_categories"),
+        "company_category_members",
+        "company_categories",
     )
-    cursor.execute(
-        sql.SQL("TRUNCATE {} CASCADE").format(sql.SQL(", ").join(tables))
-    )
-    conn.commit()
 
 
 # Mirrors the post-migration state of the seeded facet dimensions: the
@@ -546,7 +595,7 @@ def _insert_user_visit(conn, user_id: str, visited_at: str) -> None:
 
 @pytest.fixture(autouse=True)
 def clean_tables(db_conn):
-    """Truncate tables before each test for isolation."""
+    """Empty the tables before each test for isolation."""
     _clear_tables(db_conn)
 
 
