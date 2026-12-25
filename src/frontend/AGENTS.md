@@ -832,7 +832,7 @@ All paths relative to `src/frontend/src/`:
 - Company categories: `config/companyCategories.ts` imports the backend's `src/backend/api/data/company_categories.json` (the one source; the backend seeds its tables from the same file). It feeds the landing cards (each links to `/jobs?company_type=<slug>` and sets the slice on click, because `useRecentJobsUrlSync` reads the URL once per mount), the "Just Posted" Big Tech slot, the fallback dropdown options and the demo-mode filter
 - Time Bucketing: `lib/timeBucketing.ts`
 - Main App: `app/App.tsx`
-- Jobs page loading: `app/jobsPage.ts` (on a direct visit to `/jobs` the page's file is fetched before the app renders; `PageOutlet` in `RootLayout.tsx` then makes one plain state update, because React holds a lazy page back until its skeleton has been up for 300 ms)
+- Jobs page loading: `app/jobsPage.ts` (on a direct visit to `/jobs` the page's file starts downloading before the app renders; `PageOutlet` in `RootLayout.tsx` then makes one plain state update, because React holds a lazy page back until its skeleton has been up for 300 ms)
 
 ## Vercel Serverless Functions
 
