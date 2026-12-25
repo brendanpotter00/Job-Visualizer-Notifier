@@ -77,7 +77,7 @@ def _row_to_user_response(row: UserRow, *, is_admin: bool) -> UserResponse:
 
 
 @router.get("", response_model=UserResponse)
-async def get_current_user_profile(
+def get_current_user_profile(
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
 ) -> UserResponse:
@@ -113,15 +113,12 @@ async def get_current_user_profile(
     except psycopg2.Error:
         logger.exception("Failed to get/create user profile for sub=%s", auth0_id)
         raise HTTPException(status_code=500, detail="Failed to load user profile")
-    is_new_user = result["created_at"] == result["updated_at"]
-    if is_new_user:
-        capture_user_event("user_signed_up", auth0_id, {"$set": {"email": email}}, None)
     is_admin = is_admin_by_email(conn, email)
     return _row_to_user_response(result, is_admin=is_admin)
 
 
 @router.post("/visit", status_code=204)
-async def record_user_visit(
+def record_user_visit(
     body: VisitRequest | None = None,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -168,7 +165,7 @@ async def record_user_visit(
 
 
 @router.post("/apply-click", status_code=204)
-async def record_user_apply_click(
+def record_user_apply_click(
     body: ApplyClickRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -228,7 +225,7 @@ async def record_user_apply_click(
 
 
 @router.post("/onboarding", response_model=OnboardingResponse)
-async def complete_user_onboarding(
+def complete_user_onboarding(
     body: OnboardingRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -305,7 +302,7 @@ async def complete_user_onboarding(
 
 
 @router.put("", response_model=UserResponse)
-async def update_current_user_profile(
+def update_current_user_profile(
     body: UserUpdateRequest,
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
@@ -339,7 +336,7 @@ async def update_current_user_profile(
 
 
 @router.get("/enabled-companies", response_model=EnabledCompaniesResponse)
-async def get_enabled_companies(
+def get_enabled_companies(
     conn: Connection = Depends(get_db),
     user: TokenClaims = Depends(get_current_user),
 ) -> EnabledCompaniesResponse:
@@ -403,7 +400,7 @@ async def update_enabled_companies(
 # The Recent Jobs "Daily job updates" switch. Keyed by the token's email claim
 # like ``PUT /api/users`` and ``/enabled-companies``. Neither route creates the
 # caller's row: GET /api/users does that on every page load, and a settings read
-# that upserted would race it and steal its ``user_signed_up`` event.
+# has no reason to write.
 
 
 def _email_preferences_response(verdict: EligibilityVerdict) -> EmailPreferencesResponse:

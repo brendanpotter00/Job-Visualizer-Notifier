@@ -400,6 +400,53 @@ class TestFetchEightfoldCompany:
         runs = _scrape_runs(db_conn, company)
         assert runs[0]["closed_jobs"] == 1
 
+    async def test_repeated_page_rows_do_not_count_as_misses(
+        self, procrastinate_open, db_conn, monkeypatch
+    ):
+        """A board that reorders mid-walk repeats one job and hides another.
+
+        Job 12 is still live but hidden, and one miss away from closing. It must
+        stay OPEN, then close on the first clean walk that really lacks it.
+        """
+        company = "netflix"
+        _seed_company(db_conn, company)
+        for i in range(1, 12):
+            _seed_job(db_conn, str(i), company)
+        _seed_job(db_conn, "12", company, consecutive_misses=1)
+
+        page_two = [10, 11]  # 10 was already on page one; 12 is pushed out
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            ids = {"0": range(1, 11), "10": page_two}[request.url.params["start"]]
+            return httpx.Response(
+                200,
+                json={
+                    "count": 10 + len(page_two),
+                    "positions": [_make_raw_position(i) for i in ids],
+                },
+            )
+
+        _patch_httpx(monkeypatch, handler)
+
+        async def run() -> tuple[dict, dict]:
+            await fetch_eightfold_company.defer_async(
+                company_id=company,
+                board_token=company,
+                provider_config=NETFLIX_PROVIDER_CONFIG,
+            )
+            await _drain()
+            db_conn.rollback()
+            return _job_row(db_conn, "12"), _scrape_runs(db_conn, company)[0]
+
+        hidden, scrape = await run()
+        assert (hidden["status"], hidden["consecutive_misses"]) == ("OPEN", 1)
+        assert (scrape["jobs_seen"], scrape["closed_jobs"]) == (11, 0)
+
+        page_two[:] = [11]
+        gone, scrape = await run()
+        assert gone["status"] == "CLOSED"
+        assert scrape["closed_jobs"] == 1
+
     async def test_cold_start_does_not_trip_safety_guard(
         self, procrastinate_open, db_conn, monkeypatch
     ):

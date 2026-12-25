@@ -107,6 +107,14 @@ jobs:
     services:
       postgres:
         image: postgres:15
+        # This database is thrown away with the job, so it skips everything
+        # Postgres does to survive a crash: no waiting on the disk (these flags)
+        # and no disk at all (the tmpfs below). Clearing ~40 tables before every
+        # test otherwise spends most of the suite's time on disk syncs.
+        # The health check goes over TCP because the image's setup phase already
+        # answers on the local socket, then restarts; polled every second, that
+        # would count as ready too early.
+        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -114,10 +122,11 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 60
     steps:
       - uses: actions/checkout@v4
 
@@ -149,6 +158,8 @@ jobs:
     services:
       postgres:
         image: postgres:15
+        # Same throwaway settings as the Backend API job above.
+        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -156,10 +167,11 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 60
     steps:
       - uses: actions/checkout@v4
 

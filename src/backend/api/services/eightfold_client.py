@@ -9,7 +9,7 @@ Three concerns, all queue-agnostic:
    Python check becomes the only line of defense against an SSRF if a
    future seed migration's ``tenant_host`` is wrong.
 
-2. ``fetch_jobs(tenant_host, domain, http)``: sequential paginated GET loop
+2. ``fetch_jobs_with_meta(tenant_host, domain, http)``: sequential paginated GET loop
    against Eightfold's public ``/api/apply/v2/jobs`` endpoint. Eightfold
    caps each page at 10 rows server-side (empirically verified 2026-04-18),
    so a Netflix-sized tenant requires ~60-100 round-trips. The loop breaks
@@ -180,8 +180,8 @@ async def fetch_jobs_with_meta(
 ) -> tuple[list[dict], HarvestEvidence]:
     """Fetch an Eightfold tenant AND the completeness evidence around it (E7).
 
-    Same sequential ``start=0,10,20,…`` GET loop as the public path, but ALSO
-    surfaces the completeness signals. NOTE the oracle asymmetry: Eightfold's
+    Sequential ``start=0,10,20,…`` GET loop that also surfaces the completeness
+    signals. NOTE the oracle asymmetry: Eightfold's
     ``count`` is captured as ``declared_total`` for the harvest record, but the
     gate treats Eightfold as ``self_consistent`` and NEVER trusts ``count`` as
     the oracle — Eightfold is documented to over/under-report, which is exactly
@@ -201,10 +201,24 @@ async def fetch_jobs_with_meta(
       UNVERIFIED so nothing closes). ``declared_probed`` (Greenhouse/Workday)
       does not read this flag, so it is unaffected.
     * ``page_advance_ok`` = every page's position-id set was disjoint from the
-      union so far.
+      union so far. ``False`` means the board reordered mid-walk, so jobs may be
+      missing from the result.
 
-    ``confirm_terminus`` defaults ``False`` so :func:`fetch_jobs` — the PUBLIC
-    cron path — stays byte-identical (no extra page, no changed postings).
+    ``confirm_terminus`` defaults ``False``: the public cron
+    (``fetch_eightfold_company``) does not pay for the extra page.
+
+    Raises
+    ------
+    ValueError
+        - ``tenant_host`` is not on the SSRF allowlist (raised before any
+          outbound HTTP call — the load-bearing check that replaced
+          ``api/eightfold.ts``).
+        - Any page is missing ``positions`` (non-list). A missing or non-int
+          ``count`` does NOT raise: it logs a warning and falls back to
+          partial-page detection, because Eightfold's ``count`` is evidence
+          rather than an oracle and losing it is not losing the board.
+    httpx.HTTPStatusError
+        Non-2xx on any page aborts the whole fetch.
     """
     # SSRF check before any DNS resolution / TCP / TLS handshake.
     # This is the only defense after Unit 7 deletes the Vercel proxy.
@@ -348,8 +362,8 @@ async def fetch_jobs_with_meta(
             # Empty confirming page → `count` was accurate; terminus proven.
             terminated_cleanly = True
     else:
-        # A full-page count-break on the public path (confirm_terminus=False, its
-        # evidence discarded by fetch_jobs) or the cap path: not a clean terminus.
+        # A full-page count-break on the public path (confirm_terminus=False) or
+        # the cap path: not a clean terminus.
         terminated_cleanly = False
 
     logger.info(
@@ -365,35 +379,6 @@ async def fetch_jobs_with_meta(
         pages_fetched=iterations,
     )
     return all_positions, evidence
-
-
-async def fetch_jobs(
-    tenant_host: str,
-    domain: str,
-    http: httpx.AsyncClient,
-) -> list[dict]:
-    """Fetch all positions for an Eightfold tenant via sequential pagination.
-
-    Thin delegator over :func:`fetch_jobs_with_meta` that discards the evidence,
-    so the PUBLIC Eightfold cron keeps byte-identical behavior — including the
-    ``MAX_PAGES`` ERROR-log + partial-return backstop, which lives in
-    ``fetch_jobs_with_meta`` and therefore still fires here.
-
-    Raises
-    ------
-    ValueError
-        - ``tenant_host`` is not on the SSRF allowlist (raised before any
-          outbound HTTP call — the load-bearing check that replaced
-          ``api/eightfold.ts``).
-        - Any page is missing ``positions`` (non-list). A missing or non-int
-          ``count`` does NOT raise: it logs a warning and falls back to
-          partial-page detection, because Eightfold's ``count`` is evidence
-          rather than an oracle and losing it is not losing the board.
-    httpx.HTTPStatusError
-        Non-2xx on any page aborts the whole fetch.
-    """
-    positions, _ = await fetch_jobs_with_meta(tenant_host, domain, http)
-    return positions
 
 
 # -----------------------------------------------------------------------------

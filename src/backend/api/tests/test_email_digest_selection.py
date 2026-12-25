@@ -277,6 +277,7 @@ def _no_filters() -> UserSearchFilters:
 def _candidates(conn, user_id: str, search: UserSearchFilters | None = None, **kw: Any):
     kw.setdefault("window_start", NOW - DEFAULT_WINDOW)
     kw.setdefault("min_confidence", 0.9)
+    kw.setdefault("min_subcategory_confidence", 0.6)
     kw.setdefault("limit", 100)
     return select_digest_candidates(conn, user_id, search or _no_filters(), **kw)
 
@@ -606,6 +607,64 @@ def test_a_subcategory_filter_also_needs_a_confident_subcategory(db_conn, seed_t
     ]
 
 
+def test_the_subcategory_has_its_own_lower_bar(db_conn, seed_taxonomy):
+    """Category and level need 0.9; the subcategory needs 0.6 (D2, 2026-12-25)."""
+    user_id = _user(db_conn)
+    backend = {"subcategories": ["backend"]}
+    _job(db_conn, "exactly-the-bar", classify_confidence=0.9, subcategory_confidence=0.6, **backend)
+    _job(db_conn, "just-under", classify_confidence=0.99, subcategory_confidence=0.59, **backend)
+    _job(db_conn, "unsure-level", classify_confidence=0.89, subcategory_confidence=0.99, **backend)
+    _job(db_conn, "rule-backend", classify_confidence=0.95, subcategory_confidence=None, **backend)
+    search = replace(
+        _no_filters(), categories=["software_engineering"], subcategories=["backend"]
+    )
+
+    result = _candidates(db_conn, user_id, search, include_matched=True)
+
+    assert {j.job_id: j.clears_bar for j in result.matched} == {
+        "exactly-the-bar": True,
+        "just-under": False,
+        "unsure-level": False,
+        "rule-backend": True,
+    }
+    assert sorted(_ids(result.jobs)) == ["exactly-the-bar", "rule-backend"]
+    assert (result.min_confidence, result.min_subcategory_confidence) == (0.9, 0.6)
+
+    # Without a subcategory filter only the category / level bar applies.
+    unfiltered = _candidates(db_conn, user_id)
+    assert sorted(_ids(unfiltered.jobs)) == ["exactly-the-bar", "just-under", "rule-backend"]
+
+
+def test_a_match_through_the_second_subcategory_is_listed(db_conn, seed_taxonomy):
+    """The 0.65 is backend's; the match is on ai_engineering (D2, 2026-12-25)."""
+    user_id = _user(db_conn)
+    _job(
+        db_conn, "two-specialties",
+        subcategories=["backend", "ai_engineering"], subcategory_confidence=0.65,
+    )
+    search = replace(
+        _no_filters(),
+        categories=["software_engineering"],
+        subcategories=["ai_engineering"],
+    )
+
+    assert _ids(_candidates(db_conn, user_id, search).jobs) == ["two-specialties"]
+
+
+def test_a_subcategory_bar_of_0_9_is_the_old_single_bar(db_conn, seed_taxonomy):
+    """The way back: EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE=0.9."""
+    user_id = _user(db_conn)
+    _job(db_conn, "sure", subcategories=["backend"], subcategory_confidence=0.9)
+    _job(db_conn, "less-sure", subcategories=["backend"], subcategory_confidence=0.89)
+    search = replace(
+        _no_filters(), categories=["software_engineering"], subcategories=["backend"]
+    )
+
+    result = _candidates(db_conn, user_id, search, min_subcategory_confidence=0.9)
+
+    assert _ids(result.jobs) == ["sure"]
+
+
 def test_a_role_that_skips_the_subcategory_filter_skips_its_confidence(
     db_conn, seed_taxonomy
 ):
@@ -837,6 +896,23 @@ def test_preview_shows_the_verdict_the_jobs_before_and_after_the_bar(db_conn, se
     assert _ids(preview.candidates.matched) == ["a", "b", "low"]
     assert preview.candidates.dropped_by_confidence == 1
     assert preview.min_jobs == 1
+
+
+def test_preview_applies_both_configured_bars(db_conn, seed_taxonomy):
+    user_id = _user(db_conn, saved_filters=False)
+    _save_filters(
+        db_conn, user_id, category=["software_engineering"], subcategory=["backend"]
+    )
+    _job(db_conn, "sc-70", subcategories=["backend"], subcategory_confidence=0.7)
+
+    def cleared(**overrides: Any) -> list[str]:
+        config = Settings(_env_file=None, **overrides)
+        preview = preview_user_digest(db_conn, user_id, now=NOW, config=config)
+        assert preview is not None
+        return _ids(preview.candidates.jobs)
+
+    assert cleared(email_digest_min_subcategory_confidence=0.6) == ["sc-70"]
+    assert cleared(email_digest_min_subcategory_confidence=0.9) == []
 
 
 def test_preview_would_send_with_one_job(db_conn, seed_taxonomy):
@@ -1084,7 +1160,8 @@ def test_digest_candidates_equal_what_the_recent_page_shows(
     search = build_user_search_filters(db_conn, user_id, config=config)
     digest = select_digest_candidates(
         db_conn, user_id, search,
-        window_start=EPOCH, min_confidence=0.9, limit=1000, include_matched=True,
+        window_start=EPOCH, min_confidence=0.9, min_subcategory_confidence=0.6,
+        limit=1000, include_matched=True,
     )
     page = _endpoint_ids(
         client,

@@ -225,7 +225,7 @@ MAX_PAGES = 50  # Max 1000 jobs per query
   - `extract_job_title()` - From h2 element
   - `extract_experience_level()` - From img alt text
   - `extract_qualifications()` - Minimum and preferred lists
-  - `extract_about_section()` - Job description paragraphs
+  - `extract_about_section()` - All text in the "About the job" section, whether or not it is in `<p>` tags
   - `extract_responsibilities()` - Responsibilities list
   - `extract_apply_url()` - Apply button URL
 
@@ -616,7 +616,7 @@ The scraper generates `scripts/output/google_jobs.json`:
       ],
       "apply_url": "https://www.google.com/about/careers/applications/apply?...",
       "salary_range": "$197,000-$291,000 + bonus + equity + benefits",
-      "is_remote_eligible": true,
+      "is_remote_eligible": false,
       "scraped_at": "2025-12-05T03:01:09.414928Z",
       "raw": {}
     }

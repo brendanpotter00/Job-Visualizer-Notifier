@@ -1,7 +1,7 @@
 """E7 Phase 2 Task A — ``fetch_jobs_with_meta`` surfaces total/cap/advance.
 
 Pure client tests with a mocked ``http`` (no network). Two things every client
-must guarantee: (1) ``fetch_jobs`` returns EXACTLY ``fetch_jobs_with_meta(...)[0]``
+must guarantee: (1) ``fetch_jobs``, where the client has one, returns EXACTLY ``fetch_jobs_with_meta(...)[0]``
 (the public crons are byte-identical), and (2) the evidence carries the trusted
 total, the cap flag, and page-advance disjointness the gate reads.
 """
@@ -105,6 +105,22 @@ async def test_workday_cap_hit_when_total_unreached():
     assert len(postings) == 2000  # 100 pages * 20 (the silent-partial ceiling)
 
 
+@pytest.mark.parametrize(
+    ("total", "cap_hit"),
+    [(1999, False), (2000, True)],
+)
+async def test_workday_total_at_the_cap_is_a_cap_hit(total, cap_hit):
+    """Workday says 2000 for bigger boards too, so reading all 2,000 proves nothing."""
+    def handler(url, body):
+        offset = body["offset"]
+        return _wd_page(offset, min(20, total - offset), total=total)
+
+    postings, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
+    assert len(postings) == total
+    assert ev.cap_hit is cap_hit
+    assert ev.terminated_cleanly is not cap_hit
+
+
 async def test_workday_small_tenant_advances_cleanly():
     def handler(url, body):
         return _wd_page(body["offset"], 20, total=40)
@@ -124,6 +140,21 @@ async def test_workday_offset_wrap_fails_page_advance():
 
     _, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
     assert ev.page_advance_ok is False
+
+
+async def test_workday_pinned_jobs_on_two_pages_advance_cleanly():
+    """Intel pins 24 jobs, so the "Spotlight Job" label spans pages 1 and 2.
+    A shared label is not a repeated posting."""
+    def handler(url, body):
+        page = _wd_page(body["offset"], 20, total=40)
+        for posting in page["jobPostings"]:
+            req_id = posting["bulletFields"][0]
+            posting["externalPath"] = f"/job/Somewhere/Engineer_{req_id}"
+            posting["bulletFields"] = ["Spotlight Job", req_id]
+        return page
+
+    _, ev = await workday_client.fetch_jobs_with_meta(_WD_CFG, _PostHttp(handler))
+    assert ev.page_advance_ok is True
 
 
 async def test_workday_fetch_jobs_parity():
@@ -214,12 +245,13 @@ async def test_eightfold_short_final_page_count_break_is_clean_without_probe():
     assert len(positions) == 25
 
 
-async def test_eightfold_public_fetch_jobs_stays_byte_identical_on_underreport():
+async def test_eightfold_skips_the_confirming_page_by_default():
     """The PUBLIC cron path must NOT fetch the confirming page: on the same
-    under-reporting tenant, fetch_jobs returns exactly the `count` rows (30),
-    one page fewer than the custom self_consistent path (40)."""
+    under-reporting tenant it returns exactly the `count` rows (30), one page fewer than the custom self_consistent path (40)."""
     handler = _ef_bounded_handler(real_total=50, count=30)
-    public = await eightfold_client.fetch_jobs(_EF_HOST, "d", _GetHttp(handler))
+    public, _ = await eightfold_client.fetch_jobs_with_meta(
+        _EF_HOST, "d", _GetHttp(handler)
+    )
     assert len(public) == 30
     custom, _ = await eightfold_client.fetch_jobs_with_meta(
         _EF_HOST, "d", _GetHttp(handler), confirm_terminus=True
@@ -227,7 +259,7 @@ async def test_eightfold_public_fetch_jobs_stays_byte_identical_on_underreport()
     assert len(custom) == 40
 
 
-async def test_eightfold_natural_terminus_and_parity():
+async def test_eightfold_natural_terminus():
     def handler(url, params):
         # Partial page (< 10) on page 1 → natural terminus.
         positions = [
@@ -243,6 +275,3 @@ async def test_eightfold_natural_terminus_and_parity():
     assert ev.terminated_cleanly is True
     assert ev.page_advance_ok is True
     assert len(positions) == 5
-
-    positions_only = await eightfold_client.fetch_jobs(_EF_HOST, "d", _GetHttp(handler))
-    assert positions_only == positions

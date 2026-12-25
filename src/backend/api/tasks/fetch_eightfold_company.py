@@ -7,8 +7,9 @@ jobs CLOSED once misses reach the run's miss threshold, and records a
 single ``scrape_runs`` row.
 
 Structurally identical to ``fetch_ashby_company.py`` (and so to
-``fetch_greenhouse_company.py``); the only Eightfold-specific behavior
-is the per-task early validation of ``provider_config``:
+``fetch_greenhouse_company.py``), with two Eightfold-specific behaviors.
+A walk whose pages repeated jobs does not count absent jobs as missed (see
+the comment in ``_work``), and ``provider_config`` is validated early:
 
 1. ``tenant_host`` and ``domain`` must be present and non-empty.
 2. ``tenant_host`` must be on the SSRF allowlist
@@ -58,7 +59,7 @@ from ..config import settings
 from ..services.eightfold_client import (
     SOURCE_ID,
     _is_allowed_eightfold_host,
-    fetch_jobs,
+    fetch_jobs_with_meta,
     transform_to_job_listings,
 )
 from .normalize_location import normalize_location
@@ -158,7 +159,9 @@ async def fetch_eightfold_company(
                 nonlocal jobs_seen, new_jobs_count, closed_jobs_count, error_count
                 nonlocal new_ids, skipped_update, guard_reason
                 async with httpx.AsyncClient() as http:
-                    raw_jobs = await fetch_jobs(tenant_host, domain, http)
+                    raw_jobs, evidence = await fetch_jobs_with_meta(
+                        tenant_host, domain, http
+                    )
                 jobs = transform_to_job_listings(company_id, raw_jobs)
                 jobs_seen = len(jobs)
 
@@ -215,6 +218,18 @@ async def fetch_eightfold_company(
                     db.get_active_job_ids, conn, SOURCE_ID, company_id
                 )
                 missing_ids = post_upsert_active - seen_ids
+
+                # The board can reorder between page requests. A job then shows
+                # up on two pages and pushes another one out of the walk, so
+                # "not in this list" does not mean "gone". Leave the miss counts
+                # alone and let the next clean walk decide.
+                if missing_ids and evidence.page_advance_ok is False:
+                    logger.warning(
+                        "%s: pages repeated jobs (%d rows, %d unique); not "
+                        "counting %d missing job(s) this run",
+                        company_id, len(raw_jobs), jobs_seen, len(missing_ids),
+                    )
+                    missing_ids = set()
 
                 if missing_ids:
                     await asyncio.to_thread(

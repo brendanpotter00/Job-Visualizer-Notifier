@@ -48,9 +48,11 @@ only:
 * never a job an earlier digest already sent this user (a failed send or an
   admin test send does not count: the user never got that as a digest).
 
-Then the confidence bar: ``job_enrichment.classify_confidence >= min`` and, when
-the user filters by subcategory, the subcategory confidence too (NULL counts as
-passing: a rule assigned it, not the model). A job with no enrichment row fails.
+Then the confidence bar: ``job_enrichment.classify_confidence >= min_confidence``
+and, when the user filters by subcategory, ``subcategory_confidence >=
+min_subcategory_confidence``, a lower number (NULL counts as passing: a rule
+assigned it, not the model). That is the confidence of the job's main (first)
+subcategory; a match through its second is accepted unchecked. A job with no enrichment row fails.
 Ordering is the Recent page's: ``first_seen_at DESC, source_id DESC, id DESC``.
 """
 
@@ -377,6 +379,7 @@ class DigestCandidates:
     window_start: datetime
     window_end: datetime | None
     min_confidence: float
+    min_subcategory_confidence: float
     matched_count: int
     cleared_count: int
     jobs: list[DigestJob]
@@ -438,19 +441,27 @@ _ENRICHMENT_JOIN = sql.SQL(
 
 
 def _confidence_bar(
-    search: UserSearchFilters, min_confidence: float
+    search: UserSearchFilters,
+    *,
+    min_confidence: float,
+    min_subcategory_confidence: float,
 ) -> tuple[sql.Composable, list[Any]]:
-    """D2's quality bar on the labels the job matched on.
+    """D2's quality bar on the job's category / level and main subcategory.
 
-    The category / level label always (``classify_confidence``). The
-    subcategory label only when the user filters by subcategory, and then only
-    for the rows the subcategory filter actually narrowed: a selected category
-    that none of the chosen slugs belong to stays whole in
+    The category / level label always (``classify_confidence``, against
+    ``min_confidence``). The subcategory label, against
+    ``min_subcategory_confidence``, only when the user filters by subcategory,
+    and then only for the rows the subcategory filter actually narrowed: a
+    selected category that none of the chosen slugs belong to stays whole in
     ``build_search_where`` (its rows match on category, not on a subcategory),
     so its rows skip the subcategory confidence too. Every narrowed category,
     Software Engineering or not, is checked. The same
     ``subcategory_whole_categories`` rule decides both. A NULL subcategory
     confidence passes (a rule assigned the label, not the model).
+
+    ``subcategory_confidence`` is for the job's main (first) subcategory. A job
+    can also match through its second one, whose own confidence is not stored or
+    checked; accepted on 2026-12-25, so some weaker matches get through.
     """
     parts: list[sql.Composable] = [sql.SQL("je.classify_confidence >= %s")]
     params: list[Any] = [min_confidence]
@@ -465,7 +476,7 @@ def _confidence_bar(
             ) + subcategory_ok
             params.append(whole)
         parts.append(sql.SQL("(") + subcategory_ok + sql.SQL(")"))
-        params.append(min_confidence)
+        params.append(min_subcategory_confidence)
     return sql.SQL("(") + sql.SQL(" AND ").join(parts) + sql.SQL(")"), params
 
 
@@ -511,6 +522,7 @@ def select_digest_candidates(
     *,
     window_start: datetime,
     min_confidence: float,
+    min_subcategory_confidence: float,
     limit: int,
     include_matched: bool = False,
     window_end: datetime | None = None,
@@ -524,8 +536,10 @@ def select_digest_candidates(
     the jobs before and after the confidence bar.
 
     The caller passes ``window_start`` (:func:`digest_window_start` for the
-    daily run; the admin send-test uses its own 24 hours) and ``min_confidence``
-    (``EMAIL_DIGEST_MIN_CONFIDENCE``). ``window_end``, when given, keeps only
+    daily run; the admin send-test uses its own 24 hours) and the two bars,
+    ``min_confidence`` (``EMAIL_DIGEST_MIN_CONFIDENCE``) and
+    ``min_subcategory_confidence`` (``EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE``).
+    ``window_end``, when given, keeps only
     jobs with ``created_at <= window_end``, the lists and the counts alike: for
     a window that has already closed. The daily run leaves it out, as it
     selects at the window's end. ``limit`` caps each returned list, never
@@ -564,7 +578,11 @@ def select_digest_candidates(
         + _NOT_SENT_BEFORE
     )
     where_params.append(user_id)
-    bar, bar_params = _confidence_bar(search, min_confidence)
+    bar, bar_params = _confidence_bar(
+        search,
+        min_confidence=min_confidence,
+        min_subcategory_confidence=min_subcategory_confidence,
+    )
 
     with conn.cursor() as cur:
         cur.execute(_DISABLE_JIT)
@@ -610,6 +628,7 @@ def select_digest_candidates(
         window_start=window_start,
         window_end=window_end,
         min_confidence=min_confidence,
+        min_subcategory_confidence=min_subcategory_confidence,
         matched_count=int(counts["matched"]) if counts else 0,
         cleared_count=int(counts["cleared"]) if counts else 0,
         jobs=jobs,
@@ -665,6 +684,7 @@ def preview_user_digest(
         filters,
         window_start=digest_window_start(conn, user_id, now=at),
         min_confidence=cfg.email_digest_min_confidence,
+        min_subcategory_confidence=cfg.email_digest_min_subcategory_confidence,
         limit=cfg.email_digest_max_jobs,
         include_matched=True,
     )

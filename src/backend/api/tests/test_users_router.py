@@ -1,5 +1,7 @@
 """Integration tests for users router."""
 
+import pytest
+
 from .conftest import _insert_admin, _make_user, _insert_user
 
 
@@ -862,6 +864,38 @@ def _install_fake_posthog(monkeypatch, *, fail: bool = False) -> _FakePostHog:
     return fake
 
 
+class TestSignedUpEvent:
+    """A first page load sends GET /api/users and POST /visit at the same time.
+
+    Whichever creates the account, PostHog gets ``user_signed_up`` once.
+    """
+
+    @pytest.mark.parametrize(
+        "order", [("get", "visit"), ("visit", "get")], ids=["get-first", "visit-first"]
+    )
+    def test_sent_once_whichever_request_creates_the_account(
+        self, client, monkeypatch, order
+    ):
+        fake = _install_fake_posthog(monkeypatch)
+        requests = {
+            "get": lambda: client.get("/api/users"),
+            "visit": lambda: client.post("/api/users/visit"),
+        }
+        for name in order * 2:  # the second round is a returning visit
+            assert requests[name]().is_success
+        assert [c for c in fake.calls if c["event"] == "user_signed_up"] == [
+            {
+                "event": "user_signed_up",
+                "distinct_id": "auth0|test_user_123",
+                "properties": {"$set": {"email": "test@example.com"}},
+            }
+        ]
+
+    def test_posthog_failure_does_not_fail_the_sign_up(self, client, monkeypatch):
+        _install_fake_posthog(monkeypatch, fail=True)
+        assert client.get("/api/users").status_code == 200
+
+
 class TestRecordVisitSessionId:
     """POST /api/users/visit — optional PostHog session id + `user_visited` mirror."""
 
@@ -895,6 +929,7 @@ class TestRecordVisitSessionId:
         assert resp.status_code == 422
 
     def test_mirrors_user_visited_with_session_id(self, client, monkeypatch):
+        client.get("/api/users")  # the account exists, so no user_signed_up here
         fake = _install_fake_posthog(monkeypatch)
         client.post("/api/users/visit", json={"sessionId": "sess-abc"})
         assert fake.calls == [
@@ -906,6 +941,7 @@ class TestRecordVisitSessionId:
         ]
 
     def test_mirror_omits_session_id_when_absent(self, client, monkeypatch):
+        client.get("/api/users")  # the account exists, so no user_signed_up here
         fake = _install_fake_posthog(monkeypatch)
         client.post("/api/users/visit")
         assert fake.calls[0]["properties"] == {}
@@ -1030,6 +1066,7 @@ class TestApplyClick:
                 test_app.dependency_overrides[get_current_user] = saved_override
 
     def test_mirrors_job_apply_clicked_to_posthog(self, client, db_conn, monkeypatch):
+        client.get("/api/users")  # the account exists, so no user_signed_up here
         fake = _install_fake_posthog(monkeypatch)
         job = self._seed_job(db_conn, hours_old=1)
         client.post(

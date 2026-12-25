@@ -1,6 +1,6 @@
 """PostHog analytics client — module-level singleton.
 
-Initialized once from lifespan; imported in routers to capture events.
+Initialized once from lifespan; imported in routers and services to capture events.
 Call ``init_posthog`` on startup and ``shutdown_posthog`` on shutdown.
 """
 
@@ -42,8 +42,7 @@ def capture_user_event(
     caller, so any error is logged and dropped; with PostHog unset
     (``get_posthog() is None``) this is a no-op.
 
-    Used by the on-site events in ``routers/users.py`` and by the email click
-    redirect (``routers/email.py``), so an email click and an on-site Apply
+    Shared by the routers and services, so an email click and an on-site Apply
     press land in PostHog the same way.
     """
     ph = get_posthog()
