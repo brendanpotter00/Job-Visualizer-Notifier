@@ -286,16 +286,31 @@ async def test_unknown_category_answer_is_a_decider_error():
             await L.label_job(client, _state(), L.Rubric.load())
 
 
-def test_title_only_rows_are_clamped_like_the_laptop():
+@pytest.mark.parametrize("description, level, expected", [
+    # No description: a level the title states keeps its own confidence...
+    ("  ", "intern", 0.95),
+    ("  ", "senior", 0.95),
+    # ...but "mid" only means the title stated none, so it is clamped.
+    ("  ", "mid", L.TITLE_ONLY_MAX_CONFIDENCE),
+    ("Design the app.", "mid", 0.95),
+])
+def test_only_an_unstated_level_is_clamped_without_a_description(description, level, expected):
     label = L.DeciderLabel(
-        category="growth", category_probs={"growth": 0.97}, level="mid",
-        level_probs={"mid": 0.9}, subcategories=[], subcategory_probs={},
+        category="growth", category_probs={"growth": 0.97}, level=level,
+        level_probs={level: 0.95}, subcategories=[], subcategory_probs={},
     )
     result = L.enrichment_result(
-        job_listing_id="j", source_id="s", clean_description="  ", label=label,
+        job_listing_id="j", source_id="s", clean_description=description, label=label,
         rubric=L.Rubric.load(),
     )
-    assert result["classify_confidence"] == L.TITLE_ONLY_MAX_CONFIDENCE
+    assert result["classify_confidence"] == expected
+
+
+def test_the_unstated_level_is_the_rubrics_default():
+    """The clamp keys on the level the rubric falls back to. If a rubric change
+    moves that default, the clamp has to move with it."""
+    criteria = L.first_call_questions(L.Rubric.load())["level"]["criteria"]
+    assert [slug for slug, text in criteria.items() if "the default" in text] == [L.UNSTATED_LEVEL]
 
 
 @pytest.mark.parametrize("probs, expected", [

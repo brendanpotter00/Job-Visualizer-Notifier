@@ -126,7 +126,8 @@ class Settings(BaseSettings):
     # If True, the claim drops the "row must have a description" guard and claims
     # description-less rows too (workday_api/eightfold_api capture no description
     # under any known key). They are labelled title-only, with confidence capped
-    # at 0.5 — an interim stopgap until their scrapers capture real text.
+    # at 0.5 when the title states no level — an interim stopgap until their
+    # scrapers capture real text.
     enrichment_claim_without_description: bool = False
     # Share of each claim batch RESERVED for custom (user-added) companies.
     # The claim orders first_seen_at DESC. That used to mean a freshly-added custom

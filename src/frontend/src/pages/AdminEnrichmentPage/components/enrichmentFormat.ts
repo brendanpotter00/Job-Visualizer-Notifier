@@ -30,10 +30,11 @@ export function formatPosted(iso: string): string {
 }
 
 /**
- * True when the row's score was capped because the job had no description.
+ * True when the row's score was capped because the job had no description and
+ * its title states no level.
  *
  * The labeller scores a row as the LOWER of its category and level
- * probabilities, then caps a title-only row at 0.5. So a score clearly below
+ * probabilities, then caps such a row at 0.5. So a score clearly below
  * both probabilities can only be that cap. The probabilities are parsed from
  * text rounded to 2 places, hence the small margin.
  */

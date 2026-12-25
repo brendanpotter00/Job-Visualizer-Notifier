@@ -601,8 +601,8 @@ export interface EnrichmentJobRow extends EnrichmentCorrectionTarget {
   /**
    * The model's probability for the category and for the level, parsed from
    * `classifyReasoning`. `classifyConfidence` is the lower of the two (or 0.5
-   * when the job had no description), so these show WHICH one it doubted.
-   * Null when the reasoning carries no number.
+   * when the job had no description and its title states no level), so these
+   * show WHICH one it doubted. Null when the reasoning carries no number.
    */
   categoryConfidence: number | null;
   levelConfidence: number | null;

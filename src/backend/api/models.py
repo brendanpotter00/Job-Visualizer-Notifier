@@ -1358,7 +1358,8 @@ class AdminEnrichmentJobRow(BaseModel):
     shown_subcategory: str | None = None
     shown_subcategory_confidence: float | None = None
     tags: list[str] = Field(default_factory=list)
-    # The lower of the two below (clamped to 0.5 for a title-only label).
+    # The lower of the two below (clamped to 0.5 for a label made without
+    # a description, when the title states no level).
     classify_confidence: float | None = None
     # Parsed out of `classify_reasoning`; None when absent or unparseable.
     category_confidence: float | None = None
