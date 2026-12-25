@@ -15,7 +15,7 @@
 // BROWSER sends — and the browser is the only client a user has.
 //
 // That gap is not hypothetical, and the suite says so in its own case file: casing is an
-// input, nothing normalizes it (`company_name_search.py:597`, `models.py:1299`), and the
+// input, nothing normalizes it (`build_careers_query` in `company_name_search.py`, `models.py:1299`), and the
 // two spellings do not return the same results. Measured against Browserbase 2026-09-04,
 // twice each:
 //

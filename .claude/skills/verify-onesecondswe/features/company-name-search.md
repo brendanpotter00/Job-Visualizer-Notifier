@@ -8,7 +8,7 @@ Search behind it — and because it has its own gate with its own rules about wh
 as proof.
 
 Page: `src/frontend/src/pages/MyCompaniesPage/`, box in
-`src/frontend/src/components/my-companies/ResolveUrlForm.tsx:155` (labelled *"Company name
+`src/frontend/src/components/my-companies/ResolveUrlForm.tsx` (labelled *"Company name
 or careers page link"*). Flags: `VITE_CUSTOM_COMPANIES_ENABLED` on the frontend, backend
 `CUSTOM_COMPANY_SOURCES_ENABLED=true` **and** `COMPANY_NAME_SEARCH_ENABLED=true`.
 
@@ -97,7 +97,7 @@ outside the `21/21`.
 ## Gotchas
 
 - **Casing is an input, and nothing normalizes it.** The typed name reaches the search
-  verbatim (`company_name_search.py:597`, `models.py:1299`). Measured twice each on
+  verbatim (`build_careers_query` in `company_name_search.py`, `models.py:1299`). Measured twice each on
   2026-09-04: `Atlassian careers` ranks the right answer **2nd**; `atlassian careers`
   does not return it **at all**. Every case used to be capitalized, so the suite reported
   4/4 on a query no user ever makes while the owner failed 3/3 by hand. The `lowercase`
