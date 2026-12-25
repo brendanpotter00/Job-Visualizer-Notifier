@@ -19,6 +19,11 @@ concurrency:
 # GitHub's 6-hour default. On PR #393 a Scraper Scripts runner stopped
 # responding mid-pytest (it ignored a normal cancel and saved no log) and
 # held the check for 24 minutes until it was force-cancelled.
+#
+# Every job runs on GitHub's arm64 Linux runner: same price as ubuntu-latest
+# (free for a public repo), same 4 cores, and faster on both test suites. There
+# is no `-latest` label for arm64, so the version is spelled out; bump it when
+# ubuntu-latest moves on.
 jobs:
   # The frontend is split into one lint/type/build job and parallel test
   # shards. Before the split one job ran everything in series and the Vitest
@@ -26,7 +31,7 @@ jobs:
   frontend-checks:
     name: Frontend checks
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v4
 
@@ -48,7 +53,7 @@ jobs:
   frontend-tests:
     name: Frontend tests (${{ matrix.shard }}/${{ strategy.job-total }})
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     strategy:
       # Let every shard finish so one run reports every failing file.
       fail-fast: false
@@ -97,7 +102,7 @@ jobs:
       matrix:
         shard: [1, 2]
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     services:
       postgres:
         image: postgres:15
@@ -155,7 +160,7 @@ jobs:
   scripts:
     name: Scraper Scripts
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     services:
       postgres:
         image: postgres:15
