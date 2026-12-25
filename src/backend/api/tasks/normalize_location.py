@@ -20,7 +20,6 @@ import asyncio
 import logging
 from typing import Any
 
-import anthropic
 from procrastinate import JobContext, RetryStrategy
 from procrastinate.jobs import Job
 from procrastinate.retry import RetryDecision
@@ -32,6 +31,7 @@ from ..config import settings
 from ..services.llm_client import (
     LocationLLMError,
     MissingAnthropicKeyError,
+    is_refusal,
     normalize_location_via_llm,
 )
 from ..services.location_normalization import (
@@ -57,23 +57,15 @@ _RETRY_MAX_ATTEMPTS = 5
 class _NoRetryOnRefusal(RetryStrategy):
     """Same as the stock strategy, except a call Anthropic refused is never re-run.
 
-    A refusal is a 4xx: no credits left (400), a bad key (401), a retired model
-    (404). Asking again within seconds gets the same answer: with no credits on
+    Asking again within seconds gets the same answer: with no credits on
     2026-12-18..23, every job the scan queued made 6 refused calls. The row stays
     NULL, so the next scan_unnormalized tick is the retry.
-
-    408, 409 and 429 can clear on their own, so they keep their retries. They are
-    the same 4xx codes the Anthropic SDK itself treats as retryable.
     """
 
     def get_retry_decision(
         self, *, exception: BaseException, job: Job
     ) -> RetryDecision | None:
-        if (
-            isinstance(exception, anthropic.APIStatusError)
-            and exception.status_code < 500
-            and exception.status_code not in (408, 409, 429)
-        ):
+        if is_refusal(exception):
             return None
         return super().get_retry_decision(exception=exception, job=job)
 
