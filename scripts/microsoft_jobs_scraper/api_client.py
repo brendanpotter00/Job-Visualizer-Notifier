@@ -131,28 +131,23 @@ async def fetch_search_results(
         raise JobSearchError(f"Failed to fetch search results: {e}") from e
 
 
+_POSITIONS_KEYS = ("positions", "data", "results", "jobs", "hits")
+
+
 def _extract_positions_array(data: Dict[str, Any]) -> List[Any]:
-    """Extract positions array from various API response formats."""
-    # Eightfold API returns positions in various keys
-    positions = (
-        data.get("positions") or
-        data.get("data") or
-        data.get("results") or
-        data.get("jobs") or
-        data.get("hits") or
-        []
-    )
+    """
+    Extract positions array from various API response formats.
 
+    Raises:
+        JobSearchError: If no known key holds a list. An empty list is valid and
+            means there are no more results.
+    """
     # Handle nested structure (e.g., data.positions)
-    if isinstance(positions, dict):
-        positions = (
-            positions.get("positions") or
-            positions.get("results") or
-            positions.get("jobs") or
-            []
-        )
-
-    return positions if isinstance(positions, list) else []
+    containers = [data] + [data[k] for k in _POSITIONS_KEYS if isinstance(data.get(k), dict)]
+    arrays = [c[k] for c in containers for k in _POSITIONS_KEYS if isinstance(c.get(k), list)]
+    if not arrays:
+        raise JobSearchError(f"Search response has no positions list (keys: {list(data.keys())})")
+    return next((a for a in arrays if a), [])
 
 
 def _parse_search_response(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -164,6 +159,9 @@ def _parse_search_response(data: Dict[str, Any]) -> Dict[str, Any]:
 
     Returns:
         Parsed response with jobs list and pagination info
+
+    Raises:
+        JobSearchError: If there is no positions list, or none of its positions parse
     """
     positions = _extract_positions_array(data)
 
@@ -177,6 +175,8 @@ def _parse_search_response(data: Dict[str, Any]) -> Dict[str, Any]:
 
     total_count = data.get("totalCount") or data.get("total") or data.get("count") or len(positions)
     jobs = [job for pos in positions if (job := _parse_position_from_search(pos))]
+    if positions and not jobs:
+        raise JobSearchError(f"None of the {len(positions)} positions could be parsed")
 
     return {
         "jobs": jobs,

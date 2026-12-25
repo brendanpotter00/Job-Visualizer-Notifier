@@ -335,6 +335,49 @@ class TestScrapeQueryErrorRecovery:
         assert len(result) == 3
         assert [call.args[2] for call in fetch_mock.await_args_list] == [1, 2, 2]
 
+    @pytest.mark.asyncio
+    async def test_scrape_query_continues_past_fallback_page_without_next_control(
+        self, mock_context, mock_page, sample_job_cards
+    ):
+        """One API failure mid-walk must not drop the pages after it"""
+        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
+        scraper.context = mock_context
+        scraper.navigate_to_page = AsyncMock()
+        scraper._establish_session = AsyncMock()
+        scraper._random_delay = AsyncMock()
+        scraper.extract_job_cards = AsyncMock(return_value=sample_job_cards[:1])
+        mock_page.query_selector = AsyncMock(return_value=None)
+        mock_page.evaluate = AsyncMock(side_effect=[
+            Exception("HTTP 503"),
+            {"data": {"positions": [{"id": "42", "name": "Cloud Engineer"}]}},
+            {"data": {"positions": []}},
+        ])
+
+        with patch("microsoft_jobs_scraper.scraper.asyncio.sleep", AsyncMock()):
+            result = await scraper.scrape_query("", max_jobs=None)
+
+        assert [job["id"] for job in result] == [sample_job_cards[0]["id"], "42"]
+
+    @pytest.mark.asyncio
+    async def test_scrape_query_raises_at_the_page_limit(
+        self, mock_context, mock_page, sample_job_cards
+    ):
+        """The walk is bounded, and a truncated list is not a complete run"""
+        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=False)
+        scraper.context = mock_context
+        scraper._establish_session = AsyncMock()
+        scraper._random_delay = AsyncMock()
+        fetch_mock = AsyncMock(return_value=(sample_job_cards, True, "HTML"))
+
+        with patch("microsoft_jobs_scraper.scraper.MAX_PAGES", 3), patch.object(
+            scraper, "_fetch_page_jobs", fetch_mock
+        ):
+            with pytest.raises(JobSearchError, match="MAX_PAGES"):
+                await scraper.scrape_query("", max_jobs=None)
+
+        assert fetch_mock.await_count == 3
+        mock_page.close.assert_awaited()
+
 
 class TestFetchPageJobsApiFirst:
     """Tests for _fetch_page_jobs API-first behavior"""

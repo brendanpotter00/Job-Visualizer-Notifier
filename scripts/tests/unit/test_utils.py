@@ -146,14 +146,23 @@ class TestHrExcludeKeyword:
         "Software Engineer, Chrome",
         "Security Software Engineer, Threat Detection",
         "Software Engineer, Synchronization",
+        "Software Engineer, Christmas Campaigns",
     ])
     def test_words_containing_hr_do_not_match(self, title):
         assert title_matches_keyword("HR", title) is False
         assert should_include_job(title, GOOGLE_INCLUDE_KEYWORDS, GOOGLE_EXCLUDE_KEYWORDS) is True
 
-    @pytest.mark.parametrize("title", ["HR Systems Engineer", "Software Engineer, HR", "hr/payroll developer"])
-    def test_the_word_hr_matches(self, title):
+    @pytest.mark.parametrize("title", [
+        "HR Systems Engineer",
+        "Software Engineer, HR",
+        "hr/payroll software developer",
+        "HRIS Systems Engineer",
+        "HRBP, Software Engineering",
+        "HRMS Software Engineer",
+    ])
+    def test_hr_titles_are_excluded(self, title):
         assert title_matches_keyword("HR", title) is True
+        assert should_include_job(title, GOOGLE_INCLUDE_KEYWORDS, GOOGLE_EXCLUDE_KEYWORDS) is False
 
 
 class TestGoogleConfigIncludesInterns:

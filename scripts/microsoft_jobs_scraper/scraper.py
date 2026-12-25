@@ -167,7 +167,7 @@ class MicrosoftJobsScraper(BaseScraper):
                 # Only the API can say the list has ended: past the last page it
                 # answers with zero jobs. No cards here is just a failed page.
                 raise JobSearchError(f"API failed and the page showed no jobs: {e}") from e
-            # None means the check itself failed, so keep walking.
+            # None means the control was missing or unreadable, so keep walking.
             has_more = await check_has_next_page(page) is not False
             return job_cards, has_more, "HTML"
 
@@ -210,7 +210,8 @@ class MicrosoftJobsScraper(BaseScraper):
             List of job dictionaries
 
         Raises:
-            JobSearchError: If a page fails every attempt
+            JobSearchError: If a page fails every attempt, or the list is still
+                going after MAX_PAGES
         """
         logger.info(f"Scraping Microsoft jobs for query: '{search_query}'")
         all_jobs: List[Dict[str, Any]] = []
@@ -249,6 +250,11 @@ class MicrosoftJobsScraper(BaseScraper):
 
                 page_num += 1
                 await self._random_delay()
+            else:
+                raise JobSearchError(
+                    f"Microsoft scrape hit the MAX_PAGES={MAX_PAGES} cap; "
+                    f"refusing to return a partial list"
+                )
 
         finally:
             await page.close()
