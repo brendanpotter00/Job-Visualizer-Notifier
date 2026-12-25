@@ -62,11 +62,7 @@ function activeId(testId: string): string | null {
   return screen.getByTestId(testId).getAttribute('data-active-job-id');
 }
 
-/**
- * The one card a visitor actually sees in a slot. Read at rest (no timer
- * mid-advance), where exactly one exists — during the 300ms crossfade the
- * outgoing card briefly shares the cell.
- */
+/** The one card a visitor can use in a slot; the outgoing one has its own role. */
 function activeCard(testId: string): HTMLElement {
   const cards = screen
     .getByTestId(testId)
