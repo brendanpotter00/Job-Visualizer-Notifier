@@ -17,7 +17,7 @@ pip install -r src/backend/api/requirements.txt  # Install API dependencies
 cd src/backend && pytest                                 # Run all backend tests
 cd src/backend && pytest -v                              # Verbose output
 cd src/backend && pytest api/tests/test_jobs_router.py   # Single file
-cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as CI runs it (pytest-xdist)
+cd src/backend && pytest -n 4 --dist loadfile            # Parallel, as each CI shard runs it (pytest-xdist)
 
 # Type checking (from src/backend/) — run before committing; CI gates on it
 cd src/backend && mypy                                   # Static type check (config in pyproject.toml)
@@ -25,8 +25,8 @@ cd src/backend && mypy                                   # Static type check (co
 
 ## Tests run in parallel in CI
 
-CI runs the suite with **pytest-xdist** (`pytest -n 4 --dist loadfile`). Two things make
-that safe, and new tests must not break either:
+CI splits the test files over three jobs, and each job runs its share with **pytest-xdist**
+(`pytest -n 4 --dist loadfile`). Two things make that safe, and new tests must not break either:
 
 - **A file never splits across workers** (`loadfile`), so a module-scoped fixture — every
   `db_conn` schema — stays in one process.
@@ -49,7 +49,7 @@ those tables takes the `procrastinate_schema` fixture.) Plain `pytest` (no `-n`)
 ## Type checking
 
 Static type checking is enforced by **mypy** (config in `src/backend/pyproject.toml`)
-and runs in CI ahead of `pytest` — a type error fails the build, so `mypy` must be
+and runs in CI as its own job, "Backend types" — a type error fails the build, so `mypy` must be
 clean before committing (mirrors the frontend's "Zero TypeScript Errors Required").
 
 - **Baseline** (over `api/`): `disallow_untyped_defs` + `disallow_incomplete_defs` +
