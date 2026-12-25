@@ -113,6 +113,13 @@ describe('canonicalizeProxyPath', () => {
     expect(canonicalizeProxyPath('a/.%2e./b')).toBeNull();
   });
 
+  it('rejects mixed and encoded slash/backslash separators', () => {
+    expect(canonicalizeProxyPath('a/..\\/b')).toBeNull();
+    expect(canonicalizeProxyPath('..\\../internal/x')).toBeNull();
+    expect(canonicalizeProxyPath('a%5Cb')).toBeNull(); // decodes to a backslash
+    expect(canonicalizeProxyPath('a%5cb')).toBeNull();
+  });
+
   it('still accepts legitimate keys with spaces, commas, colons and unicode', () => {
     expect(canonicalizeProxyPath('aliases/São Paulo, SP')).toEqual(['aliases', 'São Paulo, SP']);
     expect(canonicalizeProxyPath('aliases/S%C3%A3o%20Paulo')).toEqual(['aliases', 'São Paulo']);
@@ -121,6 +128,17 @@ describe('canonicalizeProxyPath', () => {
       'greenhouse:openai',
       'q-1',
     ]);
+  });
+
+  it('rejects Unicode NFKC look-alikes of dots and separators', () => {
+    // Each folds to an ASCII hazard under NFKC: ． ․ ﹒ -> `.`, ‥ -> `..`,
+    // ／ -> `/`, ＼ -> `\`. Refused in a dynamic position, alone or climbing.
+    for (const lookalike of ['\uFF0E', '\u2025', '\u2024', '\uFE52', '\uFF0F', '\uFF3C']) {
+      expect(canonicalizeProxyPath(`aliases/${lookalike}`)).toBeNull();
+      expect(canonicalizeProxyPath(`aliases/${lookalike}/internal/x`)).toBeNull();
+    }
+    expect(canonicalizeProxyPath('aliases/\u2025\uFF0F\u2025\uFF0Finternal')).toBeNull();
+    expect(canonicalizeProxyPath('aliases/\uFF0E\uFF0E/\uFF0E\uFF0E/internal/x')).toBeNull();
   });
 
   it.each(NFKC_HAZARD_SEGMENTS)('rejects the NFKC hazard %s in any position', (segment) => {
@@ -154,6 +172,14 @@ describe('canonicalizeProxyPath', () => {
     expect(
       buildUpstreamUrl('https://backend.test', '/api/admin', `locations/aliases/${decomposed}`)
     ).toBe('https://backend.test/api/admin/locations/aliases/Zu%CC%88rich');
+  });
+
+  it("lets a lone surrogate through — rejecting it is buildUpstreamUrl's job", () => {
+    // Pinned so the builder's try/catch below stays load-bearing: nothing here
+    // would stop `encodeURIComponent` from throwing on these.
+    for (const segment of UNENCODABLE_SEGMENTS) {
+      expect(canonicalizeProxyPath(`a/${segment}`)).toEqual(['a', segment]);
+    }
   });
 });
 
@@ -275,6 +301,12 @@ describe('buildUpstreamUrl', () => {
     ).toBe('https://backend.test/api/users/visit?a=1%23x');
   });
 
+  it('refuses `;` path-parameter and whitespace-padded dot segments', () => {
+    for (const segment of ['..;', '.;x', '. ', ' ..', '\u2025', '\uFF0E']) {
+      expect(buildUpstreamUrl(BACKEND, '/api/admin', `locations/aliases/${segment}/x`)).toBeNull();
+    }
+  });
+
   it.each(UNENCODABLE_SEGMENTS)(
     'returns null instead of throwing on the unencodable segment %j',
     (segment) => {
@@ -294,6 +326,37 @@ describe('buildUpstreamUrl', () => {
     );
     expect(buildUpstreamUrl('not a url', '/api/users', 'visit')).toBeNull();
   });
+
+  it.each(WILDCARD_TAIL_ESCAPES)(
+    'holds on its own with the canonicalizer bypassed: %s',
+    (_label, tail) => {
+      // Simulate layer 1 regressing to the OLD canonicalizer — decode once,
+      // compare dot segments literally — and hand whatever it would have
+      // accepted straight to the builder. Layers 2 and 3 must still refuse it
+      // or keep it inside the subtree; that is what "defence in depth" means.
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(`locations/aliases/${tail}`);
+      } catch {
+        return; // the old canonicalizer refused it too
+      }
+      const segments = decoded.split('/').filter((s) => s.length > 0);
+      if (segments.some((s) => s === '.' || s === '..' || /[\\?#]/.test(s))) return;
+
+      const url = buildUpstreamUrl(BACKEND, '/api/admin', segments.join('/'));
+      if (url === null) return;
+      const { pathname } = new URL(url);
+      expect(pathname.startsWith('/api/admin/locations/aliases/')).toBe(true);
+      // `internal` deeper down is DATA inside the alias subtree (the
+      // triple-encoded tail forwards as an alias key literally containing
+      // `%252e%252e/…/internal/…`); only the router segment after `/api` may
+      // never be `internal`, and the prefix check above already pins it.
+      // What must hold is that the backend's view — after Uvicorn's one decode —
+      // has no dot segment left to climb with.
+      expect(decodeURIComponent(pathname).split('/')).not.toContain('..');
+      expect(decodeURIComponent(pathname).split('/')).not.toContain('.');
+    }
+  );
 });
 
 /**
@@ -322,6 +385,24 @@ describe('buildUpstreamUrl — the prefix assertion holds with the encoder disab
     expect(naive.startsWith('/api/admin')).toBe(false); // it really does escape...
     expect(naive.split('/')[2]).not.toBe('internal'); // ...but not to /api/internal
     expect(buildUpstreamUrlWithEncoder(identity, BACKEND, '/api/admin', path)).toBeNull();
+  });
+
+  it('refuses an escape to /api/internal', () => {
+    expect(
+      buildUpstreamUrlWithEncoder(
+        identity,
+        BACKEND,
+        '/api/admin',
+        'x/.\t./.\t./internal/enrichment/pending'
+      )
+    ).toBeNull();
+  });
+
+  it('turns an encoder that throws into a refusal', () => {
+    const throwing = () => {
+      throw new URIError('URI malformed');
+    };
+    expect(buildUpstreamUrlWithEncoder(throwing, BACKEND, '/api/users', 'visit')).toBeNull();
   });
 });
 
@@ -359,6 +440,21 @@ describe('resolveProxyPath', () => {
     // swallow arbitrary segments in the middle of an otherwise-fixed route.
     expect(resolveProxyPath('a/x/y/b', ['a/*/b'])).toBeNull();
     expect(resolveProxyPath('a/x/b', ['a/*/b'])).toBeNull();
+  });
+
+  it('a wildcard cannot be used to climb out of its own subtree', () => {
+    // The exact hazard the wildcard introduces: `*` eats anything, so the
+    // dot-segment rejection in the canonicalizer is the ONLY thing standing
+    // between `aliases/*` and `/api/internal/*`.
+    expect(resolveProxyPath('aliases/../../../internal/enrichment/pending', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/%2e%2e/%2e%2e/internal/x', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/..\\..\\internal\\x', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/x?limit=99999', ROUTES)).toBeNull();
+    // Double-encoded dots: the production bypass through admin's wildcard.
+    expect(resolveProxyPath('aliases/%252e%252e/%252e%252e/internal/x', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/.%252e/%252E./internal/x', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/%25252e%25252e/internal/x', ROUTES)).toBeNull();
+    expect(resolveProxyPath('aliases/..\\/..%5Cinternal/x', ROUTES)).toBeNull();
   });
 
   it.each(WILDCARD_TAIL_ESCAPES)('refuses the wildcard-tail escape: %s', (_label, tail) => {

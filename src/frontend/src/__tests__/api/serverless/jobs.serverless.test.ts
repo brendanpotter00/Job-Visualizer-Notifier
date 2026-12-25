@@ -212,6 +212,17 @@ describe('/api/jobs serverless function', () => {
         'http://localhost:8000/api/jobs/greenhouse:acme/internal'
       );
     });
+
+    it('404s a detail route whose source id would traverse the prefix', async () => {
+      // The by-id widen must not reopen the traversal hole: `..` as a segment is
+      // rejected in canonicalization before the `:source/:job` pattern is tried.
+      mockReq.query = { path: '../internal/enrichment' };
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(mockRes.status).toHaveBeenCalledWith(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   describe('backend authentication', () => {

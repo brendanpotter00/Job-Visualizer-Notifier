@@ -100,6 +100,27 @@ describe('/api/jobs-qa serverless function', () => {
       }
     );
 
+    const FABRICATED_CREDENTIALS = [
+      'garbage',
+      'Bearer x',
+      '0',
+      'Basic YWRtaW46YWRtaW4=',
+      'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiJ9.',
+    ];
+
+    it.each(FABRICATED_CREDENTIALS)(
+      'returns 404 for scraper-health with Authorization: %s',
+      async (authorization) => {
+        mockReq.query = { path: 'scraper-health' };
+        mockReq.headers = { authorization };
+
+        await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+        expect(mockRes.status).toHaveBeenCalledWith(404);
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    );
+
     it('404s anonymously too, before the credential pre-filter', async () => {
       // Ordering matters: if the presence check ran first, an anonymous
       // request would get 401 and a credentialed one 404, and the
@@ -129,6 +150,42 @@ describe('/api/jobs-qa serverless function', () => {
         expect(fetchMock).not.toHaveBeenCalled();
       }
     );
+
+    it('returns 404 for a malformed percent-escape rather than throwing', async () => {
+      // decodeURIComponent('%') throws URIError; an unhandled throw here
+      // would surface as a 500 and, worse, could be mistaken for a
+      // reachable endpoint.
+      mockReq.query = { path: '%' };
+      mockReq.headers = { authorization: 'Bearer admin-token' };
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(mockRes.status).toHaveBeenCalledWith(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for a traversal attempt out of /api/jobs-qa', async () => {
+      mockReq.query = { path: '../jobs' };
+      mockReq.headers = { authorization: 'Bearer admin-token' };
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      expect(mockRes.status).toHaveBeenCalledWith(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('never follows redirects, so a 307 cannot reach a refused path', async () => {
+      // Node's fetch defaults to following redirects and preserves headers
+      // across a same-origin 3xx — including the injected X-Internal-Key.
+      mockReq.query = { path: 'scrape-runs' };
+      mockReq.headers = { authorization: 'Bearer admin-token' };
+      fetchMock.mockResolvedValue(mockJsonResponse(200, []));
+
+      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
+
+      const [, fetchOptions] = fetchMock.mock.calls[0];
+      expect(fetchOptions.redirect).toBe('manual');
+    });
   });
 
   describe('allowlisted paths still work', () => {

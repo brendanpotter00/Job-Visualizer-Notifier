@@ -254,6 +254,26 @@ class TestProxyPathAllowlists:
                 f"internal-key-only surface"
             )
 
+    def test_wildcards_only_where_the_backend_declared_a_path_converter(
+        self, name: str
+    ) -> None:
+        """``*`` spans multiple segments, so it is the only entry shape that can
+        widen the reachable surface by accident. It is legitimate solely where
+        the backend route itself is ``{param:path}``."""
+        backend = _backend_routes(name)
+        for entry in _proxy_allowlist(name):
+            shape = _shape(entry)
+            if "*" in shape:
+                assert shape[-1] == "*", (
+                    f"{entry!r}: a wildcard is only meaningful as the final "
+                    f"segment"
+                )
+                assert shape in backend, (
+                    f"{entry!r} uses a multi-segment wildcard but no backend "
+                    f"route under /api/{name} declares a {{param:path}} "
+                    f"converter there"
+                )
+
 
 # Every proxy that injects X-Internal-Key. A superset of ``PROXIES`` above:
 # ``jobs``, ``jobs-qa`` and ``locations`` were already allowlisted and are not

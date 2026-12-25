@@ -219,6 +219,32 @@ class TestGrantAdmin:
         _insert_user(db_conn, caller)
         return caller
 
+    def test_grant_admin_inserts_row(self, client, db_conn):
+        self._setup_caller(db_conn)
+        target = _make_user(
+            {"id": "target1", "auth0_id": "auth0|t1", "email": "promote@example.com"}
+        )
+        _insert_user(db_conn, target)
+
+        resp = client.post(f"/api/admin/users/{target['id']}/admin")
+        assert resp.status_code == 204
+
+        listing = client.get("/api/admin/users").json()["users"]
+        promoted = {u["id"]: u["isAdmin"] for u in listing}
+        assert promoted[target["id"]] is True
+
+    def test_grant_admin_idempotent(self, client, db_conn):
+        self._setup_caller(db_conn)
+        target = _make_user(
+            {"id": "target2", "auth0_id": "auth0|t2", "email": "twice@example.com"}
+        )
+        _insert_user(db_conn, target)
+
+        first = client.post(f"/api/admin/users/{target['id']}/admin")
+        second = client.post(f"/api/admin/users/{target['id']}/admin")
+        assert first.status_code == 204
+        assert second.status_code == 204
+
     def test_grant_admin_unknown_user_returns_404(self, client, db_conn):
         self._setup_caller(db_conn)
 
@@ -360,6 +386,53 @@ class TestGrantAdmin:
             admin_router.grant_admin = saved
             admin_router._resolve_granter_id = saved_resolve
 
+    def test_grant_admin_target_fk_violation_returns_404(self):
+        """Sibling assertion to the granter-FK test: when the constraint
+        is ``admins_user_id_fkey`` (target user doesn't exist), the router
+        keeps the existing 404 → "User not found" translation."""
+        import psycopg2
+        from fastapi import HTTPException
+        from api.routers.admin import grant_user_admin
+
+        class _Diag:
+            constraint_name = "admins_user_id_fkey"
+
+        class _FKViolation(psycopg2.errors.ForeignKeyViolation):
+            diag = _Diag()
+
+        exc = _FKViolation()
+
+        class _Conn:
+            def rollback(self):
+                pass
+
+        def _raising_grant(_conn, _user_id, granted_by_id):
+            raise exc
+
+        import api.routers.admin as admin_router
+
+        saved = admin_router.grant_admin
+        admin_router.grant_admin = _raising_grant
+        saved_resolve = admin_router._resolve_granter_id
+        admin_router._resolve_granter_id = lambda _c, _a: "granter-id"
+        try:
+            try:
+                grant_user_admin(
+                    user_id="missing-target",
+                    conn=_Conn(),
+                    admin={"sub": "x", "email": "x@x"},
+                )
+            except HTTPException as http_exc:
+                assert http_exc.status_code == 404
+                assert "not found" in http_exc.detail.lower()
+            else:
+                raise AssertionError(
+                    "grant_user_admin should have raised HTTPException(404)"
+                )
+        finally:
+            admin_router.grant_admin = saved
+            admin_router._resolve_granter_id = saved_resolve
+
 
 class TestRevokeAdmin:
     """DELETE /api/admin/users/{user_id}/admin revokes a user."""
@@ -375,6 +448,21 @@ class TestRevokeAdmin:
         _insert_user(db_conn, caller)
         _insert_admin(db_conn, caller["id"])
         return caller
+
+    def test_revoke_admin_deletes_row(self, client, db_conn):
+        self._setup_caller_with_grant(db_conn)
+        target = _make_user(
+            {"id": "target1", "auth0_id": "auth0|t1", "email": "demote@example.com"}
+        )
+        _insert_user(db_conn, target)
+        _insert_admin(db_conn, target["id"])
+
+        resp = client.delete(f"/api/admin/users/{target['id']}/admin")
+        assert resp.status_code == 204
+
+        listing = client.get("/api/admin/users").json()["users"]
+        demoted = {u["id"]: u["isAdmin"] for u in listing}
+        assert demoted[target["id"]] is False
 
     def test_revoke_admin_idempotent_on_non_admin(self, client, db_conn):
         self._setup_caller_with_grant(db_conn)
@@ -723,6 +811,21 @@ def _insert_feedback(
 
 class TestAdminFeedbackList:
     """GET /api/admin/feedback — gate + payload shape."""
+
+    def test_without_auth_returns_401(self, test_app):
+        from api.auth.dependencies import get_current_user, require_admin
+
+        saved_admin = test_app.dependency_overrides.pop(require_admin, None)
+        saved_current = test_app.dependency_overrides.pop(get_current_user, None)
+        try:
+            client = TestClient(test_app)
+            resp = client.get("/api/admin/feedback")
+            assert resp.status_code == 401
+        finally:
+            if saved_current is not None:
+                test_app.dependency_overrides[get_current_user] = saved_current
+            if saved_admin is not None:
+                test_app.dependency_overrides[require_admin] = saved_admin
 
     def test_non_admin_returns_403(self, test_app, db_conn):
         from api.auth.dependencies import require_admin

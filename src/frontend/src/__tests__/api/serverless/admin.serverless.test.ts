@@ -280,6 +280,18 @@ describe('api/admin — the locations/aliases wildcard cannot be climbed', () =>
   let mockRes: Partial<VercelResponse>;
   let fetchMock: ReturnType<typeof vi.fn>;
 
+  const WILDCARD_ESCAPES = [
+    'locations/aliases/../../../internal/enrichment/pending',
+    'locations/aliases/../../internal/enrichment/results',
+    'locations/aliases/%2e%2e/%2e%2e/%2e%2e/internal/enrichment/pending',
+    'locations/aliases/..%2F..%2F..%2Finternal%2Fenrichment%2Fpending',
+    'locations/aliases/..\\..\\..\\internal\\enrichment\\pending',
+    'locations/aliases/./../../../internal/enrichment/pending',
+    'locations/aliases/x?limit=99999',
+    'locations/aliases/x#/../../internal/enrichment/pending',
+    'locations/aliases/%00/../../internal/enrichment/pending',
+  ];
+
   beforeEach(() => {
     mockRes = {
       status: vi.fn().mockReturnThis(),
@@ -296,6 +308,20 @@ describe('api/admin — the locations/aliases wildcard cannot be climbed', () =>
     delete process.env.INTERNAL_API_KEY;
     delete process.env.BACKEND_API_URL;
     vi.clearAllMocks();
+  });
+
+  it.each(WILDCARD_ESCAPES)('refuses %s', async (pathValue) => {
+    const req = {
+      method: 'PUT',
+      query: { path: pathValue },
+      headers: { authorization: 'Bearer admin-token' },
+      body: { locations: [] },
+    } as unknown as VercelRequest;
+
+    await handler(req, mockRes as VercelResponse);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockRes.status).toHaveBeenCalledWith(404);
   });
 
   describe.each(WILDCARD_TAIL_ESCAPES)('encoded climb: %s', (_label, tail) => {
@@ -322,6 +348,27 @@ describe('api/admin — the locations/aliases wildcard cannot be climbed', () =>
         expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Not Found' });
       }
     );
+  });
+
+  it('the production reproduction never reaches the /api/internal router', async () => {
+    // The verifier's shape: the client sent `%25252e%25252e`, Vercel decoded it
+    // once, and this is what `req.query.path` held. Before the fix it
+    // canonicalized to `%2e%2e` (not `..`, so it passed), matched the wildcard,
+    // and `fetch` collapsed it into a GET on /api/internal/* with
+    // X-Internal-Key set.
+    const req = {
+      method: 'GET',
+      query: {
+        path: 'locations/aliases/%252e%252e/%252e%252e/%252e%252e/internal/enrichment/health',
+      },
+      headers: {},
+      body: undefined,
+    } as unknown as VercelRequest;
+
+    await handler(req, mockRes as VercelResponse);
+
+    expectNoKeyedUpstreamCall(fetchMock);
+    expect(mockRes.status).toHaveBeenCalledWith(404);
   });
 
   it.each([
@@ -391,5 +438,42 @@ describe('api/admin — the locations/aliases wildcard cannot be climbed', () =>
     expect(fetchMock.mock.calls[0][0]).toBe(
       'https://backend.test/api/admin/locations/aliases/Internal'
     );
+  });
+
+  it.each([
+    'locations/aliases/../../../internal/enrichment/health',
+    'locations/aliases/../../Internal/enrichment/pending',
+    'locations/aliases/\u2025/\u2025/\u2025/internal/enrichment/pending',
+    'locations/aliases/..;/..;/..;/internal/enrichment/pending',
+    'locations/aliases/\uFF0E\uFF0E\uFF0F\uFF0E\uFF0E\uFF0F\uFF0E\uFF0E\uFF0Finternal',
+  ])('still refuses a climb to the internal router: %s', async (pathValue) => {
+    const req = {
+      method: 'GET',
+      query: { path: pathValue },
+      headers: {},
+      body: undefined,
+    } as unknown as VercelRequest;
+
+    await handler(req, mockRes as VercelResponse);
+
+    expectNoKeyedUpstreamCall(fetchMock);
+    expect(mockRes.status).toHaveBeenCalledWith(404);
+  });
+
+  it('a legitimate multi-segment alias key still forwards, and stays inside the subtree', async () => {
+    // The wildcard is not decoration: real alias keys carry literal slashes
+    // ("EMEA / Remote"), which is why the backend declares {raw_text:path}.
+    const req = {
+      method: 'PUT',
+      query: { path: 'locations/aliases/emea / remote' },
+      headers: { authorization: 'Bearer admin-token' },
+      body: { locations: [] },
+    } as unknown as VercelRequest;
+
+    await handler(req, mockRes as VercelResponse);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const resolved = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(resolved.pathname.startsWith('/api/admin/locations/aliases/')).toBe(true);
   });
 });

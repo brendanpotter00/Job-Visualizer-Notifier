@@ -548,10 +548,22 @@ class TestIsPro:
     def test_rule(self, overrides: dict[str, Any], expected: bool) -> None:
         assert entitlements.is_pro_row(_row(**overrides), now=NOW) is expected
 
+    def test_no_row_is_free(self) -> None:
+        assert entitlements.is_pro_row(None, now=NOW) is False
+
     def test_grace_ends_three_days_after_past_due_since(self) -> None:
         row = _row(status="past_due", past_due_since=NOW)
         assert entitlements.grace_ends_at(row) == NOW + timedelta(days=3)
         assert entitlements.grace_ends_at(_row()) is None
+
+    def test_admins_are_pro(self, db_conn) -> None:
+        admin = _make_user({"email": "admin@example.com"})
+        _insert_user(db_conn, admin)
+        _insert_admin(db_conn, admin["id"])
+        member = _make_user()
+        _insert_user(db_conn, member)
+        assert entitlements.is_pro(db_conn, admin["id"], admin["email"]) is True
+        assert entitlements.is_pro(db_conn, member["id"], member["email"]) is False
 
 
 # ------------------------------------------------------------------ schema
