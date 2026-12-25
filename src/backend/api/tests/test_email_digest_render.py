@@ -50,12 +50,6 @@ LABELS = TaxonomyLabels(
 
 
 @pytest.fixture(autouse=True)
-def clean_tables():
-    """No database here: replace conftest's autouse truncation."""
-    yield
-
-
-@pytest.fixture(autouse=True)
 def link_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "email_link_secret", "render-test-secret")
 

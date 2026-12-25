@@ -16,14 +16,6 @@ from api.auth.internal_key import require_internal_key, warn_if_unset
 from api.config import settings
 
 
-# Override conftest's autouse ``clean_tables`` fixture so these tests don't
-# pull in the real ``db_conn`` fixture (which bootstraps a Postgres schema
-# + Alembic — overkill for an in-memory middleware test).
-@pytest.fixture(autouse=True)
-def clean_tables():
-    yield
-
-
 @pytest.fixture
 def app_factory(monkeypatch):
     """Build a FastAPI app with the gate installed for a chosen key value."""
