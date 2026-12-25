@@ -2,12 +2,26 @@
 HTML and accessibility tree parsing functions for extracting job data
 """
 
+import json
 import logging
 import re
 from typing import Optional, List, Dict, Any
 from playwright.async_api import Page
 
 logger = logging.getLogger(__name__)
+
+# A job page carries a side list of ~20 other jobs, which comes FIRST in the DOM
+# and uses the same classes as the job itself. So the location is read from two
+# places that can only be the job's own, never from the bare class.
+#
+# 1. The page's embedded data: one ``<script class="ds:N">`` holds this job's
+#    record, starting with its id. It names every place.
+_PAGE_DATA_RE = re.compile(r"\bdata:(.*), sideChannel:", re.DOTALL)
+_RECORD_ID = 0
+_RECORD_PLACES = 9  # [[display name, ...], ...]
+# 2. Beside the job's own title. Google shows only two places there, then
+#    "+N more", so this is the fallback.
+JOB_LOCATION_SELECTOR = "div:has(> h2.p1N2lc) ~ div span.pwO9Dc span.r0wTof"
 
 
 async def extract_job_cards_from_list(page: Page) -> List[Dict[str, Any]]:
@@ -162,24 +176,42 @@ async def extract_company(page: Page) -> str:
 
 
 async def extract_job_location(page: Page) -> Optional[str]:
-    """Extract location from detail page"""
+    """Extract every place the job is offered in, joined by '; '"""
     try:
-        # Location is in span.r0wTof elements, wrapped in span.pwO9Dc
-        location_container = await page.query_selector('span.pwO9Dc')
-        if location_container:
-            # Get all location spans and join them
-            location_spans = await location_container.query_selector_all('span.r0wTof')
-            locations = []
-            for span in location_spans:
-                text = await span.inner_text()
-                # Clean up the text (remove leading semicolons from additional locations)
-                text = text.strip().lstrip(';').strip()
-                if text:
-                    locations.append(text)
-            return '; '.join(locations) if locations else None
+        places = await _places_from_page_data(page)
+        if not places:
+            logger.warning(f"No location data in {page.url}, reading beside the title")
+            places = await _places_beside_title(page)
+        return "; ".join(places) or None
     except Exception as e:
         logger.warning(f"Error extracting location: {e}")
     return None
+
+
+async def _places_from_page_data(page: Page) -> List[str]:
+    """The job's places from the page's embedded data, [] if it isn't there"""
+    job_id = re.search(r"/jobs/results/(\d+)", page.url)
+    if not job_id:
+        return []
+    for script in await page.query_selector_all('script[class^="ds:"]'):
+        data = _PAGE_DATA_RE.search(await script.text_content() or "")
+        if not data:
+            continue
+        try:
+            record = json.loads(data.group(1))[0]
+            if record[_RECORD_ID] == job_id.group(1):
+                return [place[0] for place in record[_RECORD_PLACES]]
+        except (IndexError, TypeError, ValueError):
+            continue  # not a job record, or Google changed its shape
+    return []
+
+
+async def _places_beside_title(page: Page) -> List[str]:
+    """The (at most two) places shown beside the job's own title"""
+    spans = await page.query_selector_all(JOB_LOCATION_SELECTOR)
+    # Every place after the first starts with "; "
+    texts = [(await span.inner_text()).strip().lstrip(";").strip() for span in spans]
+    return [text for text in texts if text]
 
 
 async def extract_experience_level(page: Page) -> Optional[str]:

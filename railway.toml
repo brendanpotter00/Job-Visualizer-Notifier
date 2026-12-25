@@ -3,14 +3,19 @@ builder = "DOCKERFILE"
 dockerfilePath = "src/backend/Dockerfile"
 
 [deploy]
-# healthcheckPath gates DEPLOY CUTOVER ONLY — Railway does not monitor it
-# after a deployment goes live and never restarts a live-but-hung container
-# ("not used for continuous monitoring" — Railway docs; disproven-the-hard-way
-# 2026-08-10, see docs/incidents/2026-08-10-postgres-container-freeze-backend-wedge.md).
-# Runtime liveness is owned in-process by api/services/db_watchdog.py, whose
-# non-zero exit engages restartPolicyType ON_FAILURE.
+# healthcheckPath gates deploy cutover AND is checked every 30 s after it: a
+# replica that repeatedly fails is marked Unresponsive and restarted under the
+# restart policy below (Railway docs, Healthchecks > "Continuous healthchecks").
+# That is new: it shipped as "Liveness Checks" on 2026-12-10 and has run on this
+# service since the deploy of 2026-12-17 04:18 UTC. Before it, Railway only
+# checked during a deploy, so a hung container stayed up (see
+# docs/incidents/2026-08-10-postgres-container-freeze-backend-wedge.md). The
+# in-process watchdogs (api/services/db_watchdog.py, worker_watchdog.py) date
+# from then and still run: their non-zero exit engages ON_FAILURE too.
 #
-# /health/worker 503s when either worker stream is stale, blocking cutover
+# Because of that cadence the path must stay cheap; no full-table reads.
+#
+# /health/worker 503s when any worker stream is stale, blocking cutover
 # to a build whose worker can't start. Timeout matches the 600s boot
 # connectivity-retry budget (DB_BOOT_CONNECT_RETRY_SECONDS) so a deploy
 # during a short DB blip can still ride it out.

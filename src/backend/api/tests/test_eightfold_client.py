@@ -23,7 +23,7 @@ from api.services.eightfold_client import (
     SOURCE_ID,
     _is_allowed_eightfold_host,
     _parse_eightfold_epoch,
-    fetch_jobs,
+    fetch_jobs_with_meta,
     transform_to_job_listings,
 )
 
@@ -105,7 +105,7 @@ class TestSSRFAllowlist:
 
 
 # ----------------------------------------------------------------------------
-# fetch_jobs: SSRF + pagination
+# fetch_jobs_with_meta: SSRF + pagination
 # ----------------------------------------------------------------------------
 
 
@@ -121,10 +121,10 @@ class TestFetchJobsSSRF:
 
         async with _client_with_handler(handler) as http:
             with pytest.raises(ValueError, match="not on the SSRF allowlist"):
-                await fetch_jobs("evil.com", "netflix.com", http)
+                await fetch_jobs_with_meta("evil.com", "netflix.com", http)
 
         assert called["hits"] == 0, (
-            "fetch_jobs should reject pre-HTTP — handler must not fire"
+            "fetch_jobs_with_meta should reject pre-HTTP — handler must not fire"
         )
 
     async def test_rejects_empty_domain(self):
@@ -132,7 +132,7 @@ class TestFetchJobsSSRF:
             lambda r: httpx.Response(200, json={"count": 0, "positions": []})
         ) as http:
             with pytest.raises(ValueError, match="non-empty domain"):
-                await fetch_jobs("explore.jobs.netflix.net", "", http)
+                await fetch_jobs_with_meta("explore.jobs.netflix.net", "", http)
 
 
 @pytest.mark.asyncio
@@ -160,7 +160,7 @@ class TestFetchJobsPagination:
             return httpx.Response(200, json={"count": 25, "positions": positions})
 
         async with _client_with_handler(handler) as http:
-            result = await fetch_jobs(
+            result, _ = await fetch_jobs_with_meta(
                 "explore.jobs.netflix.net", "netflix.com", http
             )
 
@@ -182,7 +182,7 @@ class TestFetchJobsPagination:
             return httpx.Response(200, json={"count": 100, "positions": []})
 
         async with _client_with_handler(handler) as http:
-            result = await fetch_jobs(
+            result, _ = await fetch_jobs_with_meta(
                 "explore.jobs.netflix.net", "netflix.com", http
             )
         assert len(result) == 7
@@ -196,7 +196,7 @@ class TestFetchJobsPagination:
             return httpx.Response(200, json={"count": 0, "positions": []})
 
         async with _client_with_handler(handler) as http:
-            result = await fetch_jobs(
+            result, _ = await fetch_jobs_with_meta(
                 "explore.jobs.netflix.net", "netflix.com", http
             )
         assert result == []
@@ -213,7 +213,7 @@ class TestFetchJobsPagination:
             return httpx.Response(200, json={"count": 10, "positions": positions})
 
         async with _client_with_handler(handler) as http:
-            result = await fetch_jobs(
+            result, _ = await fetch_jobs_with_meta(
                 "explore.jobs.netflix.net", "netflix.com", http
             )
         assert len(result) == 10
@@ -239,7 +239,7 @@ class TestFetchJobsPagination:
             import logging
             with caplog.at_level(logging.ERROR, logger=eightfold_client.__name__):
                 async with _client_with_handler(handler) as http:
-                    result = await fetch_jobs(
+                    result, _ = await fetch_jobs_with_meta(
                         "explore.jobs.netflix.net", "netflix.com", http
                     )
         finally:
@@ -257,7 +257,7 @@ class TestFetchJobsPagination:
 
         async with _client_with_handler(handler) as http:
             with pytest.raises(httpx.HTTPStatusError):
-                await fetch_jobs(
+                await fetch_jobs_with_meta(
                     "explore.jobs.netflix.net", "netflix.com", http
                 )
 
@@ -267,7 +267,7 @@ class TestFetchJobsPagination:
 
         async with _client_with_handler(handler) as http:
             with pytest.raises(ValueError, match="missing 'positions'"):
-                await fetch_jobs(
+                await fetch_jobs_with_meta(
                     "explore.jobs.netflix.net", "netflix.com", http
                 )
 
@@ -279,7 +279,7 @@ class TestFetchJobsPagination:
 
         async with _client_with_handler(handler) as http:
             with pytest.raises(ValueError, match="'positions' is not a list"):
-                await fetch_jobs(
+                await fetch_jobs_with_meta(
                     "explore.jobs.netflix.net", "netflix.com", http
                 )
 
@@ -296,7 +296,7 @@ class TestFetchJobsPagination:
             pytest.fail("should not request more than one page")
 
         async with _client_with_handler(handler) as http:
-            result = await fetch_jobs(
+            result, _ = await fetch_jobs_with_meta(
                 "explore.jobs.netflix.net", "netflix.com", http
             )
         # Partial page (5 < 10) breaks the loop.

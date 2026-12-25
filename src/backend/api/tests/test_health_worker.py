@@ -1,12 +1,12 @@
 """Tests for the /health/worker DB-freshness liveness endpoint.
 
-The endpoint queries `MAX(procrastinate_events.at)` AND
-`MAX(worker_heartbeats.at)`; if EITHER is older than its threshold
-(35 min for events, 10 min for heartbeats) it returns 503. A
+The endpoint reads the newest `procrastinate_events` row (by id, leaving out
+`scheduled` ones) AND `MAX(worker_heartbeats.at)`; if EITHER is older than its
+threshold (35 min for events, 10 min for heartbeats) it returns 503. A
 `psycopg2.Error` from either probe query also returns 503 (the
 probe can't read its data plane, so the data plane is unhealthy).
-This is what Railway uses as healthcheckPath so it can restart the
-container when the worker silently hangs.
+This is Railway's healthcheckPath: it gates deploys, and Railway keeps
+calling it every 30 seconds afterwards, so it also has to be cheap.
 """
 
 from __future__ import annotations
@@ -31,8 +31,11 @@ def _wipe(db_conn) -> None:
     db_conn.commit()
 
 
-def _insert_event(db_conn, age_seconds: float) -> None:
-    """Insert one synthetic procrastinate_events row with the given age."""
+def _insert_event(db_conn, age_seconds: float, type_: str = "succeeded") -> None:
+    """Insert one synthetic procrastinate_events row with the given age.
+
+    A negative age puts the row in the future, as Procrastinate does for
+    ``scheduled`` events."""
     cur = db_conn.cursor()
     # Procrastinate's schema requires a non-null job_id with a FK to
     # procrastinate_jobs; create a stub row first.
@@ -46,8 +49,8 @@ def _insert_event(db_conn, age_seconds: float) -> None:
     job_id = cur.fetchone()["id"]
     at = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
     cur.execute(
-        "INSERT INTO procrastinate_events (job_id, type, at) VALUES (%s, 'succeeded', %s)",
-        (job_id, at),
+        "INSERT INTO procrastinate_events (job_id, type, at) VALUES (%s, %s, %s)",
+        (job_id, type_, at),
     )
     db_conn.commit()
 
@@ -82,6 +85,44 @@ def test_health_worker_returns_503_when_events_stale(client, db_conn):
     body = resp.json()
     assert body["status"] == "stale"
     assert body["gap_seconds"] > 35 * 60
+
+
+def test_health_worker_dead_worker_is_stale_despite_a_future_retry(client, db_conn):
+    """A `scheduled` event's `at` is when the retry is DUE, not when it was
+    written. A worker that died right after scheduling one must still read as
+    stale, so the newest row of any other type is the one that counts."""
+    _wipe(db_conn)
+    _insert_event(db_conn, age_seconds=40 * 60, type_="deferred_for_retry")
+    _insert_event(db_conn, age_seconds=-60 * 60, type_="scheduled")
+    _insert_heartbeat(db_conn, age_seconds=60)  # fresh, so only events decide
+
+    resp = client.get("/health/worker")
+    assert resp.status_code == 503
+    body = resp.json()
+    assert body["status"] == "stale"
+    assert body["gap_seconds"] > 35 * 60
+
+
+def test_health_worker_event_read_does_not_scan_the_table(db_conn):
+    """Railway runs this probe every 30 seconds. `at` has no index, so
+    `MAX(at)` read the whole ~1 GB table each time and kept it in memory."""
+    from api.main import _LATEST_EVENT_SQL
+
+    _wipe(db_conn)
+    _insert_event(db_conn, age_seconds=60)
+    cur = db_conn.cursor()
+    cur.execute(
+        "INSERT INTO procrastinate_events (job_id, type, at) "
+        "SELECT job_id, 'succeeded', now() "
+        "FROM procrastinate_events, generate_series(1, 5000)"
+    )
+    cur.execute("ANALYZE procrastinate_events")
+    cur.execute("EXPLAIN " + _LATEST_EVENT_SQL)
+    plan = "\n".join(row["QUERY PLAN"] for row in cur.fetchall())
+    db_conn.commit()
+
+    assert "Index Scan Backward using procrastinate_events_pkey" in plan, plan
+    assert "Seq Scan" not in plan, plan
 
 
 def test_health_worker_returns_503_when_heartbeat_stale(client, db_conn):
