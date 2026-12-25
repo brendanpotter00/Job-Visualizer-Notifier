@@ -104,6 +104,37 @@ _JOB_COLUMNS = """
 # expressions" the moment a column is added and one of them is missed.
 _JOB_PLACEHOLDERS = ", ".join(["%s"] * len(_JOB_COLUMNS.split(",")))
 
+# The same placeholders with a type on every non-text column, for _UPSERT_CHANGED:
+# there the rows are joined before they reach the INSERT, so Postgres cannot take
+# the types from the target columns. A missing cast fails the statement.
+_JOB_COLUMN_CASTS = {
+    "details": "jsonb",
+    "ai_metadata": "jsonb",
+    "posted_on": "timestamptz",
+    "created_at": "timestamptz",
+    "closed_on": "timestamptz",
+    "first_seen_at": "timestamptz",
+    "has_matched": "boolean",
+    "details_scraped": "boolean",
+    "is_remote_eligible": "boolean",
+}
+_JOB_TYPED_ROW = "(" + ", ".join(
+    f"%s::{_JOB_COLUMN_CASTS.get(name.strip(), 'text')}"
+    for name in _JOB_COLUMNS.split(",")
+) + ")"
+
+# The columns a re-seen job takes from the board. One list feeds both the upsert's
+# SET and the "did anything change" test in _UPSERT_CHANGED, so a column cannot be
+# in one and missing from the other. ``details`` is last because comparing it reads
+# the stored description out of TOAST.
+_REFRESHED_COLUMNS = (
+    "title", "location", "url", "posted_on", "details_scraped",
+    "experience_level", "is_remote_eligible", "details",
+)
+_REFRESHED_SET = ",\n        ".join(
+    f"{name} = EXCLUDED.{name}" for name in _REFRESHED_COLUMNS
+)
+
 # ON CONFLICT clause for upsert operations.
 #
 # Freshness (``last_seen_at`` / ``consecutive_misses``) is not updated here — the
@@ -128,9 +159,9 @@ _JOB_PLACEHOLDERS = ", ".join(["%s"] * len(_JOB_COLUMNS.split(",")))
 # Clearing the status hands the job back to the safety-net scan, which re-derives
 # the tags on the next tick. Three details are deliberate:
 #
-# 1. The CASE, not an unconditional NULL. Every OPEN row is re-upserted on every
-#    scrape cycle, so resetting unconditionally would re-normalize the whole
-#    corpus continuously -- tens of thousands of needless Haiku calls per day.
+# 1. The CASE, not an unconditional NULL. A job lands here for any change, a new
+#    description most often, and ``upsert_job`` sends unchanged jobs here too.
+#    Resetting for those would re-normalize locations that did not move.
 #
 # 2. ``IS DISTINCT FROM`` rather than ``<>``, so a NULL-to-value or
 #    value-to-NULL transition also counts as a change (``<>`` with a NULL
@@ -154,16 +185,9 @@ _JOB_PLACEHOLDERS = ", ".join(["%s"] * len(_JOB_COLUMNS.split(",")))
 #    needless re-normalization, not a loop.
 _UPSERT_ON_CONFLICT = rf"""
     ON CONFLICT (source_id, id) DO UPDATE SET
-        title = EXCLUDED.title,
-        location = EXCLUDED.location,
-        url = EXCLUDED.url,
-        details = EXCLUDED.details,
-        posted_on = EXCLUDED.posted_on,
+        {_REFRESHED_SET},
         status = 'OPEN',
         closed_on = NULL,
-        details_scraped = EXCLUDED.details_scraped,
-        experience_level = EXCLUDED.experience_level,
-        is_remote_eligible = EXCLUDED.is_remote_eligible,
         normalization_status = CASE
             WHEN lower(btrim(regexp_replace({_JOBS_TABLE}.location, '\s+', ' ', 'g')))
                  IS DISTINCT FROM
@@ -173,16 +197,47 @@ _UPSERT_ON_CONFLICT = rf"""
         END
 """.strip()
 
+# The batch upsert, minus the jobs that are already stored exactly as the board
+# shows them. Nearly every job on a board is unchanged since the last tick, and
+# rewriting it anyway cost a new row, a new copy of its description and new index
+# entries, 48 times a day.
+#
+# The unchanged rows are dropped BEFORE the insert, not with a ``WHERE`` on
+# ``DO UPDATE``: that one locks each row it then skips, and a lock dirties the page
+# and logs it (2.6 times the WAL per tick, measured). A dropped row is only read.
+#
+# The rows that pass still go through _UPSERT_ON_CONFLICT, so a job that another
+# writer inserts or changes in between is handled as before. ``IS DISTINCT FROM``
+# counts a change to or from NULL. jsonb compares by value, so key order and
+# ``1`` against ``1.0`` are not changes. ORDER BY gives every writer the same lock
+# order, and matches the sort in upsert_jobs_batch ("C" is Python's string order).
+_UPSERT_CHANGED = f"""
+    INSERT INTO {_JOBS_TABLE} ({_JOB_COLUMNS})
+    SELECT seen.*
+      FROM (VALUES %s) AS seen ({_JOB_COLUMNS})
+      LEFT JOIN {_JOBS_TABLE} stored
+        ON stored.source_id = seen.source_id AND stored.id = seen.id
+     WHERE stored.id IS NULL
+        OR stored.status <> 'OPEN'
+        OR stored.closed_on IS NOT NULL
+        OR ({", ".join(f"stored.{name}" for name in _REFRESHED_COLUMNS)})
+           IS DISTINCT FROM
+           ({", ".join(f"seen.{name}" for name in _REFRESHED_COLUMNS)})
+     ORDER BY seen.source_id COLLATE "C", seen.id COLLATE "C"
+    {_UPSERT_ON_CONFLICT}
+    RETURNING 1
+""".strip()
+
 # Sidecar (job_freshness) table + its re-seen upsert.
 #
 # The AFTER INSERT trigger on job_listings already materializes a freshness row
 # for every *genuinely new* listing (seeded from now(), NOT first_seen_at — U2 made
 # that a date that can be months old), so plain INSERT paths need no freshness write. The upsert
 # paths, however, cover two cases the trigger does NOT fire for:
-#   * an existing OPEN listing re-scraped (ON CONFLICT DO UPDATE) — advance its
-#     last_seen_at and clear misses, and
-#   * a previously-CLOSED listing reappearing and being reactivated by the same
-#     ON CONFLICT — same thing.
+#   * an existing OPEN listing re-scraped, whether or not its job_listings row
+#     needed a write — advance its last_seen_at and clear misses, and
+#   * a previously-CLOSED listing reappearing and being reactivated by
+#     ON CONFLICT DO UPDATE — same thing.
 # So after upserting job_listings we upsert job_freshness in the SAME transaction
 # (the composite FK requires the job_listings row to exist first). ON CONFLICT DO
 # UPDATE makes this idempotent against the trigger's just-inserted row.
@@ -286,13 +341,19 @@ lower(
 # _upsert_freshness). The ``_IF_NULL`` variant only fills rows whose search_text
 # is still NULL — used by the ON-CONFLICT-DO-NOTHING / plain-INSERT paths so a
 # skipped duplicate row is never needlessly rewritten (the freshness-bloat lesson);
-# the upsert paths use the unconditional form because ON CONFLICT DO UPDATE just
-# refreshed title/location, so a stale non-NULL search_text MUST be recomputed.
+# the upsert paths use ``_IF_CHANGED``, because ON CONFLICT DO UPDATE may have just
+# refreshed title/location, so a stale non-NULL search_text MUST be recomputed. It
+# checks every seen job, not only the rewritten ones, so text left stale by a tag
+# write elsewhere is still repaired on the next tick; it writes only what differs.
 _SEARCH_TEXT_BATCH_UPDATE = (
     f"UPDATE {_JOBS_TABLE} jl "
     f"SET search_text = {SEARCH_TEXT_EXPR} "
     f"FROM (VALUES %s) AS v (source_id, id) "
     f"WHERE jl.source_id = v.source_id AND jl.id = v.id"
+)
+_SEARCH_TEXT_BATCH_UPDATE_IF_CHANGED = (
+    _SEARCH_TEXT_BATCH_UPDATE
+    + f" AND jl.search_text IS DISTINCT FROM {SEARCH_TEXT_EXPR}"
 )
 _SEARCH_TEXT_BATCH_UPDATE_IF_NULL = (
     _SEARCH_TEXT_BATCH_UPDATE + " AND jl.search_text IS NULL"
@@ -302,7 +363,7 @@ _SEARCH_TEXT_BATCH_UPDATE_IF_NULL = (
 def _recompute_search_text(
     cursor: Any, jobs: List[JobListing], *, only_if_null: bool = False
 ) -> None:
-    """Recompute ``job_listings.search_text`` for every upserted job in ``jobs``.
+    """Bring ``job_listings.search_text`` up to date for every job in ``jobs``.
 
     MUST be called after the matching ``job_listings`` rows are written in the
     SAME transaction (it reads title/location/company off those rows + their
@@ -312,15 +373,18 @@ def _recompute_search_text(
     the async normalization pipeline writes later, so the scrape path leaves it
     NULL and the §5 EXISTS fallback covers the row until normalization runs.
 
-    ``only_if_null`` restricts the write to rows whose search_text is still NULL
-    (the INSERT / DO-NOTHING paths, where an existing row's content — and thus its
+    Rows whose search_text is already right are not written. ``only_if_null``
+    restricts the write further, to rows whose search_text is still NULL (the
+    INSERT / DO-NOTHING paths, where an existing row's content — and thus its
     search_text — did not change).
     """
     if not jobs:
         return
     keys = [(job.source_id, job.id) for job in jobs]
     statement = (
-        _SEARCH_TEXT_BATCH_UPDATE_IF_NULL if only_if_null else _SEARCH_TEXT_BATCH_UPDATE
+        _SEARCH_TEXT_BATCH_UPDATE_IF_NULL
+        if only_if_null
+        else _SEARCH_TEXT_BATCH_UPDATE_IF_CHANGED
     )
     execute_values(cursor, statement, keys, page_size=100)
 
@@ -721,7 +785,7 @@ def upsert_job(conn: Connection, job: JobListing) -> bool:
     # reactivated row the trigger does not fire, so this is the only freshness write.
     _upsert_freshness(cursor, [job])
 
-    # Refresh the denormalized search_text in the same transaction. Unconditional:
+    # Refresh the denormalized search_text in the same transaction. Not only_if_null:
     # the ON CONFLICT DO UPDATE above may have just refreshed title/location, so a
     # stale non-NULL search_text must be recomputed.
     _recompute_search_text(cursor, [job])
@@ -743,12 +807,17 @@ def upsert_jobs_batch(conn: Connection, jobs: List[JobListing]) -> int:
     More efficient than calling upsert_job() in a loop - uses execute_values
     for bulk operations (10-50x faster for large batches).
 
+    Only jobs that are new, changed or not OPEN are written to ``job_listings``
+    (see _UPSERT_CHANGED). Every job's freshness is stamped either way, because
+    closing jobs depends on it.
+
     Args:
         conn: Database connection
         jobs: List of JobListing models
 
     Returns:
-        Number of jobs in the batch (all are upserted)
+        Number of jobs in the batch. All of them are stored and current afterwards,
+        including those that needed no write.
     """
     if not jobs:
         return 0
@@ -775,16 +844,15 @@ def upsert_jobs_batch(conn: Connection, jobs: List[JobListing]) -> int:
             len(jobs) - len(filtered_jobs),
             sorted({job.source_id for job in jobs}),
         )
-    jobs = filtered_jobs
+    # One order for every writer, so two runs of the same board that list its jobs
+    # differently wait for each other's row locks instead of deadlocking.
+    jobs = sorted(filtered_jobs, key=lambda job: (job.source_id, job.id))
 
     cursor = conn.cursor()
     values = [_build_job_values(job) for job in jobs]
 
-    execute_values(
-        cursor,
-        f"INSERT INTO {_JOBS_TABLE} ({_JOB_COLUMNS}) VALUES %s {_UPSERT_ON_CONFLICT}",
-        values,
-        page_size=100
+    written = execute_values(
+        cursor, _UPSERT_CHANGED, values, template=_JOB_TYPED_ROW, page_size=100, fetch=True
     )
 
     # NOTE: do NOT inspect `cursor.rowcount` here. `psycopg2.extras.execute_values`
@@ -800,21 +868,21 @@ def upsert_jobs_batch(conn: Connection, jobs: List[JobListing]) -> int:
     # `_build_job_values(job)` construction itself, which reads source_id
     # straight off the JobListing.
 
-    # Advance the sidecar for every upserted row in the same transaction (the
-    # job_listings rows above satisfy the composite FK). New rows already got a
-    # trigger-seeded freshness row; re-seen / reactivated rows get theirs here.
+    # Advance the sidecar for every seen job, written or not, in the same
+    # transaction (the job_listings rows satisfy the composite FK). New rows already
+    # got a trigger-seeded freshness row; re-seen / reactivated rows get theirs here.
     _upsert_freshness(cursor, jobs)
 
-    # Refresh the denormalized search_text for every upserted row in the same
-    # transaction. Unconditional: ON CONFLICT DO UPDATE may have refreshed
-    # title/location, so a stale non-NULL search_text must be recomputed.
+    # Refresh the denormalized search_text in the same transaction. Not only_if_null:
+    # ON CONFLICT DO UPDATE may have refreshed title/location, so a stale non-NULL
+    # search_text must be recomputed.
     _recompute_search_text(cursor, jobs)
 
     conn.commit()
     source_ids = sorted({job.source_id for job in jobs})
     logger.info(
-        "upsert_jobs_batch: upserted %d jobs (source_ids=%s)",
-        len(jobs), source_ids,
+        "upsert_jobs_batch: upserted %d jobs, %d new or changed (source_ids=%s)",
+        len(jobs), len(written), source_ids,
     )
     return len(jobs)
 
