@@ -123,7 +123,7 @@ jobs:
       # Let both halves finish so one run reports every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
@@ -155,12 +155,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          cache: pip
-          cache-dependency-path: |
-            src/backend/api/requirements.txt
-            src/backend/api/requirements-dev.txt
 
-      - run: pip install -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - run: |
+          pip install uv
+          uv pip install --system --compile-bytecode -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
 
       # pytest-xdist: one worker per vCPU, a file never split across workers
       # (module-scoped fixtures own a schema each), and each worker on its own
