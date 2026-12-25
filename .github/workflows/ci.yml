@@ -33,9 +33,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
-      - run: npm ci
+      # The installed packages are cached whole, so a job skips `npm ci` unless
+      # package-lock.json changed: the key is its hash, with no fallback key, so
+      # a cache for other versions is never used. Saved right after `npm ci`,
+      # before any check can write into node_modules, and only by this job.
+      - name: Restore installed packages
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: &package_dirs |
+            node_modules
+            src/frontend/node_modules
+          key: &package_key node_modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}
+
+      - if: steps.packages.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *package_dirs
+          key: *package_key
 
       # All three start together and share the runner's cores; the job fails if
       # any of them does.
@@ -63,9 +82,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
-      - run: npm ci
+      - name: Restore installed packages
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: *package_dirs
+          key: *package_key
+
+      - if: steps.packages.outputs.cache-hit != 'true'
+        run: npm ci
 
       # Straight to the workspace script. The root `npm test` hops through a
       # second `npm run`, which swallows everything after `--` as npm flags, so
