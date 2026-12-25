@@ -47,6 +47,15 @@ consecutive ``partial_scrape`` skips the company is presumed to have
 genuinely shrunk and one run is let through to reconcile. See the
 calibration notes in ``scripts/shared/incremental.py``.
 
+Reads at the page cap
+---------------------
+A board with 2,000 or more jobs can't be read in full (``evidence.cap_hit``),
+so a job missing from that read may still be live. Such a run stores what it
+read, but counts no misses and closes nothing. It also ignores guard rule (b):
+stale OPEN rows pile up while a board stays over the cap, and that rule would
+take them for a truncated read and block new jobs. Once a full read is possible
+again, the guard's auto-release and the normal miss count close the stale rows.
+
 Bookkeeping
 -----------
 ``record_scrape_run`` writes one row with start + complete already
@@ -72,6 +81,7 @@ from procrastinate.retry import RetryDecision
 
 from scripts.shared import database as db
 from scripts.shared.incremental import (
+    GuardDecision,
     GuardReason,
     SAFETY_GUARD_RATIO,
     SCRAPER_GUARD_MIN_ABS_DROP,
@@ -86,7 +96,7 @@ from ..services.workday_client import (
     SOURCE_ID,
     WorkdayRateLimitedError,
     _validate_provider_config,
-    fetch_jobs,
+    fetch_jobs_with_meta,
     transform_to_job_listings,
     workday_http_client,
 )
@@ -193,7 +203,9 @@ async def fetch_workday_company(
                 # Not a plain AsyncClient: Cloudflare challenges Python's
                 # stock TLS fingerprint; see workday_http_client.
                 async with workday_http_client() as http:
-                    raw_jobs = await fetch_jobs(provider_config, http)
+                    raw_jobs, evidence = await fetch_jobs_with_meta(
+                        provider_config, http
+                    )
                 jobs = transform_to_job_listings(
                     company_id, raw_jobs, provider_config,
                 )
@@ -211,6 +223,9 @@ async def fetch_workday_company(
                 decision = await asyncio.to_thread(
                     resolve_safety_guard, conn, company_id, jobs_seen, active_count
                 )
+                # See "Reads at the page cap" in the module docstring.
+                if evidence.cap_hit and decision.reason == "partial_scrape":
+                    decision = GuardDecision(reason=None)
                 guard_reason = decision.reason
                 if guard_reason is not None:
                     # ERROR (not WARNING): Railway routes by Python level —
@@ -279,6 +294,15 @@ async def fetch_workday_company(
                     db.get_active_job_ids, conn, SOURCE_ID, company_id
                 )
                 missing_ids = post_upsert_active - seen_ids
+
+                # A job past the cap is unread, not gone.
+                if missing_ids and evidence.cap_hit:
+                    logger.warning(
+                        "%s: read hit the page cap (%d jobs); not counting %d "
+                        "missing job(s) this run",
+                        company_id, jobs_seen, len(missing_ids),
+                    )
+                    missing_ids = set()
 
                 if missing_ids:
                     await asyncio.to_thread(
