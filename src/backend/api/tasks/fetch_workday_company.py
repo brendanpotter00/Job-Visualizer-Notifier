@@ -61,8 +61,9 @@ Jobs in several places
 The list says only ``"3 Locations"`` for these, so their places come from one
 extra read of the job's own page. ``_keep_stored_locations`` picks the few jobs
 that need it, and the rest keep their stored location. The reads run after the
-main work has committed and are best effort: a job whose read fails is stored
-without a location and read again on the next run.
+main work has committed and are best effort: a job whose read fails keeps its
+stored location, or none if it is new or reopened, and is read again on the
+next run.
 
 Bookkeeping
 -----------

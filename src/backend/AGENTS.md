@@ -688,7 +688,7 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   count, or a read that failed before. `details.locations_text` keeps the list's text, and
   `_keep_stored_locations` uses it to tell which jobs are already read. Reads
   start after the main work has committed and get their own 60s; the rest wait for
-  the next run. Each run with reads logs one
+  the next run. Unlike a list page, a read that fails does not fail the run. Each run with reads logs one
   `workday_location_reads` line (wanted, read, kb) and sets
   `scrape_runs.details_fetched`. Only `fetch_workday_company` does this, not the
   Workday branch of `fetch_custom_company`.

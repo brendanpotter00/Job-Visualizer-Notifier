@@ -1,6 +1,6 @@
 """Pure Workday CXS API client + transformer.
 
-Two queue-agnostic functions plus a date-parser helper:
+Queue-agnostic functions plus a date-parser helper:
 
 - ``fetch_jobs(provider_config, http)``: POSTs to Workday's CXS jobs
   endpoint, paginates offset against ``total``, and returns the
@@ -9,6 +9,8 @@ Two queue-agnostic functions plus a date-parser helper:
   maps each raw Workday posting dict to a
   :class:`scripts.shared.models.JobListing` ready for
   ``upsert_jobs_batch``.
+- ``read_locations(provider_config, jobs, http)``: GETs each job's own page
+  for its places. See "Jobs in several places" below.
 - ``_parse_workday_date(posted_on, now=None)``: parses the relative date
   strings Workday emits (``"Posted Today"`` / ``"Posted Yesterday"`` /
   ``"Posted N Days Ago"``); output is an ISO 8601 UTC string at midnight,
