@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import React from 'react';
 
 /**
@@ -48,6 +48,9 @@ vi.mock('../../../features/auth/useAuth', () => ({
 }));
 
 import { createTestStore } from '../../../test/testUtils';
+import { setSelectedCompanyId } from '../../../features/app/appSlice';
+import { registerTokenGetter } from '../../../features/features/getTokenOrNull';
+import { useBrowserNavigation } from '../../../hooks/useBrowserNavigation';
 import { useCompanyLoader } from '../../../hooks/useCompanyLoader';
 import { useURLSync } from '../../../app/hooks';
 
@@ -71,10 +74,36 @@ interface UserCompaniesGate {
   resolve: (ids: string[]) => void;
   /** Every path the app asked for, in order. */
   paths: string[];
+  /** The company of every jobs request, public or private, in order. */
+  jobsRequests: string[];
 }
+
+const isCustomId = (id: string) => id.startsWith('u-');
+
+/** One open job, enough for the page to have something to draw. */
+const jobRow = (company: string) => ({
+  id: `${company}-1`,
+  title: 'Software Engineer',
+  company,
+  location: 'Remote',
+  url: `https://example.com/${company}/1`,
+  sourceId: isCustomId(company) ? `custom:${company}` : 'greenhouse_api',
+  details: '{}',
+  createdAt: '2026-12-01T00:00:00Z',
+  postedOn: '2026-12-01T00:00:00Z',
+  closedOn: null,
+  status: 'OPEN',
+  hasMatched: false,
+  aiMetadata: '{}',
+  firstSeenAt: '2026-12-01T00:00:00Z',
+  lastSeenAt: '2026-12-01T00:00:00Z',
+  consecutiveMisses: 0,
+  detailsScraped: true,
+});
 
 function installFetch(): UserCompaniesGate {
   const paths: string[] = [];
+  const jobsRequests: string[] = [];
   let release: ((ids: string[]) => void) | null = null;
   const pending = new Promise<string[]>((res) => {
     release = res;
@@ -82,8 +111,19 @@ function installFetch(): UserCompaniesGate {
 
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const path = href.replace('http://localhost', '').split('?')[0];
+    const [path, query] = href.replace('http://localhost', '').split('?');
     paths.push(path);
+    const jobsCompany =
+      path === '/api/jobs'
+        ? new URLSearchParams(query).get('company')
+        : path.match(/^\/api\/users\/companies\/([^/]+)\/jobs$/)?.[1];
+    if (jobsCompany) {
+      jobsRequests.push(jobsCompany);
+      return new Response(JSON.stringify([jobRow(jobsCompany)]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
     if (path === USER_COMPANIES_PATH) {
       const ids = await pending;
       return new Response(
@@ -106,7 +146,7 @@ function installFetch(): UserCompaniesGate {
     return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
 
-  return { resolve: (ids) => release?.(ids), paths };
+  return { resolve: (ids) => release?.(ids), paths, jobsRequests };
 }
 
 /** Mounts the same two hooks the real page mounts: selection + URL sync. */
@@ -132,10 +172,13 @@ beforeEach(() => {
   authState.isAuthenticated = true;
   authState.isLoading = false;
   flagState.isEnabled = true;
+  // A custom board's jobs are only ever requested with a token.
+  registerTokenGetter(async () => 'token');
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  registerTokenGetter(null);
   window.history.pushState({}, '', '/');
 });
 
@@ -235,5 +278,195 @@ describe('T9 — a custom deep link waits, and its URL survives the wait', () =>
 
     expect(result.current.isLoading).toBe(true);
     expect(result.current.jobs).toEqual([]);
+  });
+});
+
+/**
+ * The page wired up the way `App` wires it: the URL hooks live at the root and
+ * outlive the page, while the loader mounts and unmounts with its route.
+ */
+function renderRoutes(store: ReturnType<typeof createTestStore>) {
+  /** What the page would have drawn on each render that was not a loading state. */
+  const drawn: { company: string; jobs: string[] }[] = [];
+
+  function CompaniesRoute() {
+    const { isLoading, jobs } = useCompanyLoader();
+    if (!isLoading) {
+      drawn.push({ company: selected(store), jobs: jobs.map((job) => job.company) });
+    }
+    return null;
+  }
+
+  function Root() {
+    useURLSync();
+    useBrowserNavigation();
+    return (
+      <>
+        <Link to="/curated-companies">/curated-companies</Link>
+        <Link to="/companies?company=anthropic">/companies?company=anthropic</Link>
+        <Routes>
+          <Route path="/companies" element={<CompaniesRoute />} />
+          <Route path="*" element={null} />
+        </Routes>
+      </>
+    );
+  }
+
+  const ui = () => (
+    <Provider store={store}>
+      <BrowserRouter>
+        <Root />
+      </BrowserRouter>
+    </Provider>
+  );
+  const { getByText, rerender } = render(ui());
+  return {
+    drawn,
+    rerender: () => rerender(ui()),
+    /** Follow an in-app link. */
+    follow: (to: string) => act(async () => void fireEvent.click(getByText(to))),
+    /** Pick a company in the selector. */
+    pick: (id: string) => act(async () => void store.dispatch(setSelectedCompanyId(id))),
+    /** Press Back or Forward and let the resulting `popstate` settle. */
+    press: (button: 'back' | 'forward') =>
+      act(async () => {
+        const settled = new Promise((resolve) =>
+          window.addEventListener('popstate', resolve, { once: true })
+        );
+        window.history[button]();
+        await settled;
+      }),
+  };
+}
+
+const currentUrl = () => window.location.pathname + window.location.search;
+
+describe('the jobs request waits for the company the URL names', () => {
+  it('a deep link asks for its own company and nothing else', async () => {
+    const { jobsRequests } = installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+
+    const { drawn } = renderRoutes(createTestStore());
+
+    await waitFor(() => expect(drawn).not.toEqual([]));
+    expect(jobsRequests).toEqual(['figma']);
+    expect(drawn).toEqual(drawn.map(() => ({ company: 'figma', jobs: ['figma'] })));
+  });
+
+  it.each(['/companies', '/companies?company=does-not-exist'])(
+    '%s loads SpaceX, once',
+    async (url) => {
+      const { jobsRequests } = installFetch();
+      window.history.pushState({}, '', url);
+
+      const { drawn } = renderRoutes(createTestStore());
+
+      await waitFor(() => expect(drawn).not.toEqual([]));
+      expect(jobsRequests).toEqual(['spacex']);
+      expect(drawn).toEqual(drawn.map(() => ({ company: 'spacex', jobs: ['spacex'] })));
+    }
+  );
+
+  it('a custom board never asks for SpaceX, during the wait or after it', async () => {
+    const { jobsRequests, resolve } = installFetch();
+    window.history.pushState({}, '', '/companies?company=u-abc123');
+
+    const { drawn } = renderRoutes(createTestStore());
+    expect(jobsRequests).toEqual([]);
+
+    await act(async () => resolve(['u-abc123']));
+    await waitFor(() => expect(drawn).not.toEqual([]));
+    expect(jobsRequests).toEqual(['u-abc123']);
+    expect(drawn).toEqual(drawn.map(() => ({ company: 'u-abc123', jobs: ['u-abc123'] })));
+  });
+
+  it('opens the custom board when the visitor signs in without leaving the page', async () => {
+    authState.isAuthenticated = false;
+    const { jobsRequests, resolve } = installFetch();
+    window.history.pushState({}, '', '/companies?company=u-abc123');
+    const store = createTestStore();
+    const { rerender } = renderRoutes(store);
+    await waitFor(() => expect(jobsRequests).toEqual(['spacex']));
+
+    authState.isAuthenticated = true;
+    rerender();
+    await act(async () => resolve(['u-abc123']));
+
+    await waitFor(() => expect(jobsRequests).toEqual(['spacex', 'u-abc123']));
+    expect(selected(store)).toBe('u-abc123');
+  });
+
+  it('coming back through a link to another company loads that company, once', async () => {
+    const { jobsRequests } = installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+    const { drawn, follow } = renderRoutes(createTestStore());
+    await waitFor(() => expect(drawn).not.toEqual([]));
+
+    await follow('/curated-companies');
+    drawn.length = 0;
+    await follow('/companies?company=anthropic');
+
+    await waitFor(() => expect(drawn).not.toEqual([]));
+    expect(jobsRequests).toEqual(['figma', 'anthropic']);
+    // Figma's jobs are still cached, so drawing them here for one render is the
+    // easy mistake: the store names Figma until the link's company is applied.
+    expect(drawn).toEqual(drawn.map(() => ({ company: 'anthropic', jobs: ['anthropic'] })));
+  });
+});
+
+describe('browser history', () => {
+  it('a deep link adds no entry', async () => {
+    const { jobsRequests } = installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+    const before = window.history.length;
+
+    renderRoutes(createTestStore());
+
+    await waitFor(() => expect(jobsRequests).toContain('figma'));
+    expect(window.history.length).toBe(before);
+    expect(currentUrl()).toBe('/companies?company=figma');
+  });
+
+  it('a link back to the page with another company adds only its own entry', async () => {
+    installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+    const { follow, press } = renderRoutes(createTestStore());
+    await follow('/curated-companies');
+    const before = window.history.length;
+
+    await follow('/companies?company=anthropic');
+    expect(window.history.length).toBe(before + 1);
+    expect(currentUrl()).toBe('/companies?company=anthropic');
+
+    await press('back');
+    expect(currentUrl()).toBe('/curated-companies');
+  });
+
+  it('picking a company loads it and adds one entry', async () => {
+    const { jobsRequests } = installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+    const { pick } = renderRoutes(createTestStore());
+    await waitFor(() => expect(jobsRequests).toEqual(['figma']));
+    const before = window.history.length;
+
+    await pick('anthropic');
+
+    await waitFor(() => expect(jobsRequests).toEqual(['figma', 'anthropic']));
+    expect(window.history.length).toBe(before + 1);
+    expect(currentUrl()).toBe('/companies?company=anthropic');
+  });
+
+  it('Back and Forward move between the companies picked', async () => {
+    installFetch();
+    window.history.pushState({}, '', '/companies?company=figma');
+    const store = createTestStore();
+    const { pick, press } = renderRoutes(store);
+    await pick('anthropic');
+
+    await press('back');
+    expect([selected(store), currentUrl()]).toEqual(['figma', '/companies?company=figma']);
+
+    await press('forward');
+    expect([selected(store), currentUrl()]).toEqual(['anthropic', '/companies?company=anthropic']);
   });
 });

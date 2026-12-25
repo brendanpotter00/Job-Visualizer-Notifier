@@ -40,7 +40,12 @@ const server = setupServer(
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  // `clearAllMocks` keeps a mock's return value, so without this the mocked
+  // `getInitialCompanyId` below answers 'anthropic' for every later test too.
+  vi.restoreAllMocks();
+});
 afterAll(() => server.close());
 
 // Note: Using createTestStore from testUtils which includes RTK Query setup
