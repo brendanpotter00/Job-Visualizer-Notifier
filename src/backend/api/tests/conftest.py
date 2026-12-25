@@ -369,7 +369,8 @@ def _empty_tables(conn, *names: str) -> None:
         if delete:
             # `replica` skips the foreign-key triggers, so order does not matter.
             # The set is closed under foreign keys: nothing is left dangling.
-            # LOCAL: the setting ends with this transaction.
+            # LOCAL: the setting ends with this transaction. Setting it needs a
+            # superuser, which docker-compose's and CI's `postgres` role is.
             cursor.execute(
                 "SET LOCAL session_replication_role = replica; "
                 + "; ".join(f"DELETE FROM {name}" for name in delete)
@@ -383,8 +384,8 @@ def _clear_tables(conn) -> None:
         conn,
         "feature_upvotes",
         "features",
-        # feedback FKs users with ON DELETE SET NULL, so a users CASCADE would
-        # only null user_id rather than remove the row — truncate it explicitly.
+        # feedback FKs users, so emptying users would already clear it (the ON
+        # DELETE action is irrelevant here); list it explicitly for clarity.
         "feedback",
         "user_enabled_companies",
         # user_visits FKs users with ON DELETE CASCADE, so a users CASCADE would
@@ -438,8 +439,8 @@ def _clear_tables(conn) -> None:
         # later truncation and a test that never asked for them still found
         # `enrichment_category`/`enrichment_level` FKs resolvable. Such a test
         # passes in a full run and fails alone, which is the worst way to learn
-        # about a missing fixture. `job_listings` is truncated above and both are
-        # in this same statement, so the FK from it is not an ordering problem.
+        # about a missing fixture. `job_listings` has an FK onto both, but order
+        # in this list does not matter (see `_empty_tables`).
         "job_categories",
         "job_levels",
         # Seeded from data/company_categories.json by the lifespan, never by
