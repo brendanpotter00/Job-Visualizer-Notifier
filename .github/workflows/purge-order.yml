@@ -1,0 +1,70 @@
+name: Purge order hunt
+
+# Temporary, only on this branch: the Python suites with their files in random
+# orders and no outside network. Removed before the PR opens.
+on:
+  push:
+    branches: [claude/project-thread-xq2idx]
+    paths: [.github/purge-order.ref]
+
+permissions:
+  contents: read
+
+jobs:
+  order:
+    name: order ${{ matrix.suite }} ${{ matrix.seed }}
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        suite: [be]
+        seed: [1, 2, 3, 4, 5, 6]
+        include:
+          - { suite: be-serial, seed: 7 }
+          - { suite: be-serial, seed: 8 }
+          - { suite: scripts, seed: 9 }
+          - { suite: scripts, seed: 10 }
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobscraper
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+      SHUF: ${{ matrix.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            src/backend/api/requirements.txt
+            src/backend/api/requirements-dev.txt
+            scripts/requirements.txt
+            scripts/requirements-dev.txt
+      - if: matrix.suite != 'scripts'
+        run: pip install -q -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+      - if: matrix.suite == 'scripts'
+        run: pip install -q -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - name: Test
+        run: |
+          export NETLOG="$RUNNER_TEMP/net.txt" PYTHONPATH="$PWD/.github/purge-lab"; touch "$NETLOG"
+          case "${{ matrix.suite }}" in
+            be) cd src/backend; pytest -q -p order_plugin -n 4 --dist loadfile ;;
+            be-serial) cd src/backend; pytest -q -p order_plugin ;;
+            scripts) cd scripts; pytest -q -p order_plugin ;;
+          esac
+      - if: always()
+        run: echo "NETWORK CALLS:"; sort "$RUNNER_TEMP/net.txt" | uniq -c | sort -rn | head -60
