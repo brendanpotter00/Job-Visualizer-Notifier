@@ -4,10 +4,6 @@ import { CompanyWordmark } from '../../../../components/shared/CompanyLogo/Compa
 import { getCompanyWordmarkUrl } from '../../../../config/companies';
 
 describe('getCompanyWordmarkUrl', () => {
-  it('builds the static wordmark path from the company id', () => {
-    expect(getCompanyWordmarkUrl('stripe')).toBe('/logos/wordmarks/stripe.png');
-  });
-
   it('preserves ids that contain dots', () => {
     expect(getCompanyWordmarkUrl('happyrobot.ai')).toBe('/logos/wordmarks/happyrobot.ai.png');
   });

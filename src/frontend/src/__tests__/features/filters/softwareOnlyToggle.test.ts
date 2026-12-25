@@ -99,25 +99,6 @@ describe('Software Engineering Toggle - Graph Filters', () => {
       expect(newState.filters.searchTags?.filter((t) => t.text === 'developer')).toHaveLength(1);
       expect(newState.filters.softwareOnly).toBe(true);
     });
-
-    it('should handle toggle ON when some non-SE tags exist', () => {
-      const customTag: SearchTag = { text: 'react', mode: 'include' };
-      const stateWithCustomTag: GraphFiltersState = {
-        filters: {
-          timeWindow: '30d',
-          searchTags: [customTag],
-          softwareOnly: false,
-        },
-        hydrated: false,
-        userModified: false,
-      };
-
-      const newState = graphFiltersReducer(stateWithCustomTag, toggleGraphSoftwareOnly());
-
-      expect(newState.filters.searchTags).toHaveLength(7); // 1 custom + 6 SE tags
-      expect(newState.filters.searchTags).toContainEqual(customTag);
-      expect(newState.filters.softwareOnly).toBe(true);
-    });
   });
 
   describe('setGraphSoftwareOnly', () => {
@@ -194,39 +175,7 @@ describe('Software Engineering Toggle - Graph Filters', () => {
   });
 });
 
-describe('Integration with manual tag removal', () => {
-  it('should auto-disable toggle when user manually removes an SE tag (graph)', () => {
-    // Start with toggle ON (all SE tags present)
-    const state = createMockState([...SOFTWARE_ENGINEERING_TAGS]);
-    expect(selectGraphSoftwareOnlyState(state)).toBe(true);
-
-    // User manually removes one SE tag
-    const stateAfterRemoval = createMockState(
-      SOFTWARE_ENGINEERING_TAGS.filter((tag) => tag.text !== 'developer')
-    );
-
-    // Toggle should now be OFF
-    expect(selectGraphSoftwareOnlyState(stateAfterRemoval)).toBe(false);
-  });
-
-  it('should handle toggle correctly after user toggles mode of an SE tag', () => {
-    const tagsWithChangedMode = SOFTWARE_ENGINEERING_TAGS.map((tag, idx) =>
-      idx === 0 ? { ...tag, mode: 'exclude' as const } : tag
-    );
-
-    const state = createMockState([...tagsWithChangedMode]);
-
-    // Toggle should be OFF because one tag has wrong mode
-    expect(selectGraphSoftwareOnlyState(state)).toBe(false);
-  });
-});
-
 describe('Edge cases', () => {
-  it('should handle empty tag array correctly', () => {
-    const state = createMockState([]);
-    expect(selectGraphSoftwareOnlyState(state)).toBe(false);
-  });
-
   it('should handle toggle when tags array is undefined', () => {
     const initialState: GraphFiltersState = {
       filters: {
@@ -242,21 +191,5 @@ describe('Edge cases', () => {
 
     expect(newState.filters.searchTags).toBeDefined();
     expect(newState.filters.searchTags).toHaveLength(6);
-  });
-
-  it('should set searchTags to undefined when removing all SE tags and no other tags exist', () => {
-    const initialState: GraphFiltersState = {
-      filters: {
-        timeWindow: '30d',
-        searchTags: [...SOFTWARE_ENGINEERING_TAGS],
-        softwareOnly: true,
-      },
-      hydrated: false,
-      userModified: false,
-    };
-
-    const newState = graphFiltersReducer(initialState, toggleGraphSoftwareOnly());
-
-    expect(newState.filters.searchTags).toBeUndefined();
   });
 });

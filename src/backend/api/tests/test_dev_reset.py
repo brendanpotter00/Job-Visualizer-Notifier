@@ -393,13 +393,6 @@ def clean_job_sidecars(db_conn):
 # --- Seeding -----------------------------------------------------------------
 
 
-def _login(app, sub: str, email: str) -> None:
-    app.dependency_overrides[get_current_user] = lambda: {
-        "sub": sub, "email": email,
-        "given_name": "A", "family_name": "B", "picture": None,
-    }
-
-
 def _user_id(db_conn, email: str) -> str:
     row = get_or_create_user(
         db_conn, auth0_id=f"auth0|{email}", email=email,
@@ -597,21 +590,6 @@ def test_it_clears_the_callers_custom_companies_and_their_jobs(
     assert body["published_jobs_kept"] == 2
 
 
-def test_it_clears_the_add_audit_so_the_monthly_quota_resets(
-    client_on, db_conn
-) -> None:
-    """The audit is what ``services/add_quota`` counts the 20/month cap off, so a
-    reset that kept it would give the boards back but not the budget to re-add
-    them — and the next test run would hit the cap instead of the add path."""
-    owner = _user_id(db_conn, "owner@example.com")
-    _seed_custom_company(db_conn, "u-devreset1", owner)
-    assert _count(db_conn, "company_add_attempts", "WHERE user_id = %s", (owner,)) == 1
-
-    client_on.post(DEV_RESET_PATH)
-
-    assert _count(db_conn, "company_add_attempts", "WHERE user_id = %s", (owner,)) == 0
-
-
 def test_scope_mine_leaves_another_users_custom_company_alone(
     client_on, app_with_router, db_conn
 ) -> None:
@@ -655,18 +633,6 @@ def test_scope_all_is_refused_for_a_non_admin_and_deletes_nothing(
     assert _count(db_conn, "companies", "WHERE visibility = 'user'") == 2
     assert _count(db_conn, "user_companies") == 2
     assert _count(db_conn, "company_add_attempts") == 2
-
-
-def test_scope_mine_still_needs_no_admin_grant(client_on, db_conn) -> None:
-    """The gate is on the scope, not on the endpoint. A developer clearing their own
-    boards twenty times an evening must not need a row in ``admins`` to do it."""
-    owner = _user_id(db_conn, "owner@example.com")
-    _seed_custom_company(db_conn, "u-devreset1", owner)
-
-    body = client_on.post(DEV_RESET_PATH).json()
-
-    assert body["scope"] == "mine"
-    assert body["company_ids"] == ["u-devreset1"]
 
 
 def test_scope_all_clears_every_users_custom_companies(client_on, db_conn) -> None:

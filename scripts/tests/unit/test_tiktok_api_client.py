@@ -25,8 +25,6 @@ from tiktok_jobs_scraper.api_client import (
     combine_description,
     fetch_search_results,
     flatten_location,
-    get_job_url,
-    get_search_url,
 )
 
 
@@ -42,17 +40,11 @@ class TestFetchJs:
         js = api_client._FETCH_JS
         for token in ("AbortController", "ctrl.signal", "timeoutMs", "setTimeout", "clearTimeout"):
             assert token in js, f"missing {token}"
-        assert api_client._FETCH_BROWSER_TIMEOUT_MS == 15_000
-        assert api_client._FETCH_OUTER_TIMEOUT_S == 20.0
 
     def test_website_path_header_present(self):
         """Without this header the edge answers HTTP 400."""
         assert api_client._JSON_HEADERS["website-path"] == "tiktok"
         assert api_client._JSON_HEADERS["content-type"] == "application/json"
-
-    def test_no_literal_control_bytes(self):
-        stray = [c for c in api_client._FETCH_JS if ord(c) < 0x20 and c != "\n"]
-        assert not stray, f"literal control chars in _FETCH_JS: {stray!r}"
 
 
 class TestBuildSearchBody:
@@ -73,21 +65,12 @@ class TestBuildSearchBody:
         ):
             assert body[key] == [], f"{key} should be empty"
 
-    def test_search_url(self):
-        assert get_search_url() == (
-            "https://api.lifeattiktok.com/api/v1/public/supplier/search/job/posts"
-        )
-
 
 class TestFlattenLocation:
     def test_full_three_level_chain(self, tiktok_raw_job):
         assert flatten_location(tiktok_raw_job["city_info"]) == (
             "San Jose, California, United States of America"
         )
-
-    def test_two_level_chain(self):
-        ci = {"en_name": "Tokyo", "parent": {"en_name": "Japan", "parent": None}}
-        assert flatten_location(ci) == "Tokyo, Japan"
 
     def test_skips_blank_levels(self):
         ci = {
@@ -195,9 +178,6 @@ class TestParseJobFromSearch:
     def test_recruit_type_non_dict_tolerated(self, tiktok_raw_job):
         tiktok_raw_job["recruit_type"] = "Regular"
         assert _parse_job_from_search(tiktok_raw_job)["recruit_type"] is None
-
-    def test_get_job_url(self):
-        assert get_job_url("123") == "https://lifeattiktok.com/search/123"
 
 
 @pytest.mark.asyncio

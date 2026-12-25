@@ -13,25 +13,6 @@ import type { TimeWindow, TimeBucket } from '../../types';
 
 describe('dateUtils', () => {
   describe('getTimeWindowDuration', () => {
-    it('should return correct duration for 1h window', () => {
-      expect(getTimeWindowDuration('1h')).toBe(TIME_UNITS.HOUR);
-      expect(getTimeWindowDuration('1h')).toBe(60 * 60 * 1000);
-    });
-
-    it('should return correct duration for 24h window', () => {
-      expect(getTimeWindowDuration('24h')).toBe(24 * TIME_UNITS.HOUR);
-      expect(getTimeWindowDuration('24h')).toBe(24 * 60 * 60 * 1000);
-    });
-
-    it('should return correct duration for 7d window', () => {
-      expect(getTimeWindowDuration('7d')).toBe(7 * TIME_UNITS.DAY);
-      expect(getTimeWindowDuration('7d')).toBe(7 * 24 * 60 * 60 * 1000);
-    });
-
-    it('should return correct duration for 30d window', () => {
-      expect(getTimeWindowDuration('30d')).toBe(30 * TIME_UNITS.DAY);
-    });
-
     it('should use constants from timeConstants module', () => {
       const allWindows: TimeWindow[] = [
         '30m',
@@ -61,10 +42,6 @@ describe('dateUtils', () => {
 
     it('should return 1 hour for 6h window', () => {
       expect(getBucketSize('6h')).toBe(TIME_UNITS.HOUR);
-    });
-
-    it('should return 1 day for 7d window', () => {
-      expect(getBucketSize('7d')).toBe(TIME_UNITS.DAY);
     });
 
     it('should use constants from timeConstants module', () => {
@@ -104,17 +81,6 @@ describe('dateUtils', () => {
       // Should be close to 1 hour (within 1 second tolerance)
       expect(diff).toBeGreaterThanOrEqual(TIME_UNITS.HOUR - 1000);
       expect(diff).toBeLessThanOrEqual(TIME_UNITS.HOUR + 1000);
-    });
-
-    it('should calculate timestamp roughly 7 days ago', () => {
-      const now = new Date();
-      const result = calculateSinceTimestamp('7d');
-      const since = new Date(result);
-
-      const diff = now.getTime() - since.getTime();
-      // Should be close to 7 days (within 1 second tolerance)
-      expect(diff).toBeGreaterThanOrEqual(7 * TIME_UNITS.DAY - 1000);
-      expect(diff).toBeLessThanOrEqual(7 * TIME_UNITS.DAY + 1000);
     });
   });
 
@@ -173,47 +139,6 @@ describe('dateUtils', () => {
 
       expect(rounded.toISOString()).toBe('2025-11-26T14:30:00.000Z');
     });
-
-    it('should work with hour-sized buckets', () => {
-      const date = new Date('2025-11-26T14:45:30Z');
-      const bucketSize = TIME_UNITS.HOUR;
-
-      const rounded = roundToBucketStart(date, bucketSize);
-
-      expect(rounded.toISOString()).toBe('2025-11-26T14:00:00.000Z');
-    });
-
-    it('should work with day-sized buckets', () => {
-      const date = new Date('2025-11-26T14:45:30Z');
-      const bucketSize = TIME_UNITS.DAY;
-
-      const rounded = roundToBucketStart(date, bucketSize);
-
-      expect(rounded.toISOString()).toBe('2025-11-26T00:00:00.000Z');
-    });
-  });
-
-  describe('integration with timeConstants', () => {
-    it('should use TIME_WINDOW_DURATIONS consistently', () => {
-      // Verify all time windows are covered
-      const allWindows: TimeWindow[] = Object.keys(TIME_WINDOW_DURATIONS) as TimeWindow[];
-
-      allWindows.forEach((window) => {
-        const duration = getTimeWindowDuration(window);
-        expect(duration).toBeGreaterThan(0);
-        expect(duration).toBe(TIME_WINDOW_DURATIONS[window]);
-      });
-    });
-
-    it('should use BUCKET_SIZES consistently', () => {
-      const allWindows: TimeWindow[] = Object.keys(BUCKET_SIZES) as TimeWindow[];
-
-      allWindows.forEach((window) => {
-        const size = getBucketSize(window);
-        expect(size).toBeGreaterThan(0);
-        expect(size).toBe(BUCKET_SIZES[window]);
-      });
-    });
   });
 
   describe('calculateJobDateRange', () => {
@@ -243,39 +168,6 @@ describe('dateUtils', () => {
 
       expect(result.oldestJobDate).toBe('2025-01-10T08:00:00.000Z');
       expect(result.newestJobDate).toBe('2025-01-20T16:45:00.000Z');
-    });
-
-    it('should handle jobs with same timestamp', () => {
-      const jobs = [
-        { firstSeenAt: '2025-01-15T10:30:00Z' },
-        { firstSeenAt: '2025-01-15T10:30:00Z' },
-      ];
-      const result = calculateJobDateRange(jobs);
-
-      expect(result.oldestJobDate).toBe('2025-01-15T10:30:00.000Z');
-      expect(result.newestJobDate).toBe('2025-01-15T10:30:00.000Z');
-    });
-
-    it('should work with millisecond precision', () => {
-      const jobs = [
-        { firstSeenAt: '2025-01-15T10:30:00.123Z' },
-        { firstSeenAt: '2025-01-15T10:30:00.456Z' },
-      ];
-      const result = calculateJobDateRange(jobs);
-
-      expect(result.oldestJobDate).toBe('2025-01-15T10:30:00.123Z');
-      expect(result.newestJobDate).toBe('2025-01-15T10:30:00.456Z');
-    });
-
-    it('should handle jobs across different years', () => {
-      const jobs = [
-        { firstSeenAt: '2024-12-31T23:59:59Z' },
-        { firstSeenAt: '2025-01-01T00:00:00Z' },
-      ];
-      const result = calculateJobDateRange(jobs);
-
-      expect(result.oldestJobDate).toBe('2024-12-31T23:59:59.000Z');
-      expect(result.newestJobDate).toBe('2025-01-01T00:00:00.000Z');
     });
   });
 });

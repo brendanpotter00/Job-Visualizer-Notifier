@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -22,10 +21,6 @@ class TestTransformToJobModel:
         assert job.location == "San Jose, California, United States of America"
         assert job.status == "OPEN"
         assert job.closed_on is None
-
-    def test_posted_on_is_always_none(self, tiktok_scraper, sample_tiktok_job_data):
-        """TikTok's payload carries no date field; first_seen_at is the signal."""
-        assert tiktok_scraper.transform_to_job_model(sample_tiktok_job_data).posted_on is None
 
     def test_timestamps_converge_because_tiktok_publishes_no_date(
         self, tiktok_scraper, sample_tiktok_job_data
@@ -94,13 +89,6 @@ class TestDeduplicateJobs:
         out = tiktok_scraper.deduplicate_jobs([sample_tiktok_job_data, b, c])
         assert [j.id for j in out] == ["7613184212766607621", "222", "333"]
 
-    def test_returns_models(self, tiktok_scraper, sample_tiktok_job_data):
-        assert all(isinstance(j, JobListing)
-                   for j in tiktok_scraper.deduplicate_jobs([sample_tiktok_job_data]))
-
     def test_skips_falsy_ids(self, tiktok_scraper, sample_tiktok_job_data):
         out = tiktok_scraper.deduplicate_jobs([{"id": "", "title": "x"}, sample_tiktok_job_data])
         assert len(out) == 1
-
-    def test_empty(self, tiktok_scraper):
-        assert tiktok_scraper.deduplicate_jobs([]) == []

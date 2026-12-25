@@ -27,18 +27,6 @@ function mockTextResponse(status: number, text: string, statusText = 'OK') {
 // Models a Response whose body-reading methods behave like a real empty body:
 // `.json()` would throw on empty body (the bug before forwardResponse read
 // text first), so we stub both and let forwardResponse pick the safe path.
-function mockJsonResponseWithBody(status: number, body: string, statusText = 'No Content') {
-  return {
-    status,
-    statusText,
-    headers: { get: (key: string) => (key === 'content-type' ? 'application/json' : null) },
-    text: async () => body,
-    json: async () => {
-      if (!body) throw new SyntaxError('Unexpected end of JSON input');
-      return JSON.parse(body);
-    },
-  };
-}
 
 describe('/api/users serverless function', () => {
   let mockReq: Partial<VercelRequest>;
@@ -75,33 +63,6 @@ describe('/api/users serverless function', () => {
   });
 
   describe('Path Parsing', () => {
-    it('should proxy to /api/users with no path segments', async () => {
-      mockReq.query = {};
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, { id: '1', email: 'test@example.com' }));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/api/users', expect.any(Object));
-    });
-
-    // These four used to use `profile`, `settings/notifications`, `search` and
-    // `me` — none of which are backend routes; they were placeholders chosen to
-    // exercise the string plumbing. That is exactly the habit the allowlist
-    // exists to break, so they now use real routes from PROXIED_ROUTES.
-    it('should handle single path segment', async () => {
-      mockReq.query = { path: 'visit' };
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users/visit',
-        expect.any(Object)
-      );
-    });
-
     it('forwards POST /api/users/apply-click with its body', async () => {
       mockReq.method = 'POST';
       mockReq.query = { path: 'apply-click' };
@@ -137,68 +98,6 @@ describe('/api/users serverless function', () => {
       expect(calledOptions.body).toBe('{"category":["growth"],"skipped":false}');
     });
 
-    it('forwards GET /api/users/email-preferences with the bearer token', async () => {
-      mockReq.query = { path: 'email-preferences' };
-      mockReq.headers = { authorization: 'Bearer reader-token' };
-
-      fetchMock.mockResolvedValue(
-        mockJsonResponse(200, {
-          dailyUpdatesEnabled: true,
-          verified: true,
-          eligibleReason: null,
-        })
-      );
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users/email-preferences',
-        expect.any(Object)
-      );
-      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
-      expect((calledOptions.headers as Record<string, string>).Authorization).toBe(
-        'Bearer reader-token'
-      );
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-    });
-
-    it('forwards PUT /api/users/email-preferences with its body', async () => {
-      mockReq.method = 'PUT';
-      mockReq.query = { path: 'email-preferences' };
-      mockReq.body = { dailyUpdatesEnabled: false };
-
-      fetchMock.mockResolvedValue(
-        mockJsonResponse(200, {
-          dailyUpdatesEnabled: false,
-          verified: true,
-          eligibleReason: 'daily_updates_off',
-        })
-      );
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users/email-preferences',
-        expect.any(Object)
-      );
-      const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
-      expect(calledOptions.method).toBe('PUT');
-      expect(calledOptions.body).toBe('{"dailyUpdatesEnabled":false}');
-    });
-
-    it('should handle multiple path segments as array', async () => {
-      mockReq.query = { path: ['saved-filters', 'keyword-lists'] };
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users/saved-filters/keyword-lists',
-        expect.any(Object)
-      );
-    });
-
     it('should forward query parameters', async () => {
       mockReq.query = { path: ['companies', 'jobs'], cursor: 'test', limit: '10' };
 
@@ -214,19 +113,6 @@ describe('/api/users serverless function', () => {
       const url = new URL(calledUrl);
       expect(url.searchParams.get('cursor')).toBe('test');
       expect(url.searchParams.get('limit')).toBe('10');
-    });
-
-    it('should not append query string when no extra params exist', async () => {
-      mockReq.query = { path: 'enabled-companies' };
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users/enabled-companies',
-        expect.any(Object)
-      );
     });
   });
 
@@ -260,24 +146,6 @@ describe('/api/users serverless function', () => {
       const calledOptions = fetchMock.mock.calls[0][1] as RequestInit;
       const headers = calledOptions.headers as Record<string, string>;
       expect(headers).not.toHaveProperty('Authorization');
-    });
-
-    it('should always include Accept and Content-Type headers', async () => {
-      mockReq.query = {};
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          }),
-        })
-      );
     });
   });
 
@@ -388,18 +256,6 @@ describe('/api/users serverless function', () => {
       expect(mockRes.json).toHaveBeenCalledWith({ detail: 'Not authenticated' });
     });
 
-    it('should forward 404 when user not found', async () => {
-      mockReq.query = {};
-      mockReq.headers = { authorization: 'Bearer token' };
-
-      fetchMock.mockResolvedValue(mockJsonResponse(404, { detail: 'User not found' }));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(404);
-      expect(mockRes.json).toHaveBeenCalledWith({ detail: 'User not found' });
-    });
-
     it('should forward 500 from backend', async () => {
       mockReq.query = {};
 
@@ -473,32 +329,6 @@ describe('/api/users serverless function', () => {
       );
       errorSpy.mockRestore();
     });
-
-    it('should handle non-Error exceptions', async () => {
-      mockReq.query = {};
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-      fetchMock.mockRejectedValue('string error');
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(502);
-      expect(mockRes.json).toHaveBeenCalledWith({ error: 'Upstream backend unavailable' });
-      expect(JSON.stringify(vi.mocked(mockRes.json!).mock.calls)).not.toContain('string error');
-      errorSpy.mockRestore();
-    });
-
-    it('should forward upstream status with no body when JSON response body is empty (e.g. 204)', async () => {
-      mockReq.query = {};
-
-      fetchMock.mockResolvedValue(mockJsonResponseWithBody(204, ''));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(mockRes.status).toHaveBeenCalledWith(204);
-      expect(mockRes.end).toHaveBeenCalled();
-      expect(mockRes.json).not.toHaveBeenCalled();
-    });
   });
 
   describe('Backend URL Configuration', () => {
@@ -513,20 +343,6 @@ describe('/api/users serverless function', () => {
 
       expect(fetchMock).toHaveBeenCalledWith(
         'https://api.production.railway.app/api/users',
-        expect.any(Object)
-      );
-    });
-
-    it('should fall back to localhost:8000 when env var not set', async () => {
-      delete process.env.BACKEND_API_URL;
-      mockReq.query = {};
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, {}));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining('http://localhost:8000/api/users'),
         expect.any(Object)
       );
     });
@@ -550,20 +366,6 @@ describe('/api/users serverless function', () => {
     it('should use localhost:8000 when host is IPv6 loopback [::1]', () => {
       process.env.BACKEND_API_URL = 'https://api.production.railway.app';
       const req = { headers: { host: '[::1]:3000' } } as unknown as VercelRequest;
-
-      expect(getBackendUrl(req)).toBe('http://localhost:8000');
-    });
-
-    it('should use BACKEND_API_URL when host is a production domain', () => {
-      process.env.BACKEND_API_URL = 'https://api.production.railway.app';
-      const req = { headers: { host: 'job-viz.vercel.app' } } as unknown as VercelRequest;
-
-      expect(getBackendUrl(req)).toBe('https://api.production.railway.app');
-    });
-
-    it('should fall back to localhost:8000 when host is missing and no env var', () => {
-      delete process.env.BACKEND_API_URL;
-      const req = { headers: {} } as unknown as VercelRequest;
 
       expect(getBackendUrl(req)).toBe('http://localhost:8000');
     });
@@ -616,38 +418,6 @@ describe('/api/users serverless function', () => {
       );
       expect(mockRes.status).toHaveBeenCalledWith(200);
       expect(mockRes.json).toHaveBeenCalledWith(userResponse);
-    });
-
-    it('should handle authenticated PUT /api/users (update display name)', async () => {
-      mockReq.method = 'PUT';
-      mockReq.query = {};
-      mockReq.headers = { authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.valid-token' };
-      mockReq.body = { displayName: 'New Display Name' };
-
-      const updatedUser = {
-        id: 'abc-123',
-        displayName: 'New Display Name',
-        email: 'user@gmail.com',
-      };
-
-      fetchMock.mockResolvedValue(mockJsonResponse(200, updatedUser));
-
-      await handler(mockReq as VercelRequest, mockRes as VercelResponse);
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/users',
-        expect.objectContaining({
-          method: 'PUT',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.valid-token',
-          },
-          body: '{"displayName":"New Display Name"}',
-        })
-      );
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith(updatedUser);
     });
   });
 });

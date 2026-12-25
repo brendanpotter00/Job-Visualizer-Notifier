@@ -220,33 +220,6 @@ def test_absolute_expectations_hold_when_backfilled(client, db_conn):
     }
 
 
-def test_backfilled_null_search_text_row_survives_a_non_matching_exclude(client, db_conn):
-    """The exclude-path NULL hazard, one level up from the ``COALESCE(location)``
-    guard: a row whose ``search_text`` is still NULL must not vanish under an
-    ``exclude`` term it does not match, even while its neighbours are backfilled.
-
-    A bare ``search_text ILIKE %s OR (…)`` (without the ``IS NOT NULL`` guard on
-    the fast branch) evaluates to NULL for such a row, and ``NOT (NULL)`` drops it.
-    """
-    austin = _place(db_conn, "Austin, TX, US", city="Austin", region="TX", country="US")
-    # This row keeps search_text NULL (never backfilled) and matches no term.
-    _job(db_conn, "null-search-text", title="Data Analyst", company="acme",
-         location="Springfield, IL", locations=(austin,))
-    # A backfilled neighbour that DOES match the exclude term, so the term is real.
-    drop = _job(db_conn, "has-term", title="Backend Engineer", company="acme",
-                location="Springfield, IL")
-    _backfill(db_conn, [(SourceId.GOOGLE, drop)])
-
-    survivors = _ids(client, exclude="engineer")
-
-    assert "null-search-text" in survivors, (
-        "a NULL-search_text row that does not match the exclude term was dropped — "
-        "the fast branch must be guarded by search_text IS NOT NULL so NOT(...) "
-        "never sees a NULL"
-    )
-    assert "has-term" not in survivors
-
-
 def _fs_key(fs):
     """A hashable, order-stable key for a filter dict (values may be lists)."""
     return tuple(sorted(

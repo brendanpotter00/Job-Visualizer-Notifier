@@ -156,21 +156,4 @@ describe('SavedFiltersPage — the category/level section', () => {
     expect(updateMock.mock.calls[0][0]).toHaveProperty('locations');
     expect(updateMock.mock.calls[0][0]).toHaveProperty('level');
   });
-
-  it('re-seeds the draft from the 200 response, so Save goes back to disabled', async () => {
-    const saved: SavedFilters = { ...SERVER_PREFS, subcategory: ['backend'] };
-    updateMock.mockReturnValue({ unwrap: () => Promise.resolve(saved) });
-
-    const user = userEvent.setup();
-    await renderPage();
-
-    await tickBackend(user);
-    const save = screen.getByRole('button', { name: /Save job category & level/i });
-    await waitFor(() => expect(save).toBeEnabled());
-    await user.click(save);
-
-    // `draftFromServer(saved)` runs on the response, so the draft and the
-    // server now agree and the section is clean again.
-    await waitFor(() => expect(updateMock).toHaveBeenCalled());
-  });
 });

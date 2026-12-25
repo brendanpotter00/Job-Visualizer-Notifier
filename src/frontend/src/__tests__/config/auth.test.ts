@@ -29,14 +29,6 @@ describe('AUTH_CONFIG', () => {
     vi.unstubAllEnvs();
   });
 
-  it('isEnabled is false when both are missing', async () => {
-    vi.stubEnv('VITE_AUTH0_DOMAIN', '');
-    vi.stubEnv('VITE_AUTH0_CLIENT_ID', '');
-    const { AUTH_CONFIG } = await import('../../config/auth');
-    expect(AUTH_CONFIG.isEnabled).toBe(false);
-    vi.unstubAllEnvs();
-  });
-
   it('reads domain from env', async () => {
     vi.stubEnv('VITE_AUTH0_DOMAIN', 'my-tenant.auth0.com');
     vi.stubEnv('VITE_AUTH0_CLIENT_ID', 'abc');

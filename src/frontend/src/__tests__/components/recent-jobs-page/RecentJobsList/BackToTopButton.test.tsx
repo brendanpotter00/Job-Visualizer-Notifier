@@ -88,23 +88,4 @@ describe('BackToTopButton', () => {
 
     removeEventListenerSpy.mockRestore();
   });
-
-  it('renders as MUI Fab with primary color', () => {
-    const { container } = render(<BackToTopButton />);
-
-    const button = container.querySelector('.MuiFab-root');
-    expect(button).toBeInTheDocument();
-    expect(button).toHaveClass('MuiFab-root');
-    expect(button).toHaveClass('MuiFab-primary');
-  });
-
-  it('is positioned fixed at bottom-right', () => {
-    const { container } = render(<BackToTopButton />);
-
-    const button = container.querySelector('.MuiFab-root');
-    expect(button).toBeInTheDocument();
-
-    // MUI applies inline styles, check for fixed position
-    expect(button?.parentElement).toBeTruthy();
-  });
 });

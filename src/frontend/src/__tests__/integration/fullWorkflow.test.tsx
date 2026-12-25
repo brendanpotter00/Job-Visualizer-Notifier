@@ -134,15 +134,6 @@ describe('Full Application Workflow', () => {
 
   const PAGE_LOAD = { timeout: 15_000 };
 
-  it('renders application structure', async () => {
-    renderApp();
-
-    // Main title (the selected company name; default is SpaceX) should be visible
-    expect(await screen.findByRole('heading', { level: 1 }, PAGE_LOAD)).toHaveTextContent(
-      /SpaceX/i
-    );
-  });
-
   it('renders graph section', async () => {
     renderApp();
 

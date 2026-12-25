@@ -41,9 +41,9 @@ export const MOBILE_BREAKPOINT = 'sm' as const satisfies Breakpoint;
  * `curatedCard`, `keywordCard`, `jobCard`, `adminChart`) hold a blend of
  * `{ xs, sm }`, `{ compact, default }`, and flat tokens, so they CANNOT carry it
  * and are therefore NOT compiler-guarded. Their `{ xs, sm }` tokens are instead
- * guarded by the reflective pin-completeness test in
- * `__tests__/config/responsive.test.ts`, which fails if any `{ xs, sm }` (or
- * `{ compact, default }`) token is missing from the desktop-value pin map.
+ * guarded by the shape test in `__tests__/config/responsive.test.ts`, which fails
+ * if one lacks a slot. No test checks the desktop VALUE in an `sm` or `default`
+ * slot, so compare the page at desktop width when you add or change one.
  */
 type ResponsiveValue = { xs: number | string; sm: number | string };
 
@@ -256,7 +256,7 @@ export const RESPONSIVE = {
    * pre-existing desktop layout to preserve). Mixed shapes: `{ xs, sm }` sx
    * tokens plus two `{ compact, default }` raw props (`CompanyLogo` sizes via
    * `useIsMobile`), so the group cannot carry the `satisfies` guard and relies
-   * on the pin-completeness test below like `curatedCard`/`keywordCard`.
+   * on the shape test (see `ResponsiveValue`) like `curatedCard`/`keywordCard`.
    */
   landingProto: {
     /**

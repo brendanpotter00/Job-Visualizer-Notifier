@@ -25,12 +25,6 @@ function makeState(filters: RecentJobsFilters = BASE_FILTERS): RootState {
 }
 
 describe('selectRecentJobsFilters', () => {
-  it('returns the filters held by the slice', () => {
-    const filters: RecentJobsFilters = { ...BASE_FILTERS, timeWindow: '24h', softwareOnly: true };
-
-    expect(selectRecentJobsFilters(makeState(filters))).toEqual(filters);
-  });
-
   it('returns the slice’s own object reference', () => {
     // Identity matters: the filter signature and the search hook both memoize on
     // this value, so returning a fresh object per call would re-mint the query

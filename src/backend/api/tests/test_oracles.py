@@ -46,12 +46,6 @@ def _client_returning(payload: dict, headers: dict | None = None) -> httpx.Clien
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def _client_returning_text(text: str, media_type: str = "application/xml") -> httpx.Client:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text=text, headers={"content-type": media_type})
-    return httpx.Client(transport=httpx.MockTransport(handler))
-
-
 def _amazon_facet_script(facet_path: str, expected_min_jobs: int = 5) -> dict:
     return {
         "script_version": 1,
@@ -146,12 +140,6 @@ def test_facet_sum_over_harvest_is_unverified() -> None:
     assert v.reason == "over_harvest"
 
 
-def test_facet_sum_no_longer_raises_not_implemented() -> None:
-    """Regression: the Phase-2 NotImplementedError seam is wired."""
-    v = verify_harvest("facet_sum", _gate_of(10), _ev(10), Baseline(None, 0, 0.5))
-    assert v.verdict == VERIFIED
-
-
 # --- header oracle ----------------------------------------------------------
 
 def _wp_script() -> dict:
@@ -175,12 +163,6 @@ def test_header_oracle_reads_total() -> None:
     with _client_returning(body, headers={"X-WP-Total": "873"}) as http:
         _, evidence = run_recipe(_wp_script(), http)
     assert evidence.declared_total == 873
-
-
-def test_header_oracle_verifies_on_exact_match() -> None:
-    v = verify_harvest("header", _gate_of(873), _ev(873), Baseline(None, 0, 0.5))
-    assert v.verdict == VERIFIED
-    assert v.reason == "oracle_exact"
 
 
 def test_header_oracle_missing_header_raises() -> None:

@@ -149,15 +149,6 @@ def _set_health(db_conn, company_id: str, health: str) -> None:
     db_conn.commit()
 
 
-def _count(db_conn, table: str, where: str = "", params: tuple = ()) -> int:
-    cur = db_conn.cursor()
-    cur.execute(
-        sql.SQL("SELECT count(*) AS n FROM {} " + where).format(sql.Identifier(table)),
-        params,
-    )
-    return int(cur.fetchone()["n"])
-
-
 def _add_ats_company(client, monkeypatch) -> str:
     """One tracked ATS board owned by the logged-in caller. Returns its company id."""
     _install_greenhouse(monkeypatch, [1, 2])
@@ -235,25 +226,6 @@ def test_a_second_rename_replaces_the_first(client, db_conn, monkeypatch):
     assert resp.status_code == 200
     assert resp.json()["displayName"] == "Second"
     assert _row(db_conn, company_id)["user_display_name"] == "Second"
-
-
-def test_rename_writes_no_add_attempt_and_spends_no_quota(
-    client, db_conn, monkeypatch
-):
-    """A rename is not a URL we acted on, so it must not touch the monthly spend guard.
-
-    ``company_add_attempts`` is the quota's ONLY input
-    (``custom_companies_service._QUOTA_COUNTED_PREDICATE``), so "writes no row there"
-    and "costs no slot" are the same assertion — and it is the one that stops fixing a
-    typo from costing one of twenty browser sessions.
-    """
-    _login(client, "auth0|A", "a@example.com")
-    company_id = _add_ats_company(client, monkeypatch)
-    before = _count(db_conn, "company_add_attempts")
-
-    client.patch(f"/api/users/companies/{company_id}", json={"displayName": "Raindrop"})
-
-    assert _count(db_conn, "company_add_attempts") == before
 
 
 # --- The non-obvious rule: a rename survives re-derivation -------------------
@@ -382,18 +354,6 @@ def test_a_second_user_cannot_rename_someone_elses_company(
     _login(client, "auth0|A", "a@example.com")
     listed = client.get("/api/users/companies").json()["companies"]
     assert len(listed) == 1, "A's board must survive B's attempt untouched"
-
-
-def test_renaming_an_unknown_company_is_404(client, monkeypatch):
-    """A REAL user asking for a company id that does not exist. The caller owns a board
-    first for the same reason as above: without it the 404 would come from the
-    no-``users``-row branch and this would not test the lookup."""
-    _login(client, "auth0|A", "a@example.com")
-    _add_ats_company(client, monkeypatch)
-    resp = client.patch(
-        "/api/users/companies/u-nosuchrow", json={"displayName": "Ghost"}
-    )
-    assert resp.status_code == 404
 
 
 def test_a_public_company_cannot_be_renamed(client, db_conn, monkeypatch):

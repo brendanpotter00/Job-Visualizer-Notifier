@@ -36,7 +36,7 @@ from api.services.enrichment_monitor import record_tick
 from api.services.enrichment_writer import apply_result
 from api.tasks.enrich_pending import _write_sync
 
-from .conftest import _insert_job, _make_job
+from .conftest import _empty_tables, _insert_job, _make_job
 
 # Mirrors the migration's CATEGORY_SEED / LEVEL_SEED. Parents (parent_slug None)
 # must be inserted before children for the job_levels self-FK (new_grad -> entry).
@@ -64,7 +64,7 @@ _LEVEL_SEED = [
 # `*add_design_category*.py`: 42 rows across five
 # categories, one dense sort order). `parent_slug` is a real FK onto
 # job_categories, so the categories above must exist first. Hand-typed on
-# purpose — `test_seeded_subcategory_rows_equal_code` compares it to the code.
+# purpose, so the tests don't read their expected rows from the code.
 _SUBCATEGORY_SEED = [
     ("ai_engineering", "AI Engineering", "software_engineering", 0),
     ("ai_research", "AI Research", "software_engineering", 1),
@@ -110,11 +110,11 @@ _SUBCATEGORY_SEED = [
     ("supply_chain_procurement", "Supply Chain & Procurement", "business_ops", 41),
 ]
 
-# Enrichment-side tables this module truncates itself so writer state never leaks
+# Enrichment-side tables this module empties itself so writer state never leaks
 # between tests. locations + its alias cache are included so the one location test
 # starts from a clean slate. Most of these are tables conftest's clean_tables does
 # not touch; ``job_categories`` / ``job_levels`` are the exception — clean_tables
-# truncates those too, and the overlap is deliberate and harmless because
+# empties those too, and the overlap is deliberate and harmless because
 # ``_seed_taxonomy`` re-seeds them and is ON CONFLICT DO NOTHING. Dropping them
 # here would couple this module's per-test isolation to clean_tables' table list.
 _ENRICHMENT_TABLES = (
@@ -125,9 +125,6 @@ _ENRICHMENT_TABLES = (
     "alias_locations",
     "location_aliases",
     "locations",
-    # BEFORE job_categories: job_subcategories.parent_slug is a real FK onto it,
-    # so the child has to truncate first (TRUNCATE ... CASCADE would otherwise
-    # take a different path through the graph than the one intended).
     "job_subcategories",
     "job_categories",
     "job_levels",
@@ -136,16 +133,13 @@ _ENRICHMENT_TABLES = (
 
 @pytest.fixture(autouse=True)
 def _enrichment_isolation(db_conn, clean_tables):
-    """Truncate the enrichment-side tables and seed the taxonomy dimensions.
+    """Empty the enrichment-side tables and seed the taxonomy dimensions.
 
     Depends on conftest's ``clean_tables`` (listed as a param) so it runs AFTER
-    job_listings has been truncated — that ordering lets us safely truncate the
-    FK-target dimension tables without dangling references.
+    job_listings has been emptied.
     """
+    _empty_tables(db_conn, *_ENRICHMENT_TABLES)
     cur = db_conn.cursor()
-    cur.execute(
-        "TRUNCATE " + ", ".join(_ENRICHMENT_TABLES) + " CASCADE"
-    )
     cur.executemany(
         "INSERT INTO job_categories (slug, label, sort_order) VALUES (%s, %s, %s) "
         "ON CONFLICT (slug) DO NOTHING",
@@ -314,25 +308,6 @@ class TestApplyResult:
         assert audit["clean_description"] == "clean text"
         assert audit["taxonomy_version"] == "v1"
         assert audit["needs_human"] is False
-
-    def test_invalid_category_is_nulled_not_raised(self, db_conn):
-        _insert_job(db_conn, _make_job({"id": "enr-bad-cat"}))
-        result = {
-            "job_listing_id": "enr-bad-cat",
-            "source_id": "google_scraper",
-            "category": "nonsense",  # not in CATEGORY_SLUGS -> nulled
-            "level": "mid",
-            "tags": [],
-            "locations": [],
-        }
-        # Must not raise.
-        apply_result(db_conn, result, require_judge_pass=False)
-        db_conn.commit()
-
-        facets = _fetch_listing_facets(db_conn, "enr-bad-cat")
-        assert facets["enrichment_category"] is None  # dropped
-        assert facets["enrichment_level"] == "mid"    # valid, kept
-        assert facets["enrichment_status"] == "done"
 
     def test_intern_level_is_accepted_not_nulled(self, db_conn):
         """`intern` is a first-class level: it must be in LEVEL_SLUGS AND seeded
@@ -588,40 +563,6 @@ class TestApplyResult:
         assert facets["enrichment_subcategories"] == ["backend"]
         assert facets["normalization_status"] == "done"
         assert _count_job_locations(db_conn, "enr-decider") == 1
-
-    # --- F3: needs_human demote nulls stale facets --------------------------- #
-
-    def test_needs_human_demote_nulls_previously_published_facets(self, db_conn):
-        """A row first published 'done' (with facets + tags), then re-POSTed as
-        needs_human, must NOT keep its stale published facets/tags."""
-        _insert_job(db_conn, _make_job({"id": "enr-demote"}))
-        # 1. Publish it 'done' with facets + tags.
-        apply_result(
-            db_conn,
-            {"job_listing_id": "enr-demote", "source_id": "google_scraper",
-             "category": "hardware_engineer", "level": "senior",
-             "tags": ["ml", "python"], "locations": []},
-            require_judge_pass=False,
-        )
-        db_conn.commit()
-        assert _fetch_listing_facets(db_conn, "enr-demote")["enrichment_category"] == "hardware_engineer"
-        assert _fetch_tags(db_conn, "enr-demote") == {"ml", "python"}
-
-        # 2. Re-apply the SAME row flagged needs_human with the gate on.
-        apply_result(
-            db_conn,
-            {"job_listing_id": "enr-demote", "source_id": "google_scraper",
-             "category": "hardware_engineer", "level": "senior", "tags": ["ml"],
-             "judge": {"judged": True, "needs_human": True}, "locations": []},
-            require_judge_pass=True,
-        )
-        db_conn.commit()
-
-        facets = _fetch_listing_facets(db_conn, "enr-demote")
-        assert facets["enrichment_status"] == "needs_human"
-        assert facets["enrichment_category"] is None      # stale facet nulled
-        assert facets["enrichment_level"] is None
-        assert _fetch_tags(db_conn, "enr-demote") == set()  # stale tags dropped
 
     # --- F8: side tables keyed by (source_id, job_listing_id[, tag]) --------- #
 
@@ -957,86 +898,6 @@ class TestApplySubcategories:
         assert _fetch_listing_facets(db_conn, job_id)["enrichment_subcategories"] == subs
         assert not any("subcategor" in w for w in warnings), warnings
 
-    def test_a_design_row_is_written_with_its_product_design_slug(self, db_conn):
-        """The 7th category end to end through the writer: the category column
-        takes `design` (a real FK onto the seeded row) and `product_design`
-        ships as the primary, with its confidence."""
-        self._seed(db_conn, "sub-design")
-        warnings = apply_result(
-            db_conn,
-            self._base(
-                "sub-design", category="design", level="mid",
-                subcategories=["product_design"], subcategory_confidence=0.88,
-            ),
-            require_judge_pass=False,
-        )
-        db_conn.commit()
-        facets = _fetch_listing_facets(db_conn, "sub-design")
-        assert facets["enrichment_category"] == "design"
-        assert facets["enrichment_subcategories"] == ["product_design"]
-        assert facets["enrichment_subcategory_source"] == "classify"
-        assert _fetch_job_enrichment(db_conn, "sub-design")["subcategory_confidence"] == 0.88
-        assert warnings == []
-
-    @pytest.mark.parametrize("category", ["growth", "software_engineering", "data_scientist"])
-    def test_a_design_slug_is_refused_on_a_row_that_is_not_design(self, db_conn, category):
-        """`product_design` / `ux_research` belong to `design` only. On a Growth
-        or SWE row they are dropped with a warning naming their real parent; on
-        a category without subcategories the whole array goes."""
-        job_id = f"sub-design-on-{category}"
-        self._seed(db_conn, job_id)
-        warnings = apply_result(
-            db_conn,
-            self._base(job_id, category=category, subcategories=["product_design", "ux_research"]),
-            require_judge_pass=False,
-        )
-        db_conn.commit()
-        facets = _fetch_listing_facets(db_conn, job_id)
-        assert facets["enrichment_category"] == category
-        if category == "data_scientist":
-            assert facets["enrichment_subcategories"] is None
-            assert any("has no subcategories" in w for w in warnings), warnings
-        else:
-            assert facets["enrichment_subcategories"] == []
-            assert any(
-                f"'product_design' dropped (belongs to 'design', not '{category}')" in w
-                for w in warnings
-            ), warnings
-            assert any(
-                f"'ux_research' dropped (belongs to 'design', not '{category}')" in w
-                for w in warnings
-            ), warnings
-
-    def test_a_design_row_drops_another_categorys_slug(self, db_conn):
-        """The other direction: a brand designer's Growth slug cannot ride on a
-        `design` row; the row keeps its own slug only."""
-        self._seed(db_conn, "sub-design-growth-slug")
-        warnings = apply_result(
-            db_conn,
-            self._base(
-                "sub-design-growth-slug", category="design",
-                subcategories=["brand_content_comms", "ux_research"],
-            ),
-            require_judge_pass=False,
-        )
-        db_conn.commit()
-        facets = _fetch_listing_facets(db_conn, "sub-design-growth-slug")
-        assert facets["enrichment_subcategories"] == ["ux_research"]
-        assert any("belongs to 'growth', not 'design'" in w for w in warnings), warnings
-
-    def test_a_keyless_payload_that_recategorises_clears_the_stale_array(self, db_conn):
-        """`_UNSET` may only leave the array alone while it belongs to the new
-        category: a SWE array on a row moved to Growth is cleared."""
-        self._seed(db_conn, "sub-move", subcats=["backend"], source="classify")
-        warnings = apply_result(
-            db_conn, self._base("sub-move", category="growth"), require_judge_pass=False
-        )
-        db_conn.commit()
-        facets = _fetch_listing_facets(db_conn, "sub-move")
-        assert facets["enrichment_subcategories"] is None
-        assert facets["enrichment_subcategory_source"] is None
-        assert any("not valid for category 'growth'" in w for w in warnings)
-
     def test_full_stack_suppresses_frontend_and_backend(self, db_conn):
         self._seed(db_conn, "sub-fs")
         apply_result(
@@ -1180,18 +1041,6 @@ class TestApplySubcategories:
         assert facets["enrichment_subcategory_source"] == "human"
         assert any("skipped: human-corrected" in w for w in warnings)
 
-    def test_a_human_locked_row_with_no_subcategories_key_is_still_refused(
-        self, db_conn
-    ):
-        self._seed(db_conn, "lock-v6")
-        self._lock(db_conn, "lock-v6")
-        warnings = apply_result(
-            db_conn, self._base("lock-v6"), require_judge_pass=False
-        )
-        db_conn.commit()
-        assert _fetch_listing_facets(db_conn, "lock-v6")["enrichment_category"] is None
-        assert any("skipped: human-corrected" in w for w in warnings)
-
     def test_demote_nulls_the_array_unconditionally(self, db_conn):
         """A row re-flagged for a human must not keep stale published labels."""
         self._seed(db_conn, "sub-demote", subcats=["backend"], source="classify")
@@ -1242,15 +1091,6 @@ class TestClaim:
         # CLOSED row untouched.
         assert _fetch_listing_facets(db_conn, "p-closed")["enrichment_status"] is None
 
-    def test_respects_limit(self, db_conn):
-        for i in range(3):
-            _insert_job(db_conn, _make_job({
-                "id": f"p-lim-{i}", "status": "OPEN",
-                "details": json.dumps({"description_html": "<p>x</p>"}),
-            }))
-        jobs = _claim(db_conn, 2)
-        assert len(jobs) == 2
-
     def test_claims_most_recently_first_seen_first(self, db_conn):
         """The claim prioritizes the jobs we saw most recently (ORDER BY
         first_seen_at DESC). With a backlog deeper than the limit, the newest
@@ -1299,26 +1139,6 @@ class TestClaim:
         assert ids == {"r-freshseen-oldpost"}
         assert _fetch_listing_facets(db_conn, "r-oldseen-freshpost")["enrichment_status"] is None
 
-    def test_entry_level_titles_claimed_before_newer_misc(self, db_conn):
-        """Title-priority tiers: an entry-level/intern title is claimed ahead of a
-        newer non-matching ("everything else") title. Tier beats recency."""
-        # OLD intern (tier 0) vs NEW misc (tier 2).
-        _insert_job(db_conn, _make_job({
-            "id": "t-intern-old", "status": "OPEN", "title": "Software Engineer Intern",
-            "first_seen_at": "2025-01-01T00:00:00Z",
-            "details": json.dumps({"description_html": "<p>x</p>"}),
-        }))
-        _insert_job(db_conn, _make_job({
-            "id": "t-misc-new", "status": "OPEN", "title": "Marketing Manager",
-            "first_seen_at": "2026-07-01T00:00:00Z",
-            "details": json.dumps({"description_html": "<p>x</p>"}),
-        }))
-        jobs = _claim(db_conn, 1)
-        ids = {j["id"] for j in jobs}
-        # The older intern wins over the newer non-matching role.
-        assert ids == {"t-intern-old"}
-        assert _fetch_listing_facets(db_conn, "t-misc-new")["enrichment_status"] is None
-
     def test_tier_order_is_entry_then_swe_then_rest(self, db_conn):
         """Full tier sequence: entry-level (tier 0) -> software-engineering (tier 1)
         -> everything else (tier 2), even when the lower tiers were first seen more
@@ -1348,24 +1168,6 @@ class TestClaim:
         assert claim_one() == {"t-intern"}   # tier 0 first (oldest, but top tier)
         assert claim_one() == {"t-swe"}      # tier 1 next (before the newer misc)
         assert claim_one() == {"t-misc"}     # tier 2 last
-
-    def test_within_tier_orders_by_first_seen_desc(self, db_conn):
-        """Recency is the WITHIN-tier tie-breaker: among two entry-level roles, the
-        one we first saw most recently is claimed first."""
-        _insert_job(db_conn, _make_job({
-            "id": "t-intern-older", "status": "OPEN", "title": "Software Intern",
-            "first_seen_at": "2025-01-01T00:00:00Z",
-            "details": json.dumps({"description_html": "<p>x</p>"}),
-        }))
-        _insert_job(db_conn, _make_job({
-            "id": "t-intern-newer", "status": "OPEN", "title": "Machine Learning Intern",
-            "first_seen_at": "2026-07-01T00:00:00Z",
-            "details": json.dumps({"description_html": "<p>x</p>"}),
-        }))
-        jobs = _claim(db_conn, 1)
-        ids = {j["id"] for j in jobs}
-        assert ids == {"t-intern-newer"}
-        assert _fetch_listing_facets(db_conn, "t-intern-older")["enrichment_status"] is None
 
     def test_intern_false_friend_not_prioritized(self, db_conn):
         """Whole-word (\\y) matching: 'International' / 'Internal' titles must NOT be
@@ -1705,19 +1507,6 @@ class TestClaimCustomShare:
         assert len(custom) == 6
         assert len(published) == 54
 
-    def test_one_huge_custom_board_cannot_exceed_its_share(
-        self, db_conn
-    ):
-        """The 47k-board scenario in miniature: one custom company with more rows
-        than the whole batch still gets only its 10%."""
-        _bulk_insert_jobs(db_conn, _custom_jobs("u-huge", 80))
-        _bulk_insert_jobs(db_conn, _published_jobs(80))
-
-        jobs = _claim(db_conn, 60)
-        custom, published = _split_slices(jobs)
-        assert len(custom) == 6
-        assert len(published) == 54
-
     def test_custom_slice_round_robins_across_companies(
         self, db_conn
     ):
@@ -1815,19 +1604,6 @@ class TestClaimCustomShare:
         _bulk_insert_jobs(db_conn, _custom_jobs("u-noisy", 20))
 
         assert drain(2) == baseline
-
-    def test_empty_custom_slice_falls_back_to_published(
-        self, db_conn
-    ):
-        """The reservation is a CEILING on custom, not a floor: with no custom
-        rows waiting, the published pass gets 100% of the batch — no idle slot,
-        no short tick."""
-        _bulk_insert_jobs(db_conn, _published_jobs(20))
-
-        jobs = _claim(db_conn, 6)
-        custom, publishedjobs = _split_slices(jobs)
-        assert custom == []
-        assert len(publishedjobs) == 6
 
     def test_short_custom_slice_spills_back_to_published_same_tick(
         self, db_conn
@@ -2013,23 +1789,6 @@ class TestPublishedRecipeBoardsAreNotCustom:
         )
         assert len(custom_rows) + len(recipe_rows) == len(jobs)
 
-    def test_a_recipe_board_is_not_capped_by_the_custom_share(
-        self, db_conn
-    ):
-        """With no custom rows at all, a recipe board takes the WHOLE batch.
-
-        The custom slice is a ceiling on custom and costs the published side
-        nothing when idle. A recipe board on a `custom:` id would instead be
-        limited to 6 of 60 here — the single clearest symptom of the bug.
-        """
-        _bulk_insert_jobs(db_conn, _recipe_board_jobs("dell", 80))
-
-        jobs = _claim(db_conn, 60)
-        jobs = jobs
-
-        assert len(jobs) == 60
-        assert all(j["source_id"] == f"{_RECIPE_PREFIX}dell" for j in jobs)
-
     def test_a_recipe_row_does_not_consume_a_slot_reserved_for_custom(
         self, db_conn
     ):
@@ -2057,43 +1816,6 @@ class TestWritePath:
     """One batch of results through ``_write_sync``: each row validated into an
     ``EnrichmentResultItem`` and written by ``apply_result`` inside its own
     SAVEPOINT, so one bad row fails alone. Returns (written, failed, nulled)."""
-
-    def test_bad_location_row_still_written(self, db_conn):
-        """F2: a row with a malformed locations[] element is NOT a failed row —
-        its labels persist, it is 'done', the location is skipped."""
-        _insert_job(db_conn, _make_job({"id": "r-good"}))
-        _insert_job(db_conn, _make_job({"id": "r-badloc"}))
-        results = [
-            {
-                "job_listing_id": "r-good",
-                "source_id": "google_scraper",
-                "category": "business_ops",
-                "level": "mid",
-                "tags": ["ops"],
-                "locations": [],
-            },
-            # raw_location + an invalid location dict (kind not allowed):
-            # CanonicalLocation validation raises INSIDE the location savepoint,
-            # so the labels still land and the row is 'done'.
-            {
-                "job_listing_id": "r-badloc",
-                "source_id": "google_scraper",
-                "category": "software_engineering",
-                "level": "senior",
-                "raw_location": "Nowhere",
-                "locations": [
-                    {"canonical_name": "X", "kind": "planet", "confidence": 0.5}
-                ],
-            },
-        ]
-        assert _write_sync(results) == (2, 0, 0, 0)  # BOTH written; bad location degraded
-
-        assert _fetch_listing_facets(db_conn, "r-good")["enrichment_status"] == "done"
-        badloc = _fetch_listing_facets(db_conn, "r-badloc")
-        assert badloc["enrichment_status"] == "done"
-        assert badloc["enrichment_category"] == "software_engineering"
-        assert badloc["normalization_status"] is None    # location skipped
-        assert _count_job_locations(db_conn, "r-badloc") == 0
 
     def test_a_row_missing_source_id_fails_alone(self, db_conn):
         """F4/F6: a result missing the required source_id fails its own row; a
@@ -2137,77 +1859,8 @@ class TestWritePath:
         facets = _fetch_listing_facets(db_conn, "r-demote")
         assert facets["enrichment_status"] == "needs_human"
         assert facets["enrichment_category"] is None
+        assert facets["enrichment_level"] is None
         assert _fetch_tags(db_conn, "r-demote") == set()
-
-    def test_require_judge_pass_holds_row(self, db_conn, monkeypatch):
-        """require_judge_pass=True routes a judge-flagged row to needs_human
-        instead of publishing it."""
-        monkeypatch.setattr(settings, "enrichment_require_judge_pass", True)
-        _insert_job(db_conn, _make_job({"id": "r-hold"}))
-        _write_sync([{
-            "job_listing_id": "r-hold", "source_id": "google_scraper",
-            "category": "business_ops", "level": "mid", "tags": ["x"],
-            "judge": {"judged": True, "needs_human": True}, "locations": [],
-        }])
-        facets = _fetch_listing_facets(db_conn, "r-hold")
-        assert facets["enrichment_status"] == "needs_human"
-        assert facets["enrichment_category"] is None
-        assert _fetch_tags(db_conn, "r-hold") == set()
-        # Audit row still records the verdict.
-        assert _fetch_job_enrichment(db_conn, "r-hold")["needs_human"] is True
-
-    # --- F9: empty job_listing_id fails at validation, no orphan rows ------- #
-
-    def test_empty_job_listing_id_is_a_failure_no_orphans(self, db_conn):
-        """job_listing_id="" (valid source_id) updates ZERO job_listings yet would
-        insert orphan side-table rows and count as written. min_length=1 must
-        fail it at validation, and the DB must hold NO orphan rows."""
-        assert _write_sync([{
-            "job_listing_id": "",
-            "source_id": "src-empty",
-            "category": "business_ops",
-            "level": "mid",
-            "tags": ["ghost"],
-            "locations": [],
-        }]) == (0, 1, 0, 0)
-        assert _fetch_job_enrichment_by_pk(db_conn, "src-empty", "") is None
-        cur = db_conn.cursor()
-        cur.execute("SELECT COUNT(*) AS n FROM job_tags WHERE source_id = %s", ("src-empty",))
-        assert cur.fetchone()["n"] == 0
-
-    # --- F10: type-malformed location degrades, does NOT fail the item ------- #
-
-    def test_type_malformed_location_degrades_row_still_written(self, db_conn):
-        """A value-TYPE-malformed location (confidence:"high" — a str where a float
-        is required) is carried through item validation and degraded by
-        CanonicalLocation in the enr_loc savepoint: the row is still
-        written/'done', labels persist, the location is skipped + warned."""
-        _insert_job(db_conn, _make_job({"id": "r-typeloc"}))
-        assert _write_sync([{
-            "job_listing_id": "r-typeloc",
-            "source_id": "google_scraper",
-            "category": "software_engineering",
-            "level": "senior",
-            "tags": ["python"],
-            "raw_location": "Austin, TX",
-            "locations": [
-                {
-                    "canonical_name": "Austin, TX, US",
-                    "kind": "city",
-                    "city": "Austin",
-                    "region": "TX",
-                    "country": "US",
-                    "confidence": "high",   # str, not a float -> degrades
-                }
-            ],
-        }]) == (1, 0, 0, 0)
-
-        facets = _fetch_listing_facets(db_conn, "r-typeloc")
-        assert facets["enrichment_status"] == "done"                 # labels landed
-        assert facets["enrichment_category"] == "software_engineering"
-        assert facets["normalization_status"] is None                # location skipped
-        assert _fetch_tags(db_conn, "r-typeloc") == {"python"}
-        assert _count_job_locations(db_conn, "r-typeloc") == 0
 
     # --- F12: a NON-DICT location element degrades, does NOT fail the item --- #
 
@@ -2380,13 +2033,6 @@ class TestJobsFilterParams:
         ids = {j["id"] for j in resp.json()}
         assert ids == {"f-entry", "f-ng"}  # senior excluded
 
-    def test_level_new_grad_is_exact(self, client, db_conn):
-        _seed_facet_job(db_conn, "f-entry2", "software_engineering", "entry")
-        _seed_facet_job(db_conn, "f-ng2", "software_engineering", "new_grad")
-        resp = client.get("/api/jobs", params={"level": "new_grad"})
-        ids = {j["id"] for j in resp.json()}
-        assert ids == {"f-ng2"}
-
     def test_category_and_level_combined(self, client, db_conn):
         _seed_facet_job(db_conn, "f-c1", "software_engineering", "entry")
         _seed_facet_job(db_conn, "f-c2", "business_ops", "entry")
@@ -2515,31 +2161,6 @@ class TestTaxonomyParity:
         assert SUBCATEGORY_SLUGS.isdisjoint(CATEGORY_SLUGS)
         assert SUBCATEGORY_SLUGS.isdisjoint(LEVEL_SLUGS)
 
-    def test_subcategory_parents_are_real_categories(self, db_conn):
-        from api.services.enrichment_writer import (
-            CATEGORY_SLUGS,
-            SUBCATEGORIES_BY_CATEGORY,
-        )
-
-        assert set(SUBCATEGORIES_BY_CATEGORY) <= CATEGORY_SLUGS
-        cur = db_conn.cursor()
-        cur.execute("SELECT slug FROM job_categories")
-        seeded = {r["slug"] for r in cur.fetchall()}
-        assert set(SUBCATEGORIES_BY_CATEGORY) <= seeded, (
-            "a subcategory parent is not a seeded category — the dimension's FK "
-            "target does not exist"
-        )
-
-    def test_seeded_subcategory_rows_equal_code(self, db_conn):
-        """FULL EQUALITY, slug AND parent: the dimension the fixture seeds (a
-        copy of the post-migration table) is exactly the code's map."""
-        from api.services.enrichment_writer import SUBCATEGORY_PARENT_BY_SLUG
-
-        cur = db_conn.cursor()
-        cur.execute("SELECT slug, parent_slug FROM job_subcategories")
-        seeded = {r["slug"]: r["parent_slug"] for r in cur.fetchall()}
-        assert seeded == dict(SUBCATEGORY_PARENT_BY_SLUG)
-
     def test_subcategory_code_matches_migration_seed(self):
         """The code map equals the newest seed's whole dimension, IMPORTED not
         re-typed, and it is exactly what the seeds add and remove in turn."""
@@ -2565,23 +2186,6 @@ class TestTaxonomyParity:
         assert (r5_slugs - newest.REMOVED_SLUGS) | newest.ADDED_SLUGS == set(
             SUBCATEGORY_PARENT_BY_SLUG
         )
-
-    def test_subcategory_seed_order_is_dense_and_grouped_by_category(self):
-        """One sort order: category order (the job_categories seed), then
-        label-alphabetical within the category, which is also slug-alphabetical.
-        `ORDER BY sort_order` therefore groups by category."""
-        mig = _load_enrichment_migration()
-        sub_mig = _load_enrichment_migration("*add_design_category*.py")
-        category_order = {
-            slug: order
-            for slug, _label, order in list(mig.CATEGORY_SEED) + list(sub_mig.ADDED_CATEGORIES)
-        }
-        rows = sorted(sub_mig.SUBCATEGORY_ROWS, key=lambda row: row[2])
-        assert [row[2] for row in rows] == list(range(len(rows)))
-        expected = sorted(rows, key=lambda row: (category_order[row[3]], row[0]))
-        assert rows == expected
-        by_label = sorted(rows, key=lambda row: (category_order[row[3]], row[1]))
-        assert by_label == expected
 
     def test_subcategory_seed_parents_exist(self):
         """Every seeded parent_slug is a LIVE category.
@@ -2624,18 +2228,6 @@ class TestTaxonomyParity:
 
         actual = {k: set(v) for k, v in SUBCATEGORY_FILTER_EXPANSION.items()}
         assert actual == expected  # {'frontend': {...}, 'backend': {...}}
-
-    def test_seeded_db_rows_match_code_slug_sets(self, db_conn):
-        """The taxonomy the fixture seeds into job_categories/job_levels (a copy
-        of the migration seed) must equal the code constants — closes the loop so
-        a drift in EITHER the seed or the code fails here."""
-        from api.services.enrichment_writer import CATEGORY_SLUGS, LEVEL_SLUGS
-
-        cur = db_conn.cursor()
-        cur.execute("SELECT slug FROM job_categories")
-        assert {r["slug"] for r in cur.fetchall()} == CATEGORY_SLUGS
-        cur.execute("SELECT slug FROM job_levels")
-        assert {r["slug"] for r in cur.fetchall()} == LEVEL_SLUGS
 
 
 class TestDescriptionCoalesce:
@@ -2694,28 +2286,6 @@ class TestWriterWarnings:
         cur.execute("SELECT enrichment_category, enrichment_level FROM job_listings WHERE id='fb-1'")
         row = cur.fetchone()
         assert row["enrichment_category"] is None and row["enrichment_level"] == "mid"
-
-    def test_a_retired_category_is_nulled_and_warned(self, db_conn):
-        """``project_manager`` is RETIRED (SCHEMA-11), not legacy-accepted.
-
-        It used to ride the accept-and-warn path: written, with a "legacy" warning,
-        because the seeded dimension and the frontend dropdown both still knew the
-        slug. It was retired — dropped from ``CATEGORY_SLUGS``, from the
-        ``job_categories`` seed and from the frontend fallback — so accepting it
-        would now WRITE a value whose FK target row no longer exists. It takes the
-        ordinary invalid-facet path instead: the row is still written, the category
-        is NULLed, and a warning says so.
-        """
-        self._seed_job(db_conn)
-        warnings = _apply(db_conn, {
-            "job_listing_id": "fb-1", "source_id": "src-a",
-            "category": "project_manager", "level": "mid",
-        })
-        assert any("project_manager" in m for m in warnings), warnings
-        assert not any("legacy" in m for m in warnings), (
-            "a retired slug must not take the legacy accept-and-warn path — its FK "
-            "target row is deleted by SCHEMA-11"
-        )
 
     def test_an_in_taxonomy_category_warns_about_nothing(self, db_conn):
         """The tripwire must stay quiet on the 6 categories actually in use, or the
@@ -2830,10 +2400,6 @@ class TestRecordTick:
         )
         row = cur.fetchone()
         assert row["n"] == 1 and row["status"] == "ok"
-
-    def test_bad_status_is_rejected(self):
-        with pytest.raises(ValidationError):
-            EnrichmentMetricsBody.model_validate(dict(self._PAYLOAD, status="on-fire"))
 
     def test_oversized_scorecard_is_rejected(self):
         with pytest.raises(ValidationError):

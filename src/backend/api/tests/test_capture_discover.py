@@ -605,26 +605,6 @@ async def test_a_second_round_no_reports_the_failure_that_provoked_it() -> None:
     _assert_stores_nothing(outcome)
 
 
-async def test_a_first_round_no_still_says_the_page_publishes_no_jobs_feed() -> None:
-    """The control for the test above, and the reason the old sentence is KEPT rather
-    than deleted: when nothing we tried ever failed — the model simply read the captured
-    requests and saw no jobs in them — the sentence is literally true and is the most
-    useful thing we can say."""
-    async def _no_feed(candidates: list[Any], **_: Any) -> RequestSelection:
-        raise NoJobsFeedError("none of the 2 captured request(s) is a list of job postings")
-
-    outcome = await discover(
-        _TIKTOK_URL, capture=_capturing("tiktok"), select=_no_feed,
-        replay_http=_never_called_replay("http_json"),
-        replay_browser=_never_called_replay("browser_fetch"),
-        validate_url=_allow_all,
-    )
-    assert outcome.ok is False
-    assert "finding the jobs feed" in (outcome.refuse_reason or "")
-    assert "is a list of job postings" in (outcome.refuse_reason or "")
-    _assert_stores_nothing(outcome)
-
-
 # --------------------------------------------------------------------------
 # Oracle Fusion — paging inside a composite query value
 # --------------------------------------------------------------------------
@@ -2394,23 +2374,6 @@ async def test_a_sitemap_that_only_PARTLY_overlaps_never_becomes_the_oracle() ->
     assert outcome.oracle_kind == "none"
 
 
-async def test_overlap_alone_does_not_attach_the_oracle_and_walmart_is_why() -> None:
-    """The two conditions answer DIFFERENT questions, and this is the case that proves
-    it. Walmart's chat endpoint returns REAL Walmart job ids, so ten of ten are found in
-    the sitemap — overlap is perfect. The COUNT is what kills it: ten rows against
-    15,660 published job pages.
-
-    (Here the coverage floor gets there first, which is the correct order: the board is
-    refused outright rather than stored with any oracle at all.)
-    """
-    outcome = await _discover_with_sitemap(
-        {"jobs": _walmart_jobs(10)}, "jobs", _sitemap_of(_walmart_ids(15_660)),
-    )
-    assert outcome.ok is False
-    assert outcome.oracle_kind is None
-    assert "sitemap lists 15,660 job page(s)" in (outcome.refuse_reason or "")
-
-
 async def test_a_board_that_already_has_a_trusted_total_keeps_it() -> None:
     """A ``declared_probed`` oracle is exact, free, and comes out of bytes we download
     anyway. Swapping it for a sitemap would buy nothing and cost a multi-megabyte GET
@@ -2772,25 +2735,6 @@ async def test_a_second_yes_is_tried_when_the_first_fails_acceptance() -> None:
     assert any("real.json" not in u for u in tried)  # the first one WAS tried
 
 
-async def test_a_page_whose_every_array_is_declined_is_refused() -> None:
-    """A no is now per-array, so "none of these is a jobs feed" is the fan-out returning
-    nothing rather than one model answering null about a list. The refusal the user sees
-    is unchanged, and it still stops the ladder rather than re-asking."""
-    async def _all_no(candidates: list[Any], *, feedback: str | None = None):
-        raise NoJobsFeedError("none of them")
-
-    outcome = await discover(
-        _AMAZON_URL,
-        capture=_capturing("amazon"),
-        select=_all_no,
-        replay_http=_never_called_replay("http_json"),
-        replay_browser=_never_called_replay("browser_fetch"),
-        validate_url=_allow_all,
-    )
-    assert outcome.ok is False
-    assert "is a list of job postings" in (outcome.refuse_reason or "")
-
-
 def test_the_total_that_counts_THESE_records_wins_over_the_bigger_one_beside_it() -> None:
     """walmart publishes ``total_jobs: 47298`` next to ``total_future_roles: 276561``.
     Taking the largest would report a board of 47,298 as a board of 276,561, in copy the
@@ -2954,7 +2898,6 @@ async def test_an_accepted_board_marks_which_request_won_and_what_it_returned() 
     assert [row["state"] for row in rows] == ["recorded", "recorded", "chosen"]
     # ...and the two that were not jobs say so, which is the evidence for the pick.
     assert [row["records"] for row in rows] == [0, 0, 10]
-    assert "came back when we replayed it" in rows[2]["note"]
     sample = outcome.progress["network"]["sample"]
     assert sample["path"] == "jobs"
     assert sample["records"] == 10

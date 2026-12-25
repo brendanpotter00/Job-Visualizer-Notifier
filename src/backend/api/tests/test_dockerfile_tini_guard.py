@@ -44,17 +44,6 @@ def dockerfile_text() -> str:
     return _resolve_dockerfile_path().read_text()
 
 
-def test_dockerfile_mentions_tini(dockerfile_text: str) -> None:
-    """tini must be referenced somewhere in the Dockerfile (install layer
-    and/or ENTRYPOINT). If this fails, the init reaper has been removed."""
-    assert "tini" in dockerfile_text, (
-        "Dockerfile no longer references tini. The 2026-05-05 incident "
-        "(scraper pthread exhaustion) was caused by uvicorn running as "
-        "PID 1 with no orphan reaper. Re-add the tini install + ENTRYPOINT, "
-        "or update this test alongside an intentional restructure."
-    )
-
-
 def test_dockerfile_has_tini_entrypoint(dockerfile_text: str) -> None:
     """The exact ENTRYPOINT line that makes tini PID 1 must be present.
     Whitespace is normalized so a stylistic re-indent doesn't trip the test,

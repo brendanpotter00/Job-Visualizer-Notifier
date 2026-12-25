@@ -2,8 +2,8 @@
 
 Three things are pinned here:
 
-* **The migration round-trips** (modelled on test_migration_north_star.py): build
-  the pre-migration shape of `users` + `job_apply_clicks` in a fresh database,
+* **The migration round-trips**: build the pre-migration shape of `users` +
+  `job_apply_clicks` in a fresh database,
   seed rows that exist "today", stamp the parent revision, upgrade through THIS
   revision, check the new columns' values on old rows and every number
   `metrics.email_clicks_daily` produces, downgrade, check it is all gone, and

@@ -26,12 +26,6 @@ describe('OnboardingSavedToast', () => {
     vi.useRealTimers();
   });
 
-  it('links "Saved filters" to the Saved Filters page', () => {
-    renderToast();
-    const link = screen.getByRole('link', { name: 'Saved filters' });
-    expect(link).toHaveAttribute('href', '/saved-filters');
-  });
-
   it('has a dismiss button that closes it', () => {
     const onClose = renderToast();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));

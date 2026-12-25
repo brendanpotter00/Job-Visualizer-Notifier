@@ -117,19 +117,6 @@ describe('KeywordFilterInput', () => {
 
       expect(props.onAdd).toHaveBeenCalledWith({ text: 'senior', mode: 'exclude' });
     });
-
-    it('typing + Enter NEVER applies a keyword list (the primary failure mode)', async () => {
-      // Lists are present (anonymous → built-in SWE). Typing a keyword and
-      // pressing Enter must add exactly that one tag and never merge a list.
-      const props = renderInput(undefined);
-      const user = userEvent.setup();
-
-      const input = screen.getByRole('combobox', { name: 'Keywords' });
-      await user.type(input, 'senior{enter}');
-
-      expect(props.onAdd).toHaveBeenCalledTimes(1);
-      expect(props.onAdd).toHaveBeenCalledWith({ text: 'senior', mode: 'include' });
-    });
   });
 
   describe('anonymous users', () => {

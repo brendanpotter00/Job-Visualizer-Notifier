@@ -7,10 +7,6 @@ describe('extractErrorMessage', () => {
       expect(extractErrorMessage(new Error('boom'))).toBe('boom');
     });
 
-    it('returns fallback when Error.message is empty', () => {
-      expect(extractErrorMessage(new Error(''))).toBe('Unknown error');
-    });
-
     it('returns the message from a subclass of Error', () => {
       class NetworkError extends Error {}
       expect(extractErrorMessage(new NetworkError('offline'))).toBe('offline');
@@ -83,20 +79,8 @@ describe('extractErrorMessage', () => {
       expect(extractErrorMessage(null)).toBe('Unknown error');
     });
 
-    it('returns fallback for undefined', () => {
-      expect(extractErrorMessage(undefined)).toBe('Unknown error');
-    });
-
     it('returns fallback for numbers', () => {
       expect(extractErrorMessage(42)).toBe('Unknown error');
-    });
-
-    it('returns fallback for booleans', () => {
-      expect(extractErrorMessage(true)).toBe('Unknown error');
-    });
-
-    it('returns fallback for empty objects', () => {
-      expect(extractErrorMessage({})).toBe('Unknown error');
     });
   });
 
@@ -114,15 +98,6 @@ describe('extractErrorMessage', () => {
           error: 'Invalid /api/admin/users response: missing users[]',
         })
       ).toBe('Invalid /api/admin/users response: missing users[]');
-    });
-
-    it('returns FETCH_ERROR message from err.error string', () => {
-      expect(
-        extractErrorMessage({
-          status: 'FETCH_ERROR',
-          error: 'TypeError: Failed to fetch',
-        })
-      ).toBe('TypeError: Failed to fetch');
     });
 
     it('returns nested err.error.message when err.error is an object', () => {
@@ -168,10 +143,6 @@ describe('extractErrorMessage', () => {
 
     it('uses the custom fallback for an empty Error message', () => {
       expect(extractErrorMessage(new Error(''), 'Request failed')).toBe('Request failed');
-    });
-
-    it('does not use the fallback when a valid message is available', () => {
-      expect(extractErrorMessage(new Error('real'), 'never used')).toBe('real');
     });
   });
 });

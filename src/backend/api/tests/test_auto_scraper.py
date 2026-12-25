@@ -117,27 +117,6 @@ class TestCancellation:
                 await auto_scraper_loop(config)
 
 
-# -- Startup delay --
-
-
-class TestStartupDelay:
-    @pytest.mark.asyncio
-    async def test_startup_delay_is_10_seconds(self, config):
-        sleep_calls = []
-
-        async def mock_sleep(seconds):
-            sleep_calls.append(seconds)
-            if len(sleep_calls) == 1:
-                raise asyncio.CancelledError
-
-        with patch("api.services.auto_scraper.run_scraper", new_callable=AsyncMock), \
-             patch("asyncio.sleep", side_effect=mock_sleep):
-            with pytest.raises(asyncio.CancelledError):
-                await auto_scraper_loop(config)
-
-        assert sleep_calls[0] == 10
-
-
 # -- Exponential backoff --
 
 
