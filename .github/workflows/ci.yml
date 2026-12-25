@@ -69,8 +69,32 @@ jobs:
       # Vitest never saw `--shard` and every shard would run the whole suite.
       - run: npm test -w src/frontend -- --run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
+  backend-types:
+    name: Backend types
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            src/backend/api/requirements.txt
+            src/backend/api/requirements-dev.txt
+
+      - run: pip install -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
+
+      - run: cd src/backend && mypy
+
   backend:
-    name: Backend API
+    name: Backend API (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      # Let both halves finish so one run reports every failing file.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
@@ -109,14 +133,21 @@ jobs:
 
       - run: pip install -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt
 
-      - run: cd src/backend && mypy
-
       # pytest-xdist: one worker per vCPU, a file never split across workers
       # (module-scoped fixtures own a schema each), and each worker on its own
       # database (see _use_worker_database in api/tests/conftest.py). An explicit
       # 4 (this runner's vCPUs), not `auto`, whose answer changes with whether
       # psutil happens to be installed (it then counts physical cores).
-      - run: cd src/backend && pytest -n 4 --dist loadfile
+      #
+      # Each shard takes every Nth test file, by name. The two `-name` patterns
+      # are pytest's own defaults for test files, so a new file is always picked
+      # up by exactly one shard.
+      - run: |
+          cd src/backend
+          pytest -n 4 --dist loadfile $(
+            find api/tests -name 'test_*.py' -o -name '*_test.py' | sort |
+              awk 'NR % ${{ strategy.job-total }} == ${{ strategy.job-index }}'
+          )
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
 
