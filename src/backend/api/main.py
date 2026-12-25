@@ -755,10 +755,8 @@ def health_worker(
         )
     finally:
         # End any txn the queries opened so the connection returns to the
-        # pool clean. get_db's except path also rolls back on exception,
-        # but doing it here keeps the intent local and covers the case
-        # where the *second* SELECT raises after the first one's read
-        # opened an implicit transaction.
+        # pool clean. get_db also rolls back every connection on return,
+        # but doing it here keeps the intent local.
         try:
             conn.rollback()
         except psycopg2.Error:
