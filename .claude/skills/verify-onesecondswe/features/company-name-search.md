@@ -73,7 +73,7 @@ with every case in `cases.toml` still green.
 It drives `Databricks` (the already-published channel) and `Facebook` (the nothing-offered
 channel), answering the endpoint from the committed recording so nothing is billed, and
 asserts `POST /api/users/companies` is **never** issued — both auto-add branches
-(`MyCompaniesPage.tsx:278`, `:327`) would otherwise write a real owned company into
+(in `handleNameSearch`, `MyCompaniesPage.tsx`) would otherwise write a real owned company into
 `jobscraper_e2e`.
 
 **The judging is not re-implemented here, on purpose.** `judge()` in `intent_test.py` is
@@ -97,7 +97,7 @@ outside the `21/21`.
 ## Gotchas
 
 - **Casing is an input, and nothing normalizes it.** The typed name reaches the search
-  verbatim (`build_careers_query` in `company_name_search.py`, `models.py:1299`). Measured twice each on
+  verbatim (`build_careers_query` in `company_name_search.py`, `SearchCompanyRequest` in `models.py`). Measured twice each on
   2026-09-04: `Atlassian careers` ranks the right answer **2nd**; `atlassian careers`
   does not return it **at all**. Every case used to be capitalized, so the suite reported
   4/4 on a query no user ever makes while the owner failed 3/3 by hand. The `lowercase`

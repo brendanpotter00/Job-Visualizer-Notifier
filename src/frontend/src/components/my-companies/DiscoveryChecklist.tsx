@@ -46,8 +46,8 @@ type RenderedStatus = DiscoveryStep['status'] | 'partial' | 'waiting';
  * no claim that anything failed. Nothing here did.
  *
  * `waiting` borrows `pending`'s empty circle because that is what it is: a rung we have
- * not got past yet, which will be tried again tonight without anyone doing anything. Its
- * caption is the difference — "not yet, and here's why" rather than a silent ○.
+ * not got past yet, which will be tried again on the next scheduled run without anyone
+ * doing anything. Its caption is the difference — "not yet, and here's why" rather than a silent ○.
  */
 const STEP_MARK: Record<RenderedStatus, string> = {
   pending: '○',
@@ -82,7 +82,7 @@ const STEP_COLOR: Record<RenderedStatus, string> = {
  *
  * The rule this encodes: alarm colour is for a state the reader can do something about.
  * A refusal qualifies (the pasted URL was probably the wrong page, and `NextActions`
- * says so). A partial board and a first scan that will retry tonight do not, and
+ * says so). A partial board and a first scan that will retry on its own do not, and
  * dressing them in red or amber is telling someone to act when there is no act.
  */
 const STEP_DETAIL_COLOR: Record<RenderedStatus, string> = {
@@ -761,8 +761,8 @@ function renderedStatus(step: DiscoveryStep, outcome: DiscoveryOutcomeState): Re
     // and would cost the list the scannability it was cut back to get.
     if (step.status === 'done' && outcome === 'partial') return 'partial';
     // A FIRST HARVEST THAT FAILED IS NOT AN ERROR THE READER OWNS, so no red ✕. The
-    // board is tracked, the scheduler retries tonight, and there is no button, no URL to
-    // change, nothing. So it renders as the rung we have not got past yet, with the
+    // board is tracked, the scheduler retries on its next run, and there is no button, no
+    // URL to change, nothing. So it renders as the rung we have not got past yet, with the
     // backend's own "we will try again" underneath it in plain grey.
     //
     // ONLY on a run that was not refused: a refusal genuinely is red, and its ✕ is the
@@ -779,7 +779,7 @@ function renderedStatus(step: DiscoveryStep, outcome: DiscoveryOutcomeState): Re
  * Three sources, one slot, so no rung can ever show two:
  *  - `failed` / `waiting` — the step's own `result`, which is the reason. On the ✕ it
  *    says whether the board is unreadable or the pasted URL was the wrong page; on the ○
- *    it says why tonight's harvest came back empty.
+ *    it says why the last harvest came back empty.
  *  - `partial` — the board's own numbers (`describePartialScope`), which is the entire
  *    content of the claim the chip above makes.
  *  - everything else — nothing. A ✓'s `result` is engine telemetry ("recorded 14 JSON

@@ -399,6 +399,6 @@ class TestBatchWriterSeedsTheEffectivePostedDate:
     def test_first_seen_at_is_never_empty(self):
         """The column is NOT NULL. Whatever the board sends, add_job must produce
         a storable value or the whole batch fails and the row-by-row fallback
-        loses exactly those rows (batch_writer.py:120-128)."""
+        loses exactly those rows (``_fallback_individual_writes``)."""
         for posted_on in [None, "", "garbage", "9999-99-99"]:
             assert self._buffered_job(posted_on).first_seen_at

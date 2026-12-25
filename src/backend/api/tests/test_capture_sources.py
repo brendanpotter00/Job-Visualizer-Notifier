@@ -14,8 +14,8 @@ transport can replay can never become a stored recipe, whatever anything says ab
 
 The rendered DOM stays a LINK and COUNTING source for the same reason, and making it a
 record source is out of scope by name: ``browser_fetch`` hard-requires
-``extract_json_path`` (``recipe_schema.py:741``) and every DOM transport is a rejected
-Phase-4 capability (``:86``), so there is no transport that replays markup.
+``extract_json_path`` (``recipe_schema.validate_recipe``) and every DOM transport is a rejected
+Phase-4 capability (``_BROWSER_TRANSPORTS``), so there is no transport that replays markup.
 """
 
 from __future__ import annotations

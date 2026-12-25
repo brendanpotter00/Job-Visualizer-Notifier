@@ -151,7 +151,7 @@ def _required_streak(oracle_kind: str, cadence_hours: float) -> int:
 # trusted total, so if MORE THAN this fraction of its prior-OPEN ids disappear in
 # a single run there is nothing to corroborate the drop — it is far more likely a
 # churning ``id_field`` (a per-load session token / DOM position that changes every
-# night) than a real board that shed half its jobs overnight. On such a run NOTHING
+# run) than a real board that shed half its jobs at once. On such a run NOTHING
 # closes (``guard_reason='id_churn_suspected'``). ``declared_probed`` is EXCLUDED:
 # its trusted total already corroborates a genuine drop, so it closes normally.
 #
@@ -179,14 +179,15 @@ _ID_CHURN_CLOSE_THRESHOLD = 0.5
 #
 # It is safe because it is a BACKSTOP, not a budget: the sweep's own clock stops at 600s,
 # so a healthy run never approaches this. What it costs when it does fire is one of the
-# worker's five concurrency slots (``main.py``: one in-process Procrastinate worker,
-# ``concurrency=5``, shared with the six public ATS fan-outs, discovery, normalize_location
-# and the heartbeat) held for 15 minutes. That is affordable because the
-# harvest runs in ``asyncio.to_thread`` — the API's event loop is never blocked by it —
-# and because ``retry=RetryStrategy(max_attempts=1)`` means a wedged board burns the slot
-# once a night, not five times. The ordering that IS load-bearing stays intact and gets
-# more headroom, not less: ``browser_fetch.runner._SUBPROCESS_TIMEOUT_S`` (90s) must
-# remain strictly below this, or a cancelled coroutine leaves a Chromium parked.
+# bulk lane's five concurrency slots (``main._BULK_WORKER_CONCURRENCY``, shared with the
+# public ATS fan-outs, normalize_location and the rest of ``main._BULK_QUEUES``; discovery
+# and a board's first harvest run in the interactive lane) held for 15 minutes. That is
+# affordable because the harvest runs in ``asyncio.to_thread`` — the API's event loop is
+# never blocked by it — and because ``retry=RetryStrategy(max_attempts=1)`` means a wedged
+# board burns the slot once per scheduled run, not five times. The ordering that IS
+# load-bearing stays intact and gets more headroom, not less:
+# ``browser_fetch.runner._SUBPROCESS_TIMEOUT_S`` (90s) must remain strictly below this, or
+# a cancelled coroutine leaves a Chromium parked.
 _TASK_TIMEOUT_S: float = 900.0
 
 # ``details`` JSONB hard cap (§2.2). A large job body (Greenhouse ``content``
@@ -987,7 +988,7 @@ async def fetch_custom_company(
                     # shrink. Keep every job OPEN and accrue NO misses (so a
                     # steadily-churning board never latches toward a close). This is
                     # the fix for a browser-agent board whose per-load url id churns
-                    # each night: a steady count but a fresh id set would otherwise
+                    # each run: a steady count but a fresh id set would otherwise
                     # close still-live jobs after the 3-run streak.
                     guard_reason = "id_churn_suspected"
                 elif oracle_kind_effective in HISTORICAL_ORACLES and (
@@ -1160,7 +1161,7 @@ async def fetch_custom_company(
                     f"read {jobs_seen} job(s) from the board"
                     if success
                     # The reason is RENDERED on the ✕, and it is the only thing that
-                    # distinguishes "we will retry tonight" from "this board changed".
+                    # distinguishes "we will retry on the next run" from "this board changed".
                     else "we could not read the board on this run "
                          f"({verdict_reason or 'unknown error'}) — we will try again"
                 ),

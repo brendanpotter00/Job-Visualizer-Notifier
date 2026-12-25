@@ -234,7 +234,7 @@ async def defer_fetch(company_id: str, *, queue: str | None = None) -> DeferResu
     ``queue`` overrides the task's declared queue for THIS defer only. The claim tick
     passes nothing and lands on ``custom_ats_fetch`` (the bulk lane). The add-time
     first harvest passes ``CUSTOM_ATS_FIRST_FETCH_QUEUE`` so a user watching the
-    add checklist is not queued behind the nightly re-harvest of every other tracked
+    add checklist is not queued behind the hourly re-harvest of every other tracked
     board. The queueing lock is a UNIQUE index on ``queueing_lock`` across all
     unfinished jobs regardless of queue, so routing the first harvest elsewhere does
     NOT weaken the "never two concurrent harvests of one board" interlock.
@@ -292,7 +292,7 @@ async def start_first_harvest(
        we do not add a second job. The ONE thing that differs from the tick's defer is
        the queue: this one goes to ``CUSTOM_ATS_FIRST_FETCH_QUEUE``, drained by the
        reserved interactive worker in ``api.main``'s lifespan, because a user is
-       watching the add checklist's fifth step wait on exactly this job. The nightly
+       watching the add checklist's fifth step wait on exactly this job. The hourly
        re-harvests stay on ``custom_ats_fetch`` in the bulk lane.
     2. :func:`push_next_run_at` — moves the row's ``next_run_at`` a full cadence ± jitter
        ahead, but ONLY once the defer is on the broker. That is the real interlock: the

@@ -52,7 +52,7 @@ the trigger, and so is any run the leaf task recorded FAILED — including one t
 
 **ONCE.** :data:`CHECKED_KEY`, a timestamp on the same private row, records that the
 comparison happened; without it every board would pay for a fleet-wide seq scan every
-night. It has to be explicit because ``companies.tracking_started_at`` is never stamped
+hour. It has to be explicit because ``companies.tracking_started_at`` is never stamped
 on a board that cannot verify. It is written ONLY on no match (a stored ``public_match``
 is its own latch), and a no-match run never touches the ``public_match`` key, so a
 suggestion the user has dealt with is neither resurrected nor deleted.

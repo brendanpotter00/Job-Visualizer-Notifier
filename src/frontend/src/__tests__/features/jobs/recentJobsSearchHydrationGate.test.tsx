@@ -12,7 +12,7 @@ import type { SavedFilters, KeywordList } from '../../../types';
  * This file is separate from `useRecentJobsSearch.test.tsx` because the bug it
  * pins is invisible from inside the hook: it is an EFFECT-ORDER bug spanning two
  * components. `useHydrateSavedFilters()` is mounted at the app root
- * (`app/App.tsx:51`), the Recent page is its descendant, and React flushes a
+ * (`AppContent` in `app/App.tsx`), the Recent page is its descendant, and React flushes a
  * commit's effects CHILD-FIRST. So on the render where the saved-filters queries
  * resolve, the page's RTK Query subscription effect runs BEFORE the root's
  * hydration effect — and a gate that opens on "the queries settled" opens one

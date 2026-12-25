@@ -71,7 +71,7 @@ class TestTransformToJobModel:
     ):
         """An unparseable card must not pass a string through to a TIMESTAMPTZ —
         that fails the batch, which then retries row-by-row and loses exactly
-        those rows (batch_writer.py:120-128)."""
+        those rows (``_fallback_individual_writes``)."""
         card = {**sample_apple_job_data, "posted_date": "sometime last spring"}
 
         job = scraper.transform_to_job_model(card)

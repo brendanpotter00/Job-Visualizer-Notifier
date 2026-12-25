@@ -11,7 +11,7 @@ synthesize a deterministic recipe, and prove it replays from our production path
   ``transport='http_json'`` (replays for $0) or ``transport='browser_fetch'`` (replays
   in our own Chromium); the FIRST ``fetch_custom_company`` is then enqueued immediately
   (:func:`claim_custom_companies.start_first_harvest`, the same helper the ATS add path
-  calls) and the nightly claim tick takes over from there — all
+  calls) and the scheduled claim tick takes over from there — all
   replays deterministic, no LLM at runtime, ever — and
 * **refuse** → :func:`custom_companies_service.record_discovery_refusal` flips that row
   to a disabled ``health_state='refused'`` + a ``company_add_attempts`` row carrying the
@@ -32,7 +32,7 @@ primitives it composes, because the ATS fast path had the identical bug and must
 grow a second enqueue path to fix it.
 
 Runs on its OWN queue (``custom_discovery``) so a slow browser run never starves the
-nightly ``custom_ats_fetch`` harvest queue. The capture drives its Chromium OUT OF
+hourly ``custom_ats_fetch`` harvest queue. The capture drives its Chromium OUT OF
 PROCESS (``capture/_capture_main``), so importing this task never makes ``playwright``
 resident — the replay path's import-guard closure stays clean.
 """

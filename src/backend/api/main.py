@@ -100,7 +100,7 @@ _BULK_QUEUES: tuple[str, ...] = (
     "workday_fetch",
     # Custom (user-added, private) companies ride their OWN queue — the claim
     # task (*/15) and the per-company leaf task — never the six public fan-outs.
-    # This is the NIGHTLY re-harvest of every tracked private board plus the
+    # This is the HOURLY re-harvest of every tracked private board plus the
     # */15 claim tick: bulk by definition. The add-time FIRST harvest is not
     # here; it rides `custom_ats_first_fetch` in the interactive lane below.
     "custom_ats_fetch",
@@ -133,10 +133,10 @@ _INTERACTIVE_QUEUES: tuple[str, ...] = (
     # screen, and a browser + LLM run behind it.
     "custom_discovery",
     # The FIRST harvest of a just-added company — the same `fetch_custom_company`
-    # task as the nightly re-harvest, deferred onto a different queue by
+    # task as the hourly re-harvest, deferred onto a different queue by
     # `tasks.claim_custom_companies.start_first_harvest`. It closes the
     # checklist's fifth step ("Fetching all current jobs"), so it is part of the
-    # same interactive story and must not queue behind the nightly fleet.
+    # same interactive story and must not queue behind the scheduled re-harvests.
     CUSTOM_ATS_FIRST_FETCH_QUEUE,
     # Proves THIS lane is draining. Without a lane-local heartbeat the
     # interactive worker could die silently while /health/worker stayed green

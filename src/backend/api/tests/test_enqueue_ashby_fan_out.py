@@ -67,7 +67,7 @@ async def procrastinate_open(db_conn):
         try:
             await ensure_schema_async(procrastinate_app)
             # Procrastinate's tables are installed in the per-test schema
-            # (see test_procrastinate_bootstrap.py:14-18 — PGOPTIONS pins
+            # (see test_procrastinate_bootstrap.py — PGOPTIONS pins
             # search_path BEFORE open_async, so apply_schema_async() lands
             # CREATE TABLE in test_<hex>, NOT in public). The module-scoped
             # db_conn keeps that schema alive for every test in this file,
@@ -75,7 +75,7 @@ async def procrastinate_open(db_conn):
             # across cases. Wipe both ashby task rows so each test sees a
             # clean queue. Also truncate the per-test `companies` table —
             # conftest's autouse cleanup does not include it.
-            # Mirrors the IN-clause pattern from test_jobs_qa_router.py:31-34.
+            # Mirrors the IN-clause pattern from test_jobs_qa_router.py.
             # Do NOT schema-qualify as `public.procrastinate_jobs` — the
             # table lives in the per-test schema, resolved via the
             # PGOPTIONS search_path set above.

@@ -213,7 +213,7 @@ class TestCloseBehaviourIsUnaffected:
 
     def test_miss_threshold_query_ignores_first_seen_at_entirely(self, in_memory_db):
         """The sweep is ``consecutive_misses >= threshold``
-        (shared/database.py:783-790). A row whose ``first_seen_at`` is years old
+        (``get_jobs_exceeding_miss_threshold``). A row whose ``first_seen_at`` is years old
         but which was seen this cycle is not closeable, and no seeding change can
         make it so."""
         _write(in_memory_db, "old-1", "2020-01-01T00:00:00Z", RUN_TIMESTAMP)

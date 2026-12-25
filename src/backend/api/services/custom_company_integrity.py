@@ -13,7 +13,7 @@ through the API and is still harvested.
 That matters beyond tidiness. The question this whole surface has to answer is *how
 many private boards are actually being used by users*, and an ownerless row is counted
 by every naive ``visibility='user'`` query while belonging to nobody. Worse, an
-ownerless row that is still ``enabled`` keeps drawing a nightly harvest — real requests
+ownerless row that is still ``enabled`` keeps drawing an hourly harvest — real requests
 to a stranger's board, real job rows, real enrichment claim budget — on behalf of no
 account.
 
@@ -179,7 +179,7 @@ def get_ownerless_custom_companies(
 
     * ``ownerless`` — a ``visibility='user'`` company with zero ``user_companies``
       rows, worst-first: still-``enabled`` rows lead, because those are the ones
-      burning a nightly harvest for nobody, then oldest first.
+      burning an hourly harvest for nobody, then oldest first.
     * ``stranded`` — the MIRROR IMAGE: a recipe-engine ``source_id`` namespace whose
       ``companies`` row is gone, one entry per board with its row counts, biggest
       first. See :data:`_STRANDED_WHERE` for why a hidden state still needs a

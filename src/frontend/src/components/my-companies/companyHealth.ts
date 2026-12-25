@@ -105,7 +105,7 @@ export function describeCompanyHealth(
   if (company.healthState === 'unverified' && !company.lastSuccessAt) {
     return isFirstScanFailing(company)
       ? // The one thing we can say that stays true however long this lasts. Blue, not
-        // amber: a harvest that failed tonight is retried tomorrow by the scheduler, and
+        // amber: a failed harvest is retried by the scheduler on its next run, and
         // there is nothing for the reader to do in between.
         { label: "Couldn't fetch yet — retrying", color: 'info' }
       : { label: 'Fetching all current jobs…', color: 'info' };
@@ -142,7 +142,7 @@ export function describeCompanyHealth(
  * "Successfully tracking" over "0 open jobs" is a lie.
  *
  * `active` OR `failed`, both meaning "not landed yet": `failed` retries on the next
- * nightly harvest with nobody doing anything, so it is a fetch still in progress rather
+ * scheduled harvest with nobody doing anything, so it is a fetch still in progress rather
  * than a finished one. `pending` is deliberately EXCLUDED — a blob written before this
  * rung existed has no entry for it and `read_progress` fills it in as `pending`, so
  * treating that as in-flight would strand every legacy row on "Fetching…" forever.
@@ -163,7 +163,7 @@ export function isFirstScanInFlight(company: Pick<UserCompany, 'discovery'>): bo
  *
  * IT CANNOT COVER AN ATS ROW, which has no checklist: there is nothing on
  * `GET /api/users/companies` that distinguishes "added ten seconds ago" from "has failed
- * every night this week" — no created-at, no last-attempt, no last-failure. That is a
+ * every run this week" — no created-at, no last-attempt, no last-failure. That is a
  * real gap and it needs a wire field, not a cleverer read of this one. Until then the
  * backstop is the backend's own: repeated failures quarantine the row, and the chip goes
  * amber — which is the right colour there, because a board that has stopped working IS
@@ -197,7 +197,7 @@ export interface LastFetchLine {
  * The freshness line on a company row — WHEN WE LAST GOT JOBS, not when we last looked.
  *
  * "Last fetched", never "Last checked": `lastSuccessAt` is stamped ONLY by a run that did
- * not fail (`mark_last_success`), so on a board that fails every night "checked" would
+ * not fail (`mark_last_success`), so on a board that fails every run "checked" would
  * claim nobody had looked.
  *
  * NOT "Last full scrape" either: a knowingly partial read is an ordinary successful run and
@@ -205,13 +205,13 @@ export interface LastFetchLine {
  *
  * WHAT NO WORDING HERE CAN SAY: whether anything has tried since. The payload carries no
  * `lastAttemptAt`/`lastFailureAt` (the same gap `isFirstScanFailing` names), so on an ATS
- * row "added ten seconds ago" and "failing nightly for a week" are identical bytes. "Last
+ * row "added ten seconds ago" and "failing hourly for a week" are identical bytes. "Last
  * SUCCESSFUL fetch" was rejected because it advertises failures we cannot count.
  *
- * RELATIVE, not a full timestamp: the fact underneath is a nightly harvest, so anything
- * finer than hours and days claims a precision it does not have. The cost: a relative
+ * RELATIVE, not a full timestamp: the fact underneath is an hourly harvest, so an
+ * exact time claims a precision it does not have. The cost: a relative
  * string goes stale in a tab left open, because `receivedAt` advances only on a poll and a
- * settled list stops polling. Hour/day granularity hides nearly all of that drift, and
+ * settled list stops polling. Coarse units hide most of that drift, and
  * `exactAt` on the row's `title` is never wrong.
  *
  * `receivedAt` is the caller's `fulfilledTimeStamp`, NOT `Date.now()` — reading the clock
@@ -242,8 +242,8 @@ export function describeLastFetched(
 }
 
 /**
- * Age → the phrase a person would say. Coarse on purpose: the underlying event is a
- * nightly harvest, so a finer grain would be inventing confidence.
+ * Age → the phrase a person would say. Coarse on purpose: the underlying event is an
+ * hourly harvest, so a finer grain would be inventing confidence.
  *
  * A NEGATIVE age falls in the first branch and reads "just now" — that is clock skew
  * between the server that stamped the row and this browser, not a fetch from the future,

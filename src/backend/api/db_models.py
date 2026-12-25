@@ -1265,7 +1265,7 @@ class Company(Base):
     visibility = Column(
         Text, nullable=False, server_default=text("'public'")
     )  # 'public' | 'user'
-    # Nightly cadence for a custom company (hours). NULL = legacy 30-min ATS cron
+    # Re-harvest cadence for a custom company (hours). NULL = legacy 30-min ATS cron
     # company (the six public fan-outs), which do not read this column.
     cadence_hours = Column(Integer, nullable=True)
     # When the custom-company claim task should next defer a fetch. NULL for
