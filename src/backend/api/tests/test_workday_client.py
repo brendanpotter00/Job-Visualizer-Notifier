@@ -1102,6 +1102,17 @@ class TestReadLocations:
             "NVIDIAExternalCareerSite/job/Software-Engineer-1_JR0001",
         )]
 
+    async def test_keeps_an_office_and_the_remote_option_named_after_it(self) -> None:
+        # The four places on Salesforce JR356316's page, 2026-12-25.
+        places = [
+            "Canada - Toronto", "Canada - Montreal",
+            "Canada - Montreal Metro - Remote", "Canada - Toronto Metro - Remote",
+        ]
+        transport = httpx.MockTransport(lambda req: self._job_page(*places))
+        async with httpx.AsyncClient(transport=transport) as http:
+            found = await read_locations(PROVIDER_CONFIG_NVIDIA, self._listings(1), http)
+        assert found["JR0001"].split("; ") == places
+
     @pytest.mark.parametrize("bad", [
         httpx.Response(404, json={"errorCode": "S21"}),
         httpx.Response(200, text="<html>Workday is currently unavailable</html>"),
