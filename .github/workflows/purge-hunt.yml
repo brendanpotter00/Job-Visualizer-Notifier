@@ -1,0 +1,141 @@
+name: Purge bug hunt
+
+# Temporary, only on this branch: plants one small bug at a time on the lines
+# that deleted or trimmed tests used to run, and checks that a surviving test
+# notices. Removed before the PR opens.
+on:
+  push:
+    branches: [claude/project-thread-xq2idx]
+    paths: [.github/purge-hunt.ref]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan-py:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: all-*-cov
+          path: ${{ runner.temp }}/cov
+          run-id: 51713946247
+          github-token: ${{ github.token }}
+      - run: git worktree add -q "$RUNNER_TEMP/old" 250391bc
+      - run: python .github/purge-lab/plan2.py . "$RUNNER_TEMP/old" "$RUNNER_TEMP/cov" plan 11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hunt-py
+          path: plan/plan.json
+          retention-days: 5
+
+  py:
+    needs: plan-py
+    name: py ${{ matrix.lane }}
+    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [0, 1, 2, 3, 4, 5]
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobscraper
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: hunt-py
+          path: ${{ runner.temp }}/plan
+      - run: pip install -q -r src/backend/api/requirements.txt -r src/backend/api/requirements-dev.txt -r scripts/requirements.txt -r scripts/requirements-dev.txt
+      - run: git worktree add -q "$RUNNER_TEMP/old" 250391bc
+      - run: python .github/purge-lab/run2.py "$RUNNER_TEMP/plan/plan.json" "$RUNNER_TEMP/old" ${{ matrix.lane }} 6
+
+  plan-ts:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: all-fe-*-cov
+          path: ${{ runner.temp }}/cov
+          run-id: 51713946247
+          github-token: ${{ github.token }}
+      - run: npm ci && npm install --no-save -w src/frontend @vitest/coverage-istanbul@4.0.15
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/old" 250391bc
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/old/node_modules"
+          [ -d src/frontend/node_modules ] && ln -s "$PWD/src/frontend/node_modules" "$RUNNER_TEMP/old/src/frontend/node_modules" || true
+          cp .github/purge-lab/{percov.ts,dump.test.ts} "$RUNNER_TEMP/old/src/frontend/src/test/"
+          cp .github/purge-lab/vitest.percov.config.ts "$RUNNER_TEMP/old/src/frontend/"
+          mkdir -p "$RUNNER_TEMP/x"
+          (cd "$RUNNER_TEMP/old/src/frontend" && STMTS="$RUNNER_TEMP/stmts.json" PERCOV_DIR="$RUNNER_TEMP/x" node "$GITHUB_WORKSPACE/node_modules/vitest/vitest.mjs" --run --config vitest.percov.config.ts src/test/dump.test.ts)
+          (cd src/frontend && npx vitest list --json="$RUNNER_TEMP/new.json")
+          node --max-old-space-size=8000 .github/purge-lab/plan_ts.cjs . "$RUNNER_TEMP/old" "$RUNNER_TEMP/cov" "$RUNNER_TEMP/stmts.json" "$RUNNER_TEMP/new.json" plan/plan.json 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hunt-ts
+          path: plan/plan.json
+          retention-days: 5
+
+  ts:
+    needs: plan-ts
+    name: ts ${{ matrix.lane }}
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: hunt-ts
+          path: ${{ runner.temp }}/plan
+      - run: npm ci
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/old" 250391bc
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/old/node_modules"
+          [ -d src/frontend/node_modules ] && ln -s "$PWD/src/frontend/node_modules" "$RUNNER_TEMP/old/src/frontend/node_modules" || true
+      - run: python3 .github/purge-lab/run_ts.py "$RUNNER_TEMP/plan/plan.json" "$RUNNER_TEMP/old" ${{ matrix.lane }} 10
