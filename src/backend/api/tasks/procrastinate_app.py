@@ -18,8 +18,10 @@ the same database — and, in tests, in the same per-worker Postgres schema
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from procrastinate import App, PsycopgConnector
+from psycopg import AsyncConnection
 
 from scripts.shared.database import augment_db_url
 
@@ -106,6 +108,14 @@ EMAIL_DIGEST_QUEUE = "email_digest"
 # ``_BULK_QUEUES`` and must not drift from the task's decorator.
 ENRICHMENT_QUEUE = "enrichment"
 
+
+# Every queue operation is one SQL statement, so BEGIN and COMMIT only add two
+# database trips. Not set through the pool's ``kwargs``: Procrastinate gives the
+# listener its own ``autocommit``, and a second one crashes it.
+async def _use_autocommit(conn: AsyncConnection[Any]) -> None:
+    await conn.set_autocommit(True)
+
+
 # Single source of truth for the worker app. Other task modules attach
 # themselves to this instance.
 procrastinate_app: App = App(
@@ -117,6 +127,7 @@ procrastinate_app: App = App(
         ),
         min_size=_CONNECTOR_POOL_MIN_SIZE,
         max_size=_CONNECTOR_POOL_MAX_SIZE,
+        configure=_use_autocommit,
     ),
 )
 

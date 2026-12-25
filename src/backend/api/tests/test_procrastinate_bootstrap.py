@@ -26,6 +26,7 @@ import os
 
 import pytest
 import pytest_asyncio
+from psycopg.pq import TransactionStatus
 
 from api.tasks.procrastinate_app import (
     bootstrap_noop,
@@ -144,3 +145,11 @@ class TestProcrastinateBootstrap:
         assert row["status"] in ("succeeded", "done"), (
             f"expected terminal success status, got {row['status']!r}"
         )
+
+    async def test_a_queue_statement_opens_no_transaction(self, procrastinate_open):
+        """With a transaction, every insert, fetch and finish pays two extra
+        database trips (BEGIN and COMMIT), about 61 ms each in production.
+        """
+        async with procrastinate_app.connector.pool.connection() as conn:
+            await conn.execute("SELECT 1")
+            assert conn.info.transaction_status == TransactionStatus.IDLE

@@ -43,6 +43,7 @@ from api.main import (
 )
 from api.tasks.procrastinate_app import (
     CUSTOM_ATS_FIRST_FETCH_QUEUE,
+    _use_autocommit,
     ensure_schema_async,
     procrastinate_app,
 )
@@ -387,7 +388,8 @@ async def procrastinate_open(db_conn):
     connector = PsycopgConnector(
         conninfo=augment_db_url(
             TEST_DB_URL, application_name="lanetest", statement_timeout_ms=60_000
-        )
+        ),
+        configure=_use_autocommit,
     )
     with procrastinate_app.replace_connector(connector):
         await connector.open_async()
