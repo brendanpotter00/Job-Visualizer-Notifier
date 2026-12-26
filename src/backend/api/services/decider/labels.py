@@ -66,8 +66,16 @@ _AUTH_FAILED = frozenset({401, 403})
 _MAX_BACKOFF_S = 30.0
 _FULL_STACK_CONFLICTS = frozenset({"frontend", "backend"})
 
-# A row whose source captured no description is labelled from its title alone,
-# so its confidence is clamped to this ceiling.
+# The level the rubric falls back to when a posting states neither a seniority
+# word nor years of experience. It must follow the fallback in
+# decider_rubric.json (`shared.level`).
+UNSTATED_LEVEL = "mid"
+# A row whose source captured no description is labelled from its title alone. A
+# title that states a level ("Intern", "Senior") is enough to trust it. The
+# fallback level is not: Decider is sure of it because the TITLE is silent, while
+# the posting it never saw often asks for 8+ years. So a title-only fallback
+# label is clamped to this ceiling, which keeps it out of the digest email
+# (`email_digest_min_confidence`).
 TITLE_ONLY_MAX_CONFIDENCE = 0.5
 _NO_DESCRIPTION = "(no description captured; decide from the title and company)"
 
@@ -421,8 +429,6 @@ def enrichment_result(
 ) -> dict[str, Any]:
     """The ``apply_result`` payload for one Decider label:
 
-    * no ``tags`` key — Decider only classifies, so the writer leaves the row's
-      existing tags alone (a relabelled old-model row keeps its keyword tags);
     * ``locations: []`` and no ``raw_location`` — the writer then never touches
       the job's locations (the location pipeline owns them);
     * ``judge`` not run, so ``needs_human`` is false and the row publishes;
@@ -431,8 +437,7 @@ def enrichment_result(
     """
     subs = deployable_subcategories(label.category, label.subcategories)
     confidence = label.confidence
-    if not clean_description.strip():
-        # Title-only label: clamp.
+    if not clean_description.strip() and label.level == UNSTATED_LEVEL:
         confidence = min(
             confidence if confidence is not None else TITLE_ONLY_MAX_CONFIDENCE,
             TITLE_ONLY_MAX_CONFIDENCE,

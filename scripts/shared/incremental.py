@@ -200,8 +200,8 @@ SAFETY_GUARD_RATIO = 0.1
 # zero repetition evidence behind it.
 #
 # A FAILED FETCH between two skips is passed over, not counted and not a
-# stop (``database._is_failed_fetch``: nothing seen, an error, no skip, no
-# guard reason). It is no observation of the board. Stopping on it latched
+# stop (``database._is_failed_fetch``: 0 jobs seen recorded, an error, no
+# skip, no guard reason). It is no observation of the board. Stopping on it latched
 # cisco and blueorigin on 2026-12-16: about every other run failed, so 3
 # skips in a row never happened while ~400 stale OPEN rows held the guard
 # shut. A healthy run or an ``empty_scrape`` still ends the streak.

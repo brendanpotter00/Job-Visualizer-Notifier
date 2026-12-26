@@ -324,7 +324,8 @@ No Python runs, so nothing gets cleaned up:
 If the kill lands mid-task, the write ordering in `job_board._store`
 is deliberately crash-safe:
 
-1. `upsert_jobs_batch` — `INSERT ... ON CONFLICT DO UPDATE`, idempotent.
+1. `upsert_jobs_batch` — `INSERT ... ON CONFLICT DO UPDATE` for new, changed and
+   reopened jobs, plus the freshness stamp for every job seen. Idempotent.
 2. Compute missing IDs → advance consecutive-miss counters.
 3. `mark_jobs_closed` — idempotent (setting `CLOSED` twice is a no-op).
 

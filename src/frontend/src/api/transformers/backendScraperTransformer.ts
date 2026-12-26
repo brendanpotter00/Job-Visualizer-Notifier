@@ -47,9 +47,7 @@ export function transformBackendJob(raw: BackendJobListing, companyId: string): 
     firstSeenAt: raw.firstSeenAt,
     url: raw.url,
     tags,
-    // Enrichment facets pass straight through (null/[] until enriched). The
-    // backend's `tags` are enrichment skill tags -> enrichmentTags; the ATS
-    // -derived `tags` above stay the free-text-search fodder they always were.
+    // Enrichment facets pass straight through (null until enriched).
     category: raw.category ?? null,
     level: raw.level ?? null,
     // TRI-STATE — `?? null`, deliberately NOT `?? []`. `null`/absent means the
@@ -57,7 +55,6 @@ export function transformBackendJob(raw: BackendJobListing, companyId: string): 
     // it WAS evaluated and no specialty applies. Collapsing them here would
     // throw away the distinction the server ships as `list[str] | None`.
     subcategories: raw.subcategories ?? null,
-    enrichmentTags: raw.tags ?? [],
     enrichmentStatus: raw.enrichmentStatus ?? null,
     raw, // Preserve full backend response for debugging
   };

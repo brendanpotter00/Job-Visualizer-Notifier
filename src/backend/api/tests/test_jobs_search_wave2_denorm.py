@@ -3,13 +3,13 @@
 WHAT THIS FILE PROTECTS
 -----------------------
 The two hot predicates in ``services/job_search.py`` were rewritten to SEEK on two
-denormalized columns instead of the cross-table ``EXISTS`` / 4-way ``OR`` they used
-to run:
+denormalized columns instead of the cross-table ``EXISTS`` / per-field ``OR`` they
+used to run:
 
 * country-tier location →
   ``primary_country = %s OR (primary_country IS NULL AND <country-tier EXISTS>)``
 * keyword →
-  ``(search_text IS NOT NULL AND search_text ~* %s) OR (search_text IS NULL AND <4-way OR>)``
+  ``(search_text IS NOT NULL AND search_text ~* %s) OR (search_text IS NULL AND <per-field OR>)``
   (a whole-word regex since the keyword match stopped being a substring ``ILIKE``)
 
 Both columns are **nullable and lazily populated** (write path + a bounded
@@ -22,10 +22,10 @@ The rest of the suite only ever sees these columns NULL — ``conftest._insert_j
 writes ``job_listings`` with a raw INSERT, so ``test_jobs_search_locations`` and
 ``test_server_results_match_client_filter_oracle`` already lock the FALLBACK path
 as correct. This file is the other half: it populates the columns with the EXACT
-production expressions (``recompute_primary_country_for`` /
-``recompute_search_text_for`` from ``scripts/shared/database.py``, the same
-helpers the scraper / enrichment / normalization write paths call) and asserts the
-fast path agrees with the fallback — fully backfilled AND partially backfilled.
+production expressions (``recompute_primary_country_for`` / ``SEARCH_TEXT_EXPR``
+from ``scripts/shared/database.py``, which the scraper and normalization write
+paths use) and asserts the fast path agrees with the fallback — fully backfilled
+AND partially backfilled.
 
 The pattern is deliberately relative: the all-NULL result is taken as GROUND TRUTH
 (the sibling files prove it correct against the client oracle), and the populated
@@ -37,10 +37,7 @@ absolute expectations are pinned too, so the test is not purely circular.
 from datetime import datetime, timezone
 
 from scripts.shared.constants import SourceId
-from scripts.shared.database import (
-    recompute_primary_country_for,
-    recompute_search_text_for,
-)
+from scripts.shared.database import SEARCH_TEXT_EXPR, recompute_primary_country_for
 
 from .conftest import (
     _insert_job,
@@ -59,8 +56,8 @@ def _place(conn, canonical_name, **fields):
     )
 
 
-def _job(conn, job_id, *, tags=(), locations=(), source_id=SourceId.GOOGLE, **overrides):
-    """Seed one OPEN job with raw location text, tags and location tags.
+def _job(conn, job_id, *, locations=(), source_id=SourceId.GOOGLE, **overrides):
+    """Seed one OPEN job with raw location text and location tags.
 
     Columns ``primary_country`` / ``search_text`` are left NULL (raw INSERT) — the
     backfill helpers below populate them exactly as production does.
@@ -79,8 +76,6 @@ def _job(conn, job_id, *, tags=(), locations=(), source_id=SourceId.GOOGLE, **ov
     )
     for location_id in locations:
         _link_job_location(conn, job_id, location_id)
-    for tag in tags:
-        _insert_job_tag(conn, source_id, job_id, tag)
     return job_id
 
 
@@ -95,7 +90,11 @@ def _backfill(conn, keys):
     with conn.cursor() as cur:
         for source_id, job_id in keys:
             recompute_primary_country_for(cur, job_id)
-            recompute_search_text_for(cur, source_id, job_id)
+            cur.execute(
+                f"UPDATE job_listings jl SET search_text = {SEARCH_TEXT_EXPR} "
+                "WHERE jl.source_id = %s AND jl.id = %s",
+                (source_id, job_id),
+            )
     conn.commit()
 
 
@@ -127,7 +126,7 @@ def _seed_corpus(conn):
     _place(conn, "Germany", kind="country", country="DE")
 
     _job(conn, "us-single", title="Backend Engineer", company="google",
-         location="Austin, TX", locations=(austin,), tags=("python",))
+         location="Austin, TX", locations=(austin,))
     # Two distinct non-remote countries -> primary_country stays NULL (multi) ->
     # must route through the fallback for BOTH "United States" and "Germany".
     _job(conn, "us-multi", title="Data Scientist", company="stripe",
@@ -146,18 +145,17 @@ def _seed_corpus(conn):
 
 # The filters walked in every population state. Chosen to hit the country fast
 # path (US/DE), single/multi/remote/untagged rows, and each keyword haystack
-# field (title / raw location / company / tag) plus the exclude NULL-safety path.
+# field (title / raw location / company) plus the exclude NULL-safety path.
 _FILTER_SETS = [
     {"location": "United States"},
     {"location": "Germany"},
     {"location": ["United States", "Germany"]},
-    {"include": "python"},          # tag
     {"include": "engineer"},        # title
     {"include": "austin"},          # raw location
     {"include": "sap"},             # company
-    {"include": ["python", "sap"]},
+    {"include": ["backend", "sap"]},
     {"exclude": "engineer"},
-    {"location": "United States", "exclude": "python"},
+    {"location": "United States", "exclude": "backend"},
 ]
 
 
@@ -212,12 +210,24 @@ def test_absolute_expectations_hold_when_backfilled(client, db_conn):
     }
 
     # Keyword haystack, one assertion per field.
-    assert _ids(client, include="python") == {"us-single"}          # tag
     assert _ids(client, include="sap") == {"de-single"}             # company
     assert _ids(client, include="austin") == {"us-single"}         # raw location
     assert _ids(client, include="engineer") == {
         "us-single", "de-single", "ca-single",                      # title
     }
+
+
+def test_a_stored_keyword_tag_never_reaches_search_text(client, db_conn):
+    """Keyword tags were removed on purpose (December 2026). ``job_tags`` still
+    holds old rows; the haystack is title, raw location and company only."""
+    _job(db_conn, "tagged", title="Backend Engineer", company="acme", location="Austin")
+    _insert_job_tag(db_conn, SourceId.GOOGLE, "tagged", "kubernetes")
+    _backfill(db_conn, _all_keys(db_conn))
+
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT search_text FROM job_listings WHERE id = 'tagged'")
+        assert cur.fetchone()["search_text"] == "backend engineer\naustin\nacme\n"
+    assert _ids(client, include="kubernetes") == set()
 
 
 def _fs_key(fs):
@@ -228,10 +238,10 @@ def _fs_key(fs):
 
 
 # ---------------------------------------------------------------------------
-# Per-field keyword parity: a MULTI-WORD term must never match ACROSS a field or
-# tag boundary on the fast (``search_text``) branch — the fallback 4-way OR never
+# Per-field keyword parity: a MULTI-WORD term must never match ACROSS a field
+# boundary on the fast (``search_text``) branch — the fallback per-field OR never
 # does, so the fast branch must not either, on BOTH the include and exclude paths.
-# ``search_text`` joins its fields (and its tags) with a newline, which
+# ``search_text`` joins its fields with a newline, which
 # ``_validate_text_list`` rejects inside a term, so a user term can never contain
 # the separator and therefore can never span a boundary.
 # ---------------------------------------------------------------------------
@@ -239,36 +249,34 @@ def _fs_key(fs):
 
 def _seed_boundary_corpus(conn):
     """Rows where a two-word term either straddles a boundary (must NOT match) or
-    lives within one field/tag (must match)."""
+    lives within one field (must match)."""
     # title 'Backend' + raw location 'Engineer': "backend engineer" spans the
     # title→location boundary. Per-field OR: no single field holds it -> no match.
     _job(conn, "span-title-loc", title="Backend", company="acme", location="Engineer")
-    # tags 'backend' and 'engineer' are two DISTINCT tags: the fallback's per-tag
-    # EXISTS matches a term to ONE tag, so "backend engineer" spans them -> no match.
-    _job(conn, "span-two-tags", title="Analyst", company="acme",
-         location="NYC", tags=("backend", "engineer"))
+    # The same phrase across the location→company boundary.
+    _job(conn, "span-loc-company", title="Analyst", company="engineer",
+         location="Backend")
     # "backend engineer" WITHIN a single title field -> matches (space preserved).
     _job(conn, "within-title", title="Backend Engineer", company="acme",
          location="Remote")
-    # "machine learning" WITHIN a single tag -> matches (intra-tag space preserved
-    # by the newline join, which only separates DISTINCT tags).
-    _job(conn, "within-tag", title="Researcher", company="acme",
-         location="Boston", tags=("machine learning",))
+    # "machine learning" WITHIN the raw location -> matches.
+    _job(conn, "within-location", title="Researcher", company="acme",
+         location="Machine Learning Center, Boston")
 
 
 # Include/exclude filters that hinge on the boundary: the two multi-word terms,
-# and single-word controls that must still match within a field/tag.
+# and single-word controls that must still match within a field.
 _BOUNDARY_FILTER_SETS = [
     {"include": "backend engineer"},
     {"include": "machine learning"},
     {"exclude": "backend engineer"},
     {"exclude": "machine learning"},
-    {"include": "backend"},          # single word: title field + one tag
-    {"include": "engineer"},         # single word: within-title + one tag
+    {"include": "backend"},
+    {"include": "engineer"},
 ]
 
 
-def test_multiword_term_never_spans_a_field_or_tag_boundary(client, db_conn):
+def test_multiword_term_never_spans_a_field_boundary(client, db_conn):
     """Fast (backfilled) == fallback (NULL) for multi-word include/exclude terms,
     fully AND partially backfilled — the boundary case ``_FILTER_SETS`` above does
     not exercise (its terms are all single words)."""
@@ -281,7 +289,7 @@ def test_multiword_term_never_spans_a_field_or_tag_boundary(client, db_conn):
     for fs in _BOUNDARY_FILTER_SETS:
         assert _ids(client, **fs) == ground_truth[_fs_key(fs)], (
             f"fully-backfilled result diverged from the NULL fallback for {fs!r} — "
-            f"a multi-word term matched across a field/tag boundary on the fast path"
+            f"a multi-word term matched across a field boundary on the fast path"
         )
 
     _null_all(db_conn)
@@ -298,24 +306,20 @@ def test_boundary_absolute_expectations_when_backfilled(client, db_conn):
     _seed_boundary_corpus(db_conn)
     _backfill(db_conn, _all_keys(db_conn))
 
-    # Multi-word terms match ONLY within a single field / tag, never across one.
+    # Multi-word terms match ONLY within a single field, never across two.
     assert _ids(client, include="backend engineer") == {"within-title"}
-    assert _ids(client, include="machine learning") == {"within-tag"}
+    assert _ids(client, include="machine learning") == {"within-location"}
 
     # Exclude is the mirror: it removes ONLY the row that genuinely matches, and
     # must NOT drop a boundary-straddling row (the old space-join wrongly did).
-    everyone = {"span-title-loc", "span-two-tags", "within-title", "within-tag"}
+    everyone = {"span-title-loc", "span-loc-company", "within-title", "within-location"}
     assert _ids(client, exclude="backend engineer") == everyone - {"within-title"}
-    assert _ids(client, exclude="machine learning") == everyone - {"within-tag"}
+    assert _ids(client, exclude="machine learning") == everyone - {"within-location"}
 
-    # Single-word controls still match within a field and within a tag.
-    # ``backend`` hits the title of span-title-loc + within-title and the ``backend``
-    # tag of span-two-tags. ``engineer`` hits span-title-loc's RAW LOCATION
-    # ("Engineer"), within-title's title, and span-two-tags' ``engineer`` tag.
-    assert _ids(client, include="backend") == {"span-title-loc", "span-two-tags",
-                                               "within-title"}
-    assert _ids(client, include="engineer") == {"span-title-loc", "span-two-tags",
-                                                "within-title"}
+    # Single-word controls still match within any one field.
+    in_some_field = {"span-title-loc", "span-loc-company", "within-title"}
+    assert _ids(client, include="backend") == in_some_field
+    assert _ids(client, include="engineer") == in_some_field
 
 
 # ---------------------------------------------------------------------------
@@ -339,21 +343,20 @@ def _seed_whole_word_corpus(conn):
          company="acme", location="NYC")
     _job(conn, "internal-loc", title="Engineer", company="acme",
          location="Internal Tools HQ")
-    # "mobile" as a whole company slug vs. inside a tag.
+    # "mobile" as a whole company slug vs. inside a title word.
     _job(conn, "mobile-company", title="Engineer", company="mobile",
          location="Austin")
-    _job(conn, "automobile-tag", title="Engineer", company="acme",
-         location="Detroit", tags=("automobile",))
-    # "ai": a whole tag vs. the letters inside a location.
-    _job(conn, "ai-tag", title="Researcher", company="acme", location="Boston",
-         tags=("ai",))
+    _job(conn, "automobile-title", title="Automobile Engineer", company="acme",
+         location="Detroit")
+    # "ai": a whole word at the end of a title vs. the letters inside a location.
+    _job(conn, "ai-title", title="Researcher, AI", company="acme", location="Boston")
     _job(conn, "mountain-view", title="Researcher", company="acme",
          location="Mountain View, CA")
     # Punctuation edges at the very start of a field.
     _job(conn, "dotnet-title", title=".NET Developer", company="acme",
          location="Seattle")
-    _job(conn, "aspnet-tag", title="Developer", company="acme", location="Denver",
-         tags=("asp.net",))
+    _job(conn, "aspnet-title", title="ASP.NET Developer", company="acme",
+         location="Denver")
 
 
 _WHOLE_WORD_FILTER_SETS = [
@@ -399,13 +402,13 @@ def test_whole_word_absolute_expectations_when_backfilled(client, db_conn):
     _backfill(db_conn, _all_keys(db_conn))
     everyone = {
         "intern-title-end", "international", "internal-loc", "mobile-company",
-        "automobile-tag", "ai-tag", "mountain-view", "dotnet-title", "aspnet-tag",
+        "automobile-title", "ai-title", "mountain-view", "dotnet-title", "aspnet-title",
     }
 
     assert _ids(client, include="intern") == {"intern-title-end"}
     assert _ids(client, exclude="intern") == everyone - {"intern-title-end"}
     assert _ids(client, include="mobile") == {"mobile-company"}
     assert _ids(client, exclude="mobile") == everyone - {"mobile-company"}
-    assert _ids(client, include="ai") == {"ai-tag"}
-    assert _ids(client, include=".net") == {"dotnet-title", "aspnet-tag"}
+    assert _ids(client, include="ai") == {"ai-title"}
+    assert _ids(client, include=".net") == {"dotnet-title", "aspnet-title"}
     assert _ids(client, include="payments engineer") == {"international"}

@@ -57,7 +57,7 @@ export interface BackendJobListing {
   consecutiveMisses: number;
   detailsScraped: boolean;
   /**
-   * Enrichment facets (the backend Decider labeller); null/[] until a job is
+   * Enrichment facets (the backend Decider labeller); null until a job is
    * enriched. Optional (not just nullable) so pre-enrichment fixtures and any
    * cached responses without the fields stay assignable — the transformer
    * defaults every one of them.
@@ -71,8 +71,6 @@ export interface BackendJobListing {
    * preserves all three; it must not coerce `null` to `[]`.
    */
   subcategories?: string[] | null;
-  /** Free-form enrichment skill tags (job_tags), distinct from ATS-derived Job.tags. */
-  tags?: string[];
   enrichmentStatus?: string | null;
 }
 

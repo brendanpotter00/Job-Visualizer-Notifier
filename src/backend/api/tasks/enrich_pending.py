@@ -374,10 +374,9 @@ def _write_sync(results: list[dict[str, Any]]) -> tuple[int, int, int, int]:
                     payload = item.model_dump()
                     # model_dump() flattens "key absent" and "key null"; an
                     # unset key means "leave it alone", so pop it. Decider
-                    # always sets `subcategories` and never sends `tags`.
-                    for key in ("subcategories", "tags"):
-                        if key not in item.model_fields_set:
-                            payload.pop(key, None)
+                    # always sets `subcategories`.
+                    if "subcategories" not in item.model_fields_set:
+                        payload.pop("subcategories", None)
                     warnings = apply_result(
                         conn, payload,
                         require_judge_pass=settings.enrichment_require_judge_pass,

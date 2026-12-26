@@ -177,8 +177,11 @@ describe('DailyEmailButton', () => {
     await waitFor(() => expectOff(button));
     expect(screen.getByRole('status')).toHaveTextContent('Daily email off');
 
-    await userEvent.click(button);
-    await waitFor(() => expectOn(button));
+    // A click while the first save is in flight is ignored, so click until one counts.
+    await waitFor(async () => {
+      await userEvent.click(button);
+      expectOn(button);
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Daily email on');
   });
 

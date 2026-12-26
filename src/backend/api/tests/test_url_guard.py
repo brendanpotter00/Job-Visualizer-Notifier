@@ -554,34 +554,34 @@ async def test_dns_does_not_block_the_event_loop(
 
     Per src/backend/AGENTS.md the Procrastinate worker shares this process, so a
     slow-resolving user-supplied host would otherwise freeze every in-flight ATS
-    fetch task for the duration of the lookup. Before ``asyncio.to_thread`` the
-    ticker below counted 0 ticks across a 1.0 s lookup.
+    fetch task for the duration of the lookup.
     """
+    ticked = threading.Event()
+    loop_ran: list[bool] = []
 
     def slow(host, port, *args, **kwargs):
-        time.sleep(0.30)
+        # Only a running loop can set this again, so a lookup on the loop's own
+        # thread waits in vain.
+        ticked.clear()
+        loop_ran.append(ticked.wait(5))
         return _addrinfo("93.184.216.34")
 
     monkeypatch.setattr(socket, "getaddrinfo", slow)
 
-    ticks = 0
-
     async def ticker() -> None:
-        nonlocal ticks
         while True:
+            ticked.set()
             await asyncio.sleep(0.01)
-            ticks += 1
 
     counter = _CountingTransport(lambda r: httpx.Response(200, text="ok"))
     async with counter.client() as client:
         task = asyncio.create_task(ticker())
-        await asyncio.sleep(0.02)
         await guarded_get("https://slow-dns.example/", client)
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
-    assert ticks >= 5, f"the loop was blocked during the DNS lookup (ticks={ticks})"
+    assert loop_ran == [True], "the loop was blocked during the DNS lookup"
 
 
 @pytest.mark.asyncio
@@ -649,11 +649,11 @@ async def test_deadline_clamps_the_per_request_timeout(
             "https://ok.example/",
             client,
             timeout=30.0,
-            deadline=time.monotonic() + 0.5,
+            deadline=time.monotonic() + 5.0,
         )
 
     assert seen, "http.stream was never called"
-    assert seen[0] <= 0.5, f"per-request timeout was not clamped: {seen[0]}"
+    assert seen[0] <= 5.0, f"per-request timeout was not clamped: {seen[0]}"
 
 
 @pytest.mark.asyncio

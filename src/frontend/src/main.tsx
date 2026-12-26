@@ -1,3 +1,4 @@
+import './app/jobsPage'; // first, so a direct visit to /jobs starts fetching that page at once
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';

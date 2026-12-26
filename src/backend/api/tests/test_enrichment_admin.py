@@ -208,13 +208,12 @@ class TestAdminEnrichmentCorrect:
         resp = client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
             json={"category": "growth", "level": "new_grad",
-                  "tags": ["GTM", "sql "], "note": "actually growth"},
+                  "note": "actually growth"},
         )
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["category"] == "growth"
         assert body["level"] == "new_grad"
-        assert body["tags"] == ["gtm", "sql"]           # normalized
         assert body["enrichmentStatus"] == "done"
         assert body["humanCorrectedBy"] == "test@example.com"
         assert body["humanDecision"] == "corrected"
@@ -529,7 +528,7 @@ class TestAdminEnrichmentCorrect:
         _seed_flagged_job(db_conn)
         client.post(
             "/api/admin/enrichment/jobs/src-a/q-1/correct",
-            json={"category": "growth", "level": "mid", "tags": ["x"]},
+            json={"category": "growth", "level": "mid"},
         )
         resp = client.post("/api/admin/enrichment/jobs/src-a/q-1/reenrich")
         assert resp.status_code == 200, resp.text
@@ -551,8 +550,6 @@ class TestAdminEnrichmentCorrect:
         row = cur.fetchone()
         assert row["human_corrected_at"] is None and row["needs_human"] is False
         assert row["human_decision"] is None       # re-enrich clears the human verdict
-        cur.execute("SELECT count(*) AS n FROM job_tags WHERE job_listing_id='q-1'")
-        assert cur.fetchone()["n"] == 0
 
     def test_reenrich_clears_the_WHOLE_subcategory_triple(self, client, db_conn):
         """⚠ THE ESCAPE HATCH HAS TO ACTUALLY OPEN.
@@ -625,7 +622,7 @@ def _seed_label(db_conn, job_id, *, source_id="src-a",
                 taxonomy_version=DECIDER_STAMP, status="OPEN",
                 enrichment_status="done", corrected=False, reasoning=None,
                 enriched_at="2026-11-01T00:00:00+00:00", subcategories=None,
-                subcategory_confidence=None, tags=(), company="acme",
+                subcategory_confidence=None, company="acme",
                 first_seen_at="2026-10-01T00:00:00+00:00"):
     """One labelled job: the published facets on job_listings plus the
     job_enrichment audit row. Defaults describe a Decider label on an OPEN job."""
@@ -653,11 +650,6 @@ def _seed_label(db_conn, job_id, *, source_id="src-a",
             subcategory_confidence,
         ),
     )
-    for tag in tags:
-        cur.execute(
-            "INSERT INTO job_tags (source_id, job_listing_id, tag) VALUES (%s, %s, %s)",
-            (source_id, job_id, tag),
-        )
     db_conn.commit()
 
 
@@ -847,7 +839,7 @@ class TestAdminEnrichmentJobs:
             db_conn, "r-1", category="software_engineering", level="senior",
             confidence=0.29, reasoning=_reasoning(category_p="0.99", level_p="0.29"),
             subcategories=["backend", "full_stack"], subcategory_confidence=0.81,
-            tags=["python", "go"], first_seen_at="2026-11-12T16:10:31+00:00",
+            first_seen_at="2026-11-12T16:10:31+00:00",
         )
         row = client.get(self.URL).json()["rows"][0]
         assert row == {
@@ -862,7 +854,6 @@ class TestAdminEnrichmentJobs:
             "subcategoryConfidence": 0.81,
             "shownSubcategory": "backend",                # the primary
             "shownSubcategoryConfidence": 0.81,
-            "tags": ["go", "python"],
             "classifyConfidence": 0.29,
             "categoryConfidence": 0.99,
             "levelConfidence": 0.29,
@@ -1062,7 +1053,7 @@ class TestAdminEnrichmentJobs:
     @pytest.mark.parametrize("sort", ["score", "subcategory", "posted"])
     @pytest.mark.parametrize("direction", ["asc", "desc"])
     def test_paging_over_ties_is_stable(self, client, db_conn, sort, direction):
-        """Every title-only label is exactly 0.5 and many jobs share a posted
+        """Every clamped label is exactly 0.5 and many jobs share a posted
         date. Without the primary-key tail, OFFSET paging over ties repeats
         some rows and hides others."""
         keys = [("src-b", "t-1"), ("src-a", "t-3"), ("src-a", "t-1"),

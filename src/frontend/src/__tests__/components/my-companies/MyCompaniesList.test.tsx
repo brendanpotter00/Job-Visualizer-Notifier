@@ -689,10 +689,10 @@ describe('MyCompaniesList discovery checklist', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
-      // The row and its checklist survive, and the staleness is stated rather than hidden.
+      // The staleness is stated rather than hidden, and the row and its checklist survive.
+      expect(await screen.findByTestId('my-companies-refresh-warning')).toBeInTheDocument();
       expect(screen.getByTestId('my-company-row')).toBeInTheDocument();
       expect(screen.getByTestId('discovery-checklist')).toBeInTheDocument();
-      expect(screen.getByTestId('my-companies-refresh-warning')).toBeInTheDocument();
 
       // The next tick recovers on its own — no Retry click needed.
       const afterFailure = fetchMock.mock.calls.length;

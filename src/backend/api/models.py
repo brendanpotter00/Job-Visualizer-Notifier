@@ -84,7 +84,6 @@ class JobListingResponse(BaseModel):
     # NULL/absent for jobs not yet enriched.
     category: str | None = None            # job_categories.slug
     level: str | None = None               # job_levels.slug (see the new_grad⊂entry hierarchy)
-    tags: list[str] = Field(default_factory=list)
     # ORDERED (index 0 = primary), max 2. NULLABLE, deliberately NOT
     # `default_factory=list`: `null` means "never evaluated" (still in the
     # backfill queue) and `[]` means "evaluated, no specialty applies". A
@@ -1084,8 +1083,8 @@ class EnrichmentResultItem(BaseModel):
     while the row stays ``written``/``done`` (F2/F10/F12). ``CanonicalLocation``
     is the sole strict arbiter; a stricter type here (even ``dict``) would instead
     route the WHOLE item to ``failed[]`` at ``model_validate`` (Pydantic
-    ``dict_type``), discarding the good ``category``/``level``/``tags`` and
-    re-opening the F2 reclaim churn.
+    ``dict_type``), discarding the good ``category``/``level`` and re-opening the
+    F2 reclaim churn.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -1094,7 +1093,6 @@ class EnrichmentResultItem(BaseModel):
     source_id: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
     category: str | None = None
     level: str | None = None
-    tags: list[str] = Field(default_factory=list)
     clean_description: str | None = None
     classify_confidence: float | None = None
     classify_reasoning: str | None = None
@@ -1116,7 +1114,7 @@ class EnrichmentResultItem(BaseModel):
     # (`_valid_subcategories`) explicitly handles a SCALAR by promoting it to a
     # one-element list with a warning, and a dict/garbage value by dropping it
     # with a warning. `list[Any]` would 422 both at `model_validate` and route
-    # the WHOLE item to `failed[]`, discarding the good category/level/tags —
+    # the WHOLE item to `failed[]`, discarding the good category/level —
     # the exact reclaim churn the `locations` typing exists to avoid. The rule
     # is the same one, applied honestly: the WRITER is the sole arbiter, so the
     # model must not pre-empt it.
@@ -1357,8 +1355,8 @@ class AdminEnrichmentJobRow(BaseModel):
     # `subcategory_confidence`. Null when the row has no subcategory.
     shown_subcategory: str | None = None
     shown_subcategory_confidence: float | None = None
-    tags: list[str] = Field(default_factory=list)
-    # The lower of the two below (clamped to 0.5 for a title-only label).
+    # The lower of the two below (clamped to 0.5 for a label made without
+    # a description, when the title states no level).
     classify_confidence: float | None = None
     # Parsed out of `classify_reasoning`; None when absent or unparseable.
     category_confidence: float | None = None
@@ -1462,11 +1460,10 @@ class AdminSubcategoryResetResponse(BaseModel):
 class AdminEnrichmentCorrectionRequest(BaseModel):
     """Body for POST /api/admin/enrichment/jobs/{source_id}/{job_id}/correct.
 
-    ``category``/``level`` accept a slug or null (null = explicitly unlabelled);
-    ``tags`` replaces the tag set (empty list clears). Slugs are validated
-    against the live dimension tables in the service — a stale admin UI gets a
-    409, never a silent null (the agent gets soft-nulling because a drifted
-    laptop must degrade, not fail; a human in the admin UI deserves the error).
+    ``category``/``level`` accept a slug or null (null = explicitly unlabelled).
+    Slugs are validated against the live dimension tables in the service — a stale
+    admin UI gets a 409, never a silent null (the agent gets soft-nulling because a
+    drifted laptop must degrade, not fail; a human in the admin UI deserves the error).
     """
 
     model_config = ConfigDict(
@@ -1482,24 +1479,7 @@ class AdminEnrichmentCorrectionRequest(BaseModel):
     # `subcategories_provided='subcategories' in body.model_fields_set` — at the
     # service signature `None` and "absent" are the same value.
     subcategories: list[str] | None = None
-    tags: list[str] = Field(default_factory=list, max_length=16)
     note: str | None = Field(default=None, max_length=2000)
-
-    @field_validator("tags")
-    @classmethod
-    def _clean_tags(cls, value: list[str]) -> list[str]:
-        cleaned: list[str] = []
-        seen: set[str] = set()
-        for tag in value:
-            t = tag.strip().lower()
-            if not t:
-                continue
-            if len(t) > 60:
-                raise ValueError("tag exceeds 60 characters")
-            if t not in seen:
-                seen.add(t)
-                cleaned.append(t)
-        return cleaned
 
 
 class AdminEnrichmentCorrectionResponse(BaseModel):
@@ -1516,7 +1496,6 @@ class AdminEnrichmentCorrectionResponse(BaseModel):
     # stored rather than echoing a request field that was never sent. Nullable,
     # never `default_factory=list` — `null` and `[]` mean different things.
     subcategories: list[str] | None = None
-    tags: list[str] = Field(default_factory=list)
     human_corrected_at: datetime | None = None
     human_corrected_by: str | None = None
     human_decision: str | None = None        # NULL | 'corrected' | 'confirmed_correct'

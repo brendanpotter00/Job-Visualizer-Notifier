@@ -149,7 +149,6 @@ function makeRow(overrides: Record<string, unknown> = {}): Record<string, unknow
     detailsScraped: true,
     category: 'software_engineering',
     level: 'entry',
-    tags: ['python'],
     enrichmentStatus: 'enriched',
     ...overrides,
   };
@@ -764,9 +763,8 @@ describe('searchJobs row mapping and counts', () => {
     expect(job?.firstSeenAt).toBe('2026-08-09T09:30:00.000Z');
     expect(job?.category).toBe('data_science');
     expect(job?.level).toBe('senior');
-    // ATS-derived tags (from the details blob) stay distinct from enrichment tags.
+    // ATS-derived tags, from the details blob.
     expect(job?.tags).toEqual(['L4', 'Remote Eligible']);
-    expect(job?.enrichmentTags).toEqual(['python']);
     // Display-only "posted" date falls back through postedOn, unlike firstSeenAt.
     expect(job?.createdAt).toBe('2026-08-01T12:00:00.000Z');
 

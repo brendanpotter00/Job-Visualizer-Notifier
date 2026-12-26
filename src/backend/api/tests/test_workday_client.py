@@ -979,6 +979,7 @@ class TestCloudflareChallenge:
         assert "Cloudflare challenge" in msg
         assert "nvidia.wd5.myworkdayjobs.com" in msg
         assert "out of tries" in msg
+        assert list(exc_info.value.postings) == []
 
         # The pod is not cooled down: another tenant on wd5 still fetches.
         ok_calls = {"n": 0}
@@ -1102,6 +1103,17 @@ class TestReadLocations:
             "NVIDIAExternalCareerSite/job/Software-Engineer-1_JR0001",
         )]
 
+    async def test_keeps_an_office_and_the_remote_option_named_after_it(self) -> None:
+        # The four places on Salesforce JR356316's page, 2026-12-25.
+        places = [
+            "Canada - Toronto", "Canada - Montreal",
+            "Canada - Montreal Metro - Remote", "Canada - Toronto Metro - Remote",
+        ]
+        transport = httpx.MockTransport(lambda req: self._job_page(*places))
+        async with httpx.AsyncClient(transport=transport) as http:
+            found = await read_locations(PROVIDER_CONFIG_NVIDIA, self._listings(1), http)
+        assert found["JR0001"].split("; ") == places
+
     @pytest.mark.parametrize("bad", [
         httpx.Response(404, json={"errorCode": "S21"}),
         httpx.Response(200, text="<html>Workday is currently unavailable</html>"),
@@ -1220,10 +1232,12 @@ class TestChallengeRetry:
         offsets, handler = self._by_offset({20: ["X"] * 100}, total=60)
         with caplog.at_level(logging.INFO, logger="api.services.workday_client"):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-                with pytest.raises(WorkdayBlockedError, match="out of tries"):
+                with pytest.raises(WorkdayBlockedError, match="out of tries") as exc_info:
                     await fetch_jobs(PROVIDER_CONFIG_NVIDIA, http)
 
         assert offsets == [0] + [20] * tries
+        # The caller can still store what page 1 held.
+        assert exc_info.value.postings == [_job(i) for i in range(20)]
         assert workday_client._cooldown_until == {}
         summary = [
             r.getMessage() for r in caplog.records

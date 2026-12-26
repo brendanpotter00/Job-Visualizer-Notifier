@@ -12,12 +12,15 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import psycopg2
 import pytest
+import pytest_asyncio
+from procrastinate import PsycopgConnector
+from procrastinate.periodic import PeriodicDeferrer, PeriodicTask
 from psycopg2.extras import RealDictCursor
 
 from api.config import Settings, settings
@@ -508,6 +511,94 @@ def test_a_second_run_the_same_day_sends_nothing(db_conn, seed_taxonomy):
     assert len(_runs(db_conn)) == 1
 
 
+def test_two_runs_started_together_send_each_reader_one_email(db_conn, seed_taxonomy):
+    for name in ("a", "b", "c"):
+        _reader(db_conn, f"{name}@example.com")
+    _job(db_conn, "x")
+    sender = FakeSender()
+    conns = [_connect(), _connect()]
+
+    async def both() -> list[DigestRunResult]:
+        return await asyncio.gather(
+            *(
+                run_daily_digest(
+                    conn, sender=sender, config=_config(), clock=lambda: NOW, send_interval=0
+                )
+                for conn in conns
+            )
+        )
+
+    try:
+        results = asyncio.run(both())
+    finally:
+        for conn in conns:
+            conn.close()
+
+    assert sorted(result.ran for result in results) == [False, True]
+    assert sorted(sender.recipients) == ["a@example.com", "b@example.com", "c@example.com"]
+
+
+def test_a_run_started_while_another_is_sending_sends_nothing(db_conn, seed_taxonomy):
+    for name in ("a", "b"):
+        _reader(db_conn, f"{name}@example.com")
+    _job(db_conn, "x")
+    late_sender = FakeSender()
+    late_runs: list[DigestRunResult] = []
+
+    class StartsAnotherRun(FakeSender):
+        def send(self, **email: Any) -> str:
+            conn = _connect()
+            try:
+                late_runs.append(_run(conn, late_sender))
+            finally:
+                conn.close()
+            return super().send(**email)
+
+    sender = StartsAnotherRun()
+    result = _run(db_conn, sender)
+
+    assert [(late.skip_reason, late.status) for late in late_runs] == [
+        ("already_ran", "running")
+    ] * 2
+    assert late_sender.attempts == 0
+    assert result.sent == 2
+    assert sorted(sender.recipients) == ["a@example.com", "b@example.com"]
+
+
+def test_a_retry_after_a_crash_before_the_first_send_sends_nothing(db_conn, seed_taxonomy):
+    """At most one email a day beats completeness: the day is lost, not doubled."""
+    _reader(db_conn, "a@example.com")
+    _job(db_conn, "x")
+    sender = FakeSender()
+
+    class WorkerKilled(BaseException):
+        """Not an Exception, so the run cannot tidy up after itself."""
+
+    def killed() -> datetime:
+        # The run's first look at the clock is after it has claimed the day.
+        raise WorkerKilled
+
+    def scheduled(clock: Callable[[], datetime]) -> DigestRunResult | None:
+        return asyncio.run(
+            run_scheduled_digest(
+                _tick(RUN_DATE, 23),
+                connect=_connect,
+                sender=sender,
+                config=_config(),
+                clock=clock,
+                send_interval=0,
+            )
+        )
+
+    with pytest.raises(WorkerKilled):
+        scheduled(killed)
+    retry = scheduled(lambda: NOW)
+
+    assert retry is not None
+    assert (retry.ran, retry.skip_reason, retry.status) == (False, "already_ran", "running")
+    assert sender.attempts == 0
+
+
 def test_the_next_day_sends_only_jobs_new_since_the_last_digest(db_conn, seed_taxonomy):
     _reader(db_conn, "a@example.com")
     _job(db_conn, "day1-a")
@@ -523,6 +614,54 @@ def test_the_next_day_sends_only_jobs_new_since_the_last_digest(db_conn, seed_ta
     assert (result.run_date, result.sent) == (RUN_DATE + timedelta(days=1), 1)
     second = _sends(db_conn)[-1]
     assert _send_jobs(db_conn, second["id"]) == ["day2-b", "day2-a"]
+
+
+def test_the_day_after_a_run_was_killed_half_way_catches_up(db_conn, seed_taxonomy):
+    """Killed after Resend accepted the second of three emails, before the row said sent."""
+    for name in ("a", "b", "c"):
+        _reader(db_conn, f"{name}@example.com")
+
+    class WorkerKilled(BaseException):
+        """Not an Exception, so the run cannot tidy up after itself."""
+
+    class KilledOnTheSecondOfDay1(FakeSender):
+        def send(self, **email: Any) -> str:
+            message_id = super().send(**email)
+            if len(self.sent) == 5:  # after the three of day 0
+                raise WorkerKilled
+            return message_id
+
+    sender = KilledOnTheSecondOfDay1()
+    yesterday, tomorrow = NOW - timedelta(days=1), NOW + timedelta(days=1)
+
+    _job(db_conn, "day0", created_at=yesterday - timedelta(hours=1))
+    assert _run(db_conn, sender, at=yesterday).sent == 3
+
+    # Older than tomorrow's 24 h window plus its overlap: only a window that starts
+    # at the last delivered digest still finds it.
+    _job(db_conn, "day1", created_at=NOW - timedelta(hours=5))
+    with pytest.raises(WorkerKilled):
+        _run(db_conn, sender)
+    reached, in_flight = sender.recipients[3:]
+    [missed] = set(sender.recipients[:3]) - {reached, in_flight}
+
+    assert _run(db_conn, sender).skip_reason == "already_ran"
+    assert sender.attempts == 5
+
+    _job(db_conn, "day2", created_at=tomorrow - timedelta(hours=1))
+    assert _run(db_conn, sender, at=tomorrow).sent == 3
+
+    listed = {
+        row["user_email"]: _send_jobs(db_conn, row["id"])
+        for row in _sends(db_conn)
+        if row["run_date"] == RUN_DATE + timedelta(days=1)
+    }
+    assert listed == {
+        reached: ["day2"],
+        # Nothing says this email went out, so its job is listed once more.
+        in_flight: ["day2", "day1"],
+        missed: ["day2", "day1"],
+    }
 
 
 def test_one_users_failure_never_stops_the_run(db_conn, seed_taxonomy):
@@ -640,20 +779,59 @@ def test_exactly_one_of_the_two_utc_ticks_runs_each_day(db_conn, day, acting_hou
     assert [run["run_date"] for run in _runs(db_conn)] == [day]
 
 
-def test_the_task_is_a_bulk_lane_cron_at_both_utc_hours_with_a_lock():
-    task = procrastinate_app.tasks["send_email_digest"]
-    assert task is send_email_digest
-    assert task.queue == EMAIL_DIGEST_QUEUE
-    # Never two digest jobs at once, and never two waiting.
-    assert task.lock and task.queueing_lock
+def _digest_cron() -> PeriodicTask:
     [periodic] = [
         p
         for p in procrastinate_app.periodic_registry.periodic_tasks.values()
         if p.task.name == "send_email_digest"
     ]
-    assert periodic.cron == "0 22,23 * * *"
+    return periodic
+
+
+def test_the_task_is_a_bulk_lane_cron_at_both_utc_hours():
+    task = procrastinate_app.tasks["send_email_digest"]
+    assert task is send_email_digest
+    assert task.queue == EMAIL_DIGEST_QUEUE
+    # Never two digest jobs waiting.
+    assert task.queueing_lock
+    assert _digest_cron().cron == "0 22,23 * * *"
     assert EMAIL_DIGEST_QUEUE in _BULK_QUEUES
     assert EMAIL_DIGEST_QUEUE not in _INTERACTIVE_QUEUES
+
+
+@pytest_asyncio.fixture
+async def queue_open(procrastinate_schema) -> AsyncIterator[None]:
+    """The real app on this module's own queue tables, never on the shared ones."""
+    connector = PsycopgConnector(
+        conninfo=TEST_DB_URL,
+        kwargs={"options": f"-c search_path={os.environ['PYTEST_SCHEMA']}"},
+    )
+    with procrastinate_app.replace_connector(connector):
+        await connector.open_async()
+        try:
+            yield
+        finally:
+            await connector.close_async()
+
+
+@pytest.mark.asyncio
+async def test_a_killed_digest_job_does_not_stop_the_next_days(queue_open):
+    """A worker killed mid-run leaves its job 'doing' forever. A Procrastinate
+    ``lock`` on the task would then block every later digest."""
+    deferrer = PeriodicDeferrer(registry=procrastinate_app.periodic_registry)
+    jobs = procrastinate_app.job_manager
+    today, tomorrow = _tick(RUN_DATE, 23), _tick(RUN_DATE + timedelta(days=1), 23)
+
+    await deferrer.defer_jobs([(_digest_cron(), today)])
+    killed = await jobs.fetch_job([EMAIL_DIGEST_QUEUE])
+    assert killed is not None and killed.task_kwargs == {"timestamp": today}
+
+    await deferrer.defer_jobs([(_digest_cron(), tomorrow)])
+    picked_up = await jobs.fetch_job([EMAIL_DIGEST_QUEUE])
+
+    assert picked_up is not None, "tomorrow's digest waits behind the killed job"
+    assert picked_up.task_kwargs == {"timestamp": tomorrow}
+    assert (await jobs.get_job_status_async(killed.id)).value == "doing"
 
 
 # --- admin send-test ------------------------------------------------------------------

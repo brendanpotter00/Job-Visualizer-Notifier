@@ -107,7 +107,6 @@ const GROWTH_ROW = {
   level: 'mid',
   subcategories: null,
   subcategoryConfidence: null,
-  tags: ['sql', 'ab-testing'],
   classifyConfidence: 0.31,
   categoryConfidence: 0.98,
   levelConfidence: 0.31,
@@ -120,7 +119,8 @@ const GROWTH_ROW = {
 };
 
 // Both probabilities are high but the score is 0.5: the job had no description,
-// so the labeller capped it.
+// so the labeller capped it. New labels are capped only when the title states no
+// level; stored ones like this keep the old cap.
 const SWE_ROW = {
   sourceId: 'greenhouse_api',
   jobListingId: 'j-2',
@@ -131,7 +131,6 @@ const SWE_ROW = {
   level: 'senior',
   subcategories: ['backend', 'full_stack'],
   subcategoryConfidence: 0.8,
-  tags: [],
   classifyConfidence: 0.5,
   categoryConfidence: 0.97,
   levelConfidence: 0.93,
@@ -658,6 +657,11 @@ describe('AdminEnrichmentPage', () => {
     expect(await screen.findByText('Correct labels')).toBeInTheDocument();
   }
 
+  /** The dialog loads its options when it opens, so this field shows up a moment later. */
+  function findSubcategories() {
+    return inDialog().findByRole('combobox', { name: /subcategories/i });
+  }
+
   async function postedCorrectionBody(jobId: string): Promise<Record<string, unknown>> {
     let call: unknown[] | undefined;
     await waitFor(() => {
@@ -684,40 +688,36 @@ describe('AdminEnrichmentPage', () => {
     expect(inDialog().getByRole('combobox', { name: 'Level' })).toHaveTextContent('Mid');
   });
 
-  it('normalizes tags and nullifies cleared fields in the correction POST body', async () => {
+  it('nullifies cleared fields in the correction POST body', async () => {
     const user = userEvent.setup();
     renderPage();
     await openCorrect(user, 'Growth Marketing Lead');
 
-    await user.type(inDialog().getByRole('combobox', { name: 'Tags' }), '  DevOps  {Enter}');
     await user.click(inDialog().getByRole('combobox', { name: 'Level' }));
     await user.click(
       within(await screen.findByRole('listbox')).getByRole('option', { name: 'All' })
     );
     await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
 
-    const body = (await postedCorrectionBody('j-1')) as {
-      category: string | null;
-      level: string | null;
-      tags: string[];
-      note: string | null;
-    };
-    expect(body.tags).toEqual(expect.arrayContaining(['devops', 'sql', 'ab-testing']));
-    expect(body.level).toBeNull();
-    expect(body.category).toBe('growth');
-    expect(body.note).toBeNull();
+    // The whole body: the backend rejects a key it does not know.
+    expect(await postedCorrectionBody('j-1')).toEqual({
+      category: 'growth',
+      level: null,
+      note: null,
+    });
   });
 
   it('shows the subcategory control only for a category whose facets have children', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await openCorrect(user, 'Growth Marketing Lead');
-    expect(screen.queryByRole('combobox', { name: /subcategories/i })).not.toBeInTheDocument();
+    // This one first: once its field is there, the options have loaded for both rows.
+    await openCorrect(user, 'Senior Platform Engineer');
+    expect(await findSubcategories()).toBeInTheDocument();
     await user.click(inDialog().getByRole('button', { name: 'Cancel' }));
 
-    await openCorrect(user, 'Senior Platform Engineer');
-    expect(inDialog().getByRole('combobox', { name: /subcategories/i })).toBeInTheDocument();
+    await openCorrect(user, 'Growth Marketing Lead');
+    expect(screen.queryByRole('combobox', { name: /subcategories/i })).not.toBeInTheDocument();
   });
 
   it('offers subcategory options from LIVE facets, not a fallback constant', async () => {
@@ -725,7 +725,7 @@ describe('AdminEnrichmentPage', () => {
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
 
-    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    await user.click(await findSubcategories());
     const options = await screen.findAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual(['Backend', 'Frontend', 'Full Stack']);
   });
@@ -734,6 +734,7 @@ describe('AdminEnrichmentPage', () => {
     const user = userEvent.setup();
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
+    await findSubcategories();
 
     await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
 
@@ -748,6 +749,7 @@ describe('AdminEnrichmentPage', () => {
     const user = userEvent.setup();
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
+    await findSubcategories();
 
     await user.click(inDialog().getByRole('combobox', { name: 'Category' }));
     await user.click(
@@ -782,7 +784,7 @@ describe('AdminEnrichmentPage', () => {
     fetchMock.mockImplementation(routedFetch({ jobs: SWE_NULL_LOW }));
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
-    expect(inDialog().getByRole('combobox', { name: /subcategories/i })).toBeInTheDocument();
+    expect(await findSubcategories()).toBeInTheDocument();
 
     await user.click(inDialog().getByRole('combobox', { name: 'Level' }));
     await user.click(
@@ -801,7 +803,7 @@ describe('AdminEnrichmentPage', () => {
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
 
-    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    await user.click(await findSubcategories());
     const options = await screen.findAllByRole('option');
     await user.click(options.find((o) => o.textContent === 'Backend')!);
     await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
@@ -815,7 +817,7 @@ describe('AdminEnrichmentPage', () => {
     renderPage();
     await openCorrect(user, 'Senior Platform Engineer');
 
-    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    await user.click(await findSubcategories());
     const options = await screen.findAllByRole('option');
     await user.click(options.find((o) => o.textContent === 'Backend')!);
     await user.click(
@@ -854,7 +856,7 @@ describe('AdminEnrichmentPage', () => {
     renderPage();
     await openCorrect(user, 'Growth Marketing Lead');
 
-    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    await user.click(await findSubcategories());
     const options = await screen.findAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'Brand, Content & Comms',
@@ -881,7 +883,7 @@ describe('AdminEnrichmentPage', () => {
     await user.click(
       within(await screen.findByRole('listbox')).getByRole('option', { name: 'Growth' })
     );
-    await user.click(inDialog().getByRole('combobox', { name: /subcategories/i }));
+    await user.click(await findSubcategories());
     const options = await screen.findAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'Brand, Content & Comms',
@@ -975,6 +977,7 @@ describe('AdminEnrichmentPage', () => {
         within(jobItem('Senior Platform Engineer')).getByRole('button', { name: 'Correct' })
       );
       expect(await screen.findByText('Correct labels')).toBeInTheDocument();
+      await findSubcategories();
       await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
       const body = await postedCorrectionBody('j-2');
       expect(body.subcategories).toEqual(['backend', 'full_stack']);

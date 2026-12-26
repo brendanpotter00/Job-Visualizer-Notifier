@@ -219,8 +219,6 @@ async def test_writes_category_level_subcategories_and_leaves_locations_alone(
     assert audit["clean_description"].startswith("## Senior Backend Engineer")
     assert audit["needs_human"] is False and audit["judged"] is False
     assert audit["subcategory_confidence"] is not None
-    cur.execute("SELECT count(*) AS n FROM job_tags")
-    assert cur.fetchone()["n"] == 0
 
     # What Decider was sent: the key in the header only, the cleaned description.
     assert len(decider.requests) == 3
@@ -444,8 +442,7 @@ R3_STAMP = "pplx-decider-v1.3+r3.051c3afe4f"
 
 
 def _old_label(db_conn, job_id: str, title: str, *, stamp: str | None = OLD_STAMP,
-               human: bool = False, tags: tuple[str, ...] = ("python",),
-               reasoning: str = "old model", **overrides):
+               human: bool = False, reasoning: str = "old model", **overrides):
     """An OPEN job a retired model labelled: 'done', old facets, old stamp."""
     fields = {
         "enrichment_status": "done",
@@ -461,24 +458,12 @@ def _old_label(db_conn, job_id: str, title: str, *, stamp: str | None = OLD_STAM
         "%s, CASE WHEN %s THEN now() END)",
         (job_id, stamp, reasoning, human),
     )
-    for tag in tags:
-        cur.execute(
-            "INSERT INTO job_tags (source_id, job_listing_id, tag) "
-            "VALUES ('greenhouse:acme', %s, %s)",
-            (job_id, tag),
-        )
     db_conn.commit()
 
 
-def _tags(db_conn, job_id: str) -> set[str]:
-    cur = db_conn.cursor()
-    cur.execute("SELECT tag FROM job_tags WHERE job_listing_id = %s", (job_id,))
-    return {r["tag"] for r in cur.fetchall()}
-
-
 @pytest.mark.asyncio
-async def test_relabels_an_old_model_row_and_keeps_its_tags(db_conn, decider):
-    _old_label(db_conn, "old-1", SALES, tags=("salesforce", "crm"))
+async def test_relabels_an_old_model_row(db_conn, decider):
+    _old_label(db_conn, "old-1", SALES)
 
     assert await enrich_pending(timestamp=0) == 1
 
@@ -489,8 +474,6 @@ async def test_relabels_an_old_model_row_and_keeps_its_tags(db_conn, decider):
     assert row["enrichment_status"] == "done"
     assert row["enrichment_claimed_at"] is None            # the lease is cleared
     assert _audit(db_conn, "old-1")["taxonomy_version"] == PROVENANCE
-    # The Decider sends no tags, so the old model's keyword tags survive.
-    assert _tags(db_conn, "old-1") == {"salesforce", "crm"}
     (tick,) = _ticks(db_conn)
     assert (tick["claimed"], tick["sent"]) == (1, 1)
     assert tick["knobs"]["relabel_claimed"] == 1

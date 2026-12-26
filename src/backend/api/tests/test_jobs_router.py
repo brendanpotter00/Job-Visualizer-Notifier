@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from psycopg2.extras import RealDictCursor
 
 from scripts.shared.constants import SourceId
 
@@ -573,4 +574,89 @@ def test_facets_survive_a_missing_company_categories_table(client, db_conn):
     finally:
         cur = db_conn.cursor()
         cur.execute("ALTER TABLE company_categories_hidden RENAME TO company_categories")
+        db_conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# GET /api/jobs/facets — four lists, one statement
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def seeded_facets(db_conn, seed_taxonomy):
+    """All four option tables filled. The subcategories go in out of display
+    order, so an answer in insertion order is a wrong one."""
+    from api.services.company_categories import seed_company_categories
+
+    cur = db_conn.cursor()
+    cur.executemany(
+        "INSERT INTO job_subcategories (slug, label, parent_slug, sort_order)"
+        " VALUES (%s, %s, %s, %s)",
+        [
+            ("product_design", "Product & UI Design", "design", 2),
+            ("backend", "Backend", "software_engineering", 1),
+            ("ai_engineering", "AI Engineering", "software_engineering", 0),
+        ],
+    )
+    db_conn.commit()
+    seed_company_categories(db_conn)
+
+
+def test_facets_send_one_statement(client, db_conn, seeded_facets, monkeypatch):
+    """Each statement is a round trip the /jobs filter bar waits for."""
+    statements = []
+
+    class RecordingCursor(RealDictCursor):
+        def execute(self, query, vars=None):
+            statements.append(query)
+            return super().execute(query, vars)
+
+    monkeypatch.setattr(db_conn, "cursor_factory", RecordingCursor)
+
+    resp = client.get("/api/jobs/facets")
+    assert resp.status_code == 200, resp.text
+    assert len(statements) == 1, statements
+
+
+def test_facets_statement_equals_the_separate_reads(db_conn, seeded_facets, caplog):
+    """The normal answer and the fallback's are the same rows in the same order."""
+    from api.services.company_categories import list_company_category_facets
+    from api.services.enrichment_monitor import _get_facets_separately, get_facets
+
+    facets = get_facets(db_conn)
+    # A warning would mean get_facets fell back and this compares it with itself.
+    assert "Facets statement failed" not in caplog.text
+    assert {name: len(rows) for name, rows in facets.items()} == {
+        "categories": 7, "levels": 7, "subcategories": 3, "company_categories": 10,
+    }
+    assert [r["slug"] for r in facets["subcategories"]] == [
+        "ai_engineering", "backend", "product_design",
+    ]
+    assert facets == {
+        **_get_facets_separately(db_conn),
+        "company_categories": list_company_category_facets(db_conn),
+    }
+
+
+def test_facets_survive_a_missing_subcategories_table(
+    client, db_conn, seeded_facets, caplog
+):
+    """One missing table fails the whole statement. The answer is still a 200
+    with [] for that list and the other three filled, and the log says so."""
+    complete = client.get("/api/jobs/facets").json()
+    assert len(complete["subcategories"]) == 3
+    assert "Facets statement failed" not in caplog.text
+
+    cur = db_conn.cursor()
+    cur.execute("ALTER TABLE job_subcategories RENAME TO job_subcategories_hidden")
+    db_conn.commit()
+    try:
+        resp = client.get("/api/jobs/facets")
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {**complete, "subcategories": []}
+        assert "Facets statement failed" in caplog.text
+    finally:
+        db_conn.rollback()
+        cur = db_conn.cursor()
+        cur.execute("ALTER TABLE job_subcategories_hidden RENAME TO job_subcategories")
         db_conn.commit()

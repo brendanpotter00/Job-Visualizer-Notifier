@@ -29,7 +29,7 @@ from ..auth.claims import TokenClaims
 from ..auth.dependencies import get_current_user
 from ..auth.jwt import get_normalized_subject
 from ..config import settings
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     AlreadyPublicResponse,
     AtsCandidateResponse,
@@ -623,7 +623,7 @@ async def search_company_by_name(
     # out of the pool. ``test_requires_a_bearer_token`` pins it — with ``conn`` first
     # that test 500s instead of 401ing.
     user: TokenClaims = Depends(get_current_user),
-    conn: Connection = Depends(get_db),
+    conn: Connection = Depends(get_db_awake),
 ) -> SearchCompanyResponse:
     """Find ATS boards for a typed company name. Writes nothing.
 

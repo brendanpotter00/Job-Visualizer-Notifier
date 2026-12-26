@@ -973,7 +973,6 @@ describe('adminApi', () => {
         level: 'mid',
         subcategories: null,
         subcategoryConfidence: null,
-        tags: [],
         classifyConfidence: 0.31,
         categoryConfidence: 0.98,
         levelConfidence: 0.31,
@@ -1219,7 +1218,6 @@ describe('adminApi', () => {
       ['shownSubcategory is an object', { shownSubcategory: { slug: 'sales' } }],
       ['firstSeenAt is missing (new Date crash path)', { firstSeenAt: undefined }],
       ['humanCorrectedAt is a number', { humanCorrectedAt: 1 }],
-      ['tags is not an array', { tags: 'sql' }],
       ['subcategories is a bare string', { subcategories: 'backend' }],
       ['title is an object (React-child crash path)', { title: { text: 'x' } }],
       ['sourceId is missing', { sourceId: undefined }],
@@ -1303,7 +1301,6 @@ describe('adminApi', () => {
           enrichmentStatus: 'unenriched',
           category: null,
           level: null,
-          tags: [],
           humanCorrectedAt: null,
           humanCorrectedBy: null,
         })

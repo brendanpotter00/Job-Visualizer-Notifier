@@ -53,7 +53,7 @@ from scripts.shared import database as db
 # the run; "warn"/"crit" => degraded (exit 1). A missing schema => setup (exit 2).
 _STATUSES = ("ok", "info", "warn", "crit")
 
-# Mirrors CONFIDENCE_FLOOR in api/tasks/normalize_location.py:43 — cited, not a
+# Mirrors CONFIDENCE_FLOOR in api/tasks/normalize_location.py — cited, not a
 # second source of truth. Low-confidence results are marked 'failed' and never
 # cached, so any cached LLM alias below this floor (C7) is a leak.
 _CONFIDENCE_FLOOR = 0.5
@@ -367,11 +367,10 @@ def _hot_pct(n_tup_upd, n_tup_hot_upd) -> Optional[float]:
 def _eval_hot_churn(rows: list[dict], ctx: Context) -> tuple:
     """S2 — write amplification on the parent and the sidecar. INFO ONLY.
 
-    Post-cutover, ``job_listings`` is NOT idle: ~25k updates/hour continue from
-    enrichment, status and details writes. What stopped is the non-HOT freshness
-    stamping that built the bloat — those residual updates run ~91 % HOT against
-    a 0.115 % lifetime figure, because they touch no indexed column. So the
-    signal is the HOT RATIO, not the update count.
+    The signal is the HOT RATIO, not the update count: ``job_listings`` still
+    takes updates that have nothing to do with the freshness stamping that built
+    the bloat. Measurements and how to read them:
+    ``src/backend/docs/job-listings-bloat.md`` §1d and §4.
 
     A single point-in-time counter read cannot establish a trend (the counters
     are cumulative since the last stats reset), so this surfaces the numbers for

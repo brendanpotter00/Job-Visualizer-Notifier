@@ -91,6 +91,7 @@ import random
 import re
 import ssl
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -106,7 +107,7 @@ from scripts.shared.utils import get_iso_timestamp
 from ..config import settings
 from .harvest_meta import HarvestEvidence
 from .job_details import has_description
-from .location_join import join_locations
+from .location_join import SEPARATOR
 from .posted_date import effective_posted_date
 
 logger = logging.getLogger(__name__)
@@ -263,7 +264,11 @@ class WorkdayBlockedError(WorkdayRateLimitedError):
     Never trips the pod cooldown: the pod isn't overloaded, so other tenants'
     requests should still go out. Subclasses ``WorkdayRateLimitedError`` so the
     task's retry strategy skips it too.
+
+    ``postings`` is what the list pages before the refused one held.
     """
+
+    postings: Sequence[dict] = ()
 
 
 # Statuses a Cloudflare challenge BODY is trusted on: 403 (challenge /
@@ -925,8 +930,9 @@ async def fetch_jobs_with_meta(
                 break
             offset += WORKDAY_PAGE_SIZE
         outcome = "ok"
-    except WorkdayBlockedError:
+    except WorkdayBlockedError as e:
         outcome = "blocked"
+        e.postings = all_postings
         raise
     except asyncio.CancelledError:
         # The task's wait_for timeout cancels us mid-sleep or mid-request.
@@ -1085,12 +1091,13 @@ def _places_from_job_page(payload: Any) -> str:
     if not isinstance(info, dict):
         raise ValueError("job page has no 'jobPostingInfo'")
     more = info.get("additionalLocations")
-    location = join_locations(
-        [info.get("location"), *(more if isinstance(more, list) else [])]
-    )
-    if location is None:
+    names = [info.get("location"), *(more if isinstance(more, list) else [])]
+    # Not join_locations: it drops the office "Canada - Toronto" when the job
+    # also lists "Canada - Toronto Metro - Remote". Each is a place of its own.
+    places = dict.fromkeys(n.strip() for n in names if isinstance(n, str) and n.strip())
+    if not places:
         raise ValueError("job page lists no location")
-    return location
+    return SEPARATOR.join(places)
 
 
 def transform_to_job_listings(

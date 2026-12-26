@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -79,7 +77,6 @@ function CorrectionForm({
    * category to Growth and back has not decided anything about specialties.
    */
   const [subcategoriesTouched, setSubcategoriesTouched] = useState(false);
-  const [tags, setTags] = useState<string[]>(row.tags);
   const [note, setNote] = useState('');
 
   // LIVE facets only — never FALLBACK_*. An admin writing a human label must not
@@ -134,7 +131,6 @@ function CorrectionForm({
       body: {
         category: category ?? null,
         level: level ?? null,
-        tags,
         note: note.trim() || null,
         ...(sendSubcategories ? { subcategories } : {}),
       },
@@ -183,24 +179,6 @@ function CorrectionForm({
             }}
           />
         )}
-        <Autocomplete
-          multiple
-          freeSolo
-          options={[]}
-          value={tags}
-          onChange={(_e, value) =>
-            setTags(value.map((t) => t.toLowerCase().trim()).filter(Boolean))
-          }
-          renderValue={(value, getItemProps) =>
-            value.map((option, index) => (
-              <Chip label={option} size="small" {...getItemProps({ index })} key={option} />
-            ))
-          }
-          renderInput={(params) => (
-            <TextField {...params} label="Tags" placeholder="Type a tag and press Enter" />
-          )}
-          sx={{ mb: 2 }}
-        />
         <TextField
           label="Correction note (optional)"
           value={note}

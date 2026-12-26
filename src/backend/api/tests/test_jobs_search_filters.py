@@ -35,7 +35,6 @@ from scripts.shared.constants import SourceId
 from .conftest import (
     _insert_company,
     _insert_job,
-    _insert_job_tag,
     _insert_location,
     _link_job_location,
     _make_job,
@@ -217,8 +216,7 @@ def test_every_dimension_ands_together_on_a_hand_built_corpus(
                               city="Berlin", region="BE", country="DE")
 
     # Everything the keeper is; each decoy overrides exactly one of these.
-    def seed(job_id: str, *, location_id: int | None = austin,
-             tag: str | None = "python", **overrides) -> None:
+    def seed(job_id: str, *, location_id: int | None = austin, **overrides) -> None:
         defaults = {
             "company": "stripe",
             "title": "New Grad Backend Engineer",
@@ -232,8 +230,6 @@ def test_every_dimension_ands_together_on_a_hand_built_corpus(
         _seed_job(db_conn, job_id, **defaults)
         if location_id is not None:
             _link_job_location(db_conn, job_id, location_id)
-        if tag is not None:
-            _insert_job_tag(db_conn, "google_scraper", job_id, tag)
 
     seed("keeper")
     seed("wrong-category", enrichment_category="growth")
@@ -247,7 +243,7 @@ def test_every_dimension_ands_together_on_a_hand_built_corpus(
     seed("null-level", enrichment_level=None)
     seed("wrong-company", company="openai")
     seed("too-old", first_seen_at=BASE_TIME + timedelta(hours=1))
-    seed("no-include-term", tag="golang")
+    seed("no-include-term", title="New Grad Frontend Engineer")
     seed("hits-exclude-term", title="New Grad Backend Engineer Intern")
     seed("wrong-location", location_id=berlin)
     seed("no-location-tag", location_id=None)
@@ -265,7 +261,7 @@ def test_every_dimension_ands_together_on_a_hand_built_corpus(
         level="entry",                       # must expand to reach the new_grad keeper
         company=["stripe", "google"],
         location="Austin, TX, US",
-        include="python",
+        include="backend",
         exclude="intern",
         since=_iso(BASE_TIME + timedelta(hours=5)),
     )
@@ -304,7 +300,6 @@ class _OracleJob:
     first_seen_at: datetime
     category: str | None
     level: str | None
-    tags: tuple[str, ...]
     canonical_locations: tuple[str, ...]
     # What the client USED to expose as ``Job.department`` (from
     # ``details.experience_level``, mirrored into a plain column). E7 Phase 3
@@ -319,9 +314,8 @@ def _client_matches(job: _OracleJob, filters: dict) -> bool:
 
     Deliberately written as a chain of early returns in the same order the
     frontend applies them, so a reader can diff it against the TypeScript by eye.
-    The keyword haystack is title + raw location + company + tags, mirroring
-    ``matchesSearchTags`` after E7 Phase 3 removed ``department`` from the
-    frontend model. ``team`` is omitted because no transformer ever populates it.
+    The keyword haystack is title + raw location + company. ``team`` is omitted
+    because no transformer ever populates it.
     ``company`` is included because the server searches it and the client does
     not — the one remaining deliberate divergence, documented at
     ``_KEYWORD_PREDICATE``.
@@ -354,7 +348,7 @@ def _client_matches(job: _OracleJob, filters: dict) -> bool:
     if locations and not any(name in job.canonical_locations for name in locations):
         return False
 
-    haystack = [job.title, job.location or "", job.company, *job.tags]
+    haystack = [job.title, job.location or "", job.company]
 
     include = filters.get("include")
     if include and not any(
@@ -407,11 +401,10 @@ _ORACLE_TITLES = (
     "Staff Machine Learning Engineer",
 )
 _ORACLE_RAW_LOCATIONS = ("Austin, TX", None, "Remote - United States")
-_ORACLE_TAG_POOLS = (("python",), ("golang", "kubernetes"), (), ("react", "python"))
 # What used to be the client's ``Job.department`` (``details.experience_level``,
 # mirrored into the column of the same name). Values are deliberately tokens that
-# appear NOWHERE else in the corpus — not in a title, company, raw location or
-# tag. They are now DECOYS rather than matches: since E7 Phase 3 removed the
+# appear NOWHERE else in the corpus — not in a title, company or raw location.
+# They are now DECOYS rather than matches: since E7 Phase 3 removed the
 # field from the frontend model, neither tier searches it, so a keyword naming
 # one of these must come back empty from BOTH the oracle and the endpoint. That
 # makes the column a live check that the clause stayed dropped.
@@ -447,7 +440,6 @@ def _seed_oracle_corpus(conn) -> list[_OracleJob]:
         level = _ORACLE_LEVELS[n % 6]
         title = _ORACLE_TITLES[n % 7]
         raw_location = _ORACLE_RAW_LOCATIONS[n % 3]
-        tags = _ORACLE_TAG_POOLS[(n // 2) % 4]
         canonical = _ORACLE_LOCATION_NAMES[(n // 3) % 4]
         experience_level = _ORACLE_EXPERIENCE_LEVELS[(n // 5) % 4]
         # A handful of CLOSED rows, so the endpoint's OPEN default is doing work
@@ -468,8 +460,6 @@ def _seed_oracle_corpus(conn) -> list[_OracleJob]:
             enrichment_level=level,
             experience_level=experience_level,
         )
-        for tag in tags:
-            _insert_job_tag(conn, source_id, job_id, tag)
         if canonical is not None:
             _link_job_location(conn, job_id, location_ids[canonical])
 
@@ -482,7 +472,6 @@ def _seed_oracle_corpus(conn) -> list[_OracleJob]:
             first_seen_at=first_seen,
             category=category,
             level=level,
-            tags=tags,
             canonical_locations=() if canonical is None else (canonical,),
             experience_level=experience_level,
         ))
@@ -503,7 +492,7 @@ _ORACLE_FILTER_SETS: list[dict] = [
     {"company": ["google", "stripe"]},
     {"since": BASE_TIME + timedelta(hours=20)},
     {"include": ["engineer"]},
-    {"include": ["python", "manager"]},
+    {"include": ["scientist", "manager"]},
     # A term that appears ONLY in the company column. The server searches company
     # and the frontend does not (the one keyword divergence documented at
     # ``_KEYWORD_PREDICATE``), so this pins the divergence the oracle was written

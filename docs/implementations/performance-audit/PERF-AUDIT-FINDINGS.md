@@ -1,5 +1,9 @@
 # Performance Audit — Consolidated Findings & Plan
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 **App:** JVN / onesecondswe.dev · **Audited:** 2026-09-03 against live prod (Vercel proxy → Railway FastAPI → Postgres).
 **Synthesizes:** [`ENDPOINT-BASELINE.md`](./ENDPOINT-BASELINE.md) · [`SCHEMA-AUDIT.md`](./SCHEMA-AUDIT.md) · [`ACCESS-PATTERNS-AUDIT.md`](./ACCESS-PATTERNS-AUDIT.md) · [`CACHING-AUDIT.md`](./CACHING-AUDIT.md) · principles in [`POSTGRES-PRINCIPLES.md`](./POSTGRES-PRINCIPLES.md) / [`POSTGRES-ANTI-PATTERNS.md`](./POSTGRES-ANTI-PATTERNS.md).
 

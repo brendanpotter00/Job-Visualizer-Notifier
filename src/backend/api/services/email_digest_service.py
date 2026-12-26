@@ -16,8 +16,8 @@ THE RUN (:func:`run_daily_digest`)
    another trigger already ran (or is running) today's digest: return. This is
    the guard every path shares (the 22:00 and 23:00 UTC cron ticks, a
    Procrastinate retry, admin run-now), so two runs can never work on the same
-   day at once, whatever started them. The Procrastinate task also carries a
-   ``lock``, which keeps two cron jobs from even starting together.
+   day at once, whatever started them. The task has no Procrastinate ``lock``,
+   on purpose (``tasks/send_email_digest.py`` says why).
 3. Everyone eligible (``list_eligible_users``: every D1 rule), in a per-day
    rotation (a hash of the date and user id) so that, if
    the send cap ever bites, the same users are not always the ones left out.

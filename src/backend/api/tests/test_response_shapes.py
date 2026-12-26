@@ -13,7 +13,7 @@ EXPECTED_JOB_KEYS = {
     "sourceId", "details", "createdAt", "postedOn", "closedOn",
     "status", "hasMatched", "aiMetadata", "firstSeenAt", "lastSeenAt",
     "consecutiveMisses", "detailsScraped", "locations",
-    "category", "level", "tags", "enrichmentStatus",
+    "category", "level", "enrichmentStatus",
     # ORDERED SWE subcategory slugs, tri-state (null | [] | [..]). Serialized
     # even when null — `null` (never evaluated) and `[]` (evaluated, nothing
     # applies) are different facts about the row.
@@ -100,8 +100,15 @@ def test_jobs_rejects_negative_limit(client):
 
 
 def test_jobs_rejects_limit_above_max(client):
-    resp = client.get("/api/jobs", params={"limit": 99999})
+    resp = client.get("/api/jobs", params={"limit": 5001})
     assert resp.status_code == 422
+
+
+def test_jobs_accepts_limit_at_max(client, db_conn):
+    _insert_job(db_conn, _make_job({"id": "limit-at-max"}))
+    resp = client.get("/api/jobs", params={"limit": 5000})
+    assert resp.status_code == 200
+    assert [job["id"] for job in resp.json()] == ["limit-at-max"]
 
 
 def test_jobs_rejects_negative_offset(client):
@@ -181,7 +188,7 @@ def test_malformed_subcategories_validate_without_raising(value):
     """NEVER route the whole item to `failed[]`.
 
     Same contract as `locations`: a malformed value degrades in the writer with
-    a warning, so the item's good category/level/tags still land. A stricter
+    a warning, so the item's good category/level still land. A stricter
     type here would discard them at `model_validate`.
     """
     from api.models import EnrichmentResultItem
