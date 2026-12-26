@@ -115,7 +115,6 @@ About 276 jobs move, which leaves about 430. Those stay a `data_scientist` categ
 
 ## Not decided
 
-- **Existing tags:** delete them, or stop writing new ones and keep the old ones for keyword search. Deleting them changes which jobs a keyword finds.
 - **Trades, technicians and facilities fit no category:** about 370 in hardware and about 580 in business ops.
 - **ML-titled data scientists:** 132 of the remaining data scientist jobs have titles like "ML Scientist" or "AI Scientist". They could move to software engineering too.
 - **Merge `growth_engineering` into `product_engineering`?** The Opus review suggests it. They have 33 and 28 labels (about 0.5% of software engineering jobs each), and both describe engineers who own a user-facing outcome. You chose to keep `growth_engineering` with a tighter definition, so I left it.
