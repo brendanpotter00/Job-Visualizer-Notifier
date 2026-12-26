@@ -11,6 +11,8 @@ Page: `src/frontend/src/pages/CompaniesPage/CompaniesPage.tsx`.
 - **Hiring-activity chart** — jobs for the selected company, bucketed over a time window
   (empty buckets preserved across the full range).
 - **Job list** — the same `JobListingCard`s, filtered by the shared `graphFilters`.
+  Signed in, a list of more than 50 jobs (`VIRTUAL_LIST_CONFIG.VIRTUALIZE_ABOVE`) mounts only
+  the cards near the viewport, so never compare the DOM card count with `t.total`.
 - **Company selection** — pick a company; the chart + list re-key to it.
 - **Click-through to a posting** — open one job's detail / apply URL.
 

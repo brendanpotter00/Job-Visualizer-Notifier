@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Box, Card, CardContent, Typography, Chip, Stack, Link, Button } from '@mui/material';
 import OpenInNew from '@mui/icons-material/OpenInNew';
 import { Link as RouterLink } from 'react-router-dom';
@@ -65,8 +66,16 @@ function locationAlreadySaysRemote(job: Job): boolean {
  * signed-in user's own boards). The recruiter LinkedIn URL stays a static-list
  * lookup: it is hand-curated per first-party company and a user-added board
  * never has one.
+ *
+ * Memoized because the virtual list (`VirtualJobRows`) re-renders on every scroll
+ * step that changes its rows; without it each step redraws every mounted card.
+ * It only holds while callers pass the same `job` object between renders.
  */
-export function JobListingCard({ job, cardLink, surface }: JobListingCardProps) {
+export const JobListingCard = memo(function JobListingCard({
+  job,
+  cardLink,
+  surface,
+}: JobListingCardProps) {
   // "Posted X ago" is keyed off `firstSeenAt` (when WE first saw the listing), so
   // the label matches the recency sort/time-window/enricher-claim ordering. Using
   // the ATS posted date (`createdAt` = postedOn || firstSeenAt) instead made the
@@ -257,4 +266,4 @@ export function JobListingCard({ job, cardLink, surface }: JobListingCardProps) 
       </CardContent>
     </Card>
   );
-}
+});

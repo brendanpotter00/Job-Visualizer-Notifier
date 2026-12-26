@@ -45,11 +45,12 @@ export const INFINITE_SCROLL_CONFIG = {
 
 /**
  * Configuration for the windowed (virtualized) rendering of the Recent Jobs
- * list. Works WITH `INFINITE_SCROLL_CONFIG`, not instead of it: infinite scroll
- * still decides how many jobs are *in* the list, while these two values decide
- * how many of them are *mounted as DOM nodes* at any scroll depth.
+ * list and of long company job lists. On Recent Jobs it works WITH
+ * `INFINITE_SCROLL_CONFIG`, not instead of it: infinite scroll still decides how
+ * many jobs are *in* the list, while these values decide how many of them are
+ * *mounted as DOM nodes* at any scroll depth.
  *
- * Neither value is a rendered size, so neither is a RESPONSIVE token: the
+ * No value here is a rendered size, so none is a RESPONSIVE token: the
  * estimate is only the seed the virtualizer uses before an item has been
  * measured, and every mounted row is re-measured from its real box (via
  * `measureElement`) on mount and on resize. A phone's shorter cards therefore
@@ -59,9 +60,9 @@ export const VIRTUAL_LIST_CONFIG = {
   /**
    * Seed height, in px, for a not-yet-measured `JobListingCard`. Roughly a
    * desktop card (logo/title header + one chip row + enrichment chips + the
-   * "Posted x ago" caption + card padding and bottom margin). Only affects the
-   * scrollbar length of unvisited regions — being off by a little costs a small
-   * scroll-position correction, never a wrong row.
+   * "Posted x ago" caption + card padding and bottom margin). Only affects
+   * unvisited regions: the scrollbar length, and which job a restored scroll
+   * offset lands on after the reader jumped over them.
    */
   ESTIMATED_CARD_HEIGHT: 200,
 
@@ -72,6 +73,13 @@ export const VIRTUAL_LIST_CONFIG = {
    */
   OVERSCAN: 6,
 
+  /**
+   * Company job lists up to this long mount every card, as they always have. A
+   * short list is cheap to draw, and drawing all of it keeps the browser's
+   * find-in-page and screen-reader heading navigation working on every job.
+   * More than half of the boards fit under this.
+   */
+  VIRTUALIZE_ABOVE: 50,
 } as const;
 
 /**

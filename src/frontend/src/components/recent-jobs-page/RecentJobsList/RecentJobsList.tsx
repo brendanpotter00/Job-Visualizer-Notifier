@@ -137,7 +137,7 @@ export function RecentJobsList({ search }: RecentJobsListProps) {
               ))}
             </Box>
           ) : (
-            <VirtualJobRows jobs={displayedJobs} totalCount={announcedTotal} />
+            <VirtualJobRows jobs={displayedJobs} totalCount={announcedTotal} surface="recent" />
           )}
 
           {isLoadingMore && (
