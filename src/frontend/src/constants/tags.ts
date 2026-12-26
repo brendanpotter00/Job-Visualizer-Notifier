@@ -82,7 +82,7 @@ export function keywordListDoesNotFitHelperText(needed: number, room: number): s
 
 /**
  * Predefined search tags for software engineering roles
- * Used by the "Software engineering roles only" toggle
+ * Used by the `softwareOnly` filter, which the WebMCP tools set
  */
 export const SOFTWARE_ENGINEERING_TAGS: readonly SearchTag[] = [
   { text: 'software engineer', mode: 'include' },

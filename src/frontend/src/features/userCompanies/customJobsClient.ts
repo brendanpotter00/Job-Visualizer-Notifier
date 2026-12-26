@@ -20,9 +20,8 @@ const MY_COMPANY_JOBS_URL = (companyId: string) =>
  * compile-time companies.
  *
  * The backend mints these as `u-<base36>` (`new_custom_company_id`), and the
- * shape is the ONLY signal available downstream: by the time a row reaches the
- * Recent selectors its `custom:` source-id namespace has already been stripped
- * to the runtime id the rest of the custom-company UI keys on.
+ * shape is the ONLY signal available to callers: they hold a bare company id
+ * (from `?company=` or the selected company), not a row's `custom:` source id.
  */
 export function isCustomCompanyId(companyId: string): boolean {
   return /^u-[0-9a-z]+$/.test(companyId);

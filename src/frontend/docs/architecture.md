@@ -281,12 +281,11 @@ graph TB
 
     MetricsDash --> JobCountCards[3 JobCountCard Components<br/>3 days / 24 hours / 12 hours]
 
-    GraphSection --> GraphFilters[GraphFilters<br/>Time/Location/Software]
+    GraphSection --> GraphFilters[GraphFilters<br/>Time/Location]
     GraphSection --> JobPostingsChart[JobPostingsChart<br/>Recharts Line Graph]
 
     GraphFilters --> TimeWindowSelect[Time Window Selector]
     GraphFilters --> LocationFilter[Location Multi-Select]
-    GraphFilters --> SoftwareToggle[Software Only Toggle]
 
     JobPostingsChart --> ChartTooltip[ChartTooltip<br/>Custom Tooltip]
     JobPostingsChart --> CustomDot[CustomDot<br/>Clickable Points]
@@ -350,10 +349,7 @@ graph TB
     FindBucket --> AddJob[Add job ID to bucket<br/>Increment count]
     AddJob --> MoreJobs{More jobs?}
     MoreJobs -->|Yes| JobLoop
-    MoreJobs -->|No| CalcCumulative[Calculate Cumulative Counts]
-
-    CalcCumulative --> Cumulative[For each bucket:<br/>cumulativeCount = previous + current]
-    Cumulative --> Sort[Sort buckets chronologically]
+    MoreJobs -->|No| Sort[Sort buckets chronologically]
     Sort --> Return[Return TimeBucket array]
 
     Return --> End[End: Ready for Graph]
@@ -362,7 +358,6 @@ graph TB
     style End fill:#c8e6c9
     style CreateBuckets fill:#fff9c4
     style FillBuckets fill:#fff9c4
-    style CalcCumulative fill:#fff9c4
 ```
 
 ### Bucket Size Mapping
@@ -384,7 +379,7 @@ graph TB
 | 1y | 12 days | 30 | Annual patterns |
 | 2y | 24 days | 30 | Two-year trends |
 
-Empty buckets created for entire range (critical for proper graph spacing). Buckets align to clean boundaries. Cumulative counts for line graphs. Time complexity: O(n + b). Results memoized via Redux selectors.
+Empty buckets created for entire range (critical for proper graph spacing). Buckets align to clean boundaries. Time complexity: O(n + b). Results memoized via Redux selectors.
 
 ---
 

@@ -1,5 +1,5 @@
 /**
- * Utility functions for location filtering and detection
+ * US state lookups for location filtering
  */
 
 /**

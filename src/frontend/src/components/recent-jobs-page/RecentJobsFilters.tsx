@@ -52,11 +52,10 @@ const FILTER_ACTION_BUTTON_SX = {
  * buttons (Save / Update default search, then Reset to default search or, on
  * the saved default, Clear filters) and, signed in, the daily email button
  * ("Email me new matches" / "Emailing you daily") that turns the email digest
- * on and off. The slice
- * also generates `toggle/setRecentJobsSoftwareOnly`, but
- * NOTHING dispatches them — there is no software-only control on this page; the
- * built-in "Software Engineering" keyword list in the keywords input is how a
- * reader gets that filter now.
+ * on and off. There is no software-only control: only the WebMCP
+ * `apply_feed_filters` tool dispatches `setRecentJobsSoftwareOnly`. A reader gets
+ * that filter from the built-in "Software Engineering" keyword list in the
+ * keywords input.
  */
 export function RecentJobsFilters() {
   const dispatch = useAppDispatch();
