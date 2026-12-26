@@ -3,8 +3,8 @@ Pure helpers for TikTok job data.
 
 lifeattiktok.com is a single-page app backed entirely by a JSON API, so —
 unlike the Google and Apple packages — there is no HTML list/detail page to
-parse. What remains are the URL helpers every scraper package exposes, kept in
-``parser.py`` so the package shape stays uniform across scrapers.
+parse. What remains is the job-id helper, kept in ``parser.py`` so the package
+shape stays uniform across scrapers.
 """
 
 import re

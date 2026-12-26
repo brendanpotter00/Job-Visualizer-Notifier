@@ -160,7 +160,6 @@ Jobs are filtered by:
 
 To avoid detection and be respectful of Google's servers:
 - 2-5 second random delay between requests
-- Exponential backoff on errors
 - Checkpoint saving every 100 jobs for resume capability
 
 ### 4. Data Extraction

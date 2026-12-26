@@ -208,7 +208,6 @@ MAX_PAGES = 50  # Max 1000 jobs per query
 - Real user agent (Chrome on macOS)
 - Viewport and locale settings
 - Random delays (2-5 seconds) between requests
-- Exponential backoff on errors (4-60 seconds)
 
 ### 6. parser.py
 **Purpose:** HTML parsing and data extraction.
@@ -334,7 +333,7 @@ Phase 5: Mark as closed → consecutive_misses >= THRESHOLD (2)
 
 - `process_new_jobs(scraper, conn, new_job_cards, env, detail_scrape)`
   - Insert only NEW jobs into database
-  - Optional detail scraping via `scraper.scrape_job_details_batch()`
+  - Optional detail scraping via `scraper.scrape_job_details_streaming()`
   - Sets incremental tracking fields
 
 - `update_existing_jobs(conn, still_active, missing, env)`
@@ -667,7 +666,6 @@ If the scraper is interrupted (Ctrl+C, crash, etc.):
 
 ### Rate Limiting & Anti-Detection
 - Random delays between requests (2-5 seconds)
-- Exponential backoff on errors (4, 8, 16, 32, 60 seconds max)
 - Browser configured to avoid automation detection
 - Network idle wait ensures pages fully load
 

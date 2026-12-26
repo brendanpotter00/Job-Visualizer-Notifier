@@ -3,8 +3,8 @@ Pure helpers for Amazon job data.
 
 Amazon's careers site is served entirely from a JSON endpoint, so — unlike the
 Google and Apple packages — there is no HTML list/detail page to parse here.
-What remains are the URL helpers every scraper package exposes, kept in
-``parser.py`` so the package shape stays uniform across scrapers.
+What remains is the job-id helper, kept in ``parser.py`` so the package shape
+stays uniform across scrapers.
 """
 
 import re
