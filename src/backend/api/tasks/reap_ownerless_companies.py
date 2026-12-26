@@ -308,10 +308,3 @@ async def reap_ownerless_companies(timestamp: int) -> int:
             timestamp, purged,
         )
     return purged
-
-
-__all__ = [
-    "reap_ownerless_companies",
-    "sweep_ownerless_companies",
-    "_ORPHAN_GRACE_SECONDS",
-]

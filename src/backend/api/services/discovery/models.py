@@ -14,8 +14,7 @@ class DiscoveryOutcome:
     and ``oracle_kind`` columns to store. ``ok`` False carries a ``refuse_reason``
     (the loud REFUSE: validation error / gate FAILED / capability-not-in-vocabulary /
     missing key). ``attempts`` counts the authoring attempts spent (0 when the LLM
-    key was unset — no attempt burned). ``cost_note`` is a human string for the
-    audit row, never load-bearing.
+    key was unset — no attempt burned).
 
     ``progress`` is the TERMINAL 4-step checklist blob
     (:mod:`api.services.discovery.progress`) — every step's specific result plus either
@@ -32,5 +31,4 @@ class DiscoveryOutcome:
     oracle_kind: str | None = None
     refuse_reason: str | None = None
     attempts: int = 0
-    cost_note: str | None = None
     progress: dict[str, Any] | None = None

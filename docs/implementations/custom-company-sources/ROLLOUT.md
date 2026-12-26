@@ -489,8 +489,8 @@ Not blockers, but they should not be discovered during an incident:
   such a board is tracked as a **sliver** with no notice saying so, unless the coverage
   refusal (`_COVERAGE_REFUSAL_RATIO = 0.10`) catches it. It will not close wrongly; it will
   under-report.
-- **Discovery cost is not recorded.** `DiscoveryOutcome.cost_note` exists in memory and is
-  never written, so "did this attempt cost anything" is unanswerable from the database.
+- **Discovery cost is not recorded.** Nothing writes it, so "did this attempt cost anything"
+  is unanswerable from the database.
 - **The company-name matcher discards the TLD and cannot see the Public Suffix List's private
   section.** Run against the live 137-company list, it answers **vercel** for
   `acme-careers.vercel.app`, **notion** for `acme.notion.site`, **retool**, **supabase**,

@@ -79,7 +79,6 @@ def _candidate(
         records_path="jobs",
         record_count=len(rows),
         job_score=job_score,
-        sample_keys=("id", "title", "location"),
         source_index=index,
         html=html,
     )

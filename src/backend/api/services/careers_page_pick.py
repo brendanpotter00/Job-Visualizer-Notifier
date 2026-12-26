@@ -23,7 +23,7 @@ is necessary and not sufficient; ``is_job_list_url`` decides the rest.
 THREE MECHANISMS, IN THIS ORDER.
 
 **Y — derive the list URL from the job URLs** (``derive_list_url`` +
-``verify_list_url``). A search that never returns the list page still returns job
+``_verified_url``). A search that never returns the list page still returns job
 *detail* pages from it. Cluster those by the path immediately above their id
 segment and you have constructed the list URL from data instead of guessing it.
 Then prove it with ONE fetch: keep it only on a 200 that did not redirect away from
@@ -40,7 +40,7 @@ SpaceX serves ``<title>SpaceX</title>`` on every page, while the search returns
 now picks the best row that is a job LIST, so when every trusted result is a
 brochure it picks nothing and Z gets the fetch.
 
-**Z — read the careers page and take the link it publishes** (``follow_to_job_list``).
+**Z — read the careers page and take the link it publishes** (``best_job_list_link``).
 For the class of company where the real board is on a *different host* to the
 careers page, search returns the careers page and never the board: Oracle's
 ``careers.oracle.com/en/sites/jobsearch/jobs`` appears nowhere in the 25 results,
@@ -527,29 +527,6 @@ def _stayed_put(requested: str, final: str) -> bool:
     return end.path.rstrip("/").startswith(start.path.rstrip("/"))
 
 
-async def verify_list_url(
-    url: str,
-    http: httpx.AsyncClient,
-    *,
-    deadline: float | None = None,
-    timeout: float = _VERIFY_TIMEOUT_S,
-) -> str | None:
-    """Fetch ``url`` once. Return where it landed if it is real, else ``None``.
-
-    Kept only on a 200 that did not redirect away from itself (``_stayed_put``).
-    The URL returned is the FINAL one — verified, and one redirect cheaper for
-    whatever discovery run the user starts from it.
-
-    FAIL OPEN, ALWAYS. Every failure — refused by the SSRF guard, 403, timeout,
-    unparseable — is ``None``, meaning "Y does not fire", never "this candidate is
-    bad". ``guarded_get`` is used because this is a URL derived from third-party
-    search results, so it gets the same per-hop SSRF revalidation and the same
-    bounded body as everything else a user can point us at.
-    """
-    page = await _read_page(url, http, deadline=deadline, timeout=timeout)
-    return None if page is None else _verified_url(url, page)
-
-
 def _verified_url(requested: str, page: _Page) -> str | None:
     """``page``'s final URL if the fetch proved ``requested`` is a live list."""
     if page.status != 200 or not _stayed_put(requested, page.url):
@@ -567,7 +544,7 @@ def _verified_url(requested: str, page: _Page) -> str | None:
 
 # The page is read, not just status-checked, so it gets the cap `ats_discovery`
 # uses for exactly this ("fetch a careers page and scan it"), not the small one
-# `verify_list_url` uses for a page whose body it never looks at.
+# the default `_read_page` uses for a page whose body it never looks at.
 _HARVEST_MAX_BYTES = 1024 * 1024
 _HARVEST_TIMEOUT_S = 8.0
 
@@ -701,48 +678,6 @@ def harvest_job_list_links(body: str, base_url: str) -> list[tuple[str, str]]:
         seen.add(url)
         out.append((url, _anchor_text(match.group(2), match.group(1))))
     return out
-
-
-async def follow_to_job_list(
-    page_url: str,
-    http: httpx.AsyncClient,
-    *,
-    is_trusted: Callable[[str], bool],
-    deadline: float | None = None,
-) -> str | None:
-    """Fetch ONE careers page and take the job-list link it publishes, if any.
-
-    THE MECHANISM THAT REACHES A URL SEARCH NEVER RETURNED. Oracle's real board is
-    ``careers.oracle.com/en/sites/jobsearch/jobs`` and it is not among the 25 results
-    for "Oracle careers" — not the list page, not one job detail page under it,
-    nothing. So the ranker cannot order its way to it and ``derive_list_url`` has no
-    cluster to build it from: it is *absent*, and no amount of scoring the results we
-    have can fix an answer that is not in them. What IS there is
-    ``www.oracle.com/careers/``, and that page links to the board three times. The
-    company's own careers page is the authority on where its job board lives, and
-    reading it is the only source of a URL nobody searched up.
-
-    THIS IS NOT A SUFFIX GUESS. Every candidate is an ``href`` the page published;
-    the same rules that gate a search result gate it — ``is_trusted`` (the host must
-    name the company) and ``is_job_list_url`` (it must be a list, not another
-    brochure) — and a page with no such link yields ``None``.
-
-    Best by link TEXT, then path, then document order: the same key
-    ``rank_careers_results`` uses, because a link's words and a search result's title
-    are the same kind of evidence.
-
-    FAILS OPEN, like every other fetch here. 403, timeout, SSRF refusal, a body we
-    cannot parse — all of them are ``None``, meaning "this did not find anything",
-    never "the candidate is bad".
-    """
-    page = await _read_page(
-        page_url,
-        http,
-        deadline=deadline,
-        timeout=_HARVEST_TIMEOUT_S,
-        max_bytes=_HARVEST_MAX_BYTES,
-    )
-    return None if page is None else best_job_list_link(page, is_trusted=is_trusted)
 
 
 def _without_scoped_duplicates(
@@ -921,7 +856,7 @@ async def prefer_unscoped_list(
     cheapest possible way to avoid tracking a company through a keyhole.
 
     THE UNSCOPED URL IS WHAT COMES BACK, not the fetch's final URL, and that is
-    the one place this differs from ``verify_list_url``. A site that answers the
+    the one place this differs from ``_verified_url``. A site that answers the
     bare list by redirecting to its own default filter would otherwise hand the
     scope straight back; we asked for the whole list, it answered 200 on the same
     page, and the whole list is what we offer.
@@ -1090,7 +1025,7 @@ async def _harvestable_page(
     ``join.atlassian.com/jobs``, which redirects straight back to the form — trusted
     host, ``is_job_list_url`` true, and an answer about nothing. The user was offered
     that form three times out of three. ``_stayed_put`` is the same test
-    ``verify_list_url`` already applies to a derived URL, asked of the page we are
+    ``_verified_url`` already applies to a derived URL, asked of the page we are
     about to mine instead of the URL we are about to offer.
 
     ONE EXTRA READ, and only here. When the derivation bounced, the best-ranked

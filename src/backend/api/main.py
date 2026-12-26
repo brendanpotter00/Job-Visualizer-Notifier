@@ -5,7 +5,7 @@ import logging
 import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 import psycopg2
@@ -143,12 +143,6 @@ _INTERACTIVE_QUEUES: tuple[str, ...] = (
     # went unnoticed for 14 hours. See `tasks/heartbeat.py`.
     "interactive_heartbeat",
 )
-
-# Every queue this process drains, across both lanes. Kept as a single name so
-# tests can pin membership (in particular, that "heartbeat" and "normalize"
-# stay present — removing either would only surface as production going red via
-# the /health/worker freshness probe).
-_WORKER_QUEUES: tuple[str, ...] = _BULK_QUEUES + _INTERACTIVE_QUEUES
 
 # Concurrency per lane. The bulk lane keeps the 5 slots it has always had — a
 # reserved lane must not be a lane that STEALS capacity from the fan-outs.

@@ -102,16 +102,6 @@ class JobSearchError(Exception):
     pass
 
 
-class JobDetailsFetchError(Exception):
-    """Raised when fetching job details fails.
-
-    Defined for symmetry with the Apple/Microsoft api_client surface. Amazon's
-    list payload already carries the description, so nothing in this package
-    raises it today.
-    """
-    pass
-
-
 def strip_html(content: Optional[str]) -> Optional[str]:
     """Convert Amazon's description HTML into readable plain text."""
     if not content:

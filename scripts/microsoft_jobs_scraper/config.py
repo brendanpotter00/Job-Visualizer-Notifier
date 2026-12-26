@@ -9,10 +9,6 @@ for job search and details.
 BASE_URL = "https://apply.careers.microsoft.com"
 API_BASE = "/api/pcsx"
 
-# API Endpoints
-SEARCH_ENDPOINT = f"{API_BASE}/search"
-DETAILS_ENDPOINT = f"{API_BASE}/position_details"
-
 # Domain parameter (required for API calls)
 DOMAIN = "microsoft.com"
 
@@ -59,12 +55,3 @@ SESSION_ESTABLISH_DELAY = 2.0  # seconds to wait after page load for session
 JOBS_PER_PAGE = 10  # Microsoft's API returns 10 jobs per page
 MAX_PAGES = 500  # Safety limit (500 * 10 = 5000 jobs max)
 PAGE_MAX_ATTEMPTS = 3  # Tries per page before the run fails
-
-# Retry configuration
-MAX_RETRIES = 3
-RETRY_MIN_WAIT = 4  # seconds
-RETRY_MAX_WAIT = 60  # seconds
-
-# Output configuration
-DEFAULT_OUTPUT_DIR = "scripts/output"
-DEFAULT_OUTPUT_FILE = "microsoft_jobs.json"

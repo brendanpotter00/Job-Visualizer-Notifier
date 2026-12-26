@@ -54,7 +54,6 @@ Ordering is the Recent page's: ``first_seen_at DESC, source_id DESC, id DESC``.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -74,8 +73,6 @@ from .job_search import (
 )
 from .saved_filters_service import get_saved_filters, list_keyword_lists
 from .user_preferences_service import list_enabled_companies
-
-logger = logging.getLogger(__name__)
 
 # D1: "visited in the last 60 days".
 ACTIVE_WINDOW = timedelta(days=60)
@@ -363,9 +360,7 @@ class DigestCandidates:
     """The jobs that would go in one user's digest.
 
     ``window_start`` is where the window opens (the last digest, or 24h ago); the
-    query itself reaches :data:`WINDOW_OVERLAP` before it. ``window_end`` is
-    the last ``created_at`` the query took, or ``None`` for no end (the daily
-    run, whose end is the moment it selects). ``jobs`` is the
+    query itself reaches :data:`WINDOW_OVERLAP` before it. ``jobs`` is the
     newest ``limit`` jobs that clear the confidence bar, which is what the
     email lists. ``matched`` (only when asked for, for the admin
     preview) is the newest ``limit`` jobs before the bar, each marked with
@@ -373,7 +368,6 @@ class DigestCandidates:
     """
 
     window_start: datetime
-    window_end: datetime | None
     min_confidence: float
     min_subcategory_confidence: float
     matched_count: int
@@ -622,7 +616,6 @@ def select_digest_candidates(
 
     return DigestCandidates(
         window_start=window_start,
-        window_end=window_end,
         min_confidence=min_confidence,
         min_subcategory_confidence=min_subcategory_confidence,
         matched_count=int(counts["matched"]) if counts else 0,

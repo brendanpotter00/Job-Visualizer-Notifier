@@ -90,7 +90,3 @@ MAX_PAGES = 50  # safety bound (~5000 jobs; keyword-filtered count was 716)
 
 # Give up on a query after this many consecutive page failures
 MAX_CONSECUTIVE_ERRORS = 3
-
-# Output configuration
-DEFAULT_OUTPUT_DIR = "scripts/output"
-DEFAULT_OUTPUT_FILE = "tiktok_jobs.json"

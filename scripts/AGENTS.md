@@ -77,8 +77,8 @@ pip install -r scripts/requirements-dev.txt      # Install dev dependencies (tes
 - `google_jobs_scraper/scraper.py` - Playwright browser automation (extends BaseScraper)
 - `google_jobs_scraper/parser.py` - HTML parsing and data extraction functions
 - `google_jobs_scraper/models.py` - Pydantic models (JobListing/GoogleJob, ScraperOutput, CheckpointData)
-- `google_jobs_scraper/config.py` - Search queries, filters, rate limits, retry policies
-- `google_jobs_scraper/utils.py` - Rate limiting, checkpoints, retry decorators, logging
+- `google_jobs_scraper/config.py` - Search queries, filters, rate limits
+- `google_jobs_scraper/utils.py` - Rate limiting, checkpoints, logging
 - `google_jobs_scraper/main.py` - CLI orchestration with async execution (JSON mode)
 
 **Apple-Specific:**
@@ -119,7 +119,6 @@ User runs script → Parse CLI args → Select company scraper → Choose mode (
 - Async context manager for browser lifecycle
 - Pydantic validation for type safety
 - Checkpoint system saves progress every 100 jobs (JSON mode)
-- Exponential backoff retry logic (4-60s delays)
 - Anti-detection measures (real user agent, random delays 2-5s)
 - Abstract factory pattern (BaseScraper) for multi-company support
 - PostgreSQL database layer

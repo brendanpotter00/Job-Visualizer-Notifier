@@ -20,14 +20,11 @@ Both public functions degrade to a zeroed envelope with ``schema_present=False``
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from psycopg2.extensions import connection as Connection
 
 from .db_rows import scalar
-
-logger = logging.getLogger(__name__)
 
 # Grace before a still-'discovery_pending' attempt is called STUCK rather than
 # in-flight: reconcile_discovering's 30-minute _STALL_GRACE_SECONDS plus its

@@ -189,9 +189,3 @@ __all__ = [
     "get_settings",
     "set_setting",
 ]
-
-
-# Re-exported for tests / callers that need to introspect the allowlist without
-# reaching for the private name.
-def allowlisted_keys() -> frozenset[str]:
-    return frozenset(_SETTING_SPECS)

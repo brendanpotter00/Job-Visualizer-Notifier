@@ -52,10 +52,6 @@ BUILTIN_SWE_LIST_ID = "builtin-swe"
 BUILTIN_SWE_LIST_NAME = "Software Engineering"
 # Exact tags (all "include" mode) per the feature spec.
 BUILTIN_SWE_LIST: dict[str, Any] = {
-    "id": BUILTIN_SWE_LIST_ID,
-    "name": BUILTIN_SWE_LIST_NAME,
-    "is_builtin": True,
-    "position": 0,
     "tags": [
         {"text": "software engineer", "mode": "include"},
         {"text": "developer", "mode": "include"},

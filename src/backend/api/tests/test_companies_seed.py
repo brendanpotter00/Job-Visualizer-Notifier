@@ -11,7 +11,7 @@ import pytest
 from psycopg2 import sql
 
 from api.services import companies_seed
-from api.services.companies_seed import SCRIPT_ATS, seed_company_profiles
+from api.services.companies_seed import seed_company_profiles
 from scripts.shared.database import (
     list_enabled_companies,
     list_enabled_eightfold_companies,
@@ -95,7 +95,7 @@ def test_inserts_script_rows_and_upserts_blurbs(db_conn):
     assert stripe["ats"] == "greenhouse"  # untouched
 
     google = _row(db_conn, "google")
-    assert google["ats"] == SCRIPT_ATS == "script"
+    assert google["ats"] == "script"
     assert google["enabled"] is True
     assert google["display_name"] == "Google"
     assert google["blurb"] == "Search and ads."
@@ -145,7 +145,7 @@ def test_loads_committed_json_and_backdates_script_rows(db_conn):
 
     google = _row(db_conn, "google")
     assert google is not None
-    assert google["ats"] == SCRIPT_ATS
+    assert google["ats"] == "script"
     assert google["blurb"]  # real researched blurb present
 
     cur = db_conn.cursor()
@@ -189,7 +189,7 @@ def test_script_rows_are_inert_for_every_fanout(db_conn):
         f"{script_ids & eightfold_selected}"
     )
 
-    sentinel_selected = {c["id"] for c in list_enabled_companies(db_conn, SCRIPT_ATS)}
+    sentinel_selected = {c["id"] for c in list_enabled_companies(db_conn, "script")}
     assert script_ids <= sentinel_selected
 
 

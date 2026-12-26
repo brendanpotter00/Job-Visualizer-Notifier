@@ -9,8 +9,7 @@ THE SPLIT IS THE POINT AND IT IS NOT OPTIONAL. ``recipe_runner.extract_embedded_
 replays by issuing ONE plain GET and running a CSS selector over the SERVER's bytes. So
 an island in the served document is a RECORD source; an island that only exists after
 hydration is reproducible by no transport we admit, and may contribute ids and nothing
-else. ``EvidenceSource.replay_transport`` is where that is stated once — a source no
-transport can replay can never become a stored recipe, whatever anything says about it.
+else. ``island_candidates`` enforces that by skipping every island that was not served.
 
 The rendered DOM stays a LINK and COUNTING source for the same reason, and making it a
 record source is out of scope by name: ``browser_fetch`` hard-requires
@@ -35,7 +34,6 @@ from api.services.capture.sources import (
     anchor_candidate,
     document_candidates,
     island_candidates,
-    island_sources,
 )
 
 _BOARD = "https://boards.example.com/careers"
@@ -217,19 +215,6 @@ def test_a_rendered_only_island_never_becomes_a_candidate() -> None:
         _json_islands(_next_data(_jobs(12)), "rendered", {"islands": 0})
     ))
     assert island_candidates(captured, _BOARD) == []
-    (source,) = island_sources(captured)
-    assert source.replay_transport is None
-    assert "records" not in source.contributions
-    assert source.contributions == frozenset({"id_set"})
-
-
-def test_a_served_island_declares_the_transport_that_can_replay_it() -> None:
-    captured = _captured(islands=_islands_from_report(
-        _json_islands(_next_data(_jobs(3)), "served", {"islands": 0})
-    ))
-    (source,) = island_sources(captured)
-    assert source.replay_transport == "http_html"
-    assert "records" in source.contributions
 
 
 # --- source 6: the served document's own anchors -----------------------------

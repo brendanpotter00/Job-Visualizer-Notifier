@@ -272,20 +272,6 @@ class MicrosoftJobsScraper(BaseScraper):
         # Wait for page to fully load
         await asyncio.sleep(SESSION_ESTABLISH_DELAY)
 
-    async def scrape_job_details_batch(
-        self, job_cards: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """
-        Scrape detailed information for a batch of jobs using API.
-
-        Args:
-            job_cards: List of job dictionaries from search results
-
-        Returns:
-            List of enriched job dictionaries with full details
-        """
-        return [job async for job in self.scrape_job_details_streaming(job_cards)]
-
     def _normalize_posted_date(self, posted_on: Any) -> Optional[str]:
         """Convert a raw posted date to an ISO 8601 string, or ``None``.
 

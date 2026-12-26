@@ -35,7 +35,6 @@ the OTHER path (the Companies trend page and demo mode), which never reaches thi
 module.
 """
 
-import logging
 import re
 from datetime import datetime
 from typing import NamedTuple, TypedDict, Unpack
@@ -60,8 +59,6 @@ from .database import (
     _USER_COMPANY_PREDICATE,
     _row_to_job_dict,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class SearchFilters(TypedDict):

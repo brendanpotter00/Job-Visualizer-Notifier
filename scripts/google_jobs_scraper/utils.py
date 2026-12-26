@@ -10,13 +10,6 @@ import sys
 from pathlib import Path
 from datetime import datetime
 from typing import Optional
-from tenacity import (
-    retry,
-    stop_after_attempt,
-    wait_exponential,
-    retry_if_exception_type,
-    before_sleep_log,
-)
 
 # Ensure the scripts/ root is importable so `shared.*` resolves whether this
 # module is imported directly (tests) or via the scraper package.
@@ -26,9 +19,6 @@ from shared.utils import title_matches_keyword
 from .config import (
     REQUEST_DELAY_MIN,
     REQUEST_DELAY_MAX,
-    MAX_RETRIES,
-    RETRY_MIN_WAIT,
-    RETRY_MAX_WAIT,
     CHECKPOINT_FILE,
 )
 from .models import CheckpointData
@@ -51,17 +41,6 @@ def setup_logging(verbose: bool = False):
         level=level,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-
-def get_retry_decorator():
-    """Get retry decorator for network requests"""
-    return retry(
-        stop=stop_after_attempt(MAX_RETRIES),
-        wait=wait_exponential(multiplier=1, min=RETRY_MIN_WAIT, max=RETRY_MAX_WAIT),
-        retry=retry_if_exception_type((TimeoutError, ConnectionError, Exception)),
-        before_sleep=before_sleep_log(logger, logging.WARNING),
-        reraise=True,
     )
 
 

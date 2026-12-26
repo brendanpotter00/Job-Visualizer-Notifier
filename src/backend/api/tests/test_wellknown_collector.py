@@ -179,7 +179,9 @@ def test_a_sitemapindex_is_followed_exactly_one_level_and_jobs_first() -> None:
     assert len(evidence.sitemaps) <= _MAX_SITEMAP_DOCUMENTS
     # The budget is spent on the jobs child first; whatever is left goes on the rest, so
     # the page list is the 30 postings plus whichever marketing pages fitted.
-    assert set(_walmart_job_locs(30)) <= set(evidence.page_locs)
+    assert set(_walmart_job_locs(30)) <= {
+        loc for doc in evidence.sitemaps if not doc.is_index for loc in doc.locs
+    }
 
 
 def test_an_index_of_indexes_is_not_followed_a_second_level() -> None:
@@ -282,7 +284,7 @@ def test_running_out_of_time_keeps_what_was_already_read(
     assert seen == [f"{_ORIGIN}/robots.txt", f"{_ORIGIN}/sitemap.xml"]
     # ...and it kept the documents it had already read rather than losing all of them.
     assert len(evidence.sitemaps) == 1
-    assert len(evidence.page_locs) == 9
+    assert len(evidence.sitemaps[0].locs) == 9
 
 
 def test_a_sitemap_on_another_host_is_not_followed() -> None:
@@ -309,7 +311,6 @@ def test_a_404_on_every_path_is_silence_not_an_error() -> None:
     assert evidence == WellKnownEvidence()
     assert evidence.sources == ()
     assert evidence.sitemaps == ()
-    assert evidence.page_locs == ()
 
 
 @pytest.mark.asyncio

@@ -2,12 +2,8 @@
 Shared utility functions for scrapers
 """
 
-import logging
 import re
 from datetime import datetime, timezone
-
-logger = logging.getLogger(__name__)
-
 
 # Keywords matched as whole words instead of substrings, to avoid false friends.
 # "intern" must not match "internet" / "international" / "internal"; the pattern

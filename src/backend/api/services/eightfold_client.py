@@ -268,7 +268,6 @@ async def fetch_jobs_with_meta(
                     "(got %r); falling back to partial-page detection",
                     tenant_host, count_val,
                 )
-                total = None
 
         # Check 6 — this page's ids disjoint from every prior page.
         page_keys = {

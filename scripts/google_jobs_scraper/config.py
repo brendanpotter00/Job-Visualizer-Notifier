@@ -72,11 +72,6 @@ PAGE_LOAD_TIMEOUT = 30000  # milliseconds
 JOBS_PER_PAGE = 20
 MAX_PAGES = 50  # Safety limit (50 * 20 = 1000 jobs max per query)
 
-# Retry configuration
-MAX_RETRIES = 3
-RETRY_MIN_WAIT = 4  # seconds
-RETRY_MAX_WAIT = 60  # seconds
-
 # Checkpoint configuration
 CHECKPOINT_INTERVAL = 100  # Save checkpoint every N jobs
 CHECKPOINT_FILE = "scripts/output/.checkpoint.json"

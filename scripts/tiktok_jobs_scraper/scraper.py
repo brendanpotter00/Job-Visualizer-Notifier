@@ -317,12 +317,6 @@ class TikTokJobsScraper(BaseScraper):
         for job_card in job_cards:
             yield job_card
 
-    async def scrape_job_details_batch(
-        self, job_cards: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Batch form of the pass-through streaming path."""
-        return [job async for job in self.scrape_job_details_streaming(job_cards)]
-
     # ---- Transformation --------------------------------------------------
 
     def derive_experience_level(

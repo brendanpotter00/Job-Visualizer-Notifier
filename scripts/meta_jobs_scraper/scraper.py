@@ -320,12 +320,6 @@ class MetaJobsScraper(BaseScraper):
         for job_card in job_cards:
             yield job_card
 
-    async def scrape_job_details_batch(
-        self, job_cards: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Batch form of the pass-through streaming path."""
-        return [job async for job in self.scrape_job_details_streaming(job_cards)]
-
     # ---- Transformation --------------------------------------------------
 
     def transform_to_job_model(self, job_data: Dict[str, Any]) -> JobListing:

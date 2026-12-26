@@ -31,10 +31,6 @@ from psycopg2.extensions import connection as Connection
 
 logger = logging.getLogger(__name__)
 
-# Sentinel ats for custom/script-scraped companies (Google/Apple/Microsoft).
-# Deliberately NOT one of the worker ATS values, so fan-out never selects them.
-SCRIPT_ATS = "script"
-
 # Script-scraped companies have been available on the site since long before
 # they had a ``companies`` row (they were scraped by name, listed via the
 # frontend config). Insert them with a backdated ``created_at`` so the

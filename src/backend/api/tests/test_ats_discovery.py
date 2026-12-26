@@ -789,7 +789,7 @@ async def test_probe_workday_reads_the_published_total() -> None:
     """One request, ``limit=1``, and the count comes from the source's own total.
 
     Walking the board would be 35 sequential pages / 24 s for Intel — see the
-    ``_COUNT_ONLY_ATS`` comment in ats_discovery.
+    comment above ``_PROBE_HEADERS`` in ats_discovery.
     """
     bodies: list[dict] = []
 
