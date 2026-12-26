@@ -13,7 +13,7 @@ EXPECTED_JOB_KEYS = {
     "sourceId", "details", "createdAt", "postedOn", "closedOn",
     "status", "hasMatched", "aiMetadata", "firstSeenAt", "lastSeenAt",
     "consecutiveMisses", "detailsScraped", "locations",
-    "category", "level", "tags", "enrichmentStatus",
+    "category", "level", "enrichmentStatus",
     # ORDERED SWE subcategory slugs, tri-state (null | [] | [..]). Serialized
     # even when null — `null` (never evaluated) and `[]` (evaluated, nothing
     # applies) are different facts about the row.
@@ -188,7 +188,7 @@ def test_malformed_subcategories_validate_without_raising(value):
     """NEVER route the whole item to `failed[]`.
 
     Same contract as `locations`: a malformed value degrades in the writer with
-    a warning, so the item's good category/level/tags still land. A stricter
+    a warning, so the item's good category/level still land. A stricter
     type here would discard them at `model_validate`.
     """
     from api.models import EnrichmentResultItem

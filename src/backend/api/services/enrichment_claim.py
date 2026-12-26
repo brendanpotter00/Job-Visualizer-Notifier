@@ -344,7 +344,7 @@ def claim_batch(cur: Any, limit: int) -> list[Any]:
     # leave 'claimed' and would poison a claim slot.
     # EXCEPTION: when enrichment_claim_without_description is ON, drop the guard
     # and claim description-less rows too (workday_api/eightfold_api capture no
-    # description) — the enricher labels them title-only at low confidence. The
+    # description) — the enricher labels them from the title alone. The
     # partial index idx_job_listings_enrichment_claim (predicate: enrichment_status
     # IS NULL AND status='OPEN', no description clause) serves BOTH the guarded and
     # unguarded query, so no index change is needed either way.

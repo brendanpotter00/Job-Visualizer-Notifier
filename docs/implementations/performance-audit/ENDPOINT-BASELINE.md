@@ -1,5 +1,9 @@
 # Endpoint Baseline — prod (onesecondswe.dev)
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Measured 2026-09-03 against live prod (Vercel proxy → Railway FastAPI → Postgres).
 Latency = end-to-end `curl` from a US dev machine, 6 samples each, median + worst.
 Query plans = `EXPLAIN (ANALYZE, BUFFERS)` run directly on prod Postgres via the

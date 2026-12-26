@@ -7,14 +7,14 @@ Three invariants, all of which fail *silently* — a broken keyword filter still
 returns 200 with a plausible list, and nobody downstream can tell that the list is
 wrong:
 
-1. **The haystack is exactly (title, raw location, company, tags).** Widening it is
+1. **The haystack is exactly (title, raw location, company).** Widening it is
    a performance regression with a name — ``department``/``team`` live in the
    ``details`` JSONB, and reading a JSONB key detoasts the full ~10 KB value per
    row, which is the access pattern that timed this table out in the 2026-07-13
-   outage. Narrowing it (dropping tags, dropping company) is a search that quietly
-   stops finding things. So the field list is pinned here in both directions: a
-   test that a term in each field DOES match, and a test that a term in
-   ``details`` does NOT.
+   outage. Narrowing it (dropping company) is a search that quietly stops finding
+   things. So the field list is pinned here in both directions: a test that a term
+   in each field DOES match, and tests that a term in ``details`` or in a stored
+   keyword tag does NOT.
 
 2. **A user's term is a literal, never a pattern.** The term is compiled to a
    Postgres regex, and job titles are full of regex syntax ("C++ 100% Remote",
@@ -32,7 +32,7 @@ The single most dangerous case in this file is
 :func:`test_a_row_with_no_location_survives_an_exclude_term_it_does_not_match`.
 ``job_listings.location`` is nullable, and without the ``COALESCE(location, '')``
 in ``_KEYWORD_PREDICATE`` the whole OR-chain evaluates to NULL for a
-location-less row (``false OR NULL OR false OR false`` = NULL), so ``AND NOT
+location-less row (``false OR NULL OR false`` = NULL), so ``AND NOT
 (NULL)`` is NULL and Postgres drops the row. One negative keyword would then hide
 every location-less job in the corpus, with no error anywhere.
 
@@ -111,31 +111,15 @@ def _search(client, **params) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_a_tag_belonging_to_another_sources_job_of_the_same_id_does_not_match(
-    client, db_conn
-):
-    """``job_tags`` is keyed by the composite ``(source_id, job_listing_id)``,
-    because a job id is only unique WITHIN a source — Greenhouse and Apple both
-    hand out short numeric ids and they collide constantly.
+def test_a_stored_keyword_tag_is_not_searched(client, db_conn):
+    """Keyword tags were removed on purpose (December 2026). Rows written before
+    that are still in ``job_tags``; search must not read them."""
+    _seed_job(db_conn, "tagged")
+    _insert_job_tag(db_conn, SourceId.GOOGLE, "tagged", "kubernetes")
+    _seed_job(db_conn, "in-title", title="Kubernetes Engineer")
 
-    If the EXISTS correlated on ``job_listing_id`` alone, one company's tags would
-    silently answer for another company's job. Two rows sharing an id under
-    different sources is the whole fixture.
-    """
-    shared_id = "4815162342"
-    _seed_job(db_conn, shared_id, source_id=SourceId.GOOGLE, company="google")
-    _seed_job(db_conn, shared_id, source_id=SourceId.APPLE, company="apple")
-    # The tag hangs off the GOOGLE row only.
-    _insert_job_tag(db_conn, SourceId.GOOGLE, shared_id, "kubernetes")
-
-    resp = client.get("/api/jobs/search", params={"include": "kubernetes"})
-    assert resp.status_code == 200, resp.text
-    matched = {(job["sourceId"], job["id"]) for job in resp.json()["jobs"]}
-
-    assert matched == {(SourceId.GOOGLE, shared_id)}, (
-        "the tag subquery must correlate on source_id as well as id, or a tag "
-        "leaks onto every same-id job from every other source"
-    )
+    assert _search(client, include="kubernetes") == {"in-title"}
+    assert _search(client, exclude="kubernetes") == {"tagged"}
 
 
 def test_raw_details_json_keys_are_not_searched(client, db_conn):
@@ -144,7 +128,7 @@ def test_raw_details_json_keys_are_not_searched(client, db_conn):
     Touching a JSONB key detoasts the whole value per row, which is what timed
     ``/api/jobs`` out in 2026-07-13. Nothing the client matcher reads is lost by
     staying off it: ``department`` is no longer part of the client haystack at
-    all (see the test above), and ``team`` is never populated by any transformer,
+    all, and ``team`` is never populated by any transformer,
     so it has no client-side meaning to preserve.
     """
     _seed_job(db_conn, "in-details", details=json.dumps({
@@ -163,7 +147,7 @@ def test_raw_details_json_keys_are_not_searched(client, db_conn):
 def test_exclude_removes_every_row_a_term_matches_anywhere_in_the_haystack(
     client, db_conn
 ):
-    """``exclude`` searches the SAME four fields ``include`` does.
+    """``exclude`` searches the SAME three fields ``include`` does.
 
     A negative keyword that only consulted the title would leave the user staring
     at rows they explicitly filtered out, with no way to express what they meant.
@@ -175,8 +159,6 @@ def test_exclude_removes_every_row_a_term_matches_anywhere_in_the_haystack(
     # A hyphen is a word boundary, so the whole word "contract" is in this slug.
     _seed_job(db_conn, "drop-by-company", company="contract-co")
     _seed_job(db_conn, "drop-by-location", location="Contract City, TX")
-    _seed_job(db_conn, "drop-by-tag")
-    _insert_job_tag(db_conn, SourceId.GOOGLE, "drop-by-tag", "contract-to-hire")
 
     assert _search(client, exclude="contract") == {"keep"}
 
@@ -187,7 +169,7 @@ def test_a_row_with_no_location_survives_an_exclude_term_it_does_not_match(
     """THE case this file exists for. ``location`` is nullable.
 
     Without ``COALESCE(job_listings.location, '')`` the OR-chain for a
-    location-less row is ``false OR NULL OR false OR false`` = **NULL**, and the
+    location-less row is ``false OR NULL OR false`` = **NULL**, and the
     exclude path wraps that in ``AND NOT (…)``. ``NOT NULL`` is NULL, which is not
     TRUE, so Postgres drops the row from the result set — one negative keyword
     would silently hide every location-less job in the corpus.
@@ -222,18 +204,14 @@ def test_a_row_with_no_location_survives_an_exclude_term_it_does_not_match(
 
 
 def test_a_word_boundary_holds_in_every_haystack_field(client, db_conn):
-    """The boundary rule applies to location, company and tags, not just title —
-    each field has its own decoy that contains the term mid-word."""
+    """The boundary rule applies to location and company, not just title — each
+    field has its own decoy that contains the term mid-word."""
     _seed_job(db_conn, "loc-word", location="Remote - Mobile, AL")
     _seed_job(db_conn, "loc-decoy", location="Automobile City, MI")
     _seed_job(db_conn, "company-word", company="mobile-co")
     _seed_job(db_conn, "company-decoy", company="automobileco")
-    _seed_job(db_conn, "tag-word")
-    _seed_job(db_conn, "tag-decoy")
-    _insert_job_tag(db_conn, SourceId.GOOGLE, "tag-word", "mobile")
-    _insert_job_tag(db_conn, SourceId.GOOGLE, "tag-decoy", "automobile")
 
-    assert _search(client, include="mobile") == {"loc-word", "company-word", "tag-word"}
+    assert _search(client, include="mobile") == {"loc-word", "company-word"}
 
 
 def test_a_multi_word_term_is_an_adjacent_phrase(client, db_conn):

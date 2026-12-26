@@ -107,7 +107,6 @@ const GROWTH_ROW = {
   level: 'mid',
   subcategories: null,
   subcategoryConfidence: null,
-  tags: ['sql', 'ab-testing'],
   classifyConfidence: 0.31,
   categoryConfidence: 0.98,
   levelConfidence: 0.31,
@@ -120,7 +119,8 @@ const GROWTH_ROW = {
 };
 
 // Both probabilities are high but the score is 0.5: the job had no description,
-// so the labeller capped it.
+// so the labeller capped it. New labels are capped only when the title states no
+// level; stored ones like this keep the old cap.
 const SWE_ROW = {
   sourceId: 'greenhouse_api',
   jobListingId: 'j-2',
@@ -131,7 +131,6 @@ const SWE_ROW = {
   level: 'senior',
   subcategories: ['backend', 'full_stack'],
   subcategoryConfidence: 0.8,
-  tags: [],
   classifyConfidence: 0.5,
   categoryConfidence: 0.97,
   levelConfidence: 0.93,
@@ -689,28 +688,23 @@ describe('AdminEnrichmentPage', () => {
     expect(inDialog().getByRole('combobox', { name: 'Level' })).toHaveTextContent('Mid');
   });
 
-  it('normalizes tags and nullifies cleared fields in the correction POST body', async () => {
+  it('nullifies cleared fields in the correction POST body', async () => {
     const user = userEvent.setup();
     renderPage();
     await openCorrect(user, 'Growth Marketing Lead');
 
-    await user.type(inDialog().getByRole('combobox', { name: 'Tags' }), '  DevOps  {Enter}');
     await user.click(inDialog().getByRole('combobox', { name: 'Level' }));
     await user.click(
       within(await screen.findByRole('listbox')).getByRole('option', { name: 'All' })
     );
     await user.click(inDialog().getByRole('button', { name: 'Save correction' }));
 
-    const body = (await postedCorrectionBody('j-1')) as {
-      category: string | null;
-      level: string | null;
-      tags: string[];
-      note: string | null;
-    };
-    expect(body.tags).toEqual(expect.arrayContaining(['devops', 'sql', 'ab-testing']));
-    expect(body.level).toBeNull();
-    expect(body.category).toBe('growth');
-    expect(body.note).toBeNull();
+    // The whole body: the backend rejects a key it does not know.
+    expect(await postedCorrectionBody('j-1')).toEqual({
+      category: 'growth',
+      level: null,
+      note: null,
+    });
   });
 
   it('shows the subcategory control only for a category whose facets have children', async () => {

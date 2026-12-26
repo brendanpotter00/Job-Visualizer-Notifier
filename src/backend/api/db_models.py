@@ -123,10 +123,9 @@ class JobListing(Base):
     # slow endpoint (``location=United States``): see the country-keyset index
     # below.
     primary_country = Column(Text, nullable=True)
-    # ``search_text`` — lower(title ‖ raw location ‖ company ‖ tags), the single
-    # haystack the keyword filter can trigram-match in one GIN probe instead of
-    # a 4-way OR spanning ``job_listings`` and ``job_tags``. See the GIN index
-    # below.
+    # ``search_text`` — lower(title ‖ raw location ‖ company), the single haystack
+    # the keyword filter can trigram-match in one GIN probe instead of a per-field
+    # OR. See the GIN index below.
     search_text = Column(Text, nullable=True)
 
     __table_args__ = (
@@ -280,7 +279,7 @@ class JobListing(Base):
         # status='OPEN' to match every real caller and keep it small. Built
         # CONCURRENTLY in the migration (job_listings is 859 MB / on the scrape
         # write path); the declaration here is plain because CONCURRENTLY is a
-        # migration-only concern, exactly like ``idx_job_tags_tag_trgm``.
+        # migration-only concern.
         Index(
             "idx_job_listings_open_country_keyset",
             "primary_country",
@@ -289,17 +288,15 @@ class JobListing(Base):
             "id",
             postgresql_where=text("status = 'OPEN'"),
         ),
-        # Perf Wave 2 (C3). Fixes keyword search: ``_KEYWORD_PREDICATE`` is a
-        # 4-way OR (title / location / company + a ``job_tags`` EXISTS)
-        # spanning two tables, which no per-column trigram can serve as one unit.
-        # ``search_text`` collapses all four fields into one lower-cased haystack,
+        # Perf Wave 2 (C3). Fixes keyword search: matching title, location and
+        # company one by one is an OR no per-column trigram can serve as one unit.
+        # ``search_text`` collapses the three fields into one lower-cased haystack,
         # and this GIN + gin_trgm_ops index makes ``search_text ILIKE '%term%'``
         # — and, since keywords became whole-word, ``search_text ~* '\yterm\y'``,
         # which gin_trgm_ops serves too — a single bitmap probe. Needs the ``pg_trgm`` extension — installed by
         # the ``before_create`` hook below (create_all/parity bootstrap) and by
-        # the migration (prod), exactly as ``JobTag``/``idx_job_tags_tag_trgm``
-        # does. Same THREE-char blind spot: ``go``/``ai``/``ml`` yield no
-        # complete trigram and fall to a filter — a ceiling on the recoverable
+        # the migration (prod). THREE-char blind spot: ``go``/``ai``/``ml`` yield
+        # no complete trigram and fall to a filter — a ceiling on the recoverable
         # cost, not a defect.
         Index(
             "idx_job_listings_search_text_trgm",
@@ -1658,13 +1655,12 @@ class JobLevel(Base):
 
 
 class JobTag(Base):
-    # Many-to-many free-form tags. Carries source_id so the key is the COMPOSITE
-    # (source_id, job_listing_id, tag): job_listings' PK is (source_id, id) and
-    # `id` is NOT globally unique, so keying on job_listing_id alone could
-    # clobber/collapse a different source's tags once two sources share an id.
-    # Still no FK (the composite PK on job_listings blocks a single-col FK) —
-    # integrity at the app layer. Indexed on `tag` for reverse lookup
-    # ("all jobs tagged go").
+    # RETIRED (December 2026, owner's decision): keyword tags are gone from the
+    # product, on purpose. Nothing writes, searches or shows them, and nothing
+    # should bring them back. The table stays only because dropping it deletes
+    # production rows, which the owner has not approved; the model stays so
+    # `alembic revision --autogenerate` does not propose that drop. Deleting a
+    # company still deletes its rows here.
     __tablename__ = "job_tags"
 
     source_id = Column(Text, nullable=False)
@@ -1674,29 +1670,6 @@ class JobTag(Base):
     __table_args__ = (
         PrimaryKeyConstraint("source_id", "job_listing_id", "tag"),
         Index("idx_job_tags_tag", "tag"),
-        # Serves the keyword filter behind GET /api/jobs/search. That predicate
-        # (`_KEYWORD_PREDICATE` in api/services/job_search.py) matched
-        # `t.tag ILIKE '%term%'` when this was added (a whole-word `t.tag ~*
-        # '\yterm\y'` now, served the same way), and a LEADING wildcard is unservable by the
-        # plain btree above — so before this index every keyword term cost one
-        # FULL scan of job_tags, de-correlated by the planner into a hashed
-        # SubPlan and therefore INDEPENDENT of the page LIMIT. Page 1 pays the
-        # predicate twice (the page query and `get_search_counts`' filtered
-        # total), on one pooled connection against DB_POOL_TIMEOUT=5s.
-        #
-        # GIN + gin_trgm_ops rather than a btree variant: trigram is the only
-        # index class Postgres can consult for a leading-wildcard ILIKE. Measured
-        # at prod scale (76,030 listings / 111,831 tags), the six-term built-in
-        # "Software Engineering" list goes from six Seq Scans on job_tags to six
-        # Bitmap Index Scans on this index — see migration 536c1cddcd28 for the
-        # full before/after table.
-        #
-        # KNOWN BLIND SPOT, kept here because a future reader will hit it: a term
-        # SHORTER THAN THREE CHARACTERS yields no complete trigram, so pg_trgm
-        # can extract no index key and the planner correctly falls back to the
-        # Seq Scan. `go`, `ai` and `ml` are all real, popular tags. Those terms
-        # cost exactly what they cost today; this index neither helps nor hurts
-        # them.
         Index(
             "idx_job_tags_tag_trgm",
             "tag",

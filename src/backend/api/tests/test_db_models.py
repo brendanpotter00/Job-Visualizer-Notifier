@@ -237,9 +237,10 @@ def test_the_trigram_index_migration_and_the_model_mirror_declare_the_SAME_index
 
     Access method and operator class are both load-bearing and both silent when
     wrong: a plain btree, or GIN without `gin_trgm_ops`, still creates an index
-    and still answers every query correctly — it simply cannot serve the leading
-    wildcard, so the keyword filter goes back to a full `job_tags` scan per term
-    with nothing failing anywhere.
+    and still answers every query correctly, so nothing would fail anywhere.
+
+    `job_tags` is retired and nothing searches it, but the table and its indexes
+    are still in prod, so the model has to keep describing them.
     """
     up, _ = _trigram_migration_ops()
 

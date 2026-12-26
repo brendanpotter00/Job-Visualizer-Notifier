@@ -219,11 +219,10 @@ def _keyword_regex(term: str) -> str:
 # One keyword term against the searchable text of a job.
 #
 # FAST PATH + FALLBACK (Perf Wave 2, C3). ``job_listings.search_text`` is a
-# denormalized, lower-cased ``title ‖ raw location ‖ company ‖ tags`` haystack
+# denormalized, lower-cased ``title ‖ raw location ‖ company`` haystack
 # (migration ``e3b1a4c9d7f2``), covered by a GIN trigram index — so
-# ``search_text ~* <term regex>`` is one bitmap probe instead of the 4-way OR that
-# spans ``job_listings`` and ``job_tags`` and no per-column trigram can serve
-# (``gin_trgm_ops`` serves ``~*`` exactly as it serves ``ILIKE`` — the same bitmap
+# ``search_text ~* <term regex>`` is one bitmap probe instead of a 3-way OR that no
+# per-column trigram can serve (``gin_trgm_ops`` serves ``~*`` exactly as it serves ``ILIKE`` — the same bitmap
 # plan for ``'\ykubernetes\y'`` as for ``'%kubernetes%'``, measured on prod when the
 # match became whole-word; at LIMIT 100 the page query usually prefers the keyset
 # walk with this predicate as a Filter, before and after — see the measurement
@@ -231,10 +230,10 @@ def _keyword_regex(term: str) -> str:
 # But ``search_text`` is nullable and populated lazily (write path + a bounded
 # post-deploy backfill), so a row whose value is NULL has NOT been computed yet
 # and seeking on it would DROP the row. The predicate therefore keeps the
-# per-field 4-way OR as a fallback for exactly those NULL rows:
+# per-field 3-way OR as a fallback for exactly those NULL rows:
 #
 #   (search_text IS NOT NULL AND search_text ~* %s)    -- backfilled: fast path
-#   OR (search_text IS NULL AND <4-way OR, ~* per field>) -- not-yet-filled
+#   OR (search_text IS NULL AND <3-way OR, ~* per field>) -- not-yet-filled
 #
 # This is parity-exact for any population state (WAVE2-PLAN.md §5b):
 # ``search_text`` is built with the SAME field set the OR tests, so a backfilled
@@ -243,7 +242,7 @@ def _keyword_regex(term: str) -> str:
 # matching keeps that true because the separator is ``chr(10)`` (a newline), which
 # does two jobs at once (see ``SEARCH_TEXT_EXPR`` in ``scripts/shared/database.py``):
 #
-# * A match can never STRADDLE a field or tag boundary. The compiled pattern can
+# * A match can never STRADDLE a field boundary. The compiled pattern can
 #   only match the term's own escaped characters and ``[ \t]+`` — never a newline
 #   — and ``routers/jobs_search.py``'s ``_validate_text_list`` rejects control
 #   characters (newline included) in a term, so no term contains one either.
@@ -264,7 +263,7 @@ def _keyword_regex(term: str) -> str:
 # total (each branch is boolean under its guard, so the OR is boolean, never
 # NULL) — safe under both include and exclude.
 #
-# The original 4-way OR, now the fallback. Its field set:
+# The original per-field OR, now the fallback. Its field set:
 # * ``department`` / ``experience_level`` are NOT matched, on purpose: the client
 #   does not match them, and typing "senior" would return jobs whose title says
 #   nothing about seniority. ``search_text`` excludes them too.
@@ -289,22 +288,17 @@ _KEYWORD_PREDICATE = sql.SQL(
     "   job_listings.title ~* %s"
     "   OR COALESCE(job_listings.location, '') ~* %s"
     "   OR job_listings.company ~* %s"
-    "   OR EXISTS ("
-    "     SELECT 1 FROM job_tags t"
-    "     WHERE t.source_id = job_listings.source_id"
-    "       AND t.job_listing_id = job_listings.id"
-    "       AND t.tag ~* %s)"
     " ))"
     ")"
 )
 
-# One copy of the pattern for the fast ``search_text`` branch, plus the four the
-# fallback OR binds (title / location / company / tag).
-_KEYWORD_PARAM_COUNT = 5
+# One copy of the pattern for the fast ``search_text`` branch, plus the three the
+# fallback OR binds (title / location / company).
+_KEYWORD_PARAM_COUNT = 4
 
 
 def _keyword_condition(term: str) -> tuple[sql.Composable, list[str]]:
-    """One keyword term plus the five copies of its whole-word regex it binds."""
+    """One keyword term plus the four copies of its whole-word regex it binds."""
     pattern = _keyword_regex(term)
     return _KEYWORD_PREDICATE, [pattern] * _KEYWORD_PARAM_COUNT
 

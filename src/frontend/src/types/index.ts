@@ -82,9 +82,7 @@ export interface Job {
 
   /**
    * Enrichment facets from the backend Decider labeller (null/absent until a job
-   * is enriched). `enrichmentTags` is deliberately separate from `tags`: the
-   * latter is synthesized from ATS details (experience level / remote flag)
-   * and already feeds free-text search.
+   * is enriched).
    */
   category?: string | null;
 
@@ -104,9 +102,6 @@ export interface Job {
    * distinction the server went to some trouble to ship.
    */
   subcategories?: string[] | null;
-
-  /** Free-form enrichment skill tags (lowercase slugs). */
-  enrichmentTags?: string[];
 
   /** NULL | 'claimed' | 'done' | 'needs_human'. */
   enrichmentStatus?: string | null;

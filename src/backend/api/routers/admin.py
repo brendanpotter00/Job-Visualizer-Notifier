@@ -13,7 +13,7 @@ from psycopg2.extensions import connection as Connection
 
 from ..auth.dependencies import TokenClaims, require_admin
 from ..config import settings
-from ..dependencies import get_db
+from ..dependencies import get_db, get_db_awake
 from ..models import (
     AdminAliasListResponse,
     AdminAliasOriginal,
@@ -127,7 +127,8 @@ from ..tasks.scan_unnormalized import scan_unnormalized
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# Every route here goes through require_admin, which is async and queries.
+router = APIRouter(dependencies=[Depends(get_db_awake)])
 
 # Hard cap on the alias-inspect page size. The root AGENTS.md memory rule
 # forbids unbounded reads, so the GET endpoint enforces this both via the
@@ -779,7 +780,6 @@ def admin_enrichment_correct(
             job_listing_id=job_id,
             category=body.category,
             level=body.level,
-            tags=body.tags,
             note=body.note,
             admin_email=admin.get("email", "unknown"),
             subcategories=body.subcategories,
@@ -885,7 +885,7 @@ def admin_enrichment_reenrich(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
 ) -> AdminEnrichmentCorrectionResponse:
-    """Reset a job to unenriched: facets/tags cleared, needs-human cleared, and
+    """Reset a job to unenriched: facets cleared, needs-human cleared, and
     the human-correction lock LIFTED — the one sanctioned way to hand a
     corrected row back to the agent. The next enrichment run re-claims it."""
     try:

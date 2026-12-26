@@ -1,5 +1,9 @@
 # Enricher consolidation — job-enricher moves into JVN `src/enricher/`
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 **Status: BUILT** (2026-11-23) — all five units committed, verification matrix green (§10).
 Branch `feat/consolidate-enricher` (cut from `origin/main` @ `0c773ae0`; main has moved
 since — see §8 step 4).

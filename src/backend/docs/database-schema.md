@@ -420,8 +420,8 @@ labels the eval gate is built on.
   above one open for months**. Good for "is it live," bad for prioritizing new work.
 - **`posted_on`** — the **raw** ATS-supplied value, kept for diagnostics: it is the only place
   the board's own claim survives verbatim. **Still do not sort, filter or paginate on it.** It
-  is mutable — it IS in `_UPSERT_ON_CONFLICT`, so every scrape re-stamps it and any cursor into
-  an ordering keyed on it is invalidated by the next cycle. It is NULL wherever the board
+  is mutable — it IS in `_UPSERT_ON_CONFLICT`, so a scrape overwrites it whenever the board's
+  value moves, and any cursor into an ordering keyed on it can be invalidated by the next cycle. It is NULL wherever the board
   publishes nothing or only a bucket. And boards reuse/repost listings, so ~8.6% of OPEN rows
   carry a `posted_on` >180 days (some >16 years) before we first saw them. Its **credible**
   values already reach the product through `first_seen_at` — read that instead.

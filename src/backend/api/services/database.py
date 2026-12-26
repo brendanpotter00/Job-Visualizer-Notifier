@@ -73,10 +73,6 @@ def _row_to_job_dict(row: dict) -> dict:
     # the API that ships it as `list[str] | None`.
     if "enrichment_subcategories" in d and "subcategories" not in d:
         d["subcategories"] = d.pop("enrichment_subcategories")
-    tags = d.get("tags")
-    if isinstance(tags, str):
-        tags = json.loads(tags)
-    d["tags"] = tags or []
     for field in _JOB_TIMESTAMP_FIELDS:
         value = d.get(field)
         if isinstance(value, datetime):
@@ -441,19 +437,7 @@ _LOCATIONS_SUBQUERY = sql.SQL(
 # This SELECT therefore never touches ``details``/TOAST. Anything added here
 # must come from a real column for the same reason — a ``details->>'…'`` in this
 # projection re-creates that outage.
-# Free-form enrichment tags for a job, as a JSON array of strings. Correlated on
-# the FULL composite identity (source_id, id): job_tags is keyed by
-# (source_id, job_listing_id, tag) — `id` is NOT globally unique, so a job must
-# only see its OWN tags, not a same-id row from another source. The composite PK's
-# leading (source_id, job_listing_id) prefix serves this probe. '[]' when unenriched.
-_TAGS_SUBQUERY = sql.SQL(
-    "COALESCE(("
-    "  SELECT json_agg(tag ORDER BY tag) FROM job_tags"
-    "  WHERE job_tags.source_id = job_listings.source_id"
-    "    AND job_tags.job_listing_id = job_listings.id"
-    "), '[]'::json) AS tags"
-)
-
+#
 # ``last_seen_at`` / ``consecutive_misses`` are sourced from the ``job_freshness``
 # sidecar (aliased ``f`` in the query) — see get_jobs. ``id`` and ``source_id``
 # are qualified to ``job_listings`` because the sidecar carries same-named join
@@ -469,7 +453,7 @@ _LIST_COLUMNS = sql.SQL(
     " first_seen_at, f.last_seen_at, f.consecutive_misses, details_scraped,"
     " enrichment_category AS category, enrichment_level AS level,"
     " enrichment_subcategories AS subcategories, enrichment_status, "
-) + _TAGS_SUBQUERY + sql.SQL(", ") + _LOCATIONS_SUBQUERY
+) + _LOCATIONS_SUBQUERY
 
 # INNER JOIN onto the freshness sidecar. Lossless by construction: the AFTER
 # INSERT trigger + backfill + composite FK guarantee every job_listings row has
@@ -562,12 +546,11 @@ def get_job_by_id(conn: Connection, source_id: str, job_id: str) -> dict | None:
         # source of those two keys in the row dict.
         cursor.execute(
             sql.SQL(
-                "SELECT job_listings.*, f.last_seen_at, f.consecutive_misses, {}, {} "
+                "SELECT job_listings.*, f.last_seen_at, f.consecutive_misses, {} "
                 "FROM {}{} "
                 "WHERE job_listings.source_id = %s AND job_listings.id = %s "
                 "AND {} AND {}"
             ).format(
-                _TAGS_SUBQUERY,
                 _LOCATIONS_SUBQUERY,
                 _JOBS_TABLE,
                 _FRESHNESS_JOIN,

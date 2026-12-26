@@ -1,5 +1,9 @@
 # Postgres Anti-Patterns — reviewer checklist for JVN tables
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Design instincts that are **wrong for Postgres** (often carried from MySQL/MariaDB/Mongo),
 distilled generically and mapped onto this repo. Companion to
 [`POSTGRES-PRINCIPLES.md`](./POSTGRES-PRINCIPLES.md) (the "what to do" side). Each entry:

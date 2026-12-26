@@ -86,24 +86,22 @@ _MAX_FACET_VALUES = 20
 _MAX_SUBCATEGORY_VALUES = 50
 _MAX_LOCATIONS = 100
 _MAX_LOCATION_LENGTH = 200
-# Keyword cost grows with the number of terms, and a request holds one pooled
-# connection for its whole duration. Prod runs ``DB_POOL_MAX=30`` (the Railway
-# variable, not the ``config.py`` default) and has already had a pool-exhaustion
-# incident: docs/incidents/2026-05-17-recent-jobs-pool-exhaustion.md. The older
-# per-term ``job_tags`` measurements are in migration 536c1cddcd28.
+# Keyword terms are the one filter whose cost is linear in the number of VALUES:
+# each one is a whole-word ``~*`` regex over ``search_text``. A request holds one
+# pooled connection for its whole duration, prod runs ``DB_POOL_MAX=30`` /
+# ``DB_POOL_TIMEOUT=5s`` (the Railway variable overrides the code default of 15 —
+# check the variable, not ``config.py``), and this database already has a
+# pool-exhaustion incident
+# (docs/incidents/2026-05-17-recent-jobs-pool-exhaustion.md).
 #
-# WHOLE-WORD SWITCH (ILIKE '%term%' -> ~* '\yterm\y'), re-measured on prod
-# 2026-11-26 (51,704 OPEN / 326,821 tags; the endpoint's page query, full
-# 251-company roster, LIMIT 100, old vs new, warm). The plan did NOT change in any
-# of nine shapes: today every one is the keyset ``Index Scan Backward`` with the
-# keyword as a ``Filter`` (``search_text`` is fully backfilled, so the fallback's
-# ``job_tags`` SubPlans never execute). Normal pages moved by <= ~2 ms (built-in
-# 6 terms 4.6 -> 4.7 ms; + 3 excludes 5.7 -> 5.8 ms). The worst case — a term
-# matching NOTHING walks all ~51.7K OPEN rows — went 141 -> 166 ms (+17%, the
-# per-row regex being dearer than LIKE). Planning time grows with term count
-# (20 terms: 21 -> ~30 ms). ``idx_job_listings_search_text_trgm`` serves ``~*
-# '\ykubernetes\y'`` with the identical bitmap plan it uses for ILIKE; a 2-char
-# term (``ai``) is unindexable either way.
+# Measured on prod 2026-11-26 (51,704 OPEN; the endpoint's page query, full
+# 251-company roster, LIMIT 100, warm). The plan is the keyset ``Index Scan
+# Backward`` with the keyword as a ``Filter``: 4.7 ms for the built-in 6 terms,
+# 5.8 ms with 3 excludes on top. The worst case, a term matching NOTHING, walks
+# every OPEN row: 166 ms. Planning time grows with term count (~30 ms at 20
+# terms). ``idx_job_listings_search_text_trgm`` can serve a term as a bitmap scan,
+# but not one shorter than THREE characters (``go``, ``ai``, ``ml``): that yields
+# no complete trigram.
 #
 # 20 is still above any observed use — the built-in list is 6 terms and the widest
 # saved list in prod is 11 (2026-08-19).
@@ -443,7 +441,7 @@ def search(
         default=None,
         description=(
             "Repeatable keyword. A job matches if ANY include term appears in its "
-            "title, raw location, company or tags as a WHOLE word, case-insensitive "
+            "title, raw location or company as a WHOLE word, case-insensitive "
             "('intern' does not match 'International'; 'engineer' does not match "
             "'Engineering'). A multi-word term is an adjacent phrase. A side of a "
             "term that ends in punctuation ('C++', '.NET') has no word boundary."
@@ -499,9 +497,8 @@ def search(
     --------------------------------------------------------------
     Dimensions AND together; values within a dimension OR. An active ``category``
     or ``level`` filter **hides unenriched rows** (NULL category/level) — 65% of
-    OPEN rows at the time of writing. Keyword terms match title, raw location,
-    company and tags — the same haystack ``matchesSearchTags`` builds on the
-    client. ``department`` is NOT searched (E7 Phase 3 removed the field from the
+    OPEN rows at the time of writing. Keyword terms match title, raw location and
+    company. ``department`` is NOT searched (E7 Phase 3 removed the field from the
     frontend model) and neither is ``team``, which no transformer populates; see
     ``services/job_search.py`` for the field-by-field parity argument. A job with
     no normalized location tags matches no active location filter.
@@ -747,11 +744,10 @@ def search(
         # raise in here.
         #
         # One line per slow request, on the endpoint that owns the Recent page's
-        # entire read path. The keyword predicate runs four un-indexed regexes per
-        # term over job_listings on top of the (now trigram-indexed) job_tags
-        # probe, so DB time here scales with the reader's keyword count. ``page`` is read off the RAW
-        # ``cursor`` argument rather than the decoded one so it stays truthful on
-        # the path where decoding is what failed.
+        # entire read path. The keyword predicate runs one regex per term over
+        # each row, so DB time here scales with the reader's keyword count.
+        # ``page`` is read off the RAW ``cursor`` argument rather than the decoded
+        # one so it stays truthful on the path where decoding is what failed.
         elapsed_ms = (time.monotonic() - started) * 1000
         if elapsed_ms >= _SLOW_SEARCH_MS:
             logger.warning(

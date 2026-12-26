@@ -47,7 +47,6 @@ from .conftest import (
     _db_now,
     _insert_company,
     _insert_job,
-    _insert_job_tag,
     _insert_location,
     _link_job_location,
     _make_job,
@@ -193,12 +192,6 @@ def _seed_dimension_corpus(conn) -> None:
     _link_job_location(conn, JOB_PM, new_york)
     _link_job_location(conn, JOB_UNENRICHED, new_york)
 
-    # "python" exists on exactly one row, and only as a tag — so the include case
-    # cannot pass by accidentally matching a title or a company name.
-    _insert_job_tag(conn, SourceId.GOOGLE, JOB_NEWGRAD, "python")
-    _insert_job_tag(conn, SourceId.GOOGLE, JOB_SENIOR, "golang")
-    _insert_job_tag(conn, SourceId.APPLE, JOB_PM, "roadmap")
-
 
 def _seed_two_categories(conn, *, wanted: int, decoys: int) -> None:
     """Seed a corpus large enough to need several pages, split by category.
@@ -283,9 +276,9 @@ def test_a_full_walk_returns_every_matching_row_once(
         id="since-is-inclusive-of-the-boundary-instant",
     ),
     pytest.param(
-        {"include": "python"},
+        {"include": "new grad"},
         frozenset({JOB_NEWGRAD}),
-        id="include-keyword-reaches-the-tags",
+        id="include-keyword",
     ),
     pytest.param(
         {"exclude": "chef"},

@@ -23,8 +23,6 @@ from typing import Any
 import psycopg2
 from psycopg2.extensions import connection as Connection
 
-from scripts.shared.database import recompute_search_text_for
-
 from .company_categories import list_company_category_facets
 from .custom_companies_service import EFFECTIVE_DISPLAY_NAME_SQL
 from .db_rows import scalar
@@ -32,7 +30,6 @@ from .enrichment_writer import (
     CATEGORY_SLUGS,
     LEVEL_SLUGS,
     MAX_SUBCATEGORIES,
-    MAX_TAGS_PER_JOB,
     SUBCATEGORIES_BY_CATEGORY,
     SUBCATEGORY_SLUGS,
     SUBCATEGORY_SOURCES,
@@ -91,9 +88,10 @@ def _regclass(cur: Any, name: str) -> bool:
 DECIDER_TAXONOMY_PREFIX = "pplx-"
 
 # A labelled row whose `classify_confidence` is BELOW this is low confidence.
-# 0.7 itself is not. Note the Decider clamps every title-only label (no
-# description) to 0.5, so a row can sit here with confident category and level
-# probabilities; `parse_decider_confidences` is how the page tells them apart.
+# 0.7 itself is not. Note the Decider clamps a label made without a
+# description to 0.5 when the title states no level, so a row can sit here with
+# confident category and level probabilities; `parse_decider_confidences` is how
+# the page tells them apart.
 LOW_CONFIDENCE_THRESHOLD = 0.7
 
 _LABELLED_FROM = (
@@ -271,7 +269,7 @@ def _job_order_by(sort: str, direction: str, prefix: str = "") -> str:
 
     NULLS LAST in both directions, so a row with nothing to sort on (no
     subcategory, no parsed probability) always sits at the end. The tail is
-    the composite primary key: scores tie constantly (every title-only label
+    the composite primary key: scores tie constantly (every clamped label
     is exactly 0.5), and OFFSET paging over an unspecified order repeats some
     rows and hides others. Score and subcategory sorts break ties newest
     posted first."""
@@ -334,8 +332,8 @@ def list_labelled_jobs(
     and the stored ``subcategory_confidence``.
 
     The page is picked in a narrow subquery and only its rows are joined to
-    companies and tags. Selecting those for every row made OFFSET pay for all
-    the rows it skipped: 399 ms at offset 23,000 on prod, 80 ms this way."""
+    companies. Joining every row made OFFSET pay for all the rows it skipped:
+    399 ms at offset 23,000 on prod, 80 ms this way."""
     _validate_selection(category, subcategory, no_subcategory)
     order_inner = _job_order_by(sort, direction)
     order_outer = _job_order_by(sort, direction, prefix="p.")
@@ -381,9 +379,6 @@ def list_labelled_jobs(
             f"COALESCE({EFFECTIVE_DISPLAY_NAME_SQL}, jl.company) AS company, jl.url, "
             "jl.enrichment_category AS category, jl.enrichment_level AS level, "
             "jl.enrichment_subcategories AS subcategories, je.subcategory_confidence, "
-            "COALESCE((SELECT json_agg(tag ORDER BY tag) FROM job_tags "
-            "  WHERE job_tags.source_id = je.source_id "
-            "  AND job_tags.job_listing_id = je.job_listing_id), '[]'::json) AS tags, "
             "je.classify_confidence, je.classify_reasoning, je.enriched_at, "
             "je.human_corrected_at, jl.first_seen_at, "
             "p.shown_subcategory, p.shown_subcategory_confidence "
@@ -482,7 +477,6 @@ def apply_correction(
     job_listing_id: str,
     category: str | None,
     level: str | None,
-    tags: list[str],
     note: str | None,
     admin_email: str,
     subcategories: list[str] | None = None,
@@ -490,9 +484,8 @@ def apply_correction(
 ) -> dict[str, Any]:
     """Apply a human facet correction. Owns commit/rollback (location_admin
     convention). Publishes the corrected facets (enrichment_status='done'),
-    replaces the tag set, clears needs_human, and stamps human_corrected_at/by —
-    which locks the row against later automated overwrite (see apply_result's
-    guard). Validates slugs against the LIVE dimension tables so a stale admin
+    clears needs_human, and stamps human_corrected_at/by — which locks the row
+    against later automated overwrite (see apply_result's guard). Validates slugs against the LIVE dimension tables so a stale admin
     UI gets a CorrectionError (409), never a silent null.
 
     THE SUBCATEGORY WRITE RULE, stated once, in full
@@ -550,8 +543,6 @@ def apply_correction(
             raise CorrectionError(f"unknown category slug {category!r}")
         if level is not None and level not in lvl_slugs:
             raise CorrectionError(f"unknown level slug {level!r}")
-        if len(tags) > MAX_TAGS_PER_JOB:
-            raise CorrectionError(f"more than {MAX_TAGS_PER_JOB} tags")
 
         # Resolve the subcategory write into (write_it?, value) per the table in
         # the docstring. `subcategories_provided` is the ONLY thing separating
@@ -627,19 +618,6 @@ def apply_correction(
                 f"no job_listings row for (source_id={source_id!r}, id={job_listing_id!r})",
                 not_found=True,
             )
-        cur.execute(
-            "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-            (source_id, job_listing_id),
-        )
-        for tag in tags:
-            cur.execute(
-                "INSERT INTO job_tags (source_id, job_listing_id, tag) VALUES (%s, %s, %s) "
-                "ON CONFLICT (source_id, job_listing_id, tag) DO NOTHING",
-                (source_id, job_listing_id, tag),
-            )
-        # Perf Wave 2: the corrected tag set changes the denormalized search_text
-        # haystack — recompute it in the same transaction as the tag rewrite.
-        recompute_search_text_for(cur, source_id, job_listing_id)
         # The audit row may not exist (e.g. correcting a never-enriched job an
         # admin found by hand) — upsert so the lock + provenance always land.
         # The correction note rides in judge_notes with an explicit [human]
@@ -700,7 +678,6 @@ def apply_correction(
             # not-sent path the request has nothing to echo, and echoing would
             # report a NULL the endpoint deliberately did not write.
             "subcategories": row["subcategories"],
-            "tags": tags,
             "human_corrected_at": row["human_corrected_at"],
             "human_corrected_by": row["human_corrected_by"],
             "human_decision": row["human_decision"],
@@ -788,7 +765,7 @@ def request_reenrich(
     conn: Connection, *, source_id: str, job_listing_id: str
 ) -> dict[str, Any]:
     """Reset a job to unenriched so the next claim hands it out again. Fully
-    reopens the row: facets/tags cleared, needs_human cleared, and the
+    reopens the row: facets cleared, needs_human cleared, and the
     human-correction lock LIFTED (an explicit re-enrich is the one sanctioned
     way to let the labeller overwrite a human label); the next run labels it
     from scratch.
@@ -820,13 +797,6 @@ def request_reenrich(
                 not_found=True,
             )
         cur.execute(
-            "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-            (source_id, job_listing_id),
-        )
-        # Perf Wave 2: dropping the tags empties that part of the denormalized
-        # search_text — recompute it in the same transaction as the tag delete.
-        recompute_search_text_for(cur, source_id, job_listing_id)
-        cur.execute(
             "UPDATE job_enrichment SET needs_human = false, "
             "human_corrected_at = NULL, human_corrected_by = NULL, "
             "human_decision = NULL, subcategory_confidence = NULL "
@@ -844,7 +814,6 @@ def request_reenrich(
             # so leaving it out reported `null` by ACCIDENT rather than because
             # the row was cleared. State it, now that it is true.
             "subcategories": None,
-            "tags": [],
             "human_corrected_at": None,
             "human_corrected_by": None,
             "human_decision": None,

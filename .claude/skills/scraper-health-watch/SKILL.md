@@ -197,7 +197,7 @@ ends on its own, loses nothing, and nobody here can act on it. The group is
 unverified, it is DEGRADED as usual:
 
 1. Two or more companies share the ATS, and **none of them is in A1**.
-2. Their failed runs wrote nothing: `new_jobs = 0` and `closed_jobs = 0`.
+2. Their failed runs recorded `new_jobs = 0` and `closed_jobs = 0`.
 3. A live probe of one company **per pod** returns the vendor's maintenance page.
    For Workday, fill the URL from the company's `provider_config`:
 

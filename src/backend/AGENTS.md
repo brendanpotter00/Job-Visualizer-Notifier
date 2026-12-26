@@ -121,7 +121,7 @@ All configuration via environment variables:
 | `RESEND_WEBHOOK_SECRET` | Svix signing secret of the Resend webhook. Unset: the webhook answers 503 (`settings.email_webhook_configured`) | *(optional)* |
 | `EMAIL_FROM` | The digest's From address | `onesecondswe <jobs@onesecondswe.dev>` |
 | `EMAIL_LINK_SECRET` | HMAC key for the click (`/c/<token>`) and unsubscribe (`/u/<token>`) tokens. Unset: sending refuses to run (also part of `email_sending_configured`) | *(optional)* |
-| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1) | `0.9` |
+| `EMAIL_DIGEST_MIN_CONFIDENCE` | D2: a job is listed only if its category / level confidence is at least this (0-1). A job with no description can reach it only when its title states a level (`services/decider/labels.py` clamps the others to 0.5) | `0.9` |
 | `EMAIL_DIGEST_MIN_SUBCATEGORY_CONFIDENCE` | D2: when the user filters by subcategory, a job is listed only if the confidence of its main (first) subcategory is at least this (0-1), or NULL. A job can also match through its second subcategory, whose own confidence is not stored or checked (accepted 2026-12-25, so some weaker matches get through). `0.9` restores the single bar used until 2026-12-25 | `0.6` |
 | `EMAIL_DIGEST_MIN_JOBS` | D3: send only when at least this many jobs clear the bar (one or more) | `1` |
 | `EMAIL_DIGEST_MAX_JOBS` | Jobs listed per email; the rest are behind "See all your matches" | `10` |
@@ -335,9 +335,8 @@ a copy.
 - **Filter semantics** are a port of the frontend matcher this replaced. Dimensions
   AND, values within a dimension OR. An active `category`/`level` filter **hides
   unenriched (NULL) rows** — ~65% of OPEN rows. `entry` expands to
-  `{entry, new_grad}`. Keyword terms match title / raw location / company / tags —
-  the same haystack `matchesSearchTags` builds on the client (which does not search
-  company). `department` is NOT
+  `{entry, new_grad}`. Keyword terms match title / raw location / company
+  (`matchesSearchTags` on the client does not search company). `department` is NOT
   searched: E7 Phase 3 (#248) deleted the field from the frontend model, so
   matching the `experience_level` column it used to map to would make the endpoint
   WIDER than the page it replaces. `team` is not searched
@@ -359,6 +358,13 @@ a copy.
   - **"Word character" means the DB locale's.** That is libc `en_US.utf8`, so
     accented letters count. The client mirrors it with `[\p{L}\p{Nd}_]`.
   - **A blank (whitespace-only) term is a 422.**
+- **Keyword tags were removed on purpose (owner decision, 2026-12-25). Don't bring
+  them back or improve them.** Labelling used to store free-form skill tags per job
+  in `job_tags`, and keyword search matched them. Nothing writes, reads, searches or
+  shows them now, and migration `8d7dbb735baa` took them out of `search_text`. The
+  `job_tags` table, its old rows and its indexes are still there only because
+  dropping them deletes production data, which needs the owner's separate yes.
+  (Readers' saved keywords, `user_keyword_lists.tags`, are a different thing and stay.)
 - **Index:** `idx_job_listings_open_category_keyset` on
   `(enrichment_category, first_seen_at, source_id, id)` partial `WHERE status='OPEN'`
   (migration `4b5d40dbc774`) — equality column leading, sort tuple trailing, so a
@@ -366,46 +372,26 @@ a copy.
   corpus. Four columns, not five: wedging `enrichment_level` in would order entries
   by level within a category and destroy the ordering for the common category-only
   query.
-- **Keyword index:** `idx_job_tags_tag_trgm`, a **GIN trigram** index on
-  `job_tags(tag)` plus `CREATE EXTENSION pg_trgm` (migration `536c1cddcd28`).
-  `_KEYWORD_PREDICATE` matched `t.tag ILIKE '%term%'` when this was added (a
-  whole-word `t.tag ~* '\yterm\y'` now; `gin_trgm_ops` serves both), and a LEADING
-  wildcard is unservable by the plain btree `idx_job_tags_tag` — so before this, every keyword
-  term cost one FULL scan of `job_tags`, **LIMIT-independent** (the planner
-  de-correlates the `EXISTS` into a hashed `SubPlan` run once), and **page 1 pays
-  it twice** (the page query and `filtered_total`). Measured at prod scale, the
-  6-term built-in list goes 617 ms → 209 ms of DB time and a 20-term set
-  1807 ms → 442 ms; the `job_tags` share drops ~25x (~43 ms → ~1.5 ms per term).
-  **Blind spot to know about:** a term under THREE characters has no complete
-  trigram, so `go`/`ai`/`ml` still get the `Seq Scan` (~110 ms each) — under the
-  whole-word regex too. The whole-word switch was re-measured on prod (2026-11-26):
-  no plan changed, normal pages moved ≤ ~2 ms, and a term matching nothing went
-  141 → 166 ms; numbers in `routers/jobs_search.py` above `_MAX_KEYWORDS`. The index is
-  mirrored in `db_models.py` with a `before_create` hook that installs the
-  extension, because `create_all` would otherwise fail on `gin_trgm_ops`.
-  `downgrade()` drops the index but NOT the extension — an extension is
-  database-global and a `DROP … CASCADE` could take unrelated objects with it.
 
 
 **Job enrichment** (labelling) runs in the backend Decider task, not behind an endpoint: the task (`tasks/enrich_pending.py`) claims with `services/enrichment_claim.py` (new jobs first; any spare room in the batch goes to the **relabel tier**, `claim_relabel_batch`: OPEN `'done'` rows with stale labels, not human-corrected and without human subcategories. Stale means `job_enrichment.taxonomy_version` is not `pplx-…` (a retired laptop model's labels) or starts with a prefix in `RELABEL_STALE_DECIDER_PREFIXES` (an old Decider rubric; today `r3` and `r5`). That list is kept by hand, so a rubric edit never starts a paid relabel by itself: add the old rubric's prefix when its labels should be replaced. Order: rows that carried a retired subcategory (`RELABEL_FIRST_RETIRED_SUBCATEGORIES`, today `finance_accounting`; cleared by the migration, or still held because the old container wrote it during the deploy) first, then retired-model rows, then old-rubric rows. It LEASES them with `enrichment_claimed_at` only, keeping `enrichment_status='done'`, so every read path keeps serving the old labels until `apply_result` overwrites them; a failed or crashed lease expires after `ENRICHMENT_CLAIM_TTL_MINUTES`. It stops by itself when none are left (re-checked hourly per process), and the tick's `knobs.relabel_claimed`/`relabel_written` and notes show its share; title-priority order — entry-level/intern, then software-engineering (which includes the "Member of Technical Staff"/MTS house title and the MTS/SMTS/LMTS/PMTS acronyms), then everything else, newest `first_seen_at` within each tier; the batch is **split** — `ENRICHMENT_CUSTOM_SHARE_PCT` of it is reserved for custom companies, dealt round-robin across them, and each slice absorbs the other's unused budget), labels each job with one Perplexity Decider call (`services/decider/`), writes with `services/enrichment_writer.apply_result()` and records one tick per run in `enrichment_ticks` (`enrichment_monitor.record_tick()`). Rubric quality is measured by the human-run golden-set eval `api/eval/decider_eval.py` (the `decider-review` skill). The laptop enricher and its `/api/internal/enrichment/*` routes were removed in November 2026.
 
 **Two enrichment write-path contracts — worth stating once, plainly:**
 
-1. **`apply_result()` is FULL-REPLACE, EXCEPT subcategories and tags.**
+1. **`apply_result()` is FULL-REPLACE, EXCEPT subcategories.**
    Its `job_enrichment` upsert overwrites the whole audit row from the payload, so
-   every result has to carry `clean_description`. Two exceptions: a result that
+   every result has to carry `clean_description`. The exception: a result that
    OMITS the `subcategories` key leaves both columns untouched (`_UNSET`) as long
    as the stored slugs belong to the row's category; `null` means "never
-   evaluated" and clears them. A result that omits `tags` leaves `job_tags` alone.
-   Decider results always carry `subcategories` and never `tags`, so a relabelled
-   old-model row keeps its keyword tags. Subcategories are validated PER CATEGORY
+   evaluated" and clears them. Decider results always carry `subcategories`.
+   Subcategories are validated PER CATEGORY
    against `enrichment_writer.SUBCATEGORIES_BY_CATEGORY` (the one map; another
    category's slug is dropped with a warning).
 2. **`job_listings.enrichment_subcategories` has NO FOREIGN KEY.** Postgres cannot
    FK-check array elements. `TestTaxonomyParity` (plus `test_taxonomy_artifact.py`)
    is the enforcement.
 
-**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /summary` (OPEN jobs labelled by the backend Decider — `taxonomy_version LIKE 'pplx-%'`, `enrichment_status='done'`, category set — plus how many are low confidence, `classify_confidence < 0.7` and not human-corrected; overall, per category, and per subcategory with a `noSubcategory` bucket, a two-slug job counting under both), `GET /jobs` (paginated labelled jobs in one selection: `category`, its `subcategory` or `noSubcategory`; `lowOnly`; `sort` = `score` | `subcategory` | `posted` with `dir`, allowlisted, NULLS LAST, PK tail; with a subcategory picked, the shown and sorted confidence is THAT slug's probability parsed from `classify_reasoning` in SQL; `categoryConfidence`/`levelConfidence` are parsed too; the page is picked in a narrow subquery before the company/tags joins, which took OFFSET 23,000 from ~400 ms to ~100 ms on prod), `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`; subcategories validated against the corrected category's own slugs, and re-categorising without the key re-queues the array — the table in `apply_correction`), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`, the last from the retired Confirm button) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
+**Admin Enrichment (`/api/admin/enrichment/*`, requires admin):** `GET /summary` (OPEN jobs labelled by the backend Decider — `taxonomy_version LIKE 'pplx-%'`, `enrichment_status='done'`, category set — plus how many are low confidence, `classify_confidence < 0.7` and not human-corrected; overall, per category, and per subcategory with a `noSubcategory` bucket, a two-slug job counting under both), `GET /jobs` (paginated labelled jobs in one selection: `category`, its `subcategory` or `noSubcategory`; `lowOnly`; `sort` = `score` | `subcategory` | `posted` with `dir`, allowlisted, NULLS LAST, PK tail; with a subcategory picked, the shown and sorted confidence is THAT slug's probability parsed from `classify_reasoning` in SQL; `categoryConfidence`/`levelConfidence` are parsed too; the page is picked in a narrow subquery before the company join, which took OFFSET 23,000 from ~400 ms to ~100 ms on prod), `POST /jobs/{source_id}/{job_id}/correct` (publish human labels + lock row; sets `human_decision='corrected'`; subcategories validated against the corrected category's own slugs, and re-categorising without the key re-queues the array — the table in `apply_correction`), `POST /jobs/{source_id}/{job_id}/reenrich` (reset + unlock; clears `human_decision`), `POST /enrichment/subcategories/reset` (SCOPED source-keyed rollback — `dryRun` defaults to TRUE, and `source='human'` is never matched implicitly). Backing SQL in `services/enrichment_monitor.py`. `job_enrichment.human_decision` (`NULL` | `corrected` | `confirmed_correct`, the last from the retired Confirm button) is the human verdict — distinct from the judge's `judged`/`judge_passed`.
 
 **Admin settings (`/api/admin/settings`, requires admin):** `GET /settings` (every allowlisted runtime setting, with defaults MATERIALIZED for keys that have no row), `PUT /settings/{key}`. The allowlist lives in `services/app_settings.py`, never in the DDL. `app_settings` has **no seed row** — absent means the code default, so a fresh DB, a deleted flag and a rolled-back migration behave identically.
 
@@ -449,7 +435,7 @@ a copy.
 - **The window overlaps on purpose:** a user's window opens at their last delivered digest's `sent_at` (or 24 h ago), but the `created_at` filter reaches `WINDOW_OVERLAP` (2 h) further back. `job_listings.created_at` is stamped in Python when a scraper transforms a job, BEFORE its upsert commits, and `sent_at` is stamped after the selection ran, so without the overlap a job stamped before the send but committed after the selection would be invisible that day and "too old" every day after. The never-resend `NOT EXISTS` keeps the overlap from repeating a job an earlier digest listed.
 - **The confidence bar's subcategory check** follows the search's own rule (`job_search.subcategory_whole_categories`): a selected category none of the chosen slugs belong to stays whole and its rows skip the subcategory confidence; every narrowed category (Software Engineering or not) is checked.
 - **When:** Procrastinate cron is UTC-only, so the task fires at `0 22,23 * * *` and `run_scheduled_digest` acts only on the tick whose SCHEDULED time is 17:00 America/Chicago (22:00 UTC under CDT, 23:00 UTC under CST): one real run a day with nothing to change at daylight saving. The run is dated by that Chicago date (`email_digest_runs.run_date`).
-- **Never twice, never two at once:** the task carries a Procrastinate `lock` and `queueing_lock` (`email_digest`), and every path (both ticks, a retry, admin run-now) first claims the day's `email_digest_runs` row with `INSERT … ON CONFLICT (run_date) DO NOTHING RETURNING`; no row, no run. A run that dies half way stays `running` and is not resumed (at most one email a day beats completeness). The queue rides the bulk lane; no lane or concurrency was added.
+- **Never twice a day:** every path (both ticks, a retry, admin run-now) first claims the day's `email_digest_runs` row with `INSERT … ON CONFLICT (run_date) DO NOTHING RETURNING`; no row, no run. The task has a `queueing_lock` (`email_digest`) but deliberately no Procrastinate `lock`: a worker killed mid-run leaves its job `doing` forever, and a `doing` job holding a `lock` would stop every later digest. A run that dies half way stays `running` and is not resumed (at most one email a day beats completeness). The queue rides the bulk lane; no lane or concurrency was added.
 - **Guards before the claim:** no `RESEND_API_KEY` / `EMAIL_LINK_SECRET` → log and return; `EMAIL_DIGEST_MAX_SENDS_PER_RUN=0` (the kill switch) → log and return. Neither writes a run row, so fixing the config and pressing run-now works the same day.
 - **Per user** (own `try`; a failure is `logger.exception`'d and counted, the run goes on), in a per-day hash rotation so a binding cap does not always skip the same people: their window, candidates, the bar; under `EMAIL_DIGEST_MIN_JOBS` → `skipped_below_min`; else the newest `EMAIL_DIGEST_MAX_JOBS` are recorded, rendered and sent, then PostHog `email_digest_sent` (`distinct_id` = `users.auth0_id`, the normalized sub; `job_count`, `run_date`, `test_mode`, `email_send_id`). The cap counts every Resend CALL, failed ones too, because it is a cost cap. Finally the run row gets `eligible`, `sent`, `skipped_below_min`, `failed`, `dropped_by_confidence` and `done` (or `failed` if the run itself broke).
 - **Record first, then send (`deliver_digest`):** the `email_digest_sends` row and its `email_digest_send_jobs` go in ONE transaction BEFORE the email, as `status='failed'` with a "pending" error, and flip to `sent` + `resend_message_id` once Resend accepts. The row is the day's claim (the partial unique index refuses a second real one), and click tokens need its id. A Resend error overwrites the placeholder; a crash leaves "failed", which is true as far as we know. The one gap, Resend accepted but the flip to `sent` failed, is logged with Resend's id and can only repeat a job in a later digest, never send a second email that day. The Resend `Idempotency-Key` is `email-digest-<send id>`.
@@ -482,7 +468,7 @@ a copy.
 src/backend/api/
 ├── main.py              # FastAPI app, lifespan, health check
 ├── config.py            # Pydantic BaseSettings (env vars)
-├── dependencies.py      # Connection pool + get_db FastAPI dependency
+├── dependencies.py      # Connection pool + get_db FastAPI dependency (get_db_awake for routes with async def code that queries)
 ├── models.py            # Response models with camelCase aliases
 ├── requirements.txt     # Python dependencies
 ├── auth/
@@ -562,7 +548,7 @@ src/backend/api/
     ├── discover_custom_company.py   # One-time capture task: run discovery for a non-ATS careers URL (browser + Claude Haiku → accept or refuse)
     ├── normalize_location.py        # Leaf task: normalize one job's free-text location via Claude Haiku
     ├── scan_unnormalized.py         # Periodic safety-net task: find NULL-status jobs and defer normalize_location
-    ├── send_email_digest.py         # Daily email digest: cron `0 22,23 * * *` UTC, acts only on the tick that is 17:00 in Chicago; `email_digest` queue (bulk lane), Procrastinate lock + queueing lock
+    ├── send_email_digest.py         # Daily email digest: cron `0 22,23 * * *` UTC, acts only on the tick that is 17:00 in Chicago; `email_digest` queue (bulk lane), queueing lock only
     └── enrich_pending.py            # Periodic (every minute, one run at a time): label claimed jobs with Perplexity Decider; runs when PERPLEXITY_API_KEY is set
 ```
 
@@ -644,11 +630,20 @@ anti-join invariants the `/api/jobs` INNER JOIN depends on — runbook in
   3 for later pages, and at most 240s of sleep per run
   (`WORKDAY_CHALLENGE_SLEEP_BUDGET_SECONDS`, sized to keep the run inside the 600s
   timeout). Only then does it raise `WorkdayBlockedError` (a `WorkdayRateLimitedError`,
-  so Procrastinate never re-runs it); the run fails before any upsert or close, as
-  before. Each retry logs `workday_challenge_retry`, and each challenged run logs one
+  so Procrastinate never re-runs it), and the run fails (next bullet).
+  Each retry logs `workday_challenge_retry`, and each challenged run logs one
   `workday_challenge_summary` line (challenges, retries, recovered, exhausted, sleep).
   No shared cookie jar and no browser impersonation. See
   `docs/incidents/2026-12-01-workday-cloudflare-recurrence.md`.
+- **A blocked run stores the pages it got.** `_store_blocked_read` upserts the jobs from
+  the pages before the refused one. It closes nothing, counts no misses, skips the guard
+  and sends Workday nothing more. The run always ends with the original
+  `WorkdayBlockedError`, even if storing fails: Procrastinate would re-run a storing error,
+  and each re-run reads the whole board again through the paid proxy. Its `scrape_runs`
+  row keeps `jobs_seen = 0` and `new_jobs = 0`, which is how the guard's release count and
+  the health watch know a failed fetch. The number stored is only in the log
+  (`read blocked; stored N job(s)`). Only `fetch_workday_company` does this, not the
+  Workday branch of `fetch_custom_company`.
 - **Cadence is `*/30`**, like the other fan-outs.
 - **Task timeout is 600s** (`_TASK_TIMEOUT_S`): the biggest tenants already took
   111–120s. A timeout is not re-run by Procrastinate; the next tick retries.

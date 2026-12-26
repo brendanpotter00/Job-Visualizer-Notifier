@@ -1,5 +1,9 @@
 # Enrichment — frontend + admin monitoring
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 > **Status update:** both follow-up surfaces are now BUILT in
 > this PR — the facet frontend (Category/Level dropdowns on the Recent + Trend
 > pages, tag chips on job cards, `GET /api/jobs/facets`) and the admin

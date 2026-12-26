@@ -1,5 +1,9 @@
 # Perf Wave 2 — Plan (C2 `primary_country` + C3 `search_text`)
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 **Branch:** `feat/perf-wave2` (off main `c800bcb3`). **Alembic head / new `down_revision`:** `cfa099f2e1e0` (confirmed via `.venv/bin/alembic -c alembic.ini heads`). Single head. Lands on a PR for human review — **do not merge, commit only in the final stage.**
 
 Scope = the two greenlit denormalizations from the audit:

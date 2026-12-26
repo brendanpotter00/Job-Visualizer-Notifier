@@ -9,7 +9,7 @@ Migration ``e3b1a4c9d7f2`` adds ``primary_country`` and ``search_text`` as
 catalog-only nullable columns (no default, no backfill) so the ADD cannot rewrite
 the ~859 MB table (the 2026-04-18 volume incident). The columns therefore start
 all-NULL, and the ``/api/jobs/search`` predicates keep the ORIGINAL cross-table
-``EXISTS`` / 4-way ``OR`` as a fallback for rows whose denormalized value ``IS
+``EXISTS`` / per-field ``OR`` as a fallback for rows whose denormalized value ``IS
 NULL`` — so a not-yet-filled value is never a wrong answer (WAVE2-PLAN.md §0/§5).
 
 That correctness-under-NULL is what lets this backfill run at leisure AFTER the
@@ -40,11 +40,10 @@ owner of the write-path expressions, so the backfill can never drift from it)
   tied to ``is_primary``: a job whose primary tag is remote but which has a
   non-remote secondary tag still resolves to that country. ``upper()`` matches
   the country-tier predicate's ``upper(l.country)``.
-* ``search_text`` = ``lower(title ‖ RAW location ‖ company ‖ tags)`` — the same
-  haystack the client ``matchesSearchTags`` builds, plus company, fields joined by
-  a newline so a multi-word keyword can't span a field/tag boundary (see the
-  ``SEARCH_TEXT_EXPR`` rationale in ``scripts/shared/database.py``). Recomputed
-  from scratch (never appended-to) so edits/tag-deletes can't leave stale text.
+* ``search_text`` = ``lower(title ‖ RAW location ‖ company)``, joined by a newline
+  so a multi-word keyword can't span two fields (see the ``SEARCH_TEXT_EXPR``
+  rationale in ``scripts/shared/database.py``). Recomputed from scratch (never
+  appended-to) so edits can't leave stale text.
 
 USAGE
 -----
