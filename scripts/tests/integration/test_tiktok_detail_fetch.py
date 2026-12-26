@@ -35,11 +35,6 @@ class TestStreamingPassThrough:
         cards = [{"title": "no id or url"}]
         assert [j async for j in scraper.scrape_job_details_streaming(cards)] == cards
 
-    async def test_batch_matches_streaming(self, scraper, sample_tiktok_job_data):
-        assert await scraper.scrape_job_details_batch([sample_tiktok_job_data]) == [
-            sample_tiktok_job_data
-        ]
-
 
 @pytest.mark.asyncio
 class TestDetailsScrapedFlag:

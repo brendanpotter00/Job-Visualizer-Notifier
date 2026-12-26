@@ -7,5 +7,3 @@ This package contains shared functionality used across multiple company scrapers
 - incremental: 5-phase incremental scraping algorithm
 - base_scraper: Abstract base class for company-specific scrapers
 """
-
-__version__ = "1.0.0"

@@ -237,7 +237,7 @@ MAX_PAGES = 50  # Max 1000 jobs per query
 
 **Categories:**
 - **Rate Limiting:** `random_delay()` - Async delay between 2-5 seconds
-- **Logging:** `setup_logging()`, `get_retry_decorator()`
+- **Logging:** `setup_logging()`
 - **Checkpoints:** `save_checkpoint()`, `load_checkpoint()`, `delete_checkpoint()`
 - **Data Extraction:** `get_iso_timestamp()`, `extract_job_id_from_url()`, `should_include_job()`
 - **File Operations:** `ensure_output_directory()`
@@ -627,7 +627,6 @@ The scraper generates `scripts/output/google_jobs.json`:
 ### Robustness
 - **Checkpoint System:** Automatically saves progress every 100 jobs, allowing scrapes to resume after interruptions
 - **Error Handling:** Graceful fallbacks - preserves basic info if detail page scraping fails
-- **Retry Logic:** Exponential backoff with tenacity for transient failures
 - **Logging:** Multi-level logging (DEBUG, INFO, ERROR) with rich console output
 
 ### Performance
@@ -649,7 +648,6 @@ From `requirements.txt`:
 - `playwright>=1.40.0` - Browser automation
 - `pydantic>=2.0.0` - Data validation and models
 - `python-dateutil>=2.8.0` - Date/time utilities
-- `tenacity>=8.0.0` - Retry logic with exponential backoff
 - `rich>=13.0.0` - Beautiful console output
 - `psycopg2-binary>=2.9.9` - PostgreSQL database driver (NEW)
 

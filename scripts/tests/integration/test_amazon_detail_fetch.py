@@ -49,10 +49,6 @@ class TestStreamingPassThrough:
         out = [j async for j in scraper.scrape_job_details_streaming(cards)]
         assert out == cards
 
-    async def test_batch_form_matches_streaming(self, scraper, sample_amazon_job_data):
-        cards = [sample_amazon_job_data]
-        assert await scraper.scrape_job_details_batch(cards) == cards
-
 
 @pytest.mark.asyncio
 class TestDetailsScrapedFlag:

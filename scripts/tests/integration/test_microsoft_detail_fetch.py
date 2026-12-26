@@ -1,7 +1,7 @@
 """
 Integration tests for MicrosoftJobsScraper detail fetching methods
 
-Tests scrape_job_details_streaming(), scrape_job_details_batch(), and _establish_session().
+Tests scrape_job_details_streaming() and _establish_session().
 """
 
 import pytest
@@ -263,32 +263,6 @@ class TestScrapeJobDetailsStreamingErrors:
         # Second job has details (no error flag when successful)
         assert "description" in results[1]
         assert "_detail_fetch_failed" not in results[1]
-
-
-class TestScrapeJobDetailsBatch:
-    """Tests for scrape_job_details_batch() method"""
-
-    @pytest.mark.asyncio
-    async def test_batch_returns_list(
-        self, mock_context, mock_page, sample_job_cards, sample_api_details
-    ):
-        """Returns list of enriched jobs"""
-        scraper = MicrosoftJobsScraper(headless=True, detail_scrape=True)
-        scraper.context = mock_context
-        scraper._random_delay = AsyncMock()
-        scraper._establish_session = AsyncMock()
-
-        with patch(
-            "microsoft_jobs_scraper.scraper.fetch_job_details",
-            AsyncMock(return_value=sample_api_details),
-        ):
-            result = await scraper.scrape_job_details_batch(sample_job_cards)
-
-        assert isinstance(result, list)
-        assert len(result) == 2
-        # Both jobs enriched
-        assert result[0]["description"] == "Work on cutting-edge Azure cloud services"
-        assert result[1]["description"] == "Work on cutting-edge Azure cloud services"
 
 
 class TestEstablishSession:

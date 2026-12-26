@@ -171,7 +171,3 @@ EXCLUDE_TITLE_KEYWORDS = [
     "executive assistant",
     "content moderator",
 ]
-
-# --- Output configuration -----------------------------------------------------
-DEFAULT_OUTPUT_DIR = "scripts/output"
-DEFAULT_OUTPUT_FILE = "meta_jobs.json"

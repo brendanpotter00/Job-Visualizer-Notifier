@@ -84,15 +84,6 @@ class JobSearchError(Exception):
     pass
 
 
-class JobDetailsFetchError(Exception):
-    """Raised when fetching job details fails.
-
-    Defined for symmetry with the other scrapers' api_client surface. TikTok's
-    list payload already carries the description, so nothing raises it today.
-    """
-    pass
-
-
 def build_search_body(query: str, offset: int = 0) -> Dict[str, Any]:
     """Build the POST body for one page of results.
 

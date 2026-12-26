@@ -64,7 +64,6 @@ REQUEST_DELAY_MAX = 5.0  # random jitter
 PAGE_LOAD_TIMEOUT = 30000  # milliseconds
 
 # Pagination
-JOBS_PER_PAGE = 20
 # Safety cap only — real termination is check_has_next_page's Next-button probe,
 # cross-checked against Apple's advertised total-pages count (get_total_pages).
 # The US board is ~226 pages (~3,350 kept) today. Bumped 250 -> 300 for headroom:
@@ -86,12 +85,3 @@ MAX_PAGES = 300  # 300 * 20 = 6000 jobs max
 # See docs/incidents/2026-09-22-apple-zero-results-flake.md.
 PAGE_MAX_ATTEMPTS = 5
 PAGE_RETRY_BACKOFF_S = (3.0, 8.0, 20.0, 45.0)
-
-# Retry configuration
-MAX_RETRIES = 3
-RETRY_MIN_WAIT = 4  # seconds
-RETRY_MAX_WAIT = 60  # seconds
-
-# Output configuration
-DEFAULT_OUTPUT_DIR = "scripts/output"
-DEFAULT_OUTPUT_FILE = "apple_jobs.json"
