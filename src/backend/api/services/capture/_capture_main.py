@@ -23,7 +23,7 @@ THE CHILD IS DUMB, exactly as ``_browser_fetch_main`` is. It returns RAW capture
 responses::
 
     {final_url, page_title, responses: [{url, method, status, content_type,
-     request_headers, post_data, body, truncated}], responses_total, dropped}
+     request_headers, post_data, body, truncated}], dropped}
 
 It does NOT decide which response is the jobs feed, does not map fields and does not
 know what a recipe is — the agent-free parent + the selector do all of that. The one
@@ -577,7 +577,6 @@ async def run_capture(plan: dict[str, Any]) -> dict[str, Any]:
         "final_url": final_url,
         "page_title": page_title,
         "responses": captured,
-        "responses_total": len(captured),
         "board_links": board_links,
         "board_scripts": board_scripts,
         # SOURCE 6 — the bytes an ``http_html`` replay re-fetches every night, and the

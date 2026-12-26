@@ -37,7 +37,6 @@ from api.services.careers_page_pick import (
     rank_careers_results,
     title_score,
     unscoped_variant,
-    verify_list_url,
 )
 
 
@@ -45,7 +44,7 @@ from api.services.careers_page_pick import (
 def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every host in these tests resolves to a public address.
 
-    ``verify_list_url`` goes through ``guarded_get``, which does a real
+    The verification fetch goes through ``guarded_get``, which does a real
     ``getaddrinfo`` before it opens anything. Without this the SSRF guard would
     refuse the fixtures for not existing, and every Y test would pass for the
     wrong reason.
@@ -417,11 +416,9 @@ async def test_the_verification_fetch_goes_through_the_ssrf_guard(
 
     monkeypatch.setattr(socket, "getaddrinfo", loopback)
     async with _client(handler) as http:
-        verified = await verify_list_url(
-            "https://careers.airbnb.com/positions", http
-        )
+        chosen = await pick_careers_url(AIRBNB, http, is_trusted=_trust_everything)
 
-    assert verified is None
+    assert chosen is None
     assert seen == []
 
 

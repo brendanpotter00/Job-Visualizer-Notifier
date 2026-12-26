@@ -327,10 +327,3 @@ async def reconcile_discovering_companies(timestamp: int) -> int:
             timestamp, reaped,
         )
     return reaped
-
-
-__all__ = [
-    "reconcile_discovering_companies",
-    "sweep_stalled_discoveries",
-    "_STALL_GRACE_SECONDS",
-]

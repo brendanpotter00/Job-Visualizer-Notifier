@@ -157,10 +157,10 @@ def test_worker_queues_include_heartbeat():
     flips to 503 — but only in production. Catching it at test time is
     much cheaper than discovering it via a Railway restart loop.
     """
-    from api.main import _WORKER_QUEUES
+    from api.main import _BULK_QUEUES
 
-    assert "heartbeat" in _WORKER_QUEUES, (
-        f"'heartbeat' queue missing from worker queues={_WORKER_QUEUES!r} — "
+    assert "heartbeat" in _BULK_QUEUES, (
+        f"'heartbeat' queue missing from worker queues={_BULK_QUEUES!r} — "
         "the */5 heartbeat task would pile up unprocessed and "
         "/health/worker would flip to 503 in production"
     )
@@ -171,10 +171,10 @@ def test_worker_queues_include_normalize():
     normalization task is deferred onto this queue; if it gets removed,
     normalize jobs pile up unprocessed and locations are never resolved.
     """
-    from api.main import _WORKER_QUEUES
+    from api.main import _BULK_QUEUES
 
-    assert "normalize" in _WORKER_QUEUES, (
-        f"'normalize' queue missing from worker queues={_WORKER_QUEUES!r} — "
+    assert "normalize" in _BULK_QUEUES, (
+        f"'normalize' queue missing from worker queues={_BULK_QUEUES!r} — "
         "location normalization tasks would pile up unprocessed and "
         "job_listings rows would never get normalized"
     )

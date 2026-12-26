@@ -105,10 +105,9 @@ _BROWSER_OPS = ("click_sequence", "page_fetch", "page_request", "dom", "browser_
 # ``parse_plan`` now raises on any op it cannot run — this entry is the front half of
 # the same fix, refusing the recipe at WRITE time so discovery records a refusal
 # instead of storing a board that fails every replay for the rest of its life.
-# ``_v_lookup_join`` is kept below as the shape spec for the day it is implemented
-# (per-job detail fetch, deferred: ~10 min serial on the 2,055-job Microsoft board
-# against a 600 s budget, and impossible on ``browser_fetch``); until then the
-# validator is unreachable and this tuple is why.
+# It has no validator: a per-job detail fetch is deferred (~10 min serial on the
+# 2,055-job Microsoft board against a 600 s budget, and impossible on
+# ``browser_fetch``).
 _UNIMPLEMENTED_OPS = ("paginate_cursor", "lookup_join")
 
 # Why each one is refused, so the rejection message names the actual reason rather than
@@ -761,19 +760,6 @@ def _v_parse_date(step: dict[str, Any]) -> None:
         _require_str(step, "format", "parse_date")
 
 
-def _v_lookup_join(step: dict[str, Any]) -> None:
-    # Declared for completeness; unexercised until a real target needs it. The
-    # validator accepts a well-formed shape but no in-scope Phase-3 script uses it,
-    # so the runner leaves its execution path un-built (YAGNI, not gold-plated).
-    _reject_unknown_keys(step, {"detail_fetch", "join_key", "fields"}, "lookup_join")
-    df = step.get("detail_fetch")
-    _require(isinstance(df, dict), "lookup_join.detail_fetch must be an object")
-    assert isinstance(df, dict)  # narrow for mypy
-    _require_str(df, "url_template", "lookup_join.detail_fetch")
-    _require_str(step, "join_key", "lookup_join")
-    _require(isinstance(step.get("fields"), dict), "lookup_join.fields must be an object")
-
-
 def _v_dedupe_key(step: dict[str, Any]) -> None:
     _reject_unknown_keys(step, {"field"}, "dedupe_key")
     _require_str(step, "field", "dedupe_key")
@@ -826,7 +812,6 @@ _OP_VALIDATORS: dict[str, Callable[[dict[str, Any]], None]] = {
     "extract_css": _v_extract_css,
     "transform": _v_transform,
     "parse_date": _v_parse_date,
-    "lookup_join": _v_lookup_join,
     "dedupe_key": _v_dedupe_key,
     "assert_status": _v_noparam_assert,
     "assert_no_inband_error": _v_assert_no_inband_error,

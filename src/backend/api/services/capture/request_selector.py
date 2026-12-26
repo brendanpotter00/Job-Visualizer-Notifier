@@ -195,7 +195,6 @@ class Candidate:
     records_path: str
     record_count: int
     job_score: int
-    sample_keys: tuple[str, ...] = ()
     # WHERE THIS CAME FROM in the capture — the position of its response in
     # ``CaptureResult.responses``, which is the order the browser saw them in.
     #
@@ -403,7 +402,6 @@ def prefilter_candidates(responses: list[Any]) -> list[Candidate]:
             records_path=path,
             record_count=count,
             job_score=score,
-            sample_keys=keys,
             source_index=source_index,
         ))
     scored.sort(key=lambda c: (c.job_score, c.record_count), reverse=True)

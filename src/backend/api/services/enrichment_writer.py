@@ -197,7 +197,7 @@ DEFAULT_SUBCATEGORY_SOURCE = "classify"
 # Query-time filter expansion, keyed on the SELECTED slug and running in the
 # same direction as `database._LEVEL_FILTER_EXPANSION`: picking Frontend also
 # matches Full Stack roles. Deliberately ONE-WAY — selecting Full Stack stays
-# exact. `services/database.py` imports this rather than re-declaring it, so
+# exact. `services/job_search.py` imports this rather than re-declaring it, so
 # there is one expansion rule, not two that can drift.
 SUBCATEGORY_FILTER_EXPANSION: dict[str, tuple[str, ...]] = {
     "frontend": ("frontend", "full_stack"),

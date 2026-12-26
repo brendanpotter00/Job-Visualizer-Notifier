@@ -3650,14 +3650,6 @@ async def discover(
                         transport=transport,
                         oracle_kind=script["oracle"]["kind"],
                         attempts=round_number,
-                        cost_note=(
-                            f"1 browser capture + {round_number} Haiku selection(s); "
-                            f"replays as {transport}"
-                            + (
-                                f"; PARTIAL — reaches {coverage.reachable} of {coverage.visible}"
-                                if coverage.is_partial else ""
-                            )
-                        ),
                         # The rows the ACCEPTANCE REPLAY returned — the same bytes the
                         # nightly harvest will read, not the capture's. Showing the user
                         # jobs that only our production path can actually see is the whole

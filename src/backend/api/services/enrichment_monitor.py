@@ -415,16 +415,6 @@ def _facet_slugs(cur: Any, table: str) -> set[str]:
     return {r["slug"] for r in cur.fetchall()}
 
 
-class _Unset:
-    """Sentinel for "the client did not send this key at all"."""
-
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return "<UNSET>"
-
-
-_UNSET = _Unset()
-
-
 def _subcategory_slugs_for(cur: Any, category: str) -> set[str]:
     """The subcategories a job of ``category`` may carry, from the LIVE
     dimension (the same rule as the category/level validation), falling back to

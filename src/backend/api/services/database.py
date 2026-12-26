@@ -13,7 +13,6 @@ from psycopg2 import sql
 from scripts.shared.database import Connection
 
 from ..pagination import JobCursor
-from .enrichment_writer import SUBCATEGORY_FILTER_EXPANSION
 
 logger = logging.getLogger(__name__)
 
@@ -88,16 +87,6 @@ _RUNS_TABLE = sql.Identifier("scrape_runs")
 # "entry" surfaces new-grad roles too; clicking "new_grad" stays exact. Kept in
 # code (fast, no join) as the read-side mirror of the job_levels.parent_slug data.
 _LEVEL_FILTER_EXPANSION: dict[str, list[str]] = {"entry": ["entry", "new_grad"]}
-
-# The subcategory equivalent, IMPORTED rather than re-declared. `enrichment_writer`
-# is the code arbiter for the taxonomy (`SUBCATEGORY_SLUGS` and friends live
-# there), and the read->write import direction already has precedent —
-# `enrichment_monitor.py` imports the facet slug sets from the same module. A
-# local literal here would be a second expansion rule free to drift from the one
-# the frontend's oracle fixture is generated against.
-#
-# Selecting Frontend also matches Full Stack; selecting Full Stack stays exact.
-_SUBCATEGORY_FILTER_EXPANSION = SUBCATEGORY_FILTER_EXPANSION
 
 
 # Hidden-company guard for the PUBLIC job read paths.

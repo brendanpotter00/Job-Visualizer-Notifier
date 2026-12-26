@@ -107,9 +107,6 @@ class TaxonomyLabels:
         return self._label(self.levels, slug)
 
 
-EMPTY_LABELS = TaxonomyLabels(categories={}, subcategories={}, levels={})
-
-
 def load_taxonomy_labels(conn: Connection) -> TaxonomyLabels:
     """The labels the site shows, from the seeded taxonomy tables. Read-only."""
     with conn.cursor() as cur:
@@ -304,8 +301,6 @@ class RenderedDigest:
     # List-Unsubscribe and List-Unsubscribe-Post.
     headers: dict[str, str]
     unsubscribe_url: str
-    see_all_url: str
-    edit_filters_url: str
     # The tracked link of each listed job, in order.
     click_urls: list[str]
 
@@ -425,7 +420,5 @@ def render_digest(
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
         unsubscribe_url=unsubscribe_url,
-        see_all_url=see_all_url,
-        edit_filters_url=edit_filters_url,
         click_urls=[view.click_url for view in views],
     )

@@ -33,8 +33,7 @@ nothing else.
 ``<loc>`` gives an id and a URL and **no title** — Walmart's sitemap carries no
 ``<news:title>`` and no JobPosting extension. So a sitemap can enumerate a board
 perfectly and still never BE the board. It contributes an ORACLE and an ID SET, never
-records, and :attr:`EvidenceSource.contributions` is where that is stated once instead
-of re-argued at every call site.
+records.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Literal
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree
 
@@ -57,32 +56,12 @@ logger = logging.getLogger(__name__)
 # the type
 # --------------------------------------------------------------------------
 
-# What a source is ALLOWED to contribute. This is the fan-out's short-circuit and the
-# reason the type exists at all: a source with no ``records`` contribution can never
-# cost a model call and can never become a stored recipe, whatever anything says about
-# it. It is also what keeps the sitemap out of the record path without needing a rule
-# about sitemaps.
-Contribution = Literal["records", "oracle", "link_template", "id_set"]
-
-
 @dataclass(frozen=True)
 class EvidenceSource:
-    """A bag of bytes, where it came from, and what it may contribute.
+    """One document the collector read: where it came from and why, for the log line."""
 
-    ``replay_transport`` is what makes a source HONEST. A source no transport can
-    replay may never produce a stored recipe — that is the invariant that keeps the
-    rendered DOM a link-and-counting source without a special case, because there is no
-    transport that replays markup (``browser_fetch`` hard-requires
-    ``extract_json_path``; every DOM transport is a rejected Phase-4 capability).
-    """
-
-    kind: str                    # "well_known" | "island" | "server_html" | ...
-    origin: str                  # the URL these bytes came from — provenance + logs
-    media: str                   # "json" | "html" | "xml" | "js" | "text"
-    body: str                    # raw bytes as text; may be ""
-    contributions: frozenset[Contribution]
-    replay_transport: str | None = None
-    note: str = ""               # why it was collected / why it is capped
+    origin: str                  # the URL the document came from
+    note: str = ""               # why it was collected
 
 
 # --------------------------------------------------------------------------
@@ -158,17 +137,6 @@ class WellKnownEvidence:
 
     sources: tuple[EvidenceSource, ...] = ()
     sitemaps: tuple[SitemapDocument, ...] = ()
-
-    @property
-    def page_locs(self) -> tuple[str, ...]:
-        """Every page URL any non-index sitemap listed, deduped, order preserved."""
-        seen: dict[str, None] = {}
-        for doc in self.sitemaps:
-            if doc.is_index:
-                continue
-            for loc in doc.locs:
-                seen.setdefault(loc, None)
-        return tuple(seen)
 
 
 def _origin_of(url: str) -> str:
@@ -328,8 +296,7 @@ def _collect_well_known_sync(
     named: list[str] = []
     if 200 <= status < 300 and body:
         sources.append(EvidenceSource(
-            kind="well_known", origin=robots_url, media="text", body=body,
-            contributions=frozenset({"oracle"}),
+            origin=robots_url,
             note="read for Sitemap: lines only — a Disallow is never a gate",
         ))
         named = robots_sitemap_urls(body, origin)
@@ -359,8 +326,7 @@ def _collect_well_known_sync(
             continue
         sitemaps.append(doc)
         sources.append(EvidenceSource(
-            kind="well_known", origin=url, media="xml", body=body,
-            contributions=frozenset({"oracle", "id_set"}),
+            origin=url,
             note=(
                 f"sitemapindex naming {len(doc.locs)} child sitemap(s)"
                 if doc.is_index else f"{len(doc.locs)} <loc> entries"
@@ -388,8 +354,7 @@ def _collect_well_known_sync(
         status, body = _get(url, _SITEMAP_MAX_BYTES)
         if 200 <= status < 300 and body:
             sources.append(EvidenceSource(
-                kind="well_known", origin=url, media="json", body=body,
-                contributions=frozenset({"id_set"}),
+                origin=url,
                 note="speculative well-known path",
             ))
 
@@ -559,35 +524,6 @@ _JOB_PATH_HINTS = ("job", "career", "position", "opening", "vacanc", "role", "op
 _ANCHOR_FIELD_SELECTORS = {"id": ".@href", "title": ".@text", "url": ".@href"}
 
 
-def island_sources(captured: Any) -> list[EvidenceSource]:
-    """Every embedded island the child carried, typed by what it may contribute.
-
-    The served/rendered split IS the contribution: an island in the served document is
-    replayable by one GET plus one CSS selector, so it may carry records; an island that
-    exists only after hydration is reproducible by no transport we admit, so it may
-    carry ids and nothing else.
-    """
-    out: list[EvidenceSource] = []
-    for island in getattr(captured, "islands", ()) or ():
-        served = island.get("scope") == "served"
-        out.append(EvidenceSource(
-            kind="island",
-            origin=(
-                f"{getattr(captured, 'server_html_url', '') or getattr(captured, 'final_url', '')}"
-                f" {island.get('selector', '')}"
-            ).strip(),
-            media="json",
-            body=island.get("body", ""),
-            contributions=(
-                frozenset({"records", "oracle", "id_set"}) if served
-                else frozenset({"id_set"})
-            ),
-            replay_transport="http_html" if served else None,
-            note=f"{island.get('scope')} document, {island.get('selector')}",
-        ))
-    return out
-
-
 def island_candidates(captured: Any, document_url: str) -> list[Any]:
     """SERVED islands, as ``Candidate``s the existing ladder can already read.
 
@@ -620,7 +556,6 @@ def island_candidates(captured: Any, document_url: str) -> list[Any]:
             records_path=path,
             record_count=count,
             job_score=score,
-            sample_keys=keys,
             source_index=-1,
             html=HtmlSource(
                 document_url=document_url,
@@ -687,7 +622,6 @@ def rsc_candidate(captured: Any, document_url: str) -> Any | None:
         records_path=path,
         record_count=count,
         job_score=score,
-        sample_keys=keys,
         source_index=-1,
         html=HtmlSource(
             document_url=document_url,
@@ -789,7 +723,6 @@ def anchor_candidate(captured: Any, board_host: str) -> Any | None:
         records_path="records",
         record_count=len(rows),
         job_score=0,
-        sample_keys=("id", "title", "url"),
         source_index=-1,
         html=HtmlSource(
             document_url=document_url,
@@ -823,7 +756,6 @@ def document_candidates(captured: Any, board_host: str, document_url: str) -> li
 
 
 __all__ = [
-    "Contribution",
     "EvidenceSource",
     "SitemapDocument",
     "SitemapMatch",
@@ -833,7 +765,6 @@ __all__ = [
     "collect_well_known",
     "document_candidates",
     "island_candidates",
-    "island_sources",
     "parse_sitemap",
     "robots_sitemap_urls",
     "rsc_candidate",

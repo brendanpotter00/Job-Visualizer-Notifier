@@ -107,7 +107,7 @@ def test_inv5_zero_records_raises_never_empty() -> None:
 # RAISES-never-empty is usually read as "zero rows is a failure". Its real subject is
 # wider: a harvest must never come back looking complete while quietly having done less.
 # ``parse_plan``'s dispatch had no ``else``, so a ``lookup_join`` step — a per-job detail
-# fetch, fully specified by ``_v_lookup_join`` and implemented by nothing — validated on
+# fetch, implemented by nothing — validated on
 # write and was then dropped on the floor at parse. The board scraped green every night
 # with the detail data missing and no error anywhere. Same silence, same answer.
 

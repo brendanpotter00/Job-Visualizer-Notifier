@@ -53,11 +53,6 @@ from scripts.shared import database as db
 # the run; "warn"/"crit" => degraded (exit 1). A missing schema => setup (exit 2).
 _STATUSES = ("ok", "info", "warn", "crit")
 
-# Mirrors CONFIDENCE_FLOOR in api/tasks/normalize_location.py — cited, not a
-# second source of truth. Low-confidence results are marked 'failed' and never
-# cached, so any cached LLM alias below this floor (C7) is a leak.
-_CONFIDENCE_FLOOR = 0.5
-
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")

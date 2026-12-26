@@ -5,12 +5,8 @@ ats-scoped for the worker fan-out) — this returns EVERY enabled company with i
 directory content, alphabetically by display name.
 """
 
-import logging
-
 from psycopg2 import sql
 from psycopg2.extensions import connection as Connection
-
-logger = logging.getLogger(__name__)
 
 _COMPANIES_TABLE = sql.Identifier("companies")
 

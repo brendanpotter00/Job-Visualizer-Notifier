@@ -21,12 +21,8 @@ from __future__ import annotations
 
 from ..discovery.models import DiscoveryOutcome
 from .discover import discover
-from .network_capture import CaptureError, CaptureResult, capture_board
 
 __all__ = [
-    "CaptureError",
-    "CaptureResult",
     "DiscoveryOutcome",
-    "capture_board",
     "discover",
 ]

@@ -601,7 +601,6 @@ def _probe_url(candidate: AtsCandidate) -> str:
 # correct number: it is the source's own completeness oracle, the same value
 # D10 makes load-bearing at scrape time, and it does not drift with how far a
 # walk happened to get.
-_COUNT_ONLY_ATS = frozenset({"workday", "eightfold"})
 
 _PROBE_HEADERS = {
     "Accept": "application/json",
@@ -654,7 +653,7 @@ async def _bounded_json(
 
     KNOWN, ACCEPTED GAP — this cap covers 2 of the 6 probe paths
     ------------------------------------------------------------
-    Only Workday and Eightfold (``_COUNT_ONLY_ATS``) come through here.
+    Only Workday and Eightfold come through here.
     Greenhouse, Ashby, Lever and Gem are probed by calling their existing
     ``fetch_jobs`` clients, each of which does a plain ``response.json()`` with
     no byte ceiling and httpx's default ``Accept-Encoding``. Those six clients
@@ -776,7 +775,7 @@ async def probe_candidate(
 
     ``assert_ats_api_host`` runs first, so even a candidate derived from an
     attacker-chosen page can only ever cause a request to that ATS's own API
-    host. See ``_COUNT_ONLY_ATS`` for why Workday and Eightfold read a published
+    host. See the comment above ``_PROBE_HEADERS`` for why Workday and Eightfold read a published
     total instead of walking the board.
 
     Never raises. A failure is data — ``ok=False`` with the underlying message
