@@ -72,7 +72,7 @@ allowlisted). Params, all as the proxy forwards them:
 - `category`, `level`, `company`, `location`, `include`, `exclude` — **repeatable**
   (OR within each). `level` sent **UNEXPANDED** (server owns `new_grad ⊂ entry`).
   `location` matched **hierarchically**. include/exclude are case-insensitive substring
-  over title / raw location / company / tags.
+  over title / raw location / company.
 - `status` — defaults OPEN; the tool leaves it defaulted.
 
 **Response `{jobs, nextCursor, meta}`:**

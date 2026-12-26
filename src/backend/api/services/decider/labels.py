@@ -429,8 +429,6 @@ def enrichment_result(
 ) -> dict[str, Any]:
     """The ``apply_result`` payload for one Decider label:
 
-    * no ``tags`` key — Decider only classifies, so the writer leaves the row's
-      existing tags alone (a relabelled old-model row keeps its keyword tags);
     * ``locations: []`` and no ``raw_location`` — the writer then never touches
       the job's locations (the location pipeline owns them);
     * ``judge`` not run, so ``needs_human`` is false and the row publishes;

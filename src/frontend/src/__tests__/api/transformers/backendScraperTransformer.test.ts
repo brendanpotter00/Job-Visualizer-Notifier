@@ -253,7 +253,6 @@ describe('transformBackendJob — enrichment facets', () => {
     category: 'growth',
     level: 'mid',
     subcategories: ['backend', 'ai_engineering'],
-    tags: ['sql', 'gtm-strategy'],
     enrichmentStatus: 'done',
   };
 
@@ -293,19 +292,11 @@ describe('transformBackendJob — enrichment facets', () => {
     );
   });
 
-  it('keeps enrichment skill tags separate from ATS-derived tags', () => {
-    const job = transformBackendJob(enrichedJob, 'openai');
-    expect(job.enrichmentTags).toEqual(['sql', 'gtm-strategy']);
-    // ATS tags come from details (empty here), never from the backend tags field.
-    expect(job.tags).toEqual([]);
-  });
-
   it('defaults cleanly for unenriched jobs and legacy responses missing the fields', () => {
     const {
       category: _category,
       level: _level,
       subcategories: _subcategories,
-      tags: _tags,
       enrichmentStatus: _enrichmentStatus,
       ...legacy
     } = enrichedJob;
@@ -313,7 +304,6 @@ describe('transformBackendJob — enrichment facets', () => {
     expect(job.category).toBeNull();
     expect(job.level).toBeNull();
     expect(job.subcategories).toBeNull();
-    expect(job.enrichmentTags).toEqual([]);
     expect(job.enrichmentStatus).toBeNull();
   });
 });

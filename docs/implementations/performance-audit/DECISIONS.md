@@ -1,5 +1,9 @@
 # Performance Audit — Owner Decisions
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Recorded 2026-09-03. These three decisions were made by the owner against the
 findings in [`PERF-AUDIT-FINDINGS.md`](./PERF-AUDIT-FINDINGS.md) §7 ("The decisions
 the owner must make"). They drive the Wave-1 build — see

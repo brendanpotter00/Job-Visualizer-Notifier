@@ -790,7 +790,6 @@ def admin_enrichment_correct(
             job_listing_id=job_id,
             category=body.category,
             level=body.level,
-            tags=body.tags,
             note=body.note,
             admin_email=admin.get("email", "unknown"),
             subcategories=body.subcategories,
@@ -896,7 +895,7 @@ def admin_enrichment_reenrich(
     conn: Connection = Depends(get_db),
     _admin: TokenClaims = Depends(require_admin),
 ) -> AdminEnrichmentCorrectionResponse:
-    """Reset a job to unenriched: facets/tags cleared, needs-human cleared, and
+    """Reset a job to unenriched: facets cleared, needs-human cleared, and
     the human-correction lock LIFTED — the one sanctioned way to hand a
     corrected row back to the agent. The next enrichment run re-claims it."""
     try:

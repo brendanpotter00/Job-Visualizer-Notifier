@@ -279,11 +279,11 @@ def _upsert_freshness(cursor: Any, jobs: List[JobListing]) -> None:
 # DENORMALIZED columns added by migration ``e3b1a4c9d7f2`` to fix the two slowest
 # read endpoints (location search + keyword search). They are catalog-only /
 # nullable, start NULL, and the ``/api/jobs/search`` predicates keep the ORIGINAL
-# cross-table ``EXISTS`` / 4-way ``OR`` as a fallback for NULL rows — so a
+# cross-table ``EXISTS`` / per-field ``OR`` as a fallback for NULL rows — so a
 # not-yet-populated value is never a WRONG answer (WAVE2-PLAN.md §0/§5), only a
 # slower one. This module OWNS the two derivation expressions so every writer —
-# the scrapers + backend worker here, and the enrichment / normalization writers
-# in ``src/backend`` — computes them identically. The standalone backfill
+# the scrapers + backend worker here, and the normalization writers in
+# ``src/backend`` — computes them identically. The standalone backfill
 # (``scripts/backfill_wave2_denorm.py``) carries an inline copy that MUST stay
 # byte-identical to these; if they drift, a backfilled row and a freshly-written
 # row can disagree.
@@ -305,34 +305,30 @@ PRIMARY_COUNTRY_EXPR = """
     AND l.kind <> 'remote' AND l.country IS NOT NULL)
 """
 
-# search_text — lower(title ‖ RAW location ‖ company ‖ tags), the same haystack the
-# client ``matchesSearchTags`` builds, plus company. Always recomputed from scratch
-# (never appended-to) so title/location edits and tag deletes can't leave stale
-# text. Built with coalesce()s so it is NEVER NULL for a written row (which is what
-# lets the keyword predicate's ``NOT (...)`` exclude terms behave).
+# search_text — lower(title ‖ RAW location ‖ company), the text a keyword is
+# matched against. Always recomputed from scratch (never appended-to) so title and
+# location edits can't leave stale text. Built with coalesce()s so it is NEVER NULL
+# for a written row (which is what lets the keyword predicate's ``NOT (...)``
+# exclude terms behave).
 #
 # SEPARATOR IS ``chr(10)`` (a newline), NOT a space, and that is load-bearing for
-# per-field keyword PARITY. The keyword filter ILIKE-matches a user term against
-# this one string, while the fallback it replaces tests the four fields (and each
-# tag) SEPARATELY. With a space separator a multi-word term could match ACROSS a
-# boundary — ``include=backend engineer`` would hit a row whose title is ``Backend``
-# and raw location ``Engineer`` (and ``exclude=backend engineer`` would then wrongly
-# drop it), which the per-field fallback never does. ``routers/jobs_search.py``'s
+# per-field keyword PARITY. The keyword filter matches a user term against this one
+# string, while the fallback it replaces tests the three fields SEPARATELY. With a
+# space separator a multi-word term could match ACROSS a boundary —
+# ``include=backend engineer`` would hit a row whose title is ``Backend`` and raw
+# location ``Engineer`` (and ``exclude=backend engineer`` would then wrongly drop
+# it), which the per-field fallback never does. ``routers/jobs_search.py``'s
 # ``_validate_text_list`` REJECTS control characters (``[\x00-\x1f\x7f]``, newline
 # included), so a user term can never contain this separator and therefore can never
-# span two fields or two tags — single-word and within-field multi-word matches are
-# unchanged, cross-boundary matches are impossible, restoring exact fast/fallback
-# parity. (The tag ``string_agg`` uses the same newline so a term can't span two
-# adjacent tags either, matching the fallback's per-tag ``EXISTS``.)
+# span two fields.
+#
+# The trailing separator is where keyword tags used to follow. It stays so that the
+# text of every job that never had tags is byte-identical to what is stored.
 SEARCH_TEXT_EXPR = """
 lower(
   coalesce(jl.title, '')    || chr(10) ||
   coalesce(jl.location, '') || chr(10) ||
-  coalesce(jl.company, '')  || chr(10) ||
-  coalesce((SELECT string_agg(t.tag, chr(10) ORDER BY t.tag)
-              FROM job_tags t
-             WHERE t.source_id = jl.source_id
-               AND t.job_listing_id = jl.id), '')
+  coalesce(jl.company, '')  || chr(10)
 )
 """
 
@@ -343,8 +339,8 @@ lower(
 # skipped duplicate row is never needlessly rewritten (the freshness-bloat lesson);
 # the upsert paths use ``_IF_CHANGED``, because ON CONFLICT DO UPDATE may have just
 # refreshed title/location, so a stale non-NULL search_text MUST be recomputed. It
-# checks every seen job, not only the rewritten ones, so text left stale by a tag
-# write elsewhere is still repaired on the next tick; it writes only what differs.
+# checks every seen job, not only the rewritten ones, so text that went stale some
+# other way is still repaired on the next tick; it writes only what differs.
 _SEARCH_TEXT_BATCH_UPDATE = (
     f"UPDATE {_JOBS_TABLE} jl "
     f"SET search_text = {SEARCH_TEXT_EXPR} "
@@ -366,9 +362,9 @@ def _recompute_search_text(
     """Bring ``job_listings.search_text`` up to date for every job in ``jobs``.
 
     MUST be called after the matching ``job_listings`` rows are written in the
-    SAME transaction (it reads title/location/company off those rows + their
-    ``job_tags``). Does NOT commit — the caller owns the transaction boundary so
-    the content and its derived search_text land atomically. ``primary_country``
+    SAME transaction (it reads title/location/company off those rows). Does NOT
+    commit — the caller owns the transaction boundary so the content and its
+    derived search_text land atomically. ``primary_country``
     is deliberately NOT set here: it depends on normalized ``job_locations`` that
     the async normalization pipeline writes later, so the scrape path leaves it
     NULL and the §5 EXISTS fallback covers the row until normalization runs.
@@ -387,21 +383,6 @@ def _recompute_search_text(
         else _SEARCH_TEXT_BATCH_UPDATE_IF_CHANGED
     )
     execute_values(cursor, statement, keys, page_size=100)
-
-
-def recompute_search_text_for(cursor: Any, source_id: str, job_id: str) -> None:
-    """Recompute ``search_text`` for ONE job, keyed on the composite
-    ``(source_id, id)`` PK. No commit — the caller owns the transaction.
-
-    Shared by the backend enrichment write-back / admin-correction paths, which
-    mutate ``job_tags`` (search_text folds the tags in) and must keep the
-    denormalized haystack in step in the same transaction as the tag write.
-    """
-    cursor.execute(
-        f"UPDATE {_JOBS_TABLE} jl SET search_text = {SEARCH_TEXT_EXPR} "
-        f"WHERE jl.source_id = %s AND jl.id = %s",
-        (source_id, job_id),
-    )
 
 
 def recompute_primary_country_for(cursor: Any, job_id: str) -> None:

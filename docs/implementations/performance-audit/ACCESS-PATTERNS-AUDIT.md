@@ -1,5 +1,9 @@
 # Access-Patterns Audit — query/access patterns behind the hot endpoints
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Scope: `routers/jobs_search.py` + `services/job_search.py` + `services/database.py`,
 the SQL they emit, and `EXPLAIN (ANALYZE, BUFFERS)` re-run on **live prod** (2026-09-03)
 via the `postgres-prod` MCP. Companion to `ENDPOINT-BASELINE.md` — this pass digs into

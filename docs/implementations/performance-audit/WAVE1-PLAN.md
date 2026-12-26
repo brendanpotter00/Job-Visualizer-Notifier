@@ -1,5 +1,9 @@
 # Wave-1 Performance Plan — file-level
 
+> **Keyword tags (`job_tags`) were removed from the product on 2026-12-25, on purpose.**
+> Where this document mentions them it describes the past. Don't bring them back or
+> tune them: see "Keyword tags" in `src/backend/AGENTS.md`.
+
 Grounded in [`PERF-AUDIT-FINDINGS.md`](./PERF-AUDIT-FINDINGS.md),
 [`ACCESS-PATTERNS-AUDIT.md`](./ACCESS-PATTERNS-AUDIT.md),
 [`SCHEMA-AUDIT.md`](./SCHEMA-AUDIT.md),

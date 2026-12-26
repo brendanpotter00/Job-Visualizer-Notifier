@@ -3,9 +3,8 @@
 Called by the backend Decider task (``tasks/enrich_pending.py``) for each
 labelled job, each wrapped in its own SAVEPOINT by the caller so one bad row
 never fails the whole batch. The filterable facets (category/level) land as
-columns on job_listings; the heavy/audit payload lands in job_enrichment; tags in
-job_tags; and locations (when a result carries any — Decider results never do)
-reuse JVN's existing Tier-2 writer (persist_llm_result), so they converge on the
+columns on job_listings; the heavy/audit payload lands in job_enrichment; and
+locations (when a result carries any — Decider results never do) reuse JVN's existing Tier-2 writer (persist_llm_result), so they converge on the
 same locations/job_locations tables and the same normalization_status='done'
 bookkeeping.
 
@@ -20,8 +19,6 @@ from types import MappingProxyType
 from typing import Any
 
 from psycopg2.extensions import connection as Connection
-
-from scripts.shared.database import recompute_search_text_for
 
 from .llm_client import CanonicalLocation
 from .location_normalization import normalize_string, persist_llm_result
@@ -207,13 +204,6 @@ SUBCATEGORY_FILTER_EXPANSION: dict[str, tuple[str, ...]] = {
     "backend": ("backend", "full_stack"),
 }
 
-# Bounds on what one result may persist into the public read path
-# (job_tags feeds every /api/jobs row via the tags subquery). Extras are
-# truncated with a warning — degraded, never a dropped batch, mirroring the
-# facet soft-nulling contract.
-MAX_TAGS_PER_JOB = 16
-MAX_TAG_LENGTH = 60
-
 
 def _valid(
     value: Any, allowed: frozenset[str], job_id: str, facet: str, warnings: list[str]
@@ -368,9 +358,9 @@ def apply_result(
     """Apply one enrichment result. Raises on malformed input so the caller's
     SAVEPOINT rolls back just this row.
 
-    Returns the row's degradation warnings (facet nulled, tags truncated,
-    human-correction skip); the caller logs them and counts nulled facets on the
-    tick, so taxonomy drift is observable instead of silent."""
+    Returns the row's degradation warnings (facet nulled, human-correction skip);
+    the caller logs them and counts nulled facets on the tick, so taxonomy drift is
+    observable instead of silent."""
     warnings: list[str] = []
     job_id = result["job_listing_id"]
     # job_listings' PK is the COMPOSITE (source_id, id); `id` is NOT globally
@@ -395,11 +385,6 @@ def apply_result(
     subcategories = _valid_subcategories(
         result.get("subcategories", _UNSET), category, job_id, warnings
     )
-    # Tags follow the same absent-vs-sent rule: a result that OMITS the key
-    # leaves job_tags alone. The Decider only classifies, so it omits it — a
-    # relabel of an old-model row must not delete the tags that row's keyword
-    # search (search_text) still matches on.
-    tags_provided = "tags" in result
 
     cur = conn.cursor()
     try:
@@ -453,8 +438,8 @@ def apply_result(
             else result.get("subcategory_confidence")
         )
         if guard_row and guard_row["human_corrected_at"] is not None:
-            # PER-FIELD UNLOCK. The lock is still absolute for category, level,
-            # tags and the audit payload. It is NOT absolute for subcategories on
+            # PER-FIELD UNLOCK. The lock is still absolute for category, level
+            # and the audit payload. It is NOT absolute for subcategories on
             # a row whose array is NULL, and the reason is a fact about time: the
             # human corrected this row BEFORE subcategories existed, so a NULL
             # array is provably not a human decision — there was nothing to
@@ -543,7 +528,7 @@ def apply_result(
             ),
         )
 
-        # 2. Facets on job_listings + tags — only when published. Keyed on the
+        # 2. Facets on job_listings — only when published. Keyed on the
         #    composite PK (source_id, id).
         if publish:
             set_parts = [
@@ -570,43 +555,17 @@ def apply_result(
             )
             # A well-formed but nonexistent/stale (source_id, id) matches 0 rows.
             # Raise so the caller's SAVEPOINT rolls back the already-inserted
-            # job_enrichment audit row (+ tags) — no orphan side-table rows, no
+            # job_enrichment audit row — no orphan side-table rows, no
             # false `written`; the item routes to per-row failed[] instead.
             if cur.rowcount == 0:
                 raise ValueError(
                     f"no job_listings row for (source_id={source_id!r}, "
                     f"id={job_id!r}) — nothing updated"
                 )
-            tags = (result.get("tags") or []) if tags_provided else []
-            if tags_provided:
-                cur.execute(
-                    "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-                    (source_id, job_id),
-                )
-            seen: set[str] = set()
-            for tag in tags:
-                t = str(tag).strip().lower()
-                if not t or t in seen:
-                    continue
-                if len(t) > MAX_TAG_LENGTH:
-                    warnings.append(f"tag dropped (> {MAX_TAG_LENGTH} chars): {t[:40]!r}…")
-                    continue
-                if len(seen) >= MAX_TAGS_PER_JOB:
-                    warnings.append(
-                        f"tags truncated to {MAX_TAGS_PER_JOB} (got {len(tags)})"
-                    )
-                    break
-                seen.add(t)
-                cur.execute(
-                    "INSERT INTO job_tags (source_id, job_listing_id, tag) "
-                    "VALUES (%s, %s, %s) "
-                    "ON CONFLICT (source_id, job_listing_id, tag) DO NOTHING",
-                    (source_id, job_id, t),
-                )
         else:
-            # Demote to needs_human: also NULL the facets + drop the tags so a row
-            # previously published 'done' doesn't retain stale published facets
-            # after being re-flagged for a human.
+            # Demote to needs_human: also NULL the facets so a row previously
+            # published 'done' doesn't retain stale published facets after being
+            # re-flagged for a human.
             cur.execute(
                 "UPDATE job_listings SET enrichment_category = NULL, enrichment_level = NULL, "
                 "enrichment_subcategories = NULL, enrichment_subcategory_source = NULL, "
@@ -622,17 +581,6 @@ def apply_result(
                     f"no job_listings row for (source_id={source_id!r}, "
                     f"id={job_id!r}) — nothing updated"
                 )
-            cur.execute(
-                "DELETE FROM job_tags WHERE source_id = %s AND job_listing_id = %s",
-                (source_id, job_id),
-            )
-        # Perf Wave 2: search_text (the denormalized keyword haystack) folds in
-        # job_tags, so recompute it in this SAME transaction now that the tag set
-        # for this row is settled — published tags inserted, or demote/lock dropped
-        # them. The row is guaranteed to exist here (both UPDATEs above raise on 0
-        # rows). primary_country is NOT touched here — it tracks job_locations,
-        # which persist_llm_result below refreshes when a location is present.
-        recompute_search_text_for(cur, source_id, job_id)
     finally:
         cur.close()
 
@@ -640,7 +588,7 @@ def apply_result(
     #    savepoint, AFTER labels+status are committed to this row. A malformed or
     #    failing locations[] element (CanonicalLocation validators, persist
     #    errors) must degrade to "labels persisted, row still done, location
-    #    skipped + warning" — it must NEVER roll back the good facets/tags above.
+    #    skipped + warning" — it must NEVER roll back the good facets above.
     raw_location = result.get("raw_location")
     loc_dicts = result.get("locations") or []
     if raw_location and loc_dicts:

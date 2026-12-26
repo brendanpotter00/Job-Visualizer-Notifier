@@ -232,8 +232,7 @@ async def test_label_job_and_result_from_recorded_responses(
         assert result["subcategory_confidence"] == label.subcategory_confidence
     else:
         assert result["subcategory_confidence"] is None
-    # No `tags` key: Decider only classifies, so the writer keeps the row's tags.
-    assert "tags" not in result and result["locations"] == []
+    assert result["locations"] == []
     assert "raw_location" not in result  # never touch the job's locations
     assert result["judge"] == {"judged": False, "needs_human": False}
     assert result["taxonomy_version"] == rubric.provenance
