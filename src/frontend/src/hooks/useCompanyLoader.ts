@@ -23,8 +23,9 @@ function statusOf(error: unknown): number | undefined {
  * Custom hook for managing company selection initialization and job loading
  *
  * Responsibilities:
- * - Initialize selected company from URL on mount (Companies page only)
- * - Load jobs whenever the selected company changes (Companies page only)
+ * - Initialize selected company from URL on each arrival (Companies page only)
+ * - Load jobs once that company is selected, and whenever the selection changes
+ *   after that (Companies page only)
  * - Provide retry functionality for failed requests
  *
  * Note: This hook only runs on the Companies page to prevent
@@ -61,7 +62,7 @@ export function useCompanyLoader() {
   // visitor wait on an authed query before `/companies` picks a company would
   // slow down the page for everyone, including signed-out ones. So the wait is
   // scoped to the only case that needs it: a `?company=` value that is shaped
-  // like a custom board id. Every public deep link keeps today's exact timing.
+  // like a custom board id. Public deep links never wait on the owned list.
   const rawCompanyParam = isCompaniesPage ? getRawCompanyParam() : null;
   const needsOwnedIds =
     CUSTOM_COMPANIES_CONFIG.isEnabled &&

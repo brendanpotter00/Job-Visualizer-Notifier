@@ -19,7 +19,8 @@ export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector;
 /**
  * Custom hook to synchronize selected company to URL
  *
- * Updates the URL whenever the selected company changes in Redux state.
+ * Adds a history entry when the selected company changes in Redux state and
+ * the URL does not name it yet.
  * Only runs on the Companies page to prevent company query params
  * from appearing on other pages.
  */
