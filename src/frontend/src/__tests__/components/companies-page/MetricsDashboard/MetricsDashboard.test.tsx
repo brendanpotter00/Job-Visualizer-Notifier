@@ -115,8 +115,6 @@ describe('MetricsDashboard', () => {
         graphModal: {
           open: false,
         },
-        globalLoading: false,
-        notifications: [],
       },
       // Preload RTK Query cache
       jobsApi: {

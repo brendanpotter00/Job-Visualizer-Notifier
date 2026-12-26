@@ -425,30 +425,6 @@ export interface AddUserCompanyFailure {
 }
 
 /**
- * The `reason` on the 422 the add endpoint returns when the caller has spent every
- * add of the current calendar month.
- *
- * 422 rather than 403 is load-bearing on this side: the UI's `asAddFailure` hard-checks
- * `status !== 422` before it will read a `reason` at all, so a 403 would fall through
- * to generic copy and the explanation would be lost.
- */
-export const MONTHLY_LIMIT_REASON = 'monthly_limit_reached';
-
-/**
- * True when an RTK Query rejection is the monthly-cap refusal.
- *
- * Exists so error UI can avoid giving advice that does not apply — "paste a supported
- * board instead" is actively wrong when the board was never the problem.
- */
-export function isMonthlyLimitError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  if ((error as { status?: unknown }).status !== 422) return false;
-  const data = (error as { data?: unknown }).data;
-  if (typeof data !== 'object' || data === null) return false;
-  return (data as { reason?: unknown }).reason === MONTHLY_LIMIT_REASON;
-}
-
-/**
  * The `202 Accepted` body when a non-ATS URL is handed to one-time discovery
  * (E7 Phase 3b). The board isn't tracked yet — a background agent is teaching
  * itself to read it, and the company surfaces in the list after the first scan

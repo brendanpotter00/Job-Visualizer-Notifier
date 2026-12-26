@@ -75,8 +75,6 @@ describe('BucketJobsModal', () => {
       },
       ui: {
         graphModal: { open: false },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -113,8 +111,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T10:30:00Z',
           filteredJobIds: ['1', '2'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -152,8 +148,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T10:30:00Z',
           filteredJobIds: ['1', '2'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -196,8 +190,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T10:30:00Z',
           filteredJobIds: ['1', '2'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -238,8 +230,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T10:30:00Z',
           filteredJobIds: ['1', '2'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
     const user = userEvent.setup();
@@ -282,8 +272,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T10:30:00Z',
           filteredJobIds: [],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -319,8 +307,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: undefined,
           filteredJobIds: ['1', '2'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -356,8 +342,6 @@ describe('BucketJobsModal', () => {
           bucketEnd: '2025-11-21T12:00:00Z',
           filteredJobIds: ['1', '2', '3'],
         },
-        globalLoading: false,
-        notifications: [],
       },
     });
 
@@ -420,8 +404,6 @@ describe('BucketJobsModal', () => {
             bucketEnd: '2025-11-21T11:00:00Z',
             filteredJobIds,
           },
-          globalLoading: false,
-          notifications: [],
         },
       });
 

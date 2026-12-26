@@ -54,28 +54,3 @@ export function getArrayDiff<T>(oldArray: T[], newArray: T[]): { added: T[]; rem
 
   return { added, removed };
 }
-
-/**
- * Validates and sanitizes search tag text
- * Removes extra whitespace and ensures the text is valid
- *
- * @param text - The raw text to sanitize
- * @returns Sanitized text, or null if invalid
- */
-export function sanitizeSearchTag(text: string): string | null {
-  const trimmed = text.trim();
-
-  if (!trimmed) {
-    return null;
-  }
-
-  // Replace multiple spaces with single space
-  const sanitized = trimmed.replace(/\s+/g, ' ');
-
-  // Ensure minimum length (at least 1 character)
-  if (sanitized.length === 0) {
-    return null;
-  }
-
-  return sanitized;
-}

@@ -19,7 +19,8 @@ const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * `features/savedFilters/savedFiltersApi.ts` (the `saved-filters` family and
  * `onboarding`),
  * `features/userCompanies/userCompaniesApi.ts` (the `companies` family) and
- * `features/userCompanies/customJobsClient.ts` (`companies/jobs`).
+ * `features/userCompanies/customJobsClient.ts` (`companies/:id/jobs`).
+ * No frontend code calls `companies/jobs`; the backend still serves it.
  *
  * `companies/jobs` is listed explicitly even though `companies/:id` would also
  * match it — FastAPI declares the literal route first and matches it first, and
@@ -102,8 +103,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const response = await fetch(targetUrl, fetchOptions);
-    // `GET /api/users/companies/jobs` (the owner-scoped half of the Recent Jobs
-    // feed) pages with the same keyset contract as `/api/jobs`, and the ABSENCE
+    // `GET /api/users/companies/jobs` (all of the caller's own boards)
+    // pages with the same keyset contract as `/api/jobs`, and the ABSENCE
     // of this header is its only end-of-walk signal. `forwardResponse` copies
     // status + body only, so without this line the client would see every page
     // as the last one and silently stop after the first. Copied only when

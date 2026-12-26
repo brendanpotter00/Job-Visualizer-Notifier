@@ -1,11 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {
-  ErrorDisplay,
-  EmptyStateDisplay,
-  NetworkErrorDisplay,
-} from '../../../components/shared/ErrorDisplay';
+import { ErrorDisplay, EmptyStateDisplay } from '../../../components/shared/ErrorDisplay';
 
 describe('ErrorDisplay', () => {
   describe('card variant (default)', () => {
@@ -66,21 +62,6 @@ describe('ErrorDisplay', () => {
   });
 });
 
-describe('NetworkErrorDisplay', () => {
-  it('renders the canned network error copy', () => {
-    render(<NetworkErrorDisplay />);
-    expect(screen.getByRole('heading', { level: 5, name: 'Network Error' })).toBeInTheDocument();
-    expect(screen.getByText(/unable to connect to the server/i)).toBeInTheDocument();
-  });
-
-  it('wires onRetry through to the retry button', async () => {
-    const onRetry = vi.fn();
-    render(<NetworkErrorDisplay onRetry={onRetry} />);
-    await userEvent.click(screen.getByRole('button', { name: /try again/i }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('EmptyStateDisplay', () => {
   it('renders default title and message', () => {
     render(<EmptyStateDisplay />);
@@ -101,4 +82,3 @@ describe('EmptyStateDisplay', () => {
     expect(screen.getByTestId('custom-icon')).toBeInTheDocument();
   });
 });
-

@@ -3,7 +3,6 @@ import { configureStore } from '@reduxjs/toolkit';
 import {
   addsRemaining,
   isDiscoveryPending,
-  isMonthlyLimitError,
   userCompaniesApi,
   type UserCompany,
 } from '../../../features/userCompanies/userCompaniesApi';
@@ -369,25 +368,4 @@ describe('userCompaniesApi', () => {
     });
   });
 
-  describe('isMonthlyLimitError', () => {
-    it('recognises the cap refusal', () => {
-      expect(
-        isMonthlyLimitError({
-          status: 422,
-          data: { reason: 'monthly_limit_reached', detail: 'x', finalUrl: '' },
-        })
-      ).toBe(true);
-    });
-
-    it('is false for every other add failure and for non-HTTP rejections', () => {
-      expect(isMonthlyLimitError({ status: 422, data: { reason: 'empty' } })).toBe(false);
-      // 429 is the BURST limiter — a different refusal with different advice.
-      expect(
-        isMonthlyLimitError({ status: 429, data: { detail: 'too quickly' } })
-      ).toBe(false);
-      expect(isMonthlyLimitError({ status: 'FETCH_ERROR', error: 'x' })).toBe(false);
-      expect(isMonthlyLimitError(undefined)).toBe(false);
-      expect(isMonthlyLimitError(null)).toBe(false);
-    });
-  });
 });

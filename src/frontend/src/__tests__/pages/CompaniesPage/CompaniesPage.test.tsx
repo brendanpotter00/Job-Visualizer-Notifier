@@ -70,25 +70,6 @@ describe('CompaniesPage', () => {
         'true'
       );
     });
-
-    it('propagates globalLoading=true from ui slice even when loader is idle', () => {
-      renderWithProviders(<CompaniesPage />, {
-        initialEntries: ['/companies'],
-        preloadedState: {
-          ui: {
-            graphModal: { open: false },
-            globalLoading: true,
-            notifications: [],
-            hideAdminFeatures: false,
-            demoModeEnabled: false,
-          },
-        },
-      });
-
-      expect(screen.getByTestId('companies-page-content').getAttribute('data-loading')).toBe(
-        'true'
-      );
-    });
   });
 
   describe('error state', () => {

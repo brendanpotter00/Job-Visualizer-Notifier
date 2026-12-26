@@ -116,52 +116,18 @@ export function clearLocations(filters: FiltersWithLocation): void {
 /**
  * Append as many of `newTags` as the keyword budget still has room for.
  *
- * The bulk software-only helpers below add up to six tags in ONE action, so the
+ * `setSoftwareOnlyInFilters` below adds up to six tags in ONE action, so the
  * per-add guard in `addSearchTagToFilters` never sees them. Twenty existing chips
- * plus this toggle is twenty-six keywords, which is a hard 400 on every
+ * plus those six is twenty-six keywords, which is a hard 400 on every
  * subsequent Recent Jobs request — with only a Retry that reissues the rejected
  * request (see `MAX_SEARCH_TAGS`).
  *
  * Appends only into the REMAINING room and never truncates what is already
  * there: dropping chips the reader can see on screen is the failure mode
- * `MAX_SEARCH_TAGS` was set at the ADD sites to avoid, and it would be a strange
- * thing for a toggle to do.
+ * `MAX_SEARCH_TAGS` was set at the ADD sites to avoid.
  */
 function appendWithinTagBudget(currentTags: SearchTag[], newTags: SearchTag[]): SearchTag[] {
   return [...currentTags, ...newTags.slice(0, roomForSearchTags(currentTags))];
-}
-
-/**
- * Toggle software-only filter by adding/removing all software engineering tags
- */
-export function toggleSoftwareOnlyInFilters(filters: FiltersWithSoftwareOnly): void {
-  const seTagTexts = getSoftwareEngineeringTagTexts();
-  const currentTags = filters.searchTags || [];
-
-  // Check if all SE tags are present
-  const allPresent = seTagTexts.every((text) =>
-    currentTags.some((tag) => tag.text === text && tag.mode === 'include')
-  );
-
-  if (allPresent) {
-    // Remove all SE tags (smart removal - preserves non-SE tags)
-    filters.searchTags = currentTags.filter((tag) => !seTagTexts.includes(tag.text));
-    if (filters.searchTags.length === 0) {
-      filters.searchTags = undefined;
-    }
-  } else {
-    // Add all SE tags
-    const tagsToAdd = [...SOFTWARE_ENGINEERING_TAGS];
-    const existingTexts = new Set(currentTags.map((tag) => tag.text));
-
-    // Only add tags that don't already exist
-    const newTags = tagsToAdd.filter((tag) => !existingTexts.has(tag.text));
-
-    filters.searchTags = appendWithinTagBudget(currentTags, newTags);
-  }
-
-  // Keep softwareOnly in sync for backwards compatibility
-  filters.softwareOnly = !allPresent;
 }
 
 /**

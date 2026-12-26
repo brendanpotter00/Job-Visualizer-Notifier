@@ -15,10 +15,6 @@ export interface DraftKeywordList extends KeywordList {
 /** Prefix for client-generated temporary ids on not-yet-saved lists. */
 export const TEMP_ID_PREFIX = 'temp-';
 
-export function isTempId(id: string): boolean {
-  return id.startsWith(TEMP_ID_PREFIX);
-}
-
 /** Deep-copy a draft list so edits never mutate the cached server object. */
 export function cloneDraftList(list: DraftKeywordList): DraftKeywordList {
   return { ...list, tags: list.tags.map((t) => ({ ...t })) };

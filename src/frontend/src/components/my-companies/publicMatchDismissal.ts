@@ -1,9 +1,8 @@
 /**
  * Persistence for "I've seen this suggestion, stop showing it."
  *
- * Its own module for the same reason `NewFeatureCallout/dismissalStorage.ts` is: exporting
- * non-components beside a component breaks Fast Refresh, and the storage is worth testing
- * on its own anyway.
+ * Its own module because exporting non-components beside a component breaks Fast
+ * Refresh, and the storage is worth testing on its own anyway.
  *
  * localStorage, not the server. The suggestion itself is server-side (it rides the row on
  * the poll the list already runs), but the dismissal is a UI preference about one banner —

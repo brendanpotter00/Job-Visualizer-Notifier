@@ -35,7 +35,6 @@ describe('createFilterSlice', () => {
         'setGraphCategory',
         'setGraphLevel',
         'setGraphSubcategory',
-        'toggleGraphSoftwareOnly',
         'setGraphSoftwareOnly',
         'hydrateGraphFilters',
         'setGraphHydrated',
@@ -46,7 +45,7 @@ describe('createFilterSlice', () => {
         expect(actionNames).toContain(actionName);
       });
 
-      expect(actionNames).toHaveLength(19);
+      expect(actionNames).toHaveLength(18);
       expect(actionNames.filter((n) => /Compan/.test(n))).toEqual([]);
     });
   });

@@ -22,8 +22,8 @@ export interface AsyncMultiSelectAutocompleteProps {
 
 /**
  * Multi-select autocomplete backed by the public server-side location search
- * endpoint. Mirrors `MultiSelectAutocomplete` (string array, add/remove
- * callbacks) but sources its options from the debounced `useLocationSearch`
+ * endpoint. Takes a string array and add/remove callbacks, and
+ * sources its options from the debounced `useLocationSearch`
  * over the FULL canonical `locations` table rather than a static `options`
  * prop. Used by the Recent Jobs + company hiring-trend filter dropdowns and the
  * Saved Filters page — so a user can pick any location, even one no currently-

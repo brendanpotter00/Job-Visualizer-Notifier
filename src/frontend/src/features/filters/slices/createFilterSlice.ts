@@ -16,7 +16,6 @@ import {
   addLocationToFilters,
   removeLocationFromFilters,
   clearLocations as clearLocationsUtil,
-  toggleSoftwareOnlyInFilters,
   setSoftwareOnlyInFilters,
 } from '../utils/filterReducerUtils';
 
@@ -172,10 +171,7 @@ export function createFilterSlice<T extends Filters>(
         state.filters.subcategory = action.payload?.length ? action.payload : undefined;
       },
 
-      // Software only (2 actions) - manages search tags instead of boolean flag
-      [`toggle${capitalizedName}SoftwareOnly`]: (state) => {
-        toggleSoftwareOnlyInFilters(state.filters);
-      },
+      // Software only (1 action) - manages search tags instead of boolean flag
       [`set${capitalizedName}SoftwareOnly`]: (state, action: PayloadAction<boolean>) => {
         setSoftwareOnlyInFilters(state.filters, action.payload);
       },

@@ -97,10 +97,9 @@ describe('App', () => {
   });
 
   describe('Loading States', () => {
-    it('should render the companies-page skeleton when globalLoading is true', async () => {
-      const store = createTestStore({
-        ui: { globalLoading: true, graphModal: { isOpen: false } },
-      });
+    it('should render the companies-page skeleton while the jobs request is pending', async () => {
+      server.use(http.get('/api/jobs', () => new Promise<never>(() => {})));
+      const store = createTestStore();
       render(
         <Provider store={store}>
           <App />
@@ -115,7 +114,6 @@ describe('App', () => {
 
     it('should render content when not loading', async () => {
       const store = createTestStore({
-        ui: { globalLoading: false, graphModal: { isOpen: false } },
         jobs: {
           byCompany: {
             spacex: {

@@ -1,65 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import {
-  isUnitedStatesLocation,
-  US_STATE_CODES,
-  US_STATE_NAME_TO_CODE,
-  stripUsSuffix,
-} from '../../lib/location';
+import { US_STATE_NAME_TO_CODE, stripUsSuffix } from '../../lib/location';
 
 describe('locationUtils', () => {
-  describe('isUnitedStatesLocation', () => {
-    it('should return true for locations with US state codes', () => {
-      expect(isUnitedStatesLocation('San Francisco, CA')).toBe(true);
-      expect(isUnitedStatesLocation('New York, NY')).toBe(true);
-      expect(isUnitedStatesLocation('Austin, TX')).toBe(true);
-      expect(isUnitedStatesLocation('Seattle, WA')).toBe(true);
-      expect(isUnitedStatesLocation('Chicago, IL')).toBe(true);
-    });
-
-    it('should return true for Remote locations', () => {
-      expect(isUnitedStatesLocation('Remote')).toBe(true);
-      expect(isUnitedStatesLocation('remote')).toBe(true);
-      expect(isUnitedStatesLocation('REMOTE')).toBe(true);
-    });
-
-    it('should return false for international locations', () => {
-      expect(isUnitedStatesLocation('London, UK')).toBe(false);
-      expect(isUnitedStatesLocation('Toronto, ON')).toBe(false);
-      expect(isUnitedStatesLocation('Paris, FR')).toBe(false);
-      expect(isUnitedStatesLocation('Berlin, Germany')).toBe(false);
-    });
-
-    it('should return false for locations without state codes', () => {
-      expect(isUnitedStatesLocation('San Francisco')).toBe(false);
-      expect(isUnitedStatesLocation('New York')).toBe(false);
-      expect(isUnitedStatesLocation('Los Angeles')).toBe(false);
-    });
-
-    it('should return false for undefined or empty locations', () => {
-      expect(isUnitedStatesLocation(undefined)).toBe(false);
-      expect(isUnitedStatesLocation('')).toBe(false);
-    });
-
-    it('should require comma before state code', () => {
-      expect(isUnitedStatesLocation('San Francisco CA')).toBe(false);
-      expect(isUnitedStatesLocation('San Francisco,CA')).toBe(false); // No space
-      expect(isUnitedStatesLocation('San Francisco, CA')).toBe(true); // Correct format
-    });
-  });
-
-  describe('US_STATE_CODES', () => {
-    it('should contain all 50 US states', () => {
-      expect(US_STATE_CODES).toHaveLength(50);
-    });
-
-    it('should be in uppercase', () => {
-      US_STATE_CODES.forEach((code) => {
-        expect(code).toBe(code.toUpperCase());
-        expect(code).toHaveLength(2);
-      });
-    });
-  });
-
   describe('US_STATE_NAME_TO_CODE / helpers', () => {
     it('reverse-maps full state names to codes (case-insensitive key)', () => {
       expect(US_STATE_NAME_TO_CODE['CALIFORNIA']).toBe('CA');

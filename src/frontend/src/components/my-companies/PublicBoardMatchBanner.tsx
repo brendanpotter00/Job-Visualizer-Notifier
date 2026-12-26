@@ -63,8 +63,8 @@ interface PublicBoardMatchBannerProps {
  */
 export function PublicBoardMatchBanner({ company, onRemove }: PublicBoardMatchBannerProps) {
   const match = company.publicMatch ?? null;
-  // The dismissal check lives in the initializer so the render body stays pure — the same
-  // reason `NewFeatureCallout` does it, and the same lint rule (`react-hooks/purity`).
+  // The dismissal check lives in the initializer so the render body stays pure
+  // (lint rule `react-hooks/purity`).
   // Once per mount is the right granularity: nothing can dismiss this from elsewhere.
   const [dismissed, setDismissed] = useState<boolean>(() =>
     match ? isPublicMatchDismissed(company.id, match.companyId) : false,

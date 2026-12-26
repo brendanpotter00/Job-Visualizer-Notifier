@@ -125,16 +125,6 @@ export type TimeWindow =
   | '180d'
   | 'all';
 
-/**
- * Time window display configuration
- */
-export interface TimeWindowConfig {
-  value: TimeWindow;
-  label: string;
-  durationMs: number;
-  bucketSizeMs: number;
-}
-
 export interface TimeBucket {
   /** Bucket start time (ISO 8601) */
   bucketStart: string;
