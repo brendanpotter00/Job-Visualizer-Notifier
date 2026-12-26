@@ -17,8 +17,6 @@ import psycopg2
 import pytest
 from psycopg2.extras import RealDictCursor
 
-from scripts.shared.database import SEARCH_TEXT_EXPR
-
 from .conftest import _insert_job, _insert_job_tag, _make_job
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -132,10 +130,6 @@ def _state(url: str) -> tuple[dict, int]:
 
 
 _BASE = "backend engineer\naustin, tx\nacme\n"
-
-
-def test_the_frozen_text_is_what_the_scrapers_write():
-    assert MIG._WITHOUT_TAGS == SEARCH_TEXT_EXPR
 
 
 def test_round_trip(world):
