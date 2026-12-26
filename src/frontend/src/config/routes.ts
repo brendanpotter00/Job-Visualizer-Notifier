@@ -126,9 +126,6 @@ const PRIMARY_NAV_BASE = [
  */
 const MY_COMPANIES_NAV_ITEM = {
   path: ROUTES.MY_COMPANIES,
-  // No beta marker here — the sidebar row is plain text. The "Add Companies"
-  // page itself still carries a `BetaBadge` in its `<h1>`; only the nav
-  // occurrence was removed.
   label: 'Add Companies',
   icon: 'AddBusiness',
 } as const;

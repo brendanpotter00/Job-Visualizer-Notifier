@@ -400,8 +400,7 @@ monthly adds. The disclosure that used to sit under the button was removed on
 2026-09-02 (see "There is no spend sentence under the button" above), so a single press
 now goes from keystroke to paid discovery with nothing on screen saying so. The owner's
 call; the spend is still bounded server-side, so what is missing is the disclosure, not
-the cap. The full reasoning is written on the branch itself rather than left to be
-re-derived.
+the cap.
 
 **One auto-add per press, guarded by a ref** (`autoAddedRef`), reset only in
 `handleSubmit`. Both auto-add paths fire from an async continuation, so `adding` is
@@ -767,7 +766,7 @@ The following `eslint-disable` directives are allowed; all others must be justif
 **Other disables:**
 
 - `features/filters/slices/graphFiltersSlice.ts:72` — `@typescript-eslint/no-explicit-any`. `createFilterSlice` generates action creators via computed property names (`[set${CapitalizedName}TimeWindow]`), which TypeScript cannot infer through. The `as any` cast on `slice.actions` is the documented TS limitation (see https://github.com/reduxjs/redux-toolkit/issues/368). Types are still enforced at dispatch sites.
-- `features/filters/slices/recentJobsFiltersSlice.ts:90` — `@typescript-eslint/no-explicit-any`. Same rationale as `graphFiltersSlice.ts`.
+- `features/filters/slices/recentJobsFiltersSlice.ts:78` — `@typescript-eslint/no-explicit-any`. Same rationale as `graphFiltersSlice.ts`.
 - `features/auth/GoogleCredentialContext.tsx:10` — `react-refresh/only-export-components`. The file exports both a React component (`GoogleCredentialProvider`) and the context object (`GoogleCredentialContext`) consumers need for `useContext`. Splitting into two files is possible but adds no runtime value; the disable is the established pattern for context modules.
 - `features/settings/subcategoryReveal.tsx:56` — `react-refresh/only-export-components`. Same rule, same reason, same shape as the entry above: the file exports the `SubcategoryRevealProvider` component alongside the `useSubcategoryRevealEnabled` hook its consumers read the flag through. The two belong together — the whole point of the module is that there is exactly ONE subscription to `GET /api/jobs/settings` in the app, and splitting the provider from its reader invites a second one.
 

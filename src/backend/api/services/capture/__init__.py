@@ -6,10 +6,6 @@ recipe, prove it replays from our production environment, and store it. Runtime 
 calls an LLM again — the nightly harvest is ``recipe_runner`` (``http_json``) or
 ``browser_fetch``, both deterministic. A board with no capturable API is REFUSED.
 
-This package REPLACED ``services/browser_agent`` (the Stagehand DOM tier, which re-read
-a rendered page with an LLM every 24h and has been retired). What survived the swap is
-:class:`~api.services.discovery.models.DiscoveryOutcome`, which is transport-agnostic.
-
 The load-bearing boundary, identical to the replay side's: ``playwright`` is imported
 ONLY by the child :mod:`._capture_main` (spawned as a SUBPROCESS), NEVER by this
 package's in-process modules. Importing this package therefore does NOT make a browser

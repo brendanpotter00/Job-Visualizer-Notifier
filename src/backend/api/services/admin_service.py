@@ -144,11 +144,6 @@ def revoke_admin(conn: Connection, user_id: str) -> bool:
     otherwise both pass the router-level self-revoke check and leave zero
     admins. Idempotent revoke of a non-admin still returns False (the row
     doesn't exist; nothing to lock against).
-
-    A single ``except Exception: conn.rollback(); raise`` is sufficient —
-    ``LastAdminError`` is a subclass of ``Exception``, so the rollback +
-    re-raise path is identical. The router's ``except LastAdminError``
-    translates the rolled-back exception to a 409.
     """
     try:
         with conn.cursor() as cursor:
@@ -164,8 +159,6 @@ def revoke_admin(conn: Connection, user_id: str) -> bool:
             admin_ids = [r["user_id"] for r in rows]
 
             if user_id in admin_ids and len(admin_ids) == 1:
-                # Target IS the last admin — bail out before the DELETE.
-                # The router translates this to a 409.
                 raise LastAdminError(
                     "Cannot revoke the last admin grant"
                 )

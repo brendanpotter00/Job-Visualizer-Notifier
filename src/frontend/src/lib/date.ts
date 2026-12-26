@@ -23,16 +23,10 @@ export function getTimeWindowDuration(timeWindow: TimeWindow): number {
   return TIME_WINDOW_DURATIONS[timeWindow];
 }
 
-/**
- * Get appropriate bucket size for a time window
- */
 export function getBucketSize(timeWindow: TimeWindow): number {
   return BUCKET_SIZES[timeWindow];
 }
 
-/**
- * Format a bucket label for display
- */
 export function formatBucketLabel(bucket: TimeBucket, timeWindow: TimeWindow): string {
   const start = new Date(bucket.bucketStart);
 
@@ -50,9 +44,6 @@ export function formatBucketLabel(bucket: TimeBucket, timeWindow: TimeWindow): s
   return format(start, 'MMM yyyy');
 }
 
-/**
- * Round a date down to the nearest bucket boundary
- */
 export function roundToBucketStart(date: Date, bucketSizeMs: number): Date {
   const timestamp = date.getTime();
   const roundedTimestamp = Math.floor(timestamp / bucketSizeMs) * bucketSizeMs;
@@ -65,16 +56,6 @@ export function roundToBucketStart(date: Date, bucketSizeMs: number): Date {
  *
  * Keyed on `firstSeenAt` (when we first saw the job), matching the recency
  * filter/sort — not the ATS posted date. See `Job.firstSeenAt`.
- *
- * @param jobs - Array of jobs to filter
- * @param hours - Number of hours to look back from now
- * @returns Filtered array of jobs within the time window
- *
- * @example
- * ```typescript
- * const recentJobs = filterJobsByHours(allJobs, 24); // Last 24 hours
- * const veryRecentJobs = filterJobsByHours(allJobs, 3); // Last 3 hours
- * ```
  */
 export function filterJobsByHours(jobs: Job[], hours: number): Job[] {
   const cutoffTime = Date.now() - hours * TIME_UNITS.HOUR;
@@ -86,19 +67,6 @@ export function filterJobsByHours(jobs: Job[], hours: number): Job[] {
  *
  * Uses `firstSeenAt` (when we first saw each job) so the range matches the
  * activity-over-time buckets it feeds — not the ATS posted date.
- *
- * @param jobs - Array of jobs with firstSeenAt timestamps
- * @returns Object with oldestJobDate and newestJobDate (undefined if no jobs)
- *
- * @example
- * ```typescript
- * const jobs = [
- *   { id: '1', firstSeenAt: '2025-01-01T10:00:00Z', ... },
- *   { id: '2', firstSeenAt: '2025-01-05T15:30:00Z', ... },
- * ];
- * const range = calculateJobDateRange(jobs);
- * // { oldestJobDate: '2025-01-01T10:00:00.000Z', newestJobDate: '2025-01-05T15:30:00.000Z' }
- * ```
  */
 export function calculateJobDateRange(jobs: Array<{ firstSeenAt: string }>): {
   oldestJobDate?: string;

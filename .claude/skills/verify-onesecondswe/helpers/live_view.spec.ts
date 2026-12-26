@@ -11,26 +11,10 @@
 //    every closer in the component and still be blind to a URL the backend mangled on
 //    the way out."
 //
-// It was blind to exactly that. `progress.py` bounded EVERY url in the discovery blob
-// at 400 characters — right for the network log, where a URL is a label; wrong for
-// `live_view_url`, which goes in an `<iframe src>`. Browserbase's
-// `debuggerFullscreenUrl` measures 479, essentially all of it one signed `?wss=`
-// parameter, so the iframe loaded a truncated websocket address and painted "Debugging
-// connection was closed. Reason: WebSocket disconnected" ~700ms after every load. Three
-// rounds of unit tests missed it; only `e2e/live-view --live` — one billed Browserbase
-// minute — caught it.
-//
-// PRESENCE IS NOT LIVENESS, and that distinction is why this file has two halves.
-// Measured across the regression (one instrument, app source untouched):
-//
-//   commit                   URL served   clipped   on-screen   what the frame PAINTED
-//   b86f5b1f (pre-closers)      400         yes       98.7%     "Debugging connection was closed"
-//   e48257fe                    400         yes        4.7%     blank
-//   047db740 (the fix)          479         NO        92.1%     the real careers page
-//
-// A frame nobody unmounts scores 98.7% while being completely dead. So an on-screen
-// percentage MUST NOT stand alone — that is the same shape of false green that let this
-// bug survive three rounds.
+// It was blind to exactly that: a clipped signed URL painted a dead frame for two weeks
+// while the gate stayed green (docs/incidents/2026-09-05-live-view-truncated-url-and-flashing-frame.md).
+// PRESENCE IS NOT LIVENESS: that dead frame scored 98.7% on-screen, so an on-screen
+// percentage MUST NOT stand alone.
 //
 // SO THIS SPEC ASSERTS TWO THINGS, and the first is the backbone:
 //   1. URL INTEGRITY — the live-view URL delivered to the client is not truncated:
@@ -51,12 +35,6 @@
 // (write bound, wire, `<iframe src>`, rendered frame) should appear in ONE failure
 // report rather than one per re-run.
 //
-// WHAT IT DOES NOT COVER, stated rather than implied: the trust lease and the
-// `browserbase-disconnected` grace bound. Those are about the ORDER of a poll and a
-// disconnect, which needs a scriptable list endpoint — `e2e/live-view` LV-02/LV-03/LV-05
-// own them and should keep owning them. This file owns the one thing that gate cannot
-// see, and nothing else.
-//
 // WHO OWNS WHAT, so the two cannot drift into asserting the same thing:
 //
 //   e2e/live-view  LV-01..LV-05   CONTINUITY — is the frame on screen from the moment it
@@ -65,13 +43,6 @@
 //   this file      @live-view     INTEGRITY + LIVENESS — is the URL that reaches the
 //                                 iframe byte-identical to what the ledger was handed,
 //                                 and is the frame ALIVE. Real list endpoint.
-//
-// The one thing they genuinely shared was the stand-in frame server, and it now has a
-// single home: `serveVendorLikeStandIn` in `e2e/live-view/standin.ts`, imported below
-// beside `STANDIN_ORIGIN`. That file owns the seam; the two specs own their own
-// assertions. The `toBeVisible()` re-check late in this test is NOT a continuity
-// assertion — it is the cheap guard that a GOOD url does not get retired mid-session,
-// and LV-01/LV-03 remain the place continuity is actually measured.
 //
 // WHY IT IS NOT DRIVEN THROUGH `window.__webmcp__`: none of the 14 tools touches the
 // Add Companies surface, and `features/add-companies.md` says so — it is a form-driven,

@@ -106,11 +106,6 @@ export function tier3Auth(ctx: ToolCtx): WebMcpToolDef[] {
         trendTimeWindow: asTimeWindow(rawArgs.trendTimeWindow, '90d'),
         locations: asStringArray(rawArgs.locations) ?? [],
         category: asStringArray(rawArgs.category) ?? [],
-        // REQUIRED on `SavedFilters` and omitted by every stored row that
-        // predates the feature, so the `?? []` is the normalization, not a
-        // convenience: PUT sends the whole document, and dropping the key here
-        // would ask the server to persist filters with no subcategory field at
-        // all.
         subcategory: asStringArray(rawArgs.subcategory) ?? [],
         level: asStringArray(rawArgs.level) ?? [],
         // Sent ONLY when the caller passed it (`[]` clears). Omitted, the

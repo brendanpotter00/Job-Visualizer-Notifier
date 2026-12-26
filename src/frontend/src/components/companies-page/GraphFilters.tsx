@@ -17,7 +17,6 @@ import { selectGraphFilters } from '../../features/filters/selectors/graphFilter
 import { useGetFacetsQuery } from '../../features/jobs/jobsApi.ts';
 import { FALLBACK_CATEGORIES, FALLBACK_LEVELS } from '../../constants/enrichment.ts';
 import { useSubcategoryRevealEnabled } from '../../features/settings/subcategoryReveal.tsx';
-// FacetMultiSelect STAYS — it still backs the Level control below.
 import { FacetMultiSelect } from '../shared/filters/FacetMultiSelect.tsx';
 import { FacetTreeMultiSelect } from '../shared/filters/FacetTreeMultiSelect.tsx';
 import { KeywordFilterInput } from '../shared/filters/KeywordFilterInput.tsx';
@@ -44,14 +43,9 @@ export function GraphFilters() {
   // flipped flag cannot offer a parent that expands into nothing.
   const subcategoryOptions = revealSubcategories ? (facets?.subcategories ?? []) : [];
 
-  // THIS IS THE PAGE `matchesSubcategory` ACTUALLY SERVES: the Companies trend
-  // page filters entirely in the browser through `graphFiltersSelectors`, so
-  // ticking a child here narrows the chart and the list below it with NO network
-  // request. It is not optional even though the brief named only the Recent
-  // page: `propagateSavedFilters` dispatches `setGraphSubcategory`
-  // unconditionally, so this slice carries the field regardless — and a saved
-  // subcategory filtering this page with no control to see or clear it is worse
-  // than not shipping the control at all.
+  // Filtering here happens in the browser (`graphFiltersSelectors`), with no request. The
+  // subcategory control is required: `propagateSavedFilters` always writes this slice's
+  // subcategory, and without it a saved one could not be seen or cleared.
 
   return (
     <Box sx={{ mb: RESPONSIVE.spacing.sectionMarginB }}>
@@ -87,15 +81,6 @@ export function GraphFilters() {
             onChange={(tw) => dispatch(setGraphTimeWindow(tw))}
           />
 
-          {/*
-            The label reads "Job Category" and the data model underneath is
-            "category" all the way down — the `filters.category` slice field, the
-            `setGraphCategory` action, the API param, and the DB column are all
-            "category". It previously read "Job title", which was wrong on its
-            face and is about to get worse: these values subdivide (e.g.
-            "Software Engineering" → "Frontend" / "Backend"), so they read as
-            categories, not titles. Rename the copy only — never the data model.
-          */}
           <FacetTreeMultiSelect
             label="Job Category"
             options={categoryOptions}

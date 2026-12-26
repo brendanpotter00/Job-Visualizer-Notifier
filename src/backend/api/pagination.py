@@ -28,10 +28,8 @@ THE SORT KEY: ``(first_seen_at DESC, source_id DESC, id DESC)``
   ``first_seen_at`` (batch inserts do this constantly — a whole company's first
   scrape shares one timestamp) would page non-deterministically: rows dropped,
   rows duplicated, no error.
-* It is now the *only* ordering the Recent page has. The client-side sort this
-  replaced (``selectRecentJobsSorted``) was deleted along with the client-side walk,
-  so the list renders rows in exactly the order the server hands them back — nothing
-  downstream re-sorts, and changing this tuple changes what the reader sees.
+* It is the ONLY ordering the Recent page has: nothing downstream re-sorts, so
+  changing this tuple changes what the reader sees.
 
 WIRE FORMAT
 -----------
@@ -173,7 +171,7 @@ def parse_utc_timestamp(raw: str, *, field: str) -> datetime:
         # both call sites' handlers and surface as a public 500, contradicting the
         # fail-loud-with-a-422 contract this module is built around. Converted here
         # rather than at the call sites so every future caller inherits the fix.
-        # (Same defensive shape as `services/lever_client.py:200`, which catches
+        # (Same defensive shape as `lever_client._ms_to_iso8601`, which catches
         # `(OverflowError, OSError, ValueError)` around epoch conversion.)
         raise ValueError(
             f"{field} is outside the representable date range once converted to "

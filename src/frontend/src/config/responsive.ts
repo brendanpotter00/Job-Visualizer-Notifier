@@ -377,18 +377,9 @@ export const RESPONSIVE = {
 } as const;
 
 /**
- * `sx` for a wide MUI `<TableContainer>` so an 8-column admin table is swipeable
- * on mobile instead of bleeding past its container. origin/main rendered these
- * as bare `<TableContainer>` (no `sx`), relying on MUI's root default
- * `overflowX: 'auto'` (the container scrolls horizontally and contains its own
- * overflow at every width). This token RESTATES that exact default on every
- * breakpoint — a true no-op at all widths, including desktop/tablet (>= 600px) —
- * so its ONLY net effect is adding `WebkitOverflowScrolling: 'touch'` for iOS
- * momentum scrolling on the already-scrollable container. (A flat `overflowX`
- * is deliberate: `sm: 'visible'` would have changed desktop/tablet from `auto`
- * to `visible`, letting wide tables overflow their container — a regression.)
- * Reused by every wide admin table (admin/users, qa, feedback,
- * location-normalization) — the single source of the mobile-table-scroll rule.
+ * `sx` for a wide MUI `<TableContainer>`, so an admin table scrolls inside its container
+ * on mobile. `overflowX` is flat on purpose: `sm: 'visible'` would let wide tables spill
+ * out on desktop. `WebkitOverflowScrolling` adds momentum scrolling on iOS.
  *
  * `position: 'relative'` is the one addition, and it is load-bearing: an
  * `overflow` box only clips descendants whose containing block is inside it.
@@ -400,13 +391,7 @@ export const RESPONSIVE = {
  * made a 390px page 667px wide, so its content filled ~60% of an iPhone.
  */
 export const TABLE_SCROLL_SX = {
-  // MUI TableContainer's default overflowX. Flat (same on every breakpoint) so
-  // the container keeps containing its overflow on desktop/tablet, exactly as
-  // origin's bare `<TableContainer>` did.
   overflowX: 'auto',
-  // Momentum scrolling on iOS so the swipe feels native.
   WebkitOverflowScrolling: 'touch',
-  // Makes the scroller the containing block of absolutely positioned
-  // descendants, so they scroll with the table instead of widening the page.
   position: 'relative',
 } as const;

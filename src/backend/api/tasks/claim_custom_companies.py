@@ -74,14 +74,9 @@ _QUEUE_BACKPRESSURE_CEILING = 3
 # Jitter on the next scheduled run, expressed as a FRACTION of that company's own
 # cadence and capped at 90 minutes.
 #
-# It used to be a flat ±90 min, which was only safe because the cadence was 24 h. At
-# the 1 h cadence a flat ±90 min is LARGER than the interval it perturbs:
-# ``now() + 1 hour - 90 minutes`` is half an hour in the PAST, so roughly half of all
-# pushes would leave the row immediately due and the ``*/15`` tick would re-claim it
-# on its very next pass. That does not just make the cadence a lie — it dissolves the
-# PRIMARY interlock documented on :func:`push_next_run_at` ("a rescheduled row is not
-# even a candidate"), leaving only the queueing-lock backstop between us and two
-# concurrent harvests of one board.
+# Jitter as large as the cadence could put ``next_run_at`` in the PAST: the next
+# ``*/15`` tick would re-claim the row, and the PRIMARY interlock documented on
+# :func:`push_next_run_at` would be gone.
 #
 # A quarter of the cadence keeps ``|jitter| < cadence`` by construction, so
 # ``next_run_at`` is ALWAYS in the future, while still spreading companies added
@@ -239,7 +234,7 @@ async def defer_fetch(company_id: str, *, queue: str | None = None) -> DeferResu
     ``queue`` overrides the task's declared queue for THIS defer only. The claim tick
     passes nothing and lands on ``custom_ats_fetch`` (the bulk lane). The add-time
     first harvest passes ``CUSTOM_ATS_FIRST_FETCH_QUEUE`` so a user watching the
-    add checklist is not queued behind the nightly re-harvest of every other tracked
+    add checklist is not queued behind the hourly re-harvest of every other tracked
     board. The queueing lock is a UNIQUE index on ``queueing_lock`` across all
     unfinished jobs regardless of queue, so routing the first harvest elsewhere does
     NOT weaken the "never two concurrent harvests of one board" interlock.
@@ -297,7 +292,7 @@ async def start_first_harvest(
        we do not add a second job. The ONE thing that differs from the tick's defer is
        the queue: this one goes to ``CUSTOM_ATS_FIRST_FETCH_QUEUE``, drained by the
        reserved interactive worker in ``api.main``'s lifespan, because a user is
-       watching the add checklist's fifth step wait on exactly this job. The nightly
+       watching the add checklist's fifth step wait on exactly this job. The hourly
        re-harvests stay on ``custom_ats_fetch`` in the bulk lane.
     2. :func:`push_next_run_at` — moves the row's ``next_run_at`` a full cadence ± jitter
        ahead, but ONLY once the defer is on the broker. That is the real interlock: the

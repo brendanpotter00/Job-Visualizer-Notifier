@@ -15,9 +15,9 @@
 // BROWSER sends — and the browser is the only client a user has.
 //
 // That gap is not hypothetical, and the suite says so in its own case file: casing is an
-// input, nothing normalizes it (`company_name_search.py:597`, `models.py:1299`), and the
-// two spellings do not return the same results. Measured against Browserbase 2026-09-04,
-// twice each:
+// input, nothing normalizes it (`build_careers_query` in `company_name_search.py`,
+// `SearchCompanyRequest` in `models.py`), and the two spellings do not return the
+// same results. Measured against Browserbase 2026-09-04, twice each:
 //
 //   `Atlassian careers` -> atlassian.com/company/careers/all-jobs at RANK 2   (2/2)
 //   `atlassian careers` -> that URL ABSENT from all 25 results                (2/2)
@@ -46,8 +46,8 @@
 // The endpoint is answered from the committed recording
 // (`e2e/company-name-search/recorded/`), so no Browserbase Search call is made and no
 // money is spent. The two cases are picked so the page cannot WRITE either:
-// `MyCompaniesPage.tsx:273` returns early on `alreadyPublic`, before the two auto-add
-// branches at `:278` (one candidate, one auto-addable) and `:327` (no candidates + a
+// `handleNameSearch` in `MyCompaniesPage.tsx` returns early on `alreadyPublic`, before its
+// two auto-add branches (one candidate, one auto-addable; and no candidates + a
 // careers URL). Fulfilling a board answer or a plain careers answer would fire
 // `POST /api/users/companies` and put a real owned company in `jobscraper_e2e`.
 //
@@ -266,7 +266,7 @@ test('[@name-search] the typed name reaches search-by-name byte-identical, and i
     .toHaveCount(0);
 
   // ---- THE READ-ONLY GUARD --------------------------------------------------------
-  // Both auto-add branches (`MyCompaniesPage.tsx:278` and `:327`) fire
+  // Both auto-add branches (in `handleNameSearch`, `MyCompaniesPage.tsx`) fire
   // POST /api/users/companies, which writes an owned company. Neither case above should
   // reach them; this is the assertion rather than the assumption.
   const addCalls = [...first.addCalls, ...second.addCalls];

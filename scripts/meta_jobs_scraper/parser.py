@@ -316,10 +316,6 @@ def _decode_graphql_payload(body: str) -> Optional[Dict[str, Any]]:
     try:
         payload = json.loads(body)
     except (json.JSONDecodeError, ValueError):
-        # Normally page chatter. But a body that mentions the job array, or is
-        # big enough to BE the results payload, is the shape Meta switching to
-        # multipart/@defer would take, and dropping that at DEBUG is how a
-        # rename goes unnoticed for 41 days.
         if _unparseable_body_is_suspicious(body):
             logger.warning(
                 "Meta GraphQL response of %d bytes could not be JSON-decoded "

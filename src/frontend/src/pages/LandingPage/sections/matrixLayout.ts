@@ -1,6 +1,7 @@
 /**
- * Column counts of the feature matrix grid, per breakpoint. Must stay in sync
- * with `MATRIX_GRID_SX` in FeatureMatrixSection — they are two halves of one
+ * Column counts of the feature matrix grid, per breakpoint. `MATRIX_GRID_SX` in
+ * FeatureMatrixSection reads the counts, but its breakpoint keys are typed by hand and
+ * must match these. They are two halves of one
  * layout, split only so the arithmetic can be unit-tested without asserting on
  * media queries (jsdom does not resolve them, so a DOM-level assertion about a
  * responsive `gridColumn` would pass no matter what this returned).

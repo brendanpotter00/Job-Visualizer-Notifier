@@ -71,42 +71,23 @@ class BaseScraper(ABC):
     """
 
     def __init__(self, headless: bool = True, detail_scrape: bool = False):
-        """
-        Initialize scraper
-
-        Args:
-            headless: Run browser in headless mode
-            detail_scrape: Whether to scrape individual job detail pages
-        """
         self.headless = headless
         self.detail_scrape = detail_scrape
         self.playwright = None
         self.browser: Optional[Browser] = None
         self.context: Optional[BrowserContext] = None
 
-    # ========== Abstract Methods (must be implemented by subclasses) ==========
-
     @abstractmethod
     def get_company_name(self) -> str:
         """
         Return company identifier (e.g., "google", "apple")
-
-        Returns:
-            Company name string
         """
         pass
 
     @abstractmethod
     def build_search_url(self, search_query: str, page_num: int) -> str:
         """
-        Build company-specific search URL
-
-        Args:
-            search_query: Search term (e.g., "software engineer")
-            page_num: Page number (1-indexed)
-
-        Returns:
-            Full URL string
+        Build company-specific search URL (``page_num`` is 1-indexed)
         """
         pass
 
@@ -115,11 +96,7 @@ class BaseScraper(ABC):
         """
         Extract job listings from search results page
 
-        Args:
-            page: Playwright page object
-
-        Returns:
-            List of job dictionaries with basic info (id, title, url, location)
+        Each job dict carries the basic info: id, title, job_url, location.
         """
         pass
 
@@ -127,13 +104,6 @@ class BaseScraper(ABC):
     async def extract_job_details(self, page: Page, job_url: str) -> Dict[str, Any]:
         """
         Extract detailed information from job detail page
-
-        Args:
-            page: Playwright page object
-            job_url: URL of job detail page
-
-        Returns:
-            Dictionary with detailed job info (qualifications, description, etc.)
         """
         pass
 
@@ -141,9 +111,6 @@ class BaseScraper(ABC):
     def get_search_queries(self) -> List[str]:
         """
         Return list of search queries for this company
-
-        Returns:
-            List of search query strings
         """
         pass
 
@@ -153,24 +120,14 @@ class BaseScraper(ABC):
 
         Default implementation includes all jobs. Subclasses can override
         to implement custom filtering logic.
-
-        Args:
-            job_title: Job title string
-
-        Returns:
-            True if job should be included, False otherwise
         """
         return True
 
-    # ========== Concrete Methods (shared implementation) ==========
-
     async def __aenter__(self):
-        """Async context manager entry"""
         await self.initialize_browser()
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        """Async context manager exit"""
         await self.close_browser()
 
     async def initialize_browser(self):
@@ -349,12 +306,7 @@ class BaseScraper(ABC):
 
     async def navigate_to_page(self, page: Page, url: str, timeout: int = 30000):
         """
-        Navigate to URL with error handling
-
-        Args:
-            page: Playwright page object
-            url: URL to navigate to
-            timeout: Timeout in milliseconds
+        Navigate to URL with error handling (``timeout`` is in milliseconds)
         """
         try:
             await page.goto(url, wait_until="networkidle", timeout=timeout)
@@ -366,12 +318,6 @@ class BaseScraper(ABC):
     async def scrape_all_queries(self, max_jobs: Optional[int] = None) -> List[Dict[str, Any]]:
         """
         Scrape all search queries (used for incremental mode)
-
-        Args:
-            max_jobs: Maximum number of jobs to collect (optional)
-
-        Returns:
-            List of all job dictionaries from all queries
         """
         all_jobs = []
         search_queries = self.get_search_queries()
@@ -391,10 +337,6 @@ class BaseScraper(ABC):
         Rate limiting delay between requests.
 
         Subclasses can override this to use their own delay configuration.
-
-        Args:
-            min_seconds: Minimum delay (default 2.0)
-            max_seconds: Maximum delay (default 5.0)
         """
         delay = random.uniform(min_seconds, max_seconds)
         logger.debug(f"Waiting {delay:.2f} seconds before next request")
@@ -410,12 +352,6 @@ class BaseScraper(ABC):
         Allows jobs to be processed (e.g., written to database) as they're scraped
         rather than waiting for all jobs to complete. Reduces memory usage and
         enables partial progress saving.
-
-        Args:
-            job_cards: List of job card dicts from search results
-
-        Yields:
-            Enriched job dictionaries with details merged in
         """
         page = await self.context.new_page()
         total = len(job_cards)

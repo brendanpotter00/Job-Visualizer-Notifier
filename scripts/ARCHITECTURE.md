@@ -27,7 +27,7 @@ scripts/
 ├── shared/                                  # Multi-scraper framework (NEW)
 │   ├── __init__.py                          # Package marker
 │   ├── base_scraper.py                      # Abstract base class for scrapers
-│   ├── database.py                          # SQLite/PostgreSQL abstraction
+│   ├── database.py                          # PostgreSQL access
 │   ├── incremental.py                       # 5-phase incremental algorithm
 │   └── models.py                            # Database-aligned Pydantic models
 ├── tests/                                   # Test suite (NEW)
@@ -45,8 +45,7 @@ scripts/
 │       └── test_scraper_transform.py        # Job transformation
 └── output/                                  # Generated output
     ├── google_jobs.json                     # Scraped job data (JSON mode)
-    ├── .checkpoint.json                     # Resume checkpoint (JSON mode, temporary)
-    └── *.db                                 # SQLite databases (database mode)
+    └── .checkpoint.json                     # Resume checkpoint (JSON mode, temporary)
 ```
 
 ## Data Flow Diagram
@@ -274,12 +273,11 @@ The `shared/` directory contains reusable components for multi-company scraper s
 - Browser args: `--disable-blink-features=AutomationControlled`
 
 ### 9. shared/database.py
-**Purpose:** Database abstraction layer supporting SQLite (local) and PostgreSQL (production).
+**Purpose:** PostgreSQL access layer.
 
 **Connection Management:**
 - `get_connection(db_url) -> Connection` - Create DB connection from URL
-  - SQLite: `sqlite:///path/to/file.db`
-  - PostgreSQL: `postgresql://user:pass@host:port/dbname`
+  - `postgresql://user:pass@host:port/dbname`
 - Schema is managed by Alembic (see `src/backend/alembic/` and `docs/implementations/envAgnosticTables/DEPLOY.md`); this module no longer creates tables. Table names are env-agnostic — bare names across every environment.
 
 **Schema:**
@@ -405,7 +403,7 @@ The scraper supports dual-mode operation: JSON output (legacy) and database pers
 - Compatible with Redux store ingestion
 
 **Database Mode** (when `--db-url` provided):
-- Stores jobs in relational database (SQLite or PostgreSQL)
+- Stores jobs in PostgreSQL
 - Supports incremental scraping
 - Tracks job lifecycle (open → missing → closed)
 - Env-agnostic table naming (bare names across all environments)
@@ -483,7 +481,7 @@ The scraper supports dual-mode operation: JSON output (legacy) and database pers
 **tests/conftest.py** - Shared pytest fixtures:
 - `sample_job_data_dict` - Raw scraped job data
 - `sample_job_listing` - Valid JobListing model
-- `in_memory_db` - SQLite in-memory database
+- `in_memory_db` - Alias of `postgres_db` (throwaway PostgreSQL schema)
 - `mock_scraper` - Mocked GoogleJobsScraper
 - `html_fixture` - Factory for loading HTML fixtures
 
@@ -494,7 +492,7 @@ The scraper supports dual-mode operation: JSON output (legacy) and database pers
 - `test_utils.py` - should_include_job(), extract_job_id_from_url()
 
 **Integration Tests** (tests/integration/):
-- `test_database.py` - Database operations with real SQLite
+- `test_database.py` - Database operations with real PostgreSQL
 - `test_incremental.py` - Full 5-phase algorithm execution
 - `test_scraper_transform.py` - transform_to_job_model(), deduplicate_jobs()
 

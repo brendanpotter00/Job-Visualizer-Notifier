@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Six-criteria verifier for a candidate replay recipe (E7 PoC harness).
 
-NOT production code. Lives outside the repo on purpose. It imports the REAL
+NOT production code. It imports the REAL
 `recipe_schema.validate_recipe`, the REAL `recipe_runner.run_recipe`, and the REAL
 `capture.discover._prove_job_link` so a PASS here means the same thing it would mean
 on the nightly worker.

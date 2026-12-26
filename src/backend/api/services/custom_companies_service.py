@@ -65,8 +65,7 @@ EFFECTIVE_DISPLAY_NAME_SQL = "COALESCE(c.user_display_name, c.display_name)"
 # ``*/30 * * * *``); ``cadence_hours`` cannot express 30 minutes, and 0.25 h ("every
 # 15 minutes") is both unrepresentable and shorter than one harvest's own timeout
 # (``fetch_custom_company._TASK_TIMEOUT_S`` = 900 s), so 1 h is the nearest legal value
-# and it errs slow. The old 24 h was chosen when a harvest meant a Browserbase browser
-# session; a stored board now replays as one ``http_json`` / ``ats_client`` request.
+# and it errs slow.
 #
 # Read ``claim_custom_companies._JITTER_FRACTION`` before changing this: the jitter is a
 # fraction of THIS number, precisely so a shorter cadence cannot push ``next_run_at``
@@ -220,10 +219,7 @@ def find_public_company_for_careers_url(
     real ATS is still the company that host belongs to — an ``ats`` filter would
     silently stop matching on the deploy that moved it.
 
-    Returns ``{id, display_name}``, the same shape unit 9 returns, so the caller and
-    the ``AlreadyPublicResponse`` it builds do not care which half answered. Both
-    fields are already public, unauthenticated data (``GET /api/companies`` serves
-    every enabled row's id and display name), so a hit discloses nothing.
+    Returns ``{id, display_name}``, like :func:`find_public_company_for_candidate`.
     """
     company_id = match_any_careers_url(*urls)
     if company_id is None:
@@ -256,14 +252,8 @@ def find_public_company_by_name(
     Same two-part split the careers-host check uses, for the same reason:
     :mod:`api.services.company_name_match` is PURE (no IO, exhaustively testable) and
     answers with a company **id**; this function is the only part that touches the
-    database. It asks the same two questions both rungs above ask —
-    ``visibility = 'public'`` and ``enabled`` — and neither is decoration:
-
-    * ``visibility``, because a private row must never be offered as the answer to
-      another user, and
-    * ``enabled``, because a disabled public row is a board we have STOPPED reading,
-      and pointing somebody at a chart that no longer updates is worse than letting
-      them track their own copy.
+    database. It filters on ``visibility`` and ``enabled`` for the reasons given in
+    :func:`find_public_company_for_careers_url`.
 
     The SELECT is the whole published fleet (~133 rows, both columns already served
     unauthenticated by ``GET /api/companies``), because the match runs against the
@@ -362,11 +352,8 @@ def find_published_company_for_urls(
     refusal (:mod:`api.services.company_name_match` excludes the five host-table
     companies from its index for exactly that reason).
 
-    Two callers ran this ladder in two places and the second one arrived a press too
-    late: the search endpoint had no database access at all, so it offered a careers
-    page for ``databricks`` and let the ADD endpoint discover, one click later, that
-    we already publish Databricks. Any drift between them is that bug again, so
-    there is one ladder and both endpoints climb it.
+    The search endpoint and the add endpoint both climb this one ladder, so they
+    cannot disagree about what we already publish.
     """
     match = _as_match(find_public_company_for_careers_url(conn, *urls), "board")
     if match is not None:
@@ -414,8 +401,7 @@ def record_add_attempt(
 # Rows in ``company_add_attempts`` that the REQUEST path did NOT write, and which
 # therefore must not consume a slot of the caller's monthly add quota.
 #
-# THIS IS THE ONE THING THE APPROVED PLAN GOT WRONG, so it is spelled out here rather
-# than inlined. The plan said "company_add_attempts, straight row count". A straight
+# Why this filter exists: a straight row
 # count double-charges every discovered board, because ONE user submission of a
 # non-ATS URL produces TWO rows:
 #
@@ -1010,18 +996,11 @@ def add_discovered_company(
     script; ``ON CONFLICT`` on ``company_scripts`` makes a re-discovery replace the
     recipe rather than fail.
 
-    **A MISSING PLACEHOLDER MEANS DELIBERATE REMOVAL, NOT A FIRST INSERT** — the bug
-    this contract closes. This used to INSERT a fresh ``companies`` +
-    ``user_companies`` + ``company_scripts`` trio when it found no owned row, on the
-    reasoning that a task-direct call had no placeholder to promote. But the only way
-    production reaches this function without a placeholder is that the user pressed
-    Remove while their board was still being set up: ``remove_owned_company`` purges
-    the row, the queued job survives, and the INSERT brought the deleted board back —
-    tracked, enabled, and harvesting jobs the user never asked for again. There is no
-    second caller that legitimately wants a create here, so "the row is gone" now
-    returns ``None`` and writes nothing at all. Cancelling the queued job on removal
-    (see :func:`remove_owned_company`) removes the cause; this is the guarantee, and it
-    is the only half that also covers a removal that lands while the job is RUNNING.
+    **A MISSING PLACEHOLDER MEANS DELIBERATE REMOVAL, NOT A FIRST INSERT.** The only
+    way production gets here without a placeholder is that the user pressed Remove
+    during setup, so this writes nothing and returns ``None``: an INSERT would bring
+    the deleted board back. :func:`remove_owned_company` also cancels the queued job,
+    but only this covers a removal that lands while the job is RUNNING.
 
     Returns the tracked company, or ``None`` when the board was removed mid-discovery.
     """
@@ -1070,11 +1049,8 @@ def record_discovery_refusal(
     requires a row — a disabled, script-less one is the coherent terminal state
     that honors the invariant without ever harvesting. Returns the company id.
 
-    LIKE :func:`add_discovered_company`, IT NO LONGER CREATES. A refusal for a board
-    whose row is gone would put a "Not trackable" chip back in the list of a user who
-    had deleted that board — the same resurrection as the accept path, just wearing a
-    red badge instead of a green one. ``None`` means the row was removed mid-run and
-    nothing was written; the caller logs it and stops.
+    LIKE :func:`add_discovered_company`, IT NEVER CREATES. ``None`` means the row was
+    removed mid-run and nothing was written; the caller logs it and stops.
 
     ``progress`` is the terminal checklist carrying the NAMED STEP that failed, written
     in the SAME statement as the flip to ``refused``. That is what turns a bare "Not
@@ -1158,15 +1134,9 @@ def restart_refused_discovery(
     is literally named "Ycombinator" — so recomputing it here picks up every improvement
     to ``_discovery_display_name`` since.
 
-    IT CANNOT REACH A RENAME, and that is now the point rather than a happy accident.
-    ``PATCH /api/users/companies/{id}`` writes ``user_display_name``; this statement
-    writes ``display_name``. Re-pasting a URL is the ONLY retry the UI offers, so this
-    is the single most likely path to walk over a user's rename, and the two names
-    living in two columns is what makes that impossible — see
-    :data:`EFFECTIVE_DISPLAY_NAME_SQL`. The returned dict therefore carries the
-    EFFECTIVE name, read back by ``RETURNING`` in the same statement: writing the
-    derived name into the response would make the retry *look* like it had reverted the
-    rename even though the row was correct.
+    IT CANNOT REACH A RENAME: ``PATCH`` writes ``user_display_name`` and this writes
+    ``display_name``; see :data:`EFFECTIVE_DISPLAY_NAME_SQL`. The returned dict carries
+    the EFFECTIVE name, so a retry never looks like it reverted a rename.
 
     Guarded on ``health_state='refused'`` IN THE UPDATE, not just in the read above it:
     two re-adds racing must not both reset the row and both enqueue. The loser sees
@@ -1509,13 +1479,9 @@ def remove_owned_company(conn: Connection, user_id: str, company_id: str) -> str
     """Remove the caller's ownership AND, if that was the last owner, PURGE the
     company and every row it owns — in ONE transaction.
 
-    The Phase-1 behaviour was ``UPDATE companies SET enabled = FALSE`` and nothing
-    else. That left, per removed board, an ownerless ``companies`` row, its
-    ``company_scripts`` recipe, and the whole ``custom:<id>`` job namespace
-    (10,000 rows on the owner's Amazon board) alive in the database forever:
-    invisible to every UI — the list joins ``user_companies``, which no longer has
-    a row — and unreachable by any future re-add, because a re-add mints a NEW
-    company id. "Remove" has to mean removed.
+    The purge matters because an unowned row is invisible to every UI and a re-add
+    mints a NEW company id, so its recipe and ``custom:<id>`` jobs would sit in
+    the database forever.
 
     IT ALSO CANCELS THE WORK STILL QUEUED FOR THIS BOARD, in the same transaction.
     That is the fix for a board coming BACK after it was removed: a pasted URL defers
@@ -1854,9 +1820,7 @@ def fleet_breaker_tripped(
     night of 14 failures is 21.5% and trips. Pool in the published lane — 2 curated
     boards x 48 ``*/30`` ticks = ~96 runs — and the same 14 failures are 8.7% of ~161,
     which does NOT trip. The published lane would have silently disarmed the guard that
-    exists for the mass-closure class. (It was worse when the seed carried four boards:
-    5.4% of ~257. Fewer published boards weakens the effect; it does not remove it, and
-    the ratio moves back the moment the fleet grows.)
+    exists for the mass-closure class.
 
     It gets worse before it gets better: ``scrape_runs.success`` is
     ``scrape_error IS NULL AND verdict != FAILED``, so a board that harvests fine and is

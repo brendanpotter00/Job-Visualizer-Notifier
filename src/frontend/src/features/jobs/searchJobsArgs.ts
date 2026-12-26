@@ -95,9 +95,6 @@ export interface BuildSearchJobsArgsInput {
   isSignedOut: boolean;
 }
 
-/**
- * Build the search arguments.
- */
 export function buildSearchJobsArgs({
   filters,
   enabledCompanyIds,
@@ -125,10 +122,6 @@ export function buildSearchJobsArgs({
   return {
     companies,
     category: normalizeList(filters.category),
-    // `normalizeList` sorts and de-dupes and returns `undefined` for an empty
-    // list, which is what keeps the RTK Query cache key one-to-one with the
-    // filter state — two orderings of the same selection must not mint two
-    // cache entries.
     subcategory: normalizeList(filters.subcategory),
     level: normalizeList(filters.level),
     companyCategory: normalizeList(filters.companyCategory),

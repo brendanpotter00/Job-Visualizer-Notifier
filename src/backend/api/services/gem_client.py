@@ -202,21 +202,11 @@ def _transform_one(
         details=details,
         posted_on=posted_on,
         created_at=now,
-        # THE EFFECTIVE POSTED DATE (POSTED-DATE-PLAN.md §2, D9/D10): Gem's
-        # ``first_published_at`` (or ``created_at``) when it parses, first sight
-        # otherwise. ``posted_on`` is already NULL-on-failure above, so the
-        # helper's fallback covers exactly the rows this client already refused
-        # to date.
-        #
-        # Safe with no first-run predicate because ``first_seen_at`` is absent
-        # from ``_UPSERT_ON_CONFLICT`` (scripts/shared/database.py) — this line
-        # only ever decides an INSERT and can never rewrite an existing row.
+        # Effective posted date; insert-only, the upsert never rewrites it.
         first_seen_at=effective_posted_date(posted_on, now),
         last_seen_at=now,
         consecutive_misses=0,
-        # Truthful, not hard-coded True: this claims we HAVE the job's detail
-        # content. See ``job_details.has_description`` for what that means and
-        # which rows were lying.
+        # See ``job_details.has_description``.
         details_scraped=has_description(details),
         status="OPEN",
         has_matched=False,

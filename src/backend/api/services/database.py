@@ -107,9 +107,7 @@ _SUBCATEGORY_FILTER_EXPANSION = SUBCATEGORY_FILTER_EXPANSION
 # (``scripts/shared/database.py`` ``list_enabled_companies``), the curated
 # directory (``services/companies_service.py``) and auto-enroll
 # (``services/user_preferences_service.py``) — but NOT ``/api/jobs``, which
-# reads ``job_listings`` with no reference to ``companies``. Before this guard,
-# ``GET /api/jobs?company=<deactivated-id>`` (public, forwarded verbatim by
-# ``api/jobs.ts``) still served every row of a retired company.
+# reads ``job_listings`` with no reference to ``companies`` apart from this guard.
 #
 # ANTI-join (``NOT EXISTS ... AND NOT enabled``), deliberately, NOT
 # ``company IN (SELECT id FROM companies WHERE enabled)``: a job whose company
@@ -222,14 +220,6 @@ _PRIVATE_COMPANY_ANTIJOIN = sql.SQL(
 # LIKE silently stops matching — the guard would look present in review and be
 # off in production. ``starts_with`` has no such mode. It is a plain function
 # call (Postgres 11+; prod is 17.9, local test DB is 15.x) and needs no escaping.
-#
-# Measured against production data before shipping, read-only. On today's (clean)
-# corpus the change is a behavioural NO-OP: old predicate 89,646 rows visible,
-# new predicate 89,646 rows visible, out of 92,463 total — the 2,817-row
-# difference is the private custom corpus, hidden identically by both. Replaying
-# the incident against the largest custom board, whose company row deletion left
-# 2,057 job rows behind: the OLD predicate serves all 2,057 of them, the NEW one
-# serves 0.
 #
 # The two prefixes are SPELLED OUT rather than interpolated from
 # ``scripts.shared.constants``, to keep this fragment a plain ``sql.SQL`` with no
@@ -589,12 +579,7 @@ def get_user_company_jobs(
 
     The only read path KEYED BY A COMPANY ID that returns ``visibility='user'``
     jobs. Authorization (the caller owns this company) is enforced by the router
-    BEFORE calling this — there is no viewer arg here. It is no longer the only
-    such read path at all: since the owner-scoped Recent feed,
-    ``job_search.build_search_where`` returns them too, but from a server-derived
-    ``custom:<id>`` set rather than from an id on the request — see
-    :data:`_OWNED_USER_COMPANY_PREDICATE` above for why that distinction is the
-    whole safety argument. Scoped by BOTH ``company`` and
+    BEFORE calling this — there is no viewer arg here. Scoped by BOTH ``company`` and
     ``source_id = custom:<id>`` so the query can only ever surface this one
     company's rows even if a company id were somehow reused.
 

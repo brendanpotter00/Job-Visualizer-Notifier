@@ -50,23 +50,12 @@ or may be a short read (``cap_hit``, ``page_advance_failed``, ``not_terminated_c
 the trigger, and so is any run the leaf task recorded FAILED — including one that failed
 *after* its rows landed, which is why the task ANDs the predicate with ``success``.
 
-**ONCE, and what now enforces it.** The old latch was implicit and free: the trigger was
-"first VERIFIED harvest", and ``companies.tracking_started_at`` is stamped by that same run,
-so the condition could never be true twice. A board that is never allowed to verify has no
-such stamp, so the latch has to be explicit — :data:`CHECKED_KEY`, an ISO timestamp written
-beside the suggestion in the same sidecar column, on the same private row, under the same
-``visibility='user'`` clause. It is written ONLY when there is no match; a stored
-``public_match`` is its own latch. That keeps the matching path exactly the one-key
-``jsonb_set`` it already was, and it confines the new write to the case that previously
-wrote nothing.
-
-That case previously wrote nothing on purpose ("a board that stops looking like Spotify does
-not need a tombstone"), and the reasoning behind it is unchanged and still enforced: this
-module never writes, moves or erases the ``public_match`` key on a no-match run, so a
-suggestion the user has already dealt with can neither be resurrected nor deleted by a later
-run finding nothing. :data:`CHECKED_KEY` is not a tombstone for the suggestion; it is a
-record that the comparison happened, and it is the only thing standing between "runs once"
-and "runs a fleet-wide seq scan every night for every board forever".
+**ONCE.** :data:`CHECKED_KEY`, a timestamp on the same private row, records that the
+comparison happened; without it every board would pay for a fleet-wide seq scan every
+hour. It has to be explicit because ``companies.tracking_started_at`` is never stamped
+on a board that cannot verify. It is written ONLY on no match (a stored ``public_match``
+is its own latch), and a no-match run never touches the ``public_match`` key, so a
+suggestion the user has dealt with is neither resurrected nor deleted.
 
 **What it must never do: MERGE.** (DECISION D6, and the reason the thresholds below are
 set where they are.) There is no un-merge path in this codebase, no merge audit, and no way
@@ -82,15 +71,10 @@ actually shared. "Of the larger set" is the same statement as "of BOTH sets": ``
 is the weaker of the two containments, so clearing it means each board covers at least 70%
 of the other. That two-sidedness is the whole of the point below.
 
-**Why it is the larger set and not the smaller one — containment is not equivalence.**
-``shared/min`` cannot tell the two apart. A 25-title regional or business-unit board whose
-titles all appear on its 1,742-title parent scored **1.00** under it — the maximum, clearing
-every rail including the shared-count one. That board is not a duplicate of its parent, it
-is a SLICE of it, and "you already track this" is the wrong answer: the user asked to watch
-one BU and the parent's chart is not that BU's chart. Constructed against real production
-rows (25 of ``andurilindustries``' 1,742 OPEN titles): **1.0000 under ``shared/min``, 0.0144
-under ``shared/max``.** The original calibration could not see this class at all — it scored
-public boards only against other public boards, and production holds no parent/BU pair.
+**Why the larger set and not the smaller one.** ``shared/min`` cannot tell containment
+from equivalence: a 25-title business-unit board inside its 1,742-title parent scores
+**1.00** under it and **0.0144** under ``shared/max``. That board is a SLICE of its
+parent, not a duplicate, and the parent's chart is not the chart the user asked for.
 
 **The measurement, re-run against production under both denominators.** All 8,778 pairs of
 the 133 enabled companies that have OPEN titles (25,600 distinct company×title pairs), scored
@@ -104,22 +88,9 @@ exactly the way this module scores. Over the ≥20-title floor (5,671 pairs):
 * the most titles ANY two genuinely different companies share is **18** — below the
   absolute floor on its own.
 
-And the true pair is untouched: Spotify is 70 shared of 81 vs 81, and when the two sets are
-the same size ``min`` and ``max`` ARE the same number — **0.864 before, 0.864 after**. So 70%
-is still not a knife-edge: it sits 50 points above the worst observed false pair and 16
-points below the true one. The instruction the data was gathered under was "if the false
-pairs cluster above 70%, raise the bar; do not lower it" — they now cluster around 0.4%, so
-70% stands unchanged. See the unit-10 report for the queries.
-
-**Why the ≥20 floors are not decoration.** Drop the set-size floor and the worst false pair
-in production becomes 50.0% — ``appliedintuition`` × ``gem``, which is 2 titles out of a
-4-title board. Small sets are where generic titles ("software engineer") dominate, and a
-2-of-4 coincidence is exactly the shape of a suggestion nobody would trust. The floor on the
-SHARED count is the second, independent rail: 18 is the most any real pair shares, so a
-suggestion carrying at least 20 shared titles cannot be produced by anything we have
-measured, whatever the ratio says. What neither floor catches is the subset case — the
-constructed 25-of-1,742 pair shares 25 titles and clears both comfortably. Only the
-denominator catches that one, which is why it is the denominator that changed.
+The true pair, Spotify, is 70 shared of 81 vs 81 = **0.864**, so 70% sits 50+ points
+above the worst false pair and 16 below the true one. Without the set-size floor the
+worst false pair is 50.0% (``appliedintuition`` × ``gem``, 2 titles of a 4-title board).
 
 **SSRF, explicitly** (it is on the invariant register): this module issues no outbound
 request of any kind and imports no HTTP client. It compares rows already in our database.
@@ -228,14 +199,9 @@ def title_set(titles: Iterable[Any]) -> frozenset[str]:
 class BoardOverlap:
     """A scored candidate-vs-published comparison. Carries the evidence, not just a verdict.
 
-    ``ratio`` is the intersection over the LARGER of the two sets, which is the same thing as
-    the WEAKER of the two containments: ``ratio >= t`` iff each set is at least ``t`` covered
-    by the other. That symmetry is the whole point. Over the smaller set (what this used to
-    be) a 25-title BU board sitting entirely inside its 1,742-title parent scores a perfect
-    1.00, because one-sided containment is indistinguishable from equivalence — and a slice
-    of a board is not that board. Over the larger set the same pair scores 0.014, while the
-    measured Spotify pair (81 vs 81) is unchanged at 0.864, because the two denominators
-    coincide exactly when the sets are the same size.
+    ``ratio`` is the intersection over the LARGER of the two sets, so it clears a bar
+    only when BOTH sets are covered to that bar. The module docstring has the
+    measurements.
 
     Not Jaccard, which would put Spotify at 0.761 — only 6 points over the bar, close enough
     to a knife-edge that a few titles' scrape drift decides the banner. ``shared/max`` gets
@@ -557,13 +523,8 @@ def _mark_compared(conn: Connection, company_id: str) -> bool:
 def suggest_published_board(conn: Connection, company_id: str) -> Optional[BoardOverlap]:
     """Compare, and store the suggestion if there is one. The harvest task's single entry.
 
-    Called after a board's first UNTRUNCATED harvest — the first run whose OPEN set is the
-    board's whole OPEN set, which is the only kind of set worth comparing. NOT the first
-    VERIFIED harvest: a board that returns its whole catalogue in one request can never
-    verify, and gating on VERIFIED made this unreachable for exactly the case the module was
-    written for. The trigger and the reasoning are argued in full in the module docstring;
-    :func:`~api.services.harvest_verification.read_untruncated` is the predicate, and the
-    caller (``fetch_custom_company``) is where it is evaluated.
+    Called after a run that :func:`~api.services.harvest_verification.read_untruncated`
+    accepts; the module docstring says why that and not VERIFIED.
 
     **ONCE**, and this function owns it. It returns ``None`` without so much as scoring if
     the board has already been compared, so the caller may hand it every untruncated run

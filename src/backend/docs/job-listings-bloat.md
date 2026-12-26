@@ -149,7 +149,7 @@ race cannot fix a problem it does not own.
   path for `ORDER BY last_seen_at DESC LIMIT <= 5000`, EXPLAIN-verified `Index Scan
   Backward` on 2026-07-13. Dropping it then would have converted that into a full sort.
 - **Since the cutover it is dead weight.** Both read paths now order by the sidecar
-  (`api/services/database.py:274`, `api/services/location_admin.py:518`), and prod
+  (`_LEGACY_ORDER_BY` in `api/services/database.py`, `list_problem_jobs` in `api/services/location_admin.py`), and prod
   `EXPLAIN` confirms `Parallel Index Scan Backward using idx_job_freshness_last_seen`.
   The parent index appears in **no live query plan**.
 

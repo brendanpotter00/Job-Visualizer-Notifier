@@ -37,10 +37,7 @@ import { ROUTES } from '../../config/routes';
  * dispatched. Those two facts ARE the precedence — there is no third mechanism,
  * and in particular nothing here can make a URL win once something else has
  * hydrated the slice, because `hydrate` returns early in that case and the URL
- * values are dropped on the floor. (An earlier revision followed the dispatch
- * with `setRecentJobsHydrated(true)` and a comment claiming it kept the URL
- * winning in exactly that scenario. It cannot: by then the payload has already
- * been discarded, and re-asserting a flag that is already true changes nothing.)
+ * values are dropped on the floor.
  *
  * WRITE: `replaceState`, not `pushState`. The address bar should always match
  * what you are looking at so copying it just works, but a filter tweak is not a
@@ -62,13 +59,8 @@ export function useRecentJobsUrlSync(): void {
    * page? Recorded by the READ effect, which runs BEFORE the write effect in the
    * same commit — so the write below always sees it, and it can never be a stale
    * answer from some earlier route.
-   *
-   * The old version of this ref was assigned and never read, under a comment
-   * claiming it stopped the write effect mistaking its own output for an
-   * incoming link. Nothing implemented that. It is load-bearing now, and for a
-   * different reason: see the write effect's gate.
    */
-  // LIFETIME NOTE, because two reviewers read more into these than they do:
+  // LIFETIME NOTE:
   // both refs latch once per MOUNT, not once per arrival. This hook is mounted
   // at the app root and never unmounts, so a SECOND SPA-internal arrival at `/jobs`
   // carrying new params would be discarded and then overwritten by the in-memory

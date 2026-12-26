@@ -81,10 +81,8 @@ def seed_starter_features(conn: Connection) -> int:
             "Database error during seed_starter_features: %s", exc, exc_info=True,
         )
         raise
-    # Emit unconditionally so cold-start logs always show the seed ran, even
-    # when every feature already existed. A conditional log was silent after
-    # the first successful boot, indistinguishable in Railway logs from a
-    # silent crash of the seed routine (see 2026-04-18 review pass 2).
+    # Log on every boot, inserted=0 included, so a missing line means the seed
+    # did not run.
     logger.info("seed_starter_features completed (inserted=%d)", inserted)
     reconcile_completed_features(conn)
     return inserted

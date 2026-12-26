@@ -73,7 +73,7 @@ _DETAIL_POSTED_KEY = "posted_on"
 
 # Loud-truncation slack. ``scrape_query`` reads Apple's own advertised total
 # page count once (``get_total_pages``) and, if the walk ends more than this
-# many pages short of it, logs an ERROR. The slack absorbs the board
+# many pages short of it, raises ``JobSearchError``. The slack absorbs the board
 # legitimately drifting by a page or two during a ~20-minute walk; a real
 # pagination break (stop after page 1 of ~226) overshoots it by two orders of
 # magnitude. See docs/incidents/2026-08-28-apple-pagination-single-page.md.

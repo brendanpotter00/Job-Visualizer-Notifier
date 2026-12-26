@@ -17,10 +17,6 @@
  *
  * Centralizes `err instanceof Error` / RTK Query `'data' in err` decoding in
  * one place so call sites can stay a single expression.
- *
- * @param err - The unknown error value to decode
- * @param fallback - Message returned when no branch matches. Defaults to `'Unknown error'`.
- * @returns A non-empty string suitable for display to the user.
  */
 export function extractErrorMessage(err: unknown, fallback: string = 'Unknown error'): string {
   if (err == null) {
@@ -36,7 +32,6 @@ export function extractErrorMessage(err: unknown, fallback: string = 'Unknown er
   }
 
   if (typeof err === 'object') {
-    // RTK Query shape: { data: ... }
     if ('data' in err) {
       const data = (err as { data: unknown }).data;
       if (typeof data === 'string') {
@@ -54,7 +49,6 @@ export function extractErrorMessage(err: unknown, fallback: string = 'Unknown er
       }
     }
 
-    // Generic { message: string } shape (covers plain object errors like fetch rejections)
     if ('message' in err) {
       const message = (err as { message: unknown }).message;
       if (typeof message === 'string' && message.length > 0) {

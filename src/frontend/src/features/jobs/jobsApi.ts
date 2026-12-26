@@ -333,13 +333,9 @@ export const jobsApi = createApi({
      * The Recent Jobs page's read path: `GET /api/jobs/search`, which applies
      * the user's whole filter set server-side and pages the RESULT.
      *
-     * A native `infiniteQuery`, unlike everything else in this file. The old
-     * walk needed a hand-rolled query + `onCacheEntryAdded` + a companion
-     * mutation because one logical page was N chunk cursors plus a completeness
-     * horizon — a shape RTK has no primitive for. This endpoint is one cursor
-     * per page, which is exactly what `infiniteQuery` models, and taking it
-     * gives page accumulation, `hasNextPage`, and per-arg cache isolation
-     * without re-deriving any of it.
+     * An `infiniteQuery` because this endpoint is one cursor per page, which is
+     * exactly what that models: page accumulation, `hasNextPage` and per-arg cache
+     * isolation come with it.
      *
      * Cache key is the full `SearchJobsArgs`, so changing any filter addresses a
      * different entry and no page from the old filter set can leak into the new
@@ -421,16 +417,10 @@ export const jobsApi = createApi({
             },
           };
         } catch (error) {
-          // NOTHING that lands here was written for a reader.
-          // `validateSearchJobsResponse` throws shape diagnostics ("bad job row
-          // shape"), a non-JSON 200 body throws a SyntaxError about position 0,
-          // and a dropped connection throws a browser-specific TypeError. All
-          // three used to be returned as `data`, which `extractErrorMessage`
-          // renders verbatim in `ErrorState` — the same leak
-          // `READER_FACING_ERROR_STATUSES` closed for the status branch above —
-          // while the actual reason went nowhere at all. So the reason is LOGGED
-          // (the convention in `api/jobs.ts` and `backendScraperClient.ts`) and
-          // the reader gets the same line every other unattributable failure gets.
+          // NOTHING that lands here was written for a reader: shape diagnostics from
+          // `validateSearchJobsResponse`, a SyntaxError from a non-JSON body, a
+          // browser-specific TypeError. `ErrorState` renders `data` verbatim, so the
+          // reason is LOGGED and the reader gets the generic line.
           //
           // The one silence is a genuine abort, and it is keyed on `signal`, the
           // FACT, rather than on `error.name === 'AbortError'`, a CLAIM any
@@ -502,12 +492,8 @@ export const jobsApi = createApi({
     // `keepUnusedDataFor: 3600` stays. It is right for a payload that changes
     // only with a migration, and it is also why the rollout FLAG must NOT ride
     // this response: a flag here would be invisible for up to an hour and
-    // cannot be tag-invalidated (this endpoint has no `providesTags`). The flag
-    // WILL live on GET /api/jobs/settings with a 60s TTL instead — the backend
-    // route exists, but nothing in this file (or anywhere in the SPA) queries
-    // it yet, and there is no public subcategory filter for it to gate. PR-F
-    // adds the query; until then this paragraph describes a design, not
-    // behaviour you can observe.
+    // cannot be tag-invalidated (this endpoint has no `providesTags`). It lives on
+    // GET /api/jobs/settings with a 60s TTL instead (`getPublicSettings` below).
     getFacets: builder.query<JobFacets, void>({
       async queryFn(_arg, { signal }) {
         try {
@@ -568,7 +554,7 @@ export const jobsApi = createApi({
     //     flag && (facets?.subcategories?.length ?? 0) > 0
     // because `getFacets` is cached for an hour: a warm pre-seed facets cache
     // plus a freshly-flipped flag would otherwise render a parent row that
-    // expands into nothing. `FE-FG-1`'s provider publishes the boolean; the
+    // expands into nothing. `SubcategoryRevealProvider` publishes the boolean; the
     // filter bars combine it with the facets length.
     //
     // Subscribed EXACTLY ONCE, through `SubcategoryRevealProvider` — a

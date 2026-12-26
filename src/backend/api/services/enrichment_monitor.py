@@ -695,12 +695,6 @@ def reset_subcategories(
     """SCOPED, source-keyed reversal of automated subcategory labels.
 
     ``enrichment_subcategory_source`` exists specifically to make this possible.
-    The only other JVN-side reversal on offer is SCHEMA-1's ``downgrade()``,
-    whose own docstring admits a plain ``DROP COLUMN`` discards every backfilled
-    label — a blunt instrument for backing the whole feature out, not for undoing
-    one bad run. The enricher has its own run-scoped ``subcategory-reset``, but
-    THE LABELS USERS ACTUALLY SEE LIVE IN POSTGRES, and nothing was clearing
-    those.
 
     ``dry_run`` DEFAULTS TO TRUE. The destructive form needs an explicit
     ``false``, so the reflexive "just run it and see" produces a count and

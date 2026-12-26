@@ -176,8 +176,6 @@ def _transform_one(
         # Per feedback_correctness_over_dont_crash: don't pass through a corrupt
         # timestamp string. Surface as a clean missing value (None) and log so the
         # data quality issue is visible in stderr (Railway @level:error).
-        # ERROR (not WARNING): the comment block above promises stderr routing,
-        # and Railway derives @level from Python log level.
         logger.error(
             "Greenhouse data quality issue: job %s for company %s had "
             "unparseable posted_on=%r; storing as NULL",
@@ -210,19 +208,11 @@ def _transform_one(
         details=details,
         posted_on=posted_on,
         created_at=now,
-        # THE EFFECTIVE POSTED DATE (POSTED-DATE-PLAN.md §2, D9/D10): Greenhouse's
-        # ``first_published`` (or its ``updated_at`` fallback — ``details
-        # .posted_on_field`` records which), first sight otherwise.
-        #
-        # Safe with no first-run predicate because ``first_seen_at`` is absent
-        # from ``_UPSERT_ON_CONFLICT`` (scripts/shared/database.py) — this line
-        # only ever decides an INSERT and can never rewrite an existing row.
+        # Effective posted date; insert-only, the upsert never rewrites it.
         first_seen_at=effective_posted_date(posted_on, now),
         last_seen_at=now,
         consecutive_misses=0,
-        # Truthful, not hard-coded True: this claims we HAVE the job's detail
-        # content. See ``job_details.has_description`` for what that means and
-        # which rows were lying.
+        # See ``job_details.has_description``.
         details_scraped=has_description(details),
         status="OPEN",
         has_matched=False,

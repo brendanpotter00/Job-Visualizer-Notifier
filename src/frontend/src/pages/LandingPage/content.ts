@@ -9,8 +9,7 @@
  * House style (owner-directed 2026-08-09 and 2026-09-10): periods and commas,
  * never em-dashes; as few words as the claim survives on. Every section opens
  * the same way, with one short heading, so the page reads as a column of quiet
- * blocks rather than prose. (The small uppercase eyebrow that used to sit over
- * each heading was cut on 2026-11-12, owner-directed.)
+ * blocks rather than prose.
  */
 import { ROUTES } from '../../config/routes';
 import { BILLING_CONFIG } from '../../config/billing';
@@ -84,9 +83,8 @@ export interface LandingHeaderContent {
   /** Replaces Log in / Sign up for a signed-in visitor (`/pricing` reuses this header). */
   account: LandingCta;
   /**
-   * The public repo. No longer rendered (the header's GitHub mark was cut on
-   * 2026-11-12, owner-directed); kept because it is the Organization's
-   * JSON-LD `sameAs`. External, so an absolute `href` rather than a `to`.
+   * The public repo. Not rendered; kept because it is the Organization's JSON-LD
+   * `sameAs`. External, so an absolute `href` rather than a `to`.
    */
   sourceCode: { label: string; href: string; evidence: string };
   /** Traceability breadcrumb (not rendered). */
@@ -105,8 +103,8 @@ export interface LandingContent {
   productName: string;
   /**
    * Entity + category co-occurrence line (brief §10 P3) — the one sentence that
-   * says what the product is. Feeds the head's JSON-LD `WebSite.description`;
-   * no longer rendered on the page since the footer was cut (2026-11-12).
+   * says what the product is. Not rendered on the page: it feeds the head's
+   * JSON-LD `WebSite.description`.
    */
   categoryLine: string;
   header: LandingHeaderContent;
@@ -191,8 +189,7 @@ export const LANDING_CONTENT: LandingContent = {
     // "Feedback" points at the vote-features page, the same page (and the
     // same label) as the app's sidebar entry: a feedback box, voting on
     // upcoming features, and a read-only "Shipped — built with the community"
-    // section for what has shipped. This slot replaced the "Why" link on
-    // 2026-09-03 (owner-directed).
+    // section for what has shipped.
     nav: [
       { label: 'Jobs', to: ROUTES.RECENT_JOBS },
       { label: 'Companies', to: ROUTES.CURATED_COMPANIES },

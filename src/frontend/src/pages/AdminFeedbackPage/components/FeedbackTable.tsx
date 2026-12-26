@@ -147,7 +147,7 @@ function FeedbackDetailDialog({ row, onClose }: { row: FeedbackRow | null; onClo
  * component only renders the page it is handed — no client-side slicing.
  *
  * On mobile the wide table is replaced by a tappable list whose items open a
- * detail modal; desktop (>= 600px) keeps the table byte-for-byte.
+ * detail modal; desktop (>= 600px) renders the table.
  */
 export function FeedbackTable({
   feedback,

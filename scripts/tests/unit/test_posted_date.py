@@ -139,7 +139,7 @@ class TestTimezoneHandling:
 
 
 class TestEpochInput:
-    """``>1e11 -> /1000``, mirroring eightfold_client.py:549-552."""
+    """``>1e11 -> /1000``, mirroring ``_parse_eightfold_epoch``."""
 
     def test_epoch_milliseconds_land_in_2026_not_year_58000(self):
         """Without the ms guard this is year 58,626 — which the future window

@@ -210,7 +210,7 @@ class TestFetchJobDetails:
     @pytest.mark.asyncio
     async def test_fetch_job_details_outer_timeout_raises_fetch_error(self, mock_page):
         """asyncio.wait_for timeout MUST surface as JobDetailsFetchError so
-        the existing per-job catch in scraper.py:262 yields
+        the existing per-job catch in ``_fetch_job_details`` yields
         `_detail_fetch_failed=True` and the loop continues. Letting it
         surface as raw asyncio.TimeoutError would crash the whole batch.
         This is the load-bearing change for the appleScraperHangFix —

@@ -1,10 +1,3 @@
-/**
- * Core type definitions for the Job Posting Analytics application
- */
-
-/**
- * ATS provider type
- */
 export type ATSProvider = 'backend-scraper';
 
 /**
@@ -33,7 +26,6 @@ export interface Job {
   /** Unique identifier (from ATS) */
   id: string;
 
-  /** ATS source system */
   source: ATSProvider;
 
   /**
@@ -46,7 +38,6 @@ export interface Job {
   /** Company identifier (e.g., 'spacex', 'anthropic') */
   company: string;
 
-  /** Job title */
   title: string;
 
   /** Team the role sits in (if available) */
@@ -84,7 +75,6 @@ export interface Job {
    */
   firstSeenAt: string;
 
-  /** Direct link to job posting */
   url: string;
 
   /** Tags, keywords, or job families from ATS */
@@ -120,9 +110,6 @@ export interface Job {
   raw: unknown;
 }
 
-/**
- * Supported time window options
- */
 export type TimeWindow =
   | '30m'
   | '1h'
@@ -148,9 +135,6 @@ export interface TimeWindowConfig {
   bucketSizeMs: number;
 }
 
-/**
- * Time bucket for graph data
- */
 export interface TimeBucket {
   /** Bucket start time (ISO 8601) */
   bucketStart: string;
@@ -158,10 +142,8 @@ export interface TimeBucket {
   /** Bucket end time (ISO 8601) */
   bucketEnd: string;
 
-  /** Number of jobs in bucket */
   count: number;
 
-  /** Job IDs in this bucket */
   jobIds: string[];
 }
 
@@ -183,16 +165,12 @@ export interface Company {
   /** Unique company identifier */
   id: string;
 
-  /** Display name */
   name: string;
 
-  /** ATS provider */
   ats: ATSProvider;
 
-  /** ATS-specific configuration */
   config: BackendScraperConfig;
 
-  /** Optional URL to company's job postings website */
   jobsUrl?: string;
 
   /**
@@ -207,9 +185,6 @@ export interface Company {
   recruiterLinkedInUrl?: string;
 }
 
-/**
- * Search tag with include/exclude mode
- */
 export type SearchTag = {
   text: string;
   mode: 'include' | 'exclude';
@@ -277,9 +252,6 @@ export interface SavedFilters {
   trendActiveKeywordListId: string | null;
 }
 
-/**
- * Graph filter state
- */
 export interface GraphFilters {
   timeWindow: TimeWindow;
   searchTags?: SearchTag[];

@@ -116,7 +116,6 @@ export function AdminLocationNormalizationPage() {
         </Button>
       </Box>
 
-      {/* 1. Verdict banner — the focal element. */}
       {verdict ? (
         <Paper
           variant="outlined"
@@ -168,7 +167,6 @@ export function AdminLocationNormalizationPage() {
         </Paper>
       )}
 
-      {/* 2. Health overview. */}
       <Paper
         variant="outlined"
         sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
@@ -191,7 +189,6 @@ export function AdminLocationNormalizationPage() {
         ) : null}
       </Paper>
 
-      {/* 3. Integrity invariants. */}
       <Paper
         variant="outlined"
         sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
@@ -214,7 +211,7 @@ export function AdminLocationNormalizationPage() {
         ) : null}
       </Paper>
 
-      {/* 4. Alias cache browser (self-contained — owns its own queries/state). */}
+      {/* Self-contained: owns its own queries/state. */}
       <Paper
         variant="outlined"
         sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
@@ -225,7 +222,6 @@ export function AdminLocationNormalizationPage() {
         <AliasBrowser onEdit={handleEdit} />
       </Paper>
 
-      {/* 6. Problem jobs (self-contained). */}
       <Paper
         variant="outlined"
         sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
@@ -236,7 +232,6 @@ export function AdminLocationNormalizationPage() {
         <ProblemJobsTable />
       </Paper>
 
-      {/* 5. Edit dialog (opened from a forward alias row). */}
       <AliasEditDialog open={editOpen} alias={editAlias} onClose={() => setEditOpen(false)} />
     </Container>
   );

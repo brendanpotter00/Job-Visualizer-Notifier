@@ -9,11 +9,9 @@ company does **not** give one back.
 ``url_guard`` (``http://``, userinfo, an odd port, a bare IP, a private address) or
 lost to DNS / a dead connection / a redirect loop — is refused *before* the resolver
 has anything to say about a board, writes no ``company_add_attempts`` row, and
-therefore costs nothing. That exception exists because the Add Companies page stopped
-calling ``/api/companies/resolve`` for a free preview: with the preview gone, every
-mistyped scheme lands on the add endpoint, and charging somebody 1/20 of their month
-for a URL that cost us a DNS lookup is not "capping the input", it is a fine for a
-typo. ``routers/user_companies``' ``unreachable`` branch is the whole implementation.
+therefore costs nothing: it only cost us a DNS lookup, so charging for it would be a
+fine for a typo. ``routers/user_companies``' ``unreachable`` branch is the whole
+implementation.
 
 Three things about that rule are deliberate and were chosen over the alternatives:
 
@@ -47,9 +45,8 @@ misconfigurations, and neither one opens the gate:
   ON. An ``..._ENABLED=false``-shaped flag would fail OPEN on the same typo, which is
   why there isn't one.
 * **A value that lands on 0** — a typo, a bad deploy template, an empty string coerced
-  to an int. ``0`` USED TO MEAN UNLIMITED, so that accident silently handed every
-  signed-in user unbounded browser + LLM spend. It now refuses every add instead. For
-  a guard on money, refusing is the correct direction to fail.
+  to an int. ``0`` refuses every add; it never means "unlimited". For a guard on
+  money, refusing is the correct direction to fail.
 
 ``0`` is therefore also a real kill switch: one env var stops every add for everybody,
 without a deploy. Local development buys its freedom with a large number
@@ -58,33 +55,9 @@ without a deploy. Local development buys its freedom with a large number
 **Admins are exempt from the cap — and only from the cap.** An admin grant is a row in
 ``admins``, the same concept ``auth.dependencies.require_admin`` reads, keyed by email
 via :func:`admin_service.is_admin_by_email`. The exemption lives HERE, inside
-:func:`get_quota`, and not at the call site in ``routers/user_companies.add_company``,
-because this function is the one thing both the enforcement check and the counter read.
-An exemption applied at the call site would refuse nothing while the counter above the
-form still counted down to "0 of 20 adds left" — the exact disagreement this module is
-built as one function to prevent.
-
-Three things the exemption is NOT:
-
-* **Not a bypass of the burst limiter.** ``enforce_user_company_add_rate_limit`` (10 per
-  60s) is an abuse guard, not a budget: an admin hammering the endpoint is still
-  hammering somebody's live job board, and 10/minute has never been what blocks real
-  work. It stays on for everybody.
-* **Not exemption from the audit.** An admin's add writes its ``company_add_attempts``
-  row exactly like anybody else's, so ``used`` keeps counting up (it is simply never
-  compared against ``limit``) and the admin dashboard still sees every add.
-* **Not a way to fail open.** The lookup is a database read, and a database read can
-  fail. :func:`is_exempt_from_cap` catches everything and answers **False** — an error
-  makes the caller an ordinary user and the cap applies. That direction is not
-  negotiable for a guard on money: it is the same fail-open shape that ``0``-means-
-  unlimited used to be.
-
-**What an exempt caller SEES** is no counter at all. :func:`quota_response` returns
-``None``, the ``quota`` block is absent from ``GET /api/users/companies``, and
-``addsRemaining`` in the frontend already answers ``null`` to that — which renders no
-line and disables no button. That is the existing "no cap in force" vehicle, reused
-rather than duplicated; it is deliberately NOT ``limit: 0``, which means the opposite
-(a cap in force that allows nothing).
+:func:`get_quota`, which both the enforcement check and the counter read. It is not a
+bypass of the burst limiter (``enforce_user_company_add_rate_limit``, 10 per 60s), which
+is an abuse guard and stays on for everybody.
 """
 
 from __future__ import annotations
@@ -151,10 +124,6 @@ class AddQuota(NamedTuple):
     @property
     def exhausted(self) -> bool:
         """Whether the next submission must be refused. THE server-side question.
-
-        An exempt caller is never refused for the cap — that is the whole exemption,
-        and it is one line here rather than a branch at the call site so that no future
-        caller of this function can forget it.
 
         There is deliberately no ``remaining`` here. The server never needs it — the
         only server-side question is this one — and the counter's arithmetic lives in
@@ -327,9 +296,7 @@ def limit_reached_detail(quota: AddQuota) -> str:
 def warn_if_adds_disabled() -> None:
     """Emit a single WARNING at startup when the cap is 0 and no add can succeed.
 
-    KEPT, but inverted. This used to warn that the gate was WIDE OPEN, because ``0``
-    meant unlimited; that reason is gone with the sentinel. The reason to keep a
-    startup line is that ``0`` is still an extreme state — every add returns 422, for
+    ``0`` is an extreme state — every add returns 422, for
     every user — and it is reachable both deliberately (the kill switch) and by
     accident (a typo'd value, an empty string coerced to an int). From the outside
     either one looks like a broken feature, and "the endpoint is off" belongs in the

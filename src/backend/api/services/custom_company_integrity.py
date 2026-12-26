@@ -5,20 +5,15 @@ Why this exists
 Every path that creates a private company creates its ``user_companies`` row in the
 same statement block (``add_custom_company``, ``add_discovering_placeholder``,
 ``add_discovered_company``, ``record_discovery_refusal``), and
-``remove_owned_company`` purges the company outright once the last owner goes. So the
-model says "private company, zero owners" is unreachable. The dev database holds
-``u-6hkpc6fh0z`` ("Amazon (live check)"): zero owners and, by the time it was
-collected, **12,437 job rows across six harvests** — produced by a test path that
-deleted the ownership row without the purge that is supposed to follow it, invisible
-to every UI (the list JOINs ``user_companies``), un-deletable through the API because
-the only delete route first proves the caller owns it, and STILL HARVESTING, because
-the claim tick does not join ``user_companies`` either. Nothing would ever have
-reported it.
+``remove_owned_company`` purges the company outright once the last owner goes, so the
+count should be 0. A row that appears anyway (one did, from a test path that deleted
+the ownership row without the purge) is invisible to every UI, cannot be deleted
+through the API and is still harvested.
 
 That matters beyond tidiness. The question this whole surface has to answer is *how
 many private boards are actually being used by users*, and an ownerless row is counted
 by every naive ``visibility='user'`` query while belonging to nobody. Worse, an
-ownerless row that is still ``enabled`` keeps drawing a nightly harvest — real requests
+ownerless row that is still ``enabled`` keeps drawing an hourly harvest — real requests
 to a stranger's board, real job rows, real enrichment claim budget — on behalf of no
 account.
 
@@ -33,17 +28,13 @@ every test below seeds an ownerless row on purpose. The full argument, including
 ``DEFERRABLE INITIALLY DEFERRED`` constraint trigger *would* express the invariant and
 is still the wrong tool here, is in :mod:`api.tasks.reap_ownerless_companies`.
 
-Why this check STAYS now that a reaper exists
----------------------------------------------
+Reading the count
+-----------------
 ``api.tasks.reap_ownerless_companies`` purges these rows hourly, so ``ownerlessCount``
-is now expected to be **0 at all times except inside the reaper's 30-minute age
-floor**. That does not make this report dead — it INVERTS it. It was a detector for a
-state nobody was fixing; it is now the **tripwire on the fix**. A count that stays
-above zero across two ticks means one of three things, all of which need a human: the
-sweep is not running, its recognition rule has drifted from this query, or something
-is creating orphans faster than they are collected. That is why both predicates are
-the same ``NOT EXISTS`` over ``visibility='user'`` — a detector that names rows the
-reaper will not collect (or misses ones it will) is worse than no detector.
+should be **0** apart from rows inside its 30-minute age floor. Above zero across two
+ticks means a human is needed: the sweep is not running, its predicate has drifted
+from this one, or something creates orphans faster than they are collected. Both
+predicates must stay the same ``NOT EXISTS`` over ``visibility='user'``.
 
 The reaper reuses ``remove_owned_company``'s purge ORDER rather than inventing a
 second one; that order now lives in exactly one place,
@@ -188,7 +179,7 @@ def get_ownerless_custom_companies(
 
     * ``ownerless`` — a ``visibility='user'`` company with zero ``user_companies``
       rows, worst-first: still-``enabled`` rows lead, because those are the ones
-      burning a nightly harvest for nobody, then oldest first.
+      burning an hourly harvest for nobody, then oldest first.
     * ``stranded`` — the MIRROR IMAGE: a recipe-engine ``source_id`` namespace whose
       ``companies`` row is gone, one entry per board with its row counts, biggest
       first. See :data:`_STRANDED_WHERE` for why a hidden state still needs a

@@ -16,10 +16,7 @@ import { PROXY_REJECTION, buildUpstreamUrl, resolveProxyPath } from "./_utils/pr
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { path, q, limit, openOnly } = req.query;
 
-  // Single-literal allowlist, shared with the other seven proxies so there is
-  // one implementation of this control rather than eight. Behaviour is
-  // unchanged except that a sloppy spelling (`search/`, the array form) is now
-  // normalized and forwarded instead of 404ing a legitimate caller.
+  // Allowlist and upstream-URL rules: see _utils/proxyPath.ts.
   const sub = resolveProxyPath(path, ["search"]);
   if (sub === null) {
     res.status(PROXY_REJECTION.status).json(PROXY_REJECTION.body);
@@ -31,10 +28,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (limit) params.set("limit", String(limit));
   if (openOnly) params.set("openOnly", String(openOnly));
 
-  // Built through the same encoder + prefix assertion as every other proxy
-  // (see buildUpstreamUrl), even though the only reachable sub-path is the
-  // literal `search` — one way to build an upstream URL, not eight. The `?` is
-  // always present, as it always was here.
   const url = buildUpstreamUrl(getBackendUrl(req), "/api/locations", sub, `?${params}`);
   if (url === null) {
     res.status(PROXY_REJECTION.status).json(PROXY_REJECTION.body);

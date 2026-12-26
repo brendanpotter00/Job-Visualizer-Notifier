@@ -68,7 +68,7 @@ _CONNECTOR_POOL_MAX_SIZE = 16
 # drains it can never drift apart.
 CUSTOM_ATS_FIRST_FETCH_QUEUE = "custom_ats_first_fetch"
 
-# The BULK lane's custom queue — the ``*/15`` claim tick and the nightly
+# The BULK lane's custom queue — the ``*/15`` claim tick and the hourly
 # re-harvest of every tracked PRIVATE board. Named here so
 # ``claim_custom_companies._count_queued_fetches`` can scope its backpressure
 # count to the custom lane by queue rather than by task name: the SAME

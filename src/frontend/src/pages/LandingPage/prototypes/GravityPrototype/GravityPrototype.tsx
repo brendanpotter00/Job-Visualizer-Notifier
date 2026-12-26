@@ -42,19 +42,7 @@ const HERO_HEADING_ID = 'landing-hero-heading';
  * Reduced-motion / no-WebGL tiers render the pre-settled LogoGridFallback grid
  * instead.
  *
- * Page order below the hero: live proof (three real cards) → the LinkedIn
- * comparison → the curated companies → the feature matrix → FAQ → the
- * closing line. (The "how it works" steps and the "by the numbers" proof
- * strip that sat between the comparison and the companies were both cut on
- * 2026-11-12, owner-directed.) Every section opens with the same
- * short heading (`SectionIntro`), and the one decorative hero layer that
- * used to sit behind the copy (a mock posting-cadence line) is gone: the pile
- * is the hero's only picture.
- *
- * This is the landing page's whole body — it kept the `GravityPrototype` name
- * and its `prototypes/` home through the 2026-09-03 consolidation because the
- * name still describes what it is (the gravity scene), and renaming it would
- * have churned every import for no reader gain.
+ * Despite its name and its `prototypes/` home, this is the live landing page's whole body.
  */
 export function GravityPrototype({ content }: LandingPrototypeProps) {
   const tier = useExperienceTier();

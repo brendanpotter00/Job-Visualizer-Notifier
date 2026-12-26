@@ -126,8 +126,7 @@ US_STATE_NAMES = frozenset(
 )
 
 # Country tokens that name the US outright, including ``Remote, US`` and the
-# ``..., United States`` form TikTok emits. Kept as a superset so this filter also
-# accepts anything the old ``"United States"`` check would have.
+# spelled-out ``United States`` form.
 US_COUNTRY_TOKENS = frozenset(
     {"us", "usa", "u.s.", "u.s.a.", "united states", "united states of america"}
 )

@@ -1160,7 +1160,7 @@ describe('the first-scan rung', () => {
   it('draws a failed first scan CALMLY — no ✕, no red, because there is nothing to do', () => {
     // THE SAME ANTI-PATTERN AS THE AMBER CHIP, pointing the other way. This rung used to
     // draw the exact red ✕ a refusal draws, under a chip that said the board was being
-    // tracked — and the scheduler retries tonight on its own, so there is no button, no
+    // tracked — and the scheduler retries on its own, so there is no button, no
     // URL to change, nothing the reader can do. Alarm chrome over a no-op teaches people
     // to ignore alarm chrome.
     renderWithProviders(

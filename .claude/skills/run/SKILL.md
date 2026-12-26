@@ -163,11 +163,7 @@ Scrapers require Postgres running and the `.venv` active.
 **Frontend (`src/frontend/.env.local`, NOT project root `.env.local`):**
 
 The frontend has no required env vars for local dev — Vercel Dev injects them
-from the linked Vercel project. If you need to override:
-
-```
-VITE_API_URL=http://localhost:8000   # force local backend
-```
+from the linked Vercel project.
 
 **Backend (set in shell or `.env` at project root):**
 

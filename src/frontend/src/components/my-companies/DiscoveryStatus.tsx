@@ -27,17 +27,6 @@ interface DiscoveryStatusProps {
  * PURELY PRESENTATIONAL — it owns no mutation. `AddCompanyOutcome` decides which
  * outcome a response is and hands the body here; the add mutation itself lives on
  * `MyCompaniesPage`, which needs its in-flight flag to keep the form disabled.
- *
- * It used to render four branches, because it used to be the whole outcome surface for
- * the discovery half of a two-call flow. Two of them are gone with that flow:
- *
- *  - a `UserCompany` body — `AddCompanyOutcome` renders every tracked-company success
- *    the same way now, whether the board is an ATS one or a re-add of a discovered one.
- *    Two success cards worded identically was one card too many.
- *  - an error, and a "starting a one-time setup…" placeholder for the window between
- *    the resolve rejecting and the discovery POST going out. There is no such window
- *    any more — there is one call — and errors are one alert in `AddCompanyOutcome`,
- *    which is also the only place that knows the add endpoint's own reason codes.
  */
 export function DiscoveryStatus({ result, onTrackAnyway }: DiscoveryStatusProps) {
   if (isDiscoveryPending(result)) {
@@ -54,23 +43,8 @@ export function DiscoveryStatus({ result, onTrackAnyway }: DiscoveryStatusProps)
     );
   }
 
-  // A company we ALREADY PUBLISH. Three server-side checks produce this body, and
-  // ONLY THE WEAKEST GETS A WAY OUT — the whole justification is in the difference.
-  //
-  // A board match is exact: the `(ats, boardToken)` pair the resolver named, or a
-  // careers host in our own declared table (Amazon, Apple, Google, Microsoft,
-  // TikTok). The user pasted a board we publish, and a private duplicate of it
-  // re-scrapes the same feed for a chart whose history starts today instead of the
-  // full one behind the link above. Offering that was a trap dressed as a choice, so
-  // those branches are terminal.
-  //
-  // A name match is a guess from a string inside a domain (`lifeatspotify.com` →
-  // Spotify). Its failure mode is a false positive — somebody whose company merely
-  // shares a substring with one of ours — and a guess with no way out would
-  // HARD-BLOCK them from adding a legitimately different company with no way to tell
-  // us we were wrong. That is the worse anti-pattern, so this one keeps the
-  // correction.
-  //
+  // A company we ALREADY PUBLISH. Only a guessed NAME match gets a way out; an exact board
+  // match is terminal. The full reason is on `AlreadyPublicMatchKind`.
   // The mutation is still the parent's; this only renders the button.
   const guessed = isNameGuessMatch(result);
   return (

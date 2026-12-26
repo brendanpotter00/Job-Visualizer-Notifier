@@ -50,7 +50,6 @@ export function AdminLocationPipelinePage() {
         </Typography>
       </Box>
 
-      {/* 1. Player: controls + animated rail + branch legend. */}
       <Paper
         variant="outlined"
         sx={{ p: RESPONSIVE.spacing.paperPadding, mb: RESPONSIVE.spacing.sectionMarginB }}
@@ -102,7 +101,6 @@ export function AdminLocationPipelinePage() {
         </Box>
       </Paper>
 
-      {/* 2. Active-stage detail + the four tables. */}
       <Box
         sx={{
           display: 'grid',
@@ -120,7 +118,7 @@ export function AdminLocationPipelinePage() {
         />
       </Box>
 
-      {/* 3. Outcome note (only once the run reaches a terminal state). */}
+      {/* Outcome note (only once the run reaches a terminal state). */}
       {phase !== 'running' && (
         <Paper
           variant="outlined"
@@ -142,7 +140,6 @@ export function AdminLocationPipelinePage() {
         </Paper>
       )}
 
-      {/* 4. How to read this + safety-net context. */}
       <Paper variant="outlined" sx={{ p: RESPONSIVE.spacing.paperPadding }}>
         <Typography variant="h6" component="h2" gutterBottom>
           How to read this

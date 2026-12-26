@@ -419,9 +419,9 @@ describe('a row mid-fetch must not claim how much of the board it got', () => {
 
   it('stops claiming to be running once we know the scan FAILED — and stays calm', () => {
     // The chip that would otherwise rot: `!lastSuccessAt` never expires, so a board
-    // failing every night would look like it started a moment ago, forever. Where the
+    // failing every run would look like it started a moment ago, forever. Where the
     // checklist gives us the fact, say it — in blue, because the scheduler retries
-    // tonight and there is nothing for the reader to do in between.
+    // on its next run and there is nothing for the reader to do in between.
     const badge = describeCompanyHealth(
       fetching('failed', 'we could not read the board on this run — we will try again')
     );

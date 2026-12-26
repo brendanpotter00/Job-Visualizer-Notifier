@@ -198,13 +198,7 @@ def _namespaced(prefix: str, company_id: str, *, label: str) -> str:
 
 
 def custom(company_id: str) -> str:
-    """Return the ``custom:<company_id>`` source_id for a custom company.
-
-    Validates ``company_id`` against the company-id shape and raises
-    ``ValueError`` on anything else — an unvalidated id would be interpolated
-    into ``WHERE source_id = %s`` and (via the per-company isolation above) is
-    the one value that decides which rows a destructive helper can reach.
-    """
+    """Return the ``custom:<company_id>`` source_id for a custom company."""
     return _namespaced(CUSTOM_SOURCE_PREFIX, company_id, label="custom")
 
 

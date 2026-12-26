@@ -424,19 +424,12 @@ def prefilter_candidates(responses: list[Any]) -> list[Candidate]:
 # mapping the model returned and we then dropped in silence). A mutation harness pins
 # all four: removing either optional from any one of them fails a test.
 #
-# ``description`` (Δ2) is the whole reason custom-company jobs got zero enrichment rows:
-# the claim in ``services/enrichment_claim`` has no source filter at all — the ONLY
-# thing excluding them is ``enrichment_monitor.DESCRIPTION_SQL IS NOT NULL``, which
-# reads ``details->>'description'``, and a closed six-key object with no description key
-# meant the model could not return one even while looking straight at 5.8 KB of it.
-# Atlassian (249/249), amazon.jobs (10/10) and Jane Street (231/231) all ship the text
-# in the list payload we already download nightly and throw away.
+# ``description`` feeds enrichment: the claim normally skips every row whose
+# ``details->>'description'`` is NULL (``enrichment_monitor.DESCRIPTION_SQL``).
 #
-# ``department`` was in this set twice and is gone for good: the Department filter it fed
-# was removed from the product (the option counts were ~1 job per option — Stripe 46 jobs
-# / 39 departments, Anduril 377 / 195 — a list, not a filter), and with the filter gone
-# the key had no reader at all. A stored recipe that still maps it keeps replaying: the
-# read-path ``validate_recipe`` deliberately does not constrain the key set.
+# ``department`` is left out ON PURPOSE: nothing reads it since the Department filter
+# was removed. Stored recipes that still map it keep replaying, because the read-path
+# ``validate_recipe`` does not constrain the key set.
 class _FieldMap(BaseModel):
     id: str
     title: str
@@ -710,13 +703,8 @@ def build_message_params(
 ) -> dict[str, Any]:
     """The exact ``messages.create(...)`` kwargs for ONE candidate.
 
-    ONE ARRAY PER CALL, and that is the whole of the fan-out. The old shape rendered
-    every candidate into one prompt and asked the model to RANK and MAP in a single
-    answer, so a wrong-but-plausible array could crowd out a right one — and the
-    crowding-out that actually happened was WITHIN one source (a chatbot response and a
-    real jobs response are both XHR JSON), which is why fanning out per source KIND
-    would have changed nothing. Per candidate, the question is strictly simpler, the
-    context is a tenth the size, and "no" costs one array instead of the board.
+    ONE ARRAY PER CALL, so a wrong-but-plausible array cannot crowd out a right one and
+    a "no" costs that array, not the board.
 
     Single source of truth for the request shape (model, prompt, structured-outputs
     schema), for the same reason ``llm_client.build_message_params`` is: a test or a
@@ -724,10 +712,7 @@ def build_message_params(
 
     ``feedback`` is WHAT WE MEASURED ABOUT THE LAST ANSWER — a job link that 404'd on two
     real jobs, a field that rendered nothing on every record, an acceptance replay that
-    would not run. Until it existed a second round was a blind re-roll of the same
-    question over the same bytes, which is the least likely way to get a different
-    answer; and on a board with only ONE candidate feed there was no second round at all,
-    because the loop dropped the failed candidate and found nothing left to ask about.
+    would not run. It keeps a second round from being a blind re-roll of the same question.
     """
     content = (
         f"One captured array:\n\n{_describe(candidate)}\n\n"
@@ -1088,12 +1073,10 @@ def repair_url_template(
     """``spec`` with its placeholder re-pointed at the field the board's OWN LINKS use,
     or ``spec`` unchanged. Pure; never raises.
 
-    ONE OF TWO CANDIDATE GENERATORS for a synthesised template, and no longer the last
-    word on one: ``discover._prove_job_link`` now FETCHES what this returns before it is
-    stored. That is the fix for the half of the defect this function cannot reach — it
-    needs the board to have requested a job page during the capture, and a board whose
-    listing page never does (Jane Street) leaves it nothing to score, so it correctly
-    refuses and the wrong link used to ship anyway.
+    ONE OF TWO CANDIDATE GENERATORS for a synthesised template, never the last word:
+    ``discover._prove_job_link`` fetches what this returns before it is stored. This one
+    needs the board to have requested a job page during the capture; a listing that
+    never does (Jane Street) leaves it nothing to score, so it refuses.
 
     THE DEFECT. higher.gs.com publishes two ids per role: ``roleId``
     (``181783_GS_NOTICE_OF_FILING_LCA``, and a bare UUID on 21 of them) and
@@ -1449,21 +1432,15 @@ def _prune_unusable_optionals(
     :func:`_validate_field_map` / :func:`_validate_url_field`, because a board we cannot
     identify, title or link is a board we must refuse rather than half-read.
 
-    Drop any OPTIONAL mapping that renders a container rather than a scalar.
-
     Dropping beats keeping: an absent location is a job with no location, while a
     location of ``{'en_name': 'San Jose'}`` is a job whose location is a Python repr —
     which then flows into the location-normalization cascade and gets canonicalized as
-    if it were a place. The required three are not pruned; they RAISE in
-    :func:`_validate_field_map`, because a board we cannot identify or title is a board
-    we must refuse rather than half-read.
+    if it were a place.
 
     Renders through :func:`render_row_field`, NOT :func:`render_field`, so this sees the
-    value the replay runner will actually store. That distinction is the whole fix for the
-    over-prune this check used to commit: a ``locations: [...]`` list of plain strings is
-    multi-value data the runner folds to ``"a; b"``, and pruning it deleted the only
-    location mapping the board had — Atlassian and Microsoft each lost 100% of their
-    locations that way, correctly mapped and then silently discarded.
+    value the replay runner will actually store: a ``locations: [...]`` list of plain
+    strings is multi-value data the runner folds to ``"a; b"``, so it must NOT be pruned
+    as a container (Atlassian and Microsoft would lose every location).
 
     ``description`` is checked here for the same reason the others are — the model can
     point at a ``content: {html: …}`` wrapper as readily as at a ``city_info`` one — and
@@ -1471,9 +1448,6 @@ def _prune_unusable_optionals(
     not a container. It is deliberately NOT in ``recipe_runner._MULTI_VALUE_FIELDS``, so
     a description mapped to a LIST is a mis-map one level too high and is dropped rather
     than joined into one blob of unrelated prose.
-
-    Rendering through :func:`render_row_field` is what makes the scalar/container
-    distinction free — the prune sees exactly the value the runner will store.
     """
     pruned = dict(field_map)
     notes: list[str] = []
@@ -1813,10 +1787,8 @@ def _parses_with(text: str, fmt: str) -> bool:
 def _to_selection(envelope: _SelectionEnvelope, candidate: Candidate) -> RequestSelection:
     """The believed-and-re-checked answer for ONE candidate.
 
-    Every check below is unchanged from when this took a whole list and an index: the
-    records path must resolve, the required fields must render scalars, the url must be
-    a link, the unusable optionals are pruned. What changed is only WHAT it is checking —
-    one array the model said yes about, instead of one array it ranked first.
+    The records path must resolve, the required fields must render scalars, the url must
+    be a link, and unusable optionals are pruned.
     """
     index = candidate.index
     records = _resolved_records(candidate, envelope.records_path)
@@ -2029,9 +2001,7 @@ async def select_candidates(
     error), because that is a round worth re-asking with the evidence attached. The
     difference between those two is the difference between stopping and retrying.
 
-    A call that raises or times out kills THAT CANDIDATE ONLY. That is a strict
-    robustness gain over one call over the whole list, where a single bad answer burned
-    the round and, on a single-feed board, the discovery.
+    A call that raises or times out kills THAT CANDIDATE ONLY.
     """
     if not candidates:
         raise RequestSelectionError("no job-shaped JSON responses were captured")

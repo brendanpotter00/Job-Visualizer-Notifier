@@ -1,16 +1,7 @@
 """COMPANY-NAME MATCH — "lifeatspotify.com has 'spotify' in it" (E7, the third dedupe).
 
-The case, in the owner's words: he watched ``lifeatspotify.com`` run a full one-time
-discovery — a headless Chromium session plus a Claude call — and only *then* get told
-"this looks like Spotify, which we already track", from the job-title overlap that can
-only run once a discovery has finished.
-
-    "The point of deduping things is to catch it before we do the expensive stuff...
-    all those URLs are gonna have like Cisco in them, or in this case all of them are
-    gonna have Spotify in them."
-
-He is right that the answer was sitting in the string. ``lifeatspotify`` contains
-``spotify``; we publish ``spotify``; nothing about knowing that requires a browser.
+Catch the company name before paying for a discovery: ``lifeatspotify.com`` contains
+``spotify``, and a discovery costs a headless Chromium session plus a Claude call.
 
 WHERE THIS SITS IN THE LADDER
 -----------------------------
@@ -57,18 +48,8 @@ FOUR RAILS, each of which is load-bearing
   chosen by whoever owns the domain, so matching one lets any host claim any identity —
   ``spotify.some-aggregator.com`` is an aggregator, not Spotify. ``jobs.cisco.com`` and
   ``careers.eu.cisco.com`` both reduce to ``cisco``.
-* **ATS and aggregator domains never match** (:data:`_NEVER_MATCH_DOMAINS`), by
-  registrable DOMAIN so subdomains are covered too. ``jobs.lever.co`` reduces to the
-  label ``lever``, and one day we may publish a company called Lever; ``jobs.gem.com``
-  is some *other* company's Gem board. Rung 1 owns these URLs and this rung must not
-  speak about them.
-* **Affix-stripping needs a core of at least** :data:`_MIN_AFFIX_CORE_LEN` **characters.**
-  18 of the 147 keys are ≤4 characters (``gm``, ``exa``, ``fal``, ``gem``, ``snap``,
-  ``ramp``, ``turo``…) and 46 are ordinary English words, so a short key plus a short
-  affix matches things that have nothing to do with us: ``teamsnap.com`` is a real,
-  different company that decomposes to ``team`` + ``snap``. Short names match only when
-  the WHOLE label is the name — ``gm.com`` is General Motors, and that is safe because
-  nothing else is spelled exactly ``gm``.
+* **ATS and aggregator domains never match**; see :data:`_NEVER_MATCH_DOMAINS`.
+* **Affix-stripping needs a minimum core length**; see :data:`_MIN_AFFIX_CORE_LEN`.
 * **Ambiguity is refused, not guessed.** If two different companies tie on the strongest
   available evidence, the answer is ``None`` and the URL takes the ordinary path.
 
@@ -128,16 +109,8 @@ _NEVER_MATCH_DOMAINS = frozenset({
     # Rung 1's own ATSs.
     "greenhouse.io", "ashbyhq.com", "lever.co", "gem.com",
     "myworkdayjobs.com", "workday.com", "eightfold.ai",
-    # ``oraclecloud.com`` is Oracle Fusion Recruiting — an ATS the way
-    # ``myworkdayjobs.com`` is, one tenant per ``<pod>.fa.<region>`` host, and the
-    # recipe work has already met TWO of them (``eeho...`` is Oracle's own board,
-    # ``jpmc.fa.oraclecloud.com`` is JPMorgan Chase's). It is listed for the exact
-    # reason the block comment gives: a company whose name collides with a vendor's
-    # domain label must not turn that vendor's whole estate into a match. We do NOT
-    # publish a company called Oracle, and this entry does not depend on it — the rung
-    # also reads user-pasted URLs, so any user-added "Oracle" or "Oracle Cloud" would
-    # otherwise answer for every Fusion tenant on earth. ``careers.oracle.com`` is a
-    # different registrable domain and still name-matches normally.
+    # ``oraclecloud.com`` is Oracle Fusion Recruiting, an ATS with one tenant per
+    # ``<pod>.fa.<region>`` host (``jpmc.fa.oraclecloud.com`` is JPMorgan Chase).
     "oraclecloud.com",
     # Other ATS vendors and job aggregators. Not read by us; pasted by users.
     "smartrecruiters.com", "jobvite.com", "icims.com", "taleo.net",

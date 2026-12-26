@@ -39,17 +39,12 @@ import { useCurrentUser } from '../../features/auth/useCurrentUser';
 import { useAppSelector } from '../../app/hooks';
 import { APP_NAVIGATION_ID } from './SidebarToggleButton';
 
-/**
- * Props for the NavigationDrawer component
- */
 interface NavigationDrawerProps {
-  /** Whether the drawer is currently open */
   open: boolean;
   /** Callback to close the drawer (for mobile) */
   onClose: () => void;
   /** Drawer width in pixels */
   drawerWidth: number;
-  /** Whether the current viewport is mobile */
   isMobile: boolean;
 }
 

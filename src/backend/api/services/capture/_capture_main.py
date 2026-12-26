@@ -63,16 +63,9 @@ _MAX_RESPONSES = 40           # how many JSON bodies we are willing to carry bac
 # the refusal told the user "none of these returned a list of job postings" about the
 # one request that did.
 #
-# It used to be 2 MB, and — exactly like the 8.4s window above — that budget SILENTLY
-# LOST a board. Measured on ``binance.com/en/careers/job-openings``: its jobs feed
-# (``/bapi/career/jobs-lever/v0/postings/binance``, a Lever export, 14 departments,
-# 279 postings) is **2,775,685 bytes**, 39% over the old cap. It was recorded empty,
-# the pre-filter dropped it with the tracking pings, and discovery refused the board
-# for "none of the 40 JSON request(s) this page made is a list of job postings" — our
-# limit, reported as the board's fault. A/B on one page load, cap the only variable:
-# 2 MB refuses, 4 MB accepts and reads the feed. The two biggest real jobs feeds
-# measured across 70 boards are Binance (2.78 MB) and Atlassian (1.85 MB), so 4 MB
-# clears the worst known board by ~44%.
+# 4 MB because the largest real jobs feeds measured across 70 boards are Binance
+# (2.78 MB) and Atlassian (1.85 MB). A 2 MB cap recorded Binance's feed empty and
+# refused the board.
 _MAX_BODY_BYTES = 4_000_000
 # ...and the aggregate across every body, so raising the per-body cap cannot raise the
 # worst case. THIS is the number that protects the container and the pipe, and it does
@@ -82,14 +75,10 @@ _MAX_TOTAL_BODY_BYTES = 16_000_000
 # a lazy-loaded feed is triggered as well as merely waited for. Together with
 # ``_DEFAULT_SETTLE_MS`` this is the WHOLE of how long we watch: 6s + 12 x 1.5s = 24s.
 #
-# It used to be 6s + 2 x 1.2s = 8.4s, and that budget SILENTLY LOST boards. Measured on
-# ``atlassian.com/company/careers/all-jobs``: its jobs XHR
-# (``/endpoint/careers/listings``, 1.85 MB, 268 postings) lands ~10.6s after ``goto``
-# returns on 10 of 11 runs — so the capture carried back 14 unrelated consent/analytics
-# pings, the pre-filter found no jobs in them, and discovery refused the board saying
-# "none of these is a list of job postings". We blamed the board for our own clock, and
-# on the 11th run (the feed arrived at 0.55s) the very same board was accepted, which is
-# what a too-short window looks like from the outside: a flaky board, not a bug.
+# 24s because ``atlassian.com/company/careers/all-jobs`` delivers its jobs XHR ~10.6s
+# after ``goto`` returns on 10 of 11 runs. An 8.4s window refused that board on those
+# runs and accepted it on the other, which looks like a flaky board and not a short
+# clock.
 #
 # Fixed rather than adaptive ON PURPOSE. There is no signal that says "the feed is still
 # coming": Playwright's ``networkidle`` fires ~1.7s into that page, and the stream goes
@@ -371,14 +360,10 @@ async def _record(response: Any, captured: list[dict[str, Any]], limits: dict[st
     capture contains a jobs feed, and an empty capture becomes a named-step refusal
     rather than a crash.
 
-    THE APERTURE IS THE BODY, NOT THE CONTENT-TYPE HEADER — and that is a fix, not a
-    style choice. The test used to be ``"json" in content-type``, which SILENTLY LOST a
-    whole board: measured 2026-08-30, ``metacareers.com/jobsearch/`` answers its
-    ``POST /graphql`` with **``content-type: text/html``** over 186,957 bytes of pure
-    JSON carrying 877 job records and a sibling call that declares ``job_count: 877``.
-    The capture recorded **zero** requests and discovery told the user the page loads
-    its jobs without any JSON request we could record. A board we can read perfectly
-    well, refused over a header.
+    THE APERTURE IS THE BODY, NOT THE CONTENT-TYPE HEADER:
+    ``metacareers.com/jobsearch/`` (Meta) answers ``POST /graphql`` with
+    ``content-type: text/html`` over JSON carrying 877 job records, so a content-type
+    test loses the whole board.
 
     WHY A BODY PROBE AND NOT "RECORD EVERY XHR/FETCH", which is the obvious wider fix:
     :data:`_MAX_RESPONSES` is 40 and it is spent in ARRIVAL ORDER. Measured on
@@ -469,12 +454,9 @@ async def _settle(page: Any, settle_ms: int) -> None:
     we refuse, not one we go hunting through.
 
     WAITING and SCROLLING are separate concerns and the wait is the load-bearing half.
-    A failed ``scrollBy`` used to ``break``, which threw away every remaining pass —
-    i.e. a page that will not scroll (CSP, a navigation mid-scroll, a detached frame)
-    silently got an 8.4s window cut back to 6s. That is the same failure mode as a
-    too-short window: a board refused for "none of these is a list of job postings"
-    when the feed was simply still in flight. Losing the scroll is survivable; losing
-    the watch is not, so a scroll fault only stops SCROLLING.
+    A failed ``scrollBy`` (CSP, a navigation mid-scroll, a detached frame) only stops
+    SCROLLING: breaking out would cut the window short and refuse a board whose feed
+    is still in flight.
     """
     await page.wait_for_timeout(settle_ms)
     scrollable = True

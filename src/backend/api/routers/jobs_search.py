@@ -722,13 +722,6 @@ def search(
 
         meta: JobSearchMeta | None = None
         if parsed_cursor is None:
-            # One statement for the two recency tiles. ``filteredTotal`` rides along
-            # as ``None`` — Wave-1 B1 deferred the exact count off this critical
-            # path (owner decision ①), so page 1 no longer runs the filter predicate
-            # a second time just to count it. Page 1 still spends this request's
-            # single pooled connection on the row query (and on a location resolve
-            # when a location filter is active); the tiles are one cheap windowed
-            # scan on top of that.
             counts = get_search_counts(conn, **filters)
             meta = JobSearchMeta(
                 filtered_total=counts["filtered_total"],
@@ -744,17 +737,11 @@ def search(
         # ``finally``, so a request that dies inside ``search_jobs`` or
         # ``get_search_counts`` still emits its line.
         #
-        # A correction, because the first version of this comment had the
-        # mechanism backwards: a pool-checkout timeout is NOT something this
-        # request can catch. It is a ``RuntimeError`` raised inside ``get_db``
-        # (``api/dependencies.py``), which FastAPI resolves BEFORE this handler is
-        # entered, so it can never reach this ``try``. What this line measures is
-        # the connection HOLD TIME that causes that timeout for the NEXT reader —
-        # this request is the cause, not the victim. The ``finally`` still earns
-        # its place: a statement timeout, a dropped connection, or a failing
-        # ``resolve_location_selections`` do raise in here, and on the
-        # happy-path-only version those were exactly the cases that logged
-        # nothing.
+        # This measures connection HOLD TIME. A pool-checkout timeout never
+        # reaches here: it is raised in ``get_db``, before this handler is
+        # entered. This request is its cause, not its victim. A statement timeout,
+        # a dropped connection or a failing ``resolve_location_selections`` do
+        # raise in here.
         #
         # One line per slow request, on the endpoint that owns the Recent page's
         # entire read path. The keyword predicate runs one regex per term over

@@ -35,7 +35,7 @@ def parse_card_posted_date(value: Optional[str]) -> Optional[str]:
     Called from ``scraper.transform_to_job_model``, not from the card extractor
     below, so it sits on the one boundary that derives both of those fields.
 
-    There is no locale ambiguity to inherit: the card regex above is
+    There is no locale ambiguity to inherit: the card regex below is
     ``[A-Z][a-z]{2}\\s+\\d{1,2},\\s+\\d{4}``, so this only ever sees an English
     three-letter month with an unambiguous day and a four-digit year.
 
@@ -318,7 +318,7 @@ async def get_total_pages(page: Page) -> Optional[int]:
     The pagination control renders the total number of result pages in
     ``.rc-pagination-total-pages`` (``data-autom="paginationTotalPages"``) — e.g.
     ``226`` for the US board. ``scrape_query`` reads it once on page 1 and, when
-    the walk terminates far short of it, logs a LOUD truncation error. That is
+    the walk terminates far short of it, raises ``JobSearchError``. That is
     what turns "``check_has_next_page`` said stop after page 1" from something
     indistinguishable from a genuine one-page board into an alarming signal — the
     exact indistinguishability that let the 2026-08-28 break run for 3.5 days.

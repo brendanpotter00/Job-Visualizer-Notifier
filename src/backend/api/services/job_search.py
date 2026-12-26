@@ -2,15 +2,11 @@
 
 WHY THIS EXISTS
 ---------------
-Until this module, the Recent Jobs page walked ``/api/jobs`` **unfiltered** — three
-parallel company-chunk keyset cursors at 1000 rows a page — merged the chunks
-client-side, clamped them to a "complete prefix" horizon, and then applied every
-filter in JavaScript. That architecture has one structural defect: a filter can
-match nothing in the prefix the client happens to hold while matches sit deeper in
-the corpus, so the UI must keep *guessing* how much further to walk. The machinery
-built to make that guess (empty-fetch budgets, a manual "search older jobs"
-affordance, window widening, horizon math) is what deadlocked in production on
-2026-08-10 — see ``docs/incidents/2026-08-10-recent-jobs-empty-filter-deadlock.md``.
+``GET /api/jobs`` returns an unfiltered window. When the Recent Jobs page filtered
+that in JavaScript, a filter could match nothing in the rows the client held while
+matches sat deeper in the corpus, so the UI had to guess how much further to walk.
+That guess deadlocked in production on 2026-08-10:
+``docs/incidents/2026-08-10-recent-jobs-empty-filter-deadlock.md``.
 
 Filtering in SQL removes the guess. Every page this module returns contains only
 rows the user asked for, so "the page came back empty" means "there are no more",
@@ -268,21 +264,9 @@ def _keyword_regex(term: str) -> str:
 # NULL) — safe under both include and exclude.
 #
 # The original per-field OR, now the fallback. Its field set:
-# * ``department`` is NOT matched, and the history here is worth keeping because
-#   it reversed twice. It used to be ``details.experience_level`` on the frontend
-#   (``backendScraperTransformer.ts``), mirrored into the denormalized
-#   ``experience_level`` column, so an earlier revision matched that column to
-#   preserve parity — dropping it back then genuinely narrowed terms like
-#   "intern" or "senior" that users type. E7 Phase 3 (#248) then deleted the
-#   field from the frontend model outright: ``Job.department`` is gone and
-#   ``matchesSearchTags`` now builds its haystack from
-#   ``[title, team, location, ...tags]``. So as of that commit the CLIENT no
-#   longer matches it, and keeping the clause would make this endpoint WIDER
-#   than the page it replaces rather than equal to it — typing "senior" would
-#   return jobs whose title says nothing about seniority, which is exactly the
-#   ATS-assigned noise #260 removed from the job card. Matching the deployed
-#   client is the whole contract of this predicate, so the column is dropped.
-#   ``search_text`` is derived from the same fields, so it excludes it too.
+# * ``department`` / ``experience_level`` are NOT matched, on purpose: the client
+#   does not match them, and typing "senior" would return jobs whose title says
+#   nothing about seniority. ``search_text`` excludes them too.
 # * ``team`` is never populated by any transformer, so it contributes nothing.
 # * ``company`` IS searched, which the frontend does not do. Typing "stripe" into
 #   a keyword box and getting Stripe's jobs is what users expect.
@@ -910,8 +894,7 @@ def build_search_where(
     unenriched row, so an active category or level filter excludes the 65% of OPEN
     rows the enricher has not labelled yet. That is deliberate and matches the
     client matcher (``matchesCategory`` / ``matchesLevel`` both require a non-null
-    value). It is stated here because the type docs in ``types/index.ts`` claimed
-    the opposite for months.
+    value).
 
     THE SUBCATEGORY DIMENSION HIDES HARDER, and the difference matters: ``&&``
     is false for ``'{}'`` and NULL for ``NULL``, so an active subcategory filter
@@ -993,10 +976,7 @@ def build_search_where(
 
     # ...and so do PRIVATE companies. This endpoint is allow-listed through the
     # public Vercel proxy and serves anonymous callers, so it is a public read
-    # path in exactly the sense :data:`_USER_COMPANY_PREDICATE` means. It was
-    # written before ``visibility`` existed and mirrored only the OTHER guard,
-    # which left one user's private board readable by anyone the moment E7 landed
-    # — rows, ``filtered_total`` and both recency tiles alike.
+    # path in exactly the sense :data:`_USER_COMPANY_PREDICATE` means.
     #
     # The blanket form is the DEFAULT and the anonymous form: with no
     # ``owned_source_ids`` the SQL emitted here is byte-identical to what shipped,
@@ -1008,9 +988,7 @@ def build_search_where(
     # :data:`database._OWNED_USER_COMPANY_PREDICATE` for why this is not the
     # request-derived "conditional leak" the blanket predicate's docstring warns
     # about. Without it the Recent feed could not show a reader their OWN custom
-    # boards, which is the bug this branch exists to fix: the page migrated to
-    # this endpoint and left the old client-side merge of
-    # ``GET /api/users/companies/jobs`` behind.
+    # boards.
     if owned_source_ids:
         conditions.append(_OWNED_USER_COMPANY_PREDICATE)
         params.append(list(owned_source_ids))
@@ -1123,10 +1101,7 @@ def _header_counts_where(
     keywords, locations, ``since`` and ``status`` — a "Past 24 Hours" number that
     shrank as the user typed in the keyword box would answer a different question
     while looking identical — but they have never counted companies the reader does
-    not follow. On the client-side page this endpoint replaces, both figures came
-    from ``selectRecentJobsTimeBasedCounts`` → ``selectAllJobsFromQuery`` →
-    ``selectEnabledByCompanyId``, i.e. the enabled-companies prefilter and nothing
-    else. Dropping that scope here would multiply the tiles by ~40x for a reader
+    not follow. Dropping that scope here would multiply the tiles by ~40x for a reader
     following 3 of 133 companies.
 
     The ``first_seen_at >= now() - interval '24 hours'`` bound is what keeps this
@@ -1167,19 +1142,11 @@ def _header_counts_where(
 # single scan bounded at 24 h, so the 3 h number is a subset of the 24 h one by
 # construction.
 #
-# WHAT USED TO BE HERE — the expensive half. Until Wave-1 B1 this statement also
-# carried ``(SELECT count(*) FROM {jobs}{filtered_where}) AS filtered_total`` — an
-# EXACT count over the WHOLE matching set, which cannot early-stop the way the
-# LIMITed page query does. On a keyword search it re-ran ``_KEYWORD_PREDICATE`` (a
-# de-correlated hashed ``SubPlan``, LIMIT-independent) over the entire OPEN corpus,
-# so page 1 evaluated the whole keyword predicate TWICE on one pooled connection;
-# on a location search it re-ran the 25 k-row materialize a second time (~444 ms).
-# Measured on prod that count was the villain of nearly every filtered page-1
-# search — keyword page 1 ~1.45 s, location ~2.08 s — and it bought little a reader
-# uses on a feed. Owner decision ①: DEFER it. It is now returned ``None`` and the
-# client approximates the total from the rows it walks. The exact count, if ever
-# wanted back, belongs behind a separate lightweight async request, not on the
-# page-1 critical path.
+# COST WARNING: no exact filtered count here. It cannot early-stop like the LIMITed
+# page query, so it re-runs the whole keyword or location predicate on the same
+# pooled connection (measured on prod: keyword page 1 ~1.45 s, location ~2.08 s).
+# By owner decision ``filtered_total`` is ``None``; an exact count belongs in a
+# separate async request.
 #
 # So this statement is now ONLY the tiles. The ``first_seen_at >= now() - interval
 # '24 hours'`` bound is what keeps it cheap — a few hundred index entries of
@@ -1202,11 +1169,8 @@ _SEARCH_COUNTS_SQL = sql.SQL(
 def get_search_counts(conn: Connection, **filters: Unpack[SearchFilters]) -> SearchCounts:
     """The ``meta`` block for page 1: the two recency tiles, with a deferred total.
 
-    ``filtered_total`` is ``None`` — the exact count is off the page-1 critical path
-    since Wave-1 B1 (owner decision ①). The client approximates it from the rows it
-    has walked. This deletes the second, expensive predicate evaluation entirely:
-    page 1 no longer runs the keyword / location predicate a second time, and the
-    ``build_search_where`` call the filtered count needed is gone.
+    ``filtered_total`` is always ``None``; see the COST WARNING above. The client
+    approximates it from the rows it has walked.
 
     The two recency figures answer "how busy is the market I follow" and are scoped
     to ``companies`` only; see :func:`_header_counts_where`. ``**filters`` is kept

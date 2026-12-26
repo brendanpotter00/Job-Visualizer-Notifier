@@ -1,11 +1,8 @@
 """Runs Alembic migrations in-process during backend startup.
 
-Replaces the old hand-rolled migration runner that lived in `scripts/shared/migrations/`
-(deleted in the Alembic migration PR).
 See `docs/implementations/alembicMigration/PLAN.md` for the migration story and
 `docs/incidents/2026-04-18-migration-filled-postgres-volume/` for why each new
-schema change MUST be an Alembic autogenerate revision (frozen after the 2026-04-19
-production incident).
+schema change MUST be an Alembic autogenerate revision.
 """
 
 from __future__ import annotations
@@ -58,8 +55,6 @@ def _resolve_alembic_paths() -> tuple[Path, Path]:
         if dev_ini.exists() and dev_scripts.is_dir():
             return dev_ini, dev_scripts
 
-    # Docker layout: migrations.py is /app/api/migrations.py; /app holds
-    # alembic.ini and alembic/ thanks to Dockerfile COPYs.
     docker_root = _HERE.parents[1]
     docker_ini = docker_root / "alembic.ini"
     docker_scripts = docker_root / "alembic"

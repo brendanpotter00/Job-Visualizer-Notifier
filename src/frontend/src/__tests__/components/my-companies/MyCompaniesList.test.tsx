@@ -104,7 +104,7 @@ describe('MyCompaniesList', () => {
     expect(within(rowB).getByText('Successfully tracking')).toBeInTheDocument();
     expect(within(rowB).getByText(/42 open jobs/i)).toBeInTheDocument();
     // "Last fetched", not "Last checked": `lastSuccessAt` moves only on a run that did not
-    // fail, so the old word claimed nobody had looked at a board we look at nightly. The
+    // fail, so the old word claimed nobody had looked at a board we look at hourly. The
     // exact instant lives on `title` — the line itself is relative so the list can be
     // scanned for freshness instead of parsed for date arithmetic.
     const lastFetched = within(rowB).getByText(/^Last fetched /);

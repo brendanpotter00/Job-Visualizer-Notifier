@@ -484,14 +484,6 @@ def admin_list_aliases(
 
 
 # --- Location-normalization MONITOR endpoints (read-only oversight) -----------
-#
-# These STATIC GET paths are registered AFTER the catch-all
-# PUT /locations/aliases/{raw_text:path} (defined earlier in this file), but
-# order is irrelevant here: that route is a PUT under a different path prefix
-# (/locations/aliases/...), so it can never match these GETs on /locations/health,
-# /integrity, /reverse, /alias-originals, or /problem-jobs — the method AND the
-# prefix both differ. (If a future `:path` GET on /locations/... is ever added,
-# register it LAST so it can't shadow these static GETs.)
 
 
 @router.get("/locations/health", response_model=AdminLocationHealthResponse)
@@ -618,9 +610,7 @@ async def admin_re_normalize_all(
 ) -> AdminReNormalizeAllResponse:
     """BREAK-GLASS (Decision #10 / Risk F3). Gated + bounded.
 
-    Conservative behavior (deliberate deviation from F3's "bypass the cache /
-    fan thousands of Haiku calls" framing — see the note below for why this is
-    safer):
+    Steps:
       1. UPDATE job_listings SET normalization_status = NULL
          WHERE normalization_status IS NOT NULL  (reset done/failed so they
          re-process).

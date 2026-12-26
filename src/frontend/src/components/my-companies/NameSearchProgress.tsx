@@ -47,18 +47,11 @@ import {
  * land as they truly happen, the fix is to make the endpoint stream them, never to
  * add a timer here.
  *
- * ── WHY IT IS A MORPHING LIST AND NOT SEVEN TICKS ────────────────────────────
- * It used to be seven stacked ✓ rungs describing what happened ("Asked the web for
- * X", "25 results came back", "Scored all 25…"). Rejected on sight: *"I don't like
- * how you have all these steps, it's really confusing. Just throw the request in
- * there, like we do the network request, and then merge them into one… It should be
- * this morphing list."*
- *
- * So the RESULTS themselves are the narration now. They land as rows, then fold away
+ * The RESULTS themselves are the narration. They land as rows, then fold away
  * in two passes — first everything that was not a board, then the boards whose token
- * does not name the company — and what is left standing is the answer. The seven
- * sentences were merged down to at most five and moved into one status line that
- * morphs alongside. Same row vocabulary as `DiscoveryNetworkLog` (a gutter, a
+ * does not name the company — and what is left standing is the answer. One status line of
+ * at most five sentences morphs alongside it.
+ * Same row vocabulary as `DiscoveryNetworkLog` (a gutter, a
  * monospace URL, a right-hand verdict, the 260ms fade+rise, motion off under
  * `prefers-reduced-motion`) so this app has ONE language for "here is what we saw",
  * not two.
@@ -241,8 +234,7 @@ function StatusLine({
       <Stack direction="row" spacing={1} alignItems="center">
         {/* The one honest in-flight moment, and the only spinner in the panel.
             There is no ✓ opposite it: by the time any other sentence is on screen
-            every stage it could tick has already happened, and a tick per line
-            would be the seven-rung stack coming back one glyph at a time. */}
+            every stage it could tick has already happened. */}
         {step.active ? <CircularProgress size={12} aria-label="in progress" /> : null}
         <Typography variant="body2" sx={{ fontWeight: step.active ? 600 : 400 }}>
           {step.label}

@@ -26,15 +26,6 @@ import { RESPONSIVE } from '../../config/responsive';
  *   documented follow-up from the 2026-08-10 incident, and it sends the reader
  *   off to change filters that were never the problem.
  * * **Data** — filters, list.
- *
- * There is NO header metric row. One stood above the filters until 2026-09-05,
- * when its three tiles were removed one at a time at the owner's request and the
- * empty shell went with them: "Displayed Jobs" (the server defers the filtered
- * total since #277, so it could only ever show a lower bound over the rows walked
- * — "50+" above fifty cards), then "Past 3 Hours" (a redundant second window),
- * then the row itself. The counts are still fetched and still on the wire —
- * `search.counts` — because page 1 returns them whether or not anything renders
- * them; nothing on this page reads them any more.
  */
 export function RecentJobPostingsPage() {
   const search = useRecentJobsSearch();
@@ -43,10 +34,6 @@ export function RecentJobPostingsPage() {
   return (
     <Container maxWidth="xl">
       <Box sx={{ my: RESPONSIVE.spacing.pageMarginY }}>
-        {/* No caption under the title: the "Showing jobs from … · Choose your
-            companies" line was removed (2026-11-22). Company preferences live
-            on Saved Filters, which the side menu links to. The 16px margin is
-            the gap that line used to leave above the filters. */}
         <Typography
           variant="h3"
           component="h1"

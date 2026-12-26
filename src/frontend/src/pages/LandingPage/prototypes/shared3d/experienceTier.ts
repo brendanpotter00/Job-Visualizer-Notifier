@@ -8,12 +8,9 @@
  *   → full compact (a phone: constrained bodies, camera pulled back)
  *   → fallback (reduced-motion or no WebGL: DOM-only, scene chunk never loads).
  *
- * Phones were a fallback tier from 2026-09-10 to 2026-11-12: with the desktop
- * camera a tile is ~1/7 of the canvas height, so on a narrow canvas the pile
- * stacked seven tiles high and buried the copy. They are back on the full
- * tier with `compact: true`, which frames the camera so a tile renders at the
- * static grid's size (see GravityPrototype/compactFraming.ts) and the pile
- * settles in the band under the CTAs. Owner decision, 2026-11-12.
+ * Phones get the full tier with `compact: true`, which frames the camera so a tile renders
+ * at the static grid's size (see GravityPrototype/compactFraming.ts). With the desktop
+ * camera, a narrow canvas stacks the pile seven tiles high and buries the copy.
  */
 
 export type ExperienceTier = 'full' | 'fallback';

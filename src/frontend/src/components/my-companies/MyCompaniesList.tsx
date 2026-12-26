@@ -45,12 +45,6 @@ import { PublicBoardMatchBanner } from './PublicBoardMatchBanner';
 /** Poll cadence while any row is still an empty, unverified board. */
 const POLL_INTERVAL_MS = 15_000;
 
-// The faster discovery cadence (`DISCOVERY_POLL_INTERVAL_MS`) is imported from
-// `companyHealth` rather than declared here: it is still the SAME query and the same
-// component (DECISION D2: extend the existing poll, never add a second channel), but the
-// live view's trust window is derived from it, and the two must not drift. See its
-// docstring for why it moved.
-
 /**
  * How stale a `discovering` row's last progress write may be before we stop believing
  * anything is still running behind it.
@@ -364,14 +358,8 @@ function CompanyRow({
             >
               {company.displayName}
             </Link>
-            {/* NOT THE FILLED PENCIL, which the owner rejected on sight. This is the
-                rename glyph (a nib over the line it is writing on), outlined rather than
-                solid so it sits at the weight of the metadata instead of competing with
-                the name beside it, and it says "rename this text" rather than the pencil's
-                broader "edit this thing" — the only thing this control changes is the
-                display name. Both icons are drawn in `text.secondary` and only take a
-                colour under the pointer, which is the actual fix for "these buttons are
-                pretty nasty": what was two filled controls is now two grey marks.
+            {/* The outlined rename glyph in grey, not a filled pencil: it must not compete with
+                the name beside it, and the display name is all it changes.
 
                 HIDDEN WHILE EDITING, not disabled — a deliberate deviation from the text
                 button this replaced. An unlabelled icon sitting greyed out beside an open
@@ -456,27 +444,15 @@ function CompanyRow({
           {company.openJobCount.toLocaleString()}{' '}
           {company.openJobCount === 1 ? 'open job' : 'open jobs'}
         </Typography>
-        {/* "Last fetched", never "Last checked": the timestamp behind it only moves
-                on a run that did NOT fail, so a board failing nightly wore a stamp that
-                said nobody had looked. The exact instant moves to `title` — the phrase
-                is for scanning the list, the tooltip is for the one row you care about.
-                See `describeLastFetched`. */}
+        {/* "Last fetched", never "Last checked". See `describeLastFetched`. */}
         <Typography variant="body2" color="text.secondary" title={lastFetched.exactAt ?? undefined}>
           {lastFetched.label}
         </Typography>
-        {/* THE BOARD WE BUILT THIS FROM. The row said what we found and how fresh it
-                is and never once said where it came from, so a board that started
-                serving dead job links could only be checked from the database.
+        {/* THE BOARD WE BUILT THIS FROM.
                 It sits at the END of the metadata line, after the facts about the data,
                 because it is provenance rather than status — and it wraps off onto its
                 own line first on a narrow screen, which is the right thing to lose.
-                Same short-form/`title` division as the freshness line above it. It is
-                the SERVER's url now (`boardUrl`), which is what finally gave Workday and
-                Eightfold rows a link: their real host lives in `provider_config` and this
-                payload never carried it, so a company added by name — Cisco is a Workday
-                board — showed no source at all. Renders nothing when the server cannot
-                name an honest destination; a confident link to a 404 is worse than the
-                gap. See `sourceBoardUrl`. */}
+                See `sourceBoardUrl` for when there is no link to show. */}
         {boardLink ? (
           <Link
             href={boardLink.url}
@@ -615,13 +591,7 @@ export function MyCompaniesList() {
         Your companies
       </Typography>
 
-      {/* THE EMPTY STATE SAYS ONE THING. It used to be a three-step how-to — "open their
-          careers page, copy the link, paste it in the box above" — written when the form
-          took a URL and nothing else. The form takes a company NAME now, so those steps
-          taught the harder path and sent a reader off to hunt for a link they no longer
-          need. The state is named, visibly, and that is all.
-
-          `rows.length === 0` is safe as the gate ONLY because the `isLoading` branch
+      {/* `rows.length === 0` is safe as the gate ONLY because the `isLoading` branch
           above already returned: on a first load the query is not settled and this would
           otherwise be briefly true for every returning user.
 
@@ -676,10 +646,7 @@ export function MyCompaniesList() {
         which is not "stop collecting from here on": it runs
         `DELETE FROM job_listings WHERE source_id = 'custom:<id>'` plus the same for the
         board's tags, enrichment, location links, harvests and scrape runs, and drops the
-        company row. The previous wording — the history "will no longer be collected for
-        you" — describes a pause, which is the one thing this is not, and it was the last
-        screen between the user and an irreversible delete of everything the board had
-        gathered. Re-adding the same URL mints a NEW id and a new empty namespace, so the
+        company row. Re-adding the same URL mints a NEW id and a new empty namespace, so the
         chart genuinely starts at zero.
 
         The open count is named because it is the only concrete size the user has for what

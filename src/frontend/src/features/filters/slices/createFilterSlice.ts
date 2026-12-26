@@ -20,14 +20,8 @@ import {
   setSoftwareOnlyInFilters,
 } from '../utils/filterReducerUtils';
 
-/**
- * Type for filter slice name
- */
 export type FilterSliceName = 'graph' | 'list' | 'recentJobs';
 
-/**
- * Union type for all filter types
- */
 export type Filters = GraphFilters | ListFilters | RecentJobsFilters;
 
 /**
@@ -62,9 +56,6 @@ export type SliceOnlyListReducer<T extends Filters> = CaseReducer<
   PayloadAction<string[] | undefined>
 >;
 
-/**
- * Capitalize first letter of string
- */
 function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
@@ -109,12 +100,10 @@ export function createFilterSlice<T extends Filters>(
     name: `${name}Filters`,
     initialState,
     reducers: {
-      // Time window
       [`set${capitalizedName}TimeWindow`]: (state, action: PayloadAction<TimeWindow>) => {
         state.filters.timeWindow = action.payload;
       },
 
-      // Search tags (5 actions)
       [`set${capitalizedName}SearchTags`]: (
         state,
         action: PayloadAction<SearchTag[] | undefined>
@@ -134,7 +123,6 @@ export function createFilterSlice<T extends Filters>(
         clearSearchTagsUtil(state.filters);
       },
 
-      // Location (4 actions)
       [`set${capitalizedName}Location`]: (state, action: PayloadAction<string[] | undefined>) => {
         setLocations(state.filters, action.payload);
       },
@@ -148,7 +136,6 @@ export function createFilterSlice<T extends Filters>(
         clearLocationsUtil(state.filters);
       },
 
-      // Employment type (1 action)
       [`set${capitalizedName}EmploymentType`]: (
         state,
         action: PayloadAction<string | undefined>
@@ -266,6 +253,5 @@ export function createFilterSlice<T extends Filters>(
     },
   });
 
-  // Return the slice - TypeScript will infer action types from the actual implementation
   return slice;
 }

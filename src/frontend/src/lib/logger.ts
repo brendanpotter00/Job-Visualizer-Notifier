@@ -23,10 +23,6 @@ try {
 }
 
 export const logger = {
-  /**
-   * Debug logs - only shown in development
-   * Use for detailed debugging information during development
-   */
   debug: (...args: unknown[]): void => {
     if (isDevelopment) {
       console.log(...args);
@@ -43,18 +39,10 @@ export const logger = {
     }
   },
 
-  /**
-   * Warning logs - always shown
-   * Use for recoverable errors or unexpected behavior
-   */
   warn: (...args: unknown[]): void => {
     console.warn(...args);
   },
 
-  /**
-   * Error logs - always shown
-   * Use for errors and exceptions
-   */
   error: (...args: unknown[]): void => {
     console.error(...args);
   },

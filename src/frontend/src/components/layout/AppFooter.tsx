@@ -1,12 +1,5 @@
 import { Box, Link, Typography } from '@mui/material';
 
-/**
- * Application footer component
- *
- * Displays attribution with LinkedIn profile link
- *
- * @returns The application footer
- */
 export function AppFooter() {
   return (
     <Box

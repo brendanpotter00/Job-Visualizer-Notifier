@@ -46,13 +46,9 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM claude_location_writer;
 
 -- READ: exactly the five tables the skill touches.
 --
--- NOT `GRANT SELECT ON ALL TABLES`. That is what an earlier revision did, and it
--- handed this role every row of `users` (including `email` and `auth0_id`),
--- `feedback` (user_email, message), `admins` and `user_saved_filters` -- while
--- the file's own comment claimed those were "deliberately not granted" and
--- SKILL.md told the operator the role "cannot reach users". True for writes,
--- false for reads, on a long-lived password in a plaintext file driving an
--- unattended loop.
+-- NOT `GRANT SELECT ON ALL TABLES`: `users`, `feedback`, `admins` and
+-- `user_saved_filters` hold personal data, and this role's long-lived password
+-- sits in a plaintext file driving an unattended loop.
 --
 -- Also deliberately NO `ALTER DEFAULT PRIVILEGES`: that would auto-grant SELECT
 -- on every FUTURE table to this role, which is the opposite of the goal.
@@ -83,10 +79,7 @@ GRANT UPDATE (normalization_status) ON TABLE public.job_listings
 COMMIT;
 
 -- ---------------------------------------------------------------- verification
--- Reads EVERY privilege type, not just the write ones. The earlier version
--- filtered to INSERT/UPDATE/DELETE, so a blanket SELECT could never appear in
--- it -- while SKILL.md told the operator "if it lists anything else, stop and
--- investigate". A check that structurally cannot fail is worse than no check.
+-- Reads EVERY privilege type, not just the write ones, so a stray SELECT shows.
 --
 -- EXPECTED, exactly:
 --   alias_locations   DELETE,INSERT,SELECT,UPDATE

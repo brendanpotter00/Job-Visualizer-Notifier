@@ -35,12 +35,8 @@ only:
   first stored the job; ``first_seen_at`` holds the board's posting date, which
   can be weeks old for a job that is new to us. The window starts at the user's
   last delivered digest (``sent`` / ``delivered``, not a test), or 24 hours ago.
-  The query reaches :data:`WINDOW_OVERLAP` further back than that, because
-  ``created_at`` is stamped in Python before the scrape's upsert commits: a job
-  stamped just before the last send but committed after that send's selection
-  was invisible then and would be "too old" ever after. The never-resend rule
-  below makes the overlap safe (a job the last digest listed is not listed
-  again). The daily run gives the window no end: it selects at 5pm, so "now"
+  The query reaches :data:`WINDOW_OVERLAP` further back than that; the constant's
+  comment says why. The daily run gives the window no end: it selects at 5pm, so "now"
   is its end. A caller replaying a window that has already closed (the
   production check CLI) passes ``window_end`` for ``created_at <= window_end``;
 * a job URL starting ``http://`` or ``https://`` (the only kind the click

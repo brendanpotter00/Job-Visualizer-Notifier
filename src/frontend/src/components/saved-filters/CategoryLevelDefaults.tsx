@@ -16,16 +16,7 @@ export interface CategoryLevelDefaultsProps {
   level: string[];
   onChangeCategory: (slugs: string[]) => void;
   onChangeLevel: (slugs: string[]) => void;
-  /**
-   * Subcategory defaults. OPTIONAL, and that is deliberate rather than
-   * lazy: it lets this component land and typecheck on its own, before the
-   * Saved Filters page has a `subcategory` field to give it and before the
-   * backend column exists. With no handler the control degrades to exactly
-   * today's flat select — no children, nothing new on screen.
-   *
-   * Required props here would have forced this change and the page's into one
-   * indivisible commit gated on a backend migration.
-   */
+  /** Subcategory defaults. With no handler the control stays a flat select, no child rows. */
   subcategory?: string[];
   onChangeSubcategory?: (slugs: string[]) => void;
   /** Section-save state/handlers (the per-section Save button). */

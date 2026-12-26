@@ -38,8 +38,7 @@ from .procrastinate_app import procrastinate_app
 
 logger = logging.getLogger(__name__)
 
-# SCAN_LIMIT=100 * 12 ticks/hr * 24 = 28,800/day => ~44,666 backlog drains in
-# ~1.5 days. Early on <=100 cache-miss ids/tick => ~100 Haiku calls/tick (cents).
+# At most 28,800 jobs/day (100 x 12 ticks/hr x 24) and ~100 Haiku calls per tick.
 # queueing_lock dedups vs Unit-6 chaining + prior ticks (AlreadyEnqueued no-op).
 SCAN_LIMIT = 100
 SCAN_CRON = "*/5 * * * *"

@@ -1,22 +1,10 @@
 """Periodic sweep: a private company with NO OWNER cannot survive — E7.
 
-THE STATE. Every path that creates a ``visibility='user'`` company writes its
-``user_companies`` row in the SAME transaction (``add_custom_company``,
-``add_discovering_placeholder``), and ``remove_owned_company`` purges the company
-outright once the last owner goes. So "private company, zero owners" is unreachable
-by design — and the dev database held one anyway: ``u-6hkpc6fh0z`` ("Amazon (live
-check)"), a ``companies`` row with a recipe, six harvests and 12,437 job rows, and
-zero owners. It leaked from a test path that deleted the ownership row without the
-purge that is supposed to follow it.
-
-WHY THAT IS NOT COSMETIC. The claim tick selects on
-``visibility='user' AND enabled AND next_run_at <= now()`` and does NOT join
-``user_companies`` (``claim_custom_companies._CLAIM_SQL``), so an ownerless row keeps
-harvesting a stranger's board on its 24-hour cadence forever, keeps feeding rows into
-the enrichment queue, and is counted by every naive ``visibility='user'`` query —
-while being invisible in every UI (the list JOINs ``user_companies``) and undeletable
-through the API (``DELETE /api/users/companies/{id}`` proves ownership first, so it
-404s). Nothing but this sweep can end it.
+A private company with zero owners is invisible in every UI and cannot be deleted
+through the API, which proves ownership first. The claim tick does not join
+``user_companies`` either, so the row keeps harvesting forever. No API path creates
+one; a path that deletes the ownership row without the purge does. See
+:mod:`api.services.custom_company_integrity`.
 
 WHY NOT A DATABASE CONSTRAINT — the honest answer, because "at least one owner" IS
 expressible in Postgres and the reason to reject it is not that it cannot be written:
@@ -71,12 +59,6 @@ JOINs ``user_companies``, so an ownerless row wedged at ``discovering`` is invis
 it and would spin forever with nobody able to see it, retry it or delete it. Conditions
 2 and 3 are what make purging it safe: the 30-minute floor is 7.5x the entire discovery
 budget, and a run genuinely in flight still holds a live job.
-
-NEVER-WRONG-CLOSE. This task closes nothing. :func:`ccs.purge_custom_company` is
-DELETEs end to end — no ``status='CLOSED'``, no ``closed_on``, no
-``consecutive_misses``, no ``job_freshness`` write of any kind (it cascades). A purge
-removes a board's history; a close decides a job went away, and those must never be
-the same operation.
 
 WHERE IT RUNS — the BULK lane (queue ``custom_ats_fetch``), beside the claim tick and
 ``reconcile_discovering``, for the same reasons: it is custom-company scheduling work,

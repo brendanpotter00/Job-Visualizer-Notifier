@@ -43,12 +43,7 @@ export function __resetSignupFunnelLandingForTests(): void {
  *
  * Fires `signup_funnel_landing` at most once per page load, but ONLY after auth has
  * resolved AND the visitor is not — and was never — authenticated during this page load.
- * Returning signed-in users are excluded by construction (the event never fires while
- * authenticated), and a visitor who was authenticated earlier in the same load and then
- * signs out in-page is suppressed too — both satisfy the "can't count people that already
- * have an account" requirement. (Cookieless residual: an Auth0 `logout()` full reload resets
- * the module, so a post-logout anonymous visit looks like a fresh never-had-an-account
- * visitor — unavoidable without device storage; see `sessionWasAuthenticated` above.)
+ * See `sessionWasAuthenticated` above for the in-page sign-out and Auth0 reload cases.
  *
  * Also keeps the `is_authenticated` super-property in sync with auth state so every
  * captured event (pageviews, CTA clicks) can be sliced by whether the visitor was signed

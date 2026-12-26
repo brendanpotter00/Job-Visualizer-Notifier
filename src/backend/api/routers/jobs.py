@@ -38,8 +38,8 @@ router = APIRouter()
 # for a field only the paging caller needs. The header keeps the body contract
 # untouched and makes cursor support purely additive.
 #
-# Delivery path, all THREE hops of which are handled in this PR. Any one of them
-# missing means the header silently never reaches the client:
+# Three delivery hops; miss any one and the header silently never reaches the
+# client:
 #   * ``api/jobs.ts`` (the Vercel proxy) explicitly re-emits it — ``forwardResponse``
 #     copies status + body only, so without that line the header dies at the proxy.
 #   * ``CORSMiddleware`` in ``api/main.py`` lists it in ``expose_headers`` — a
@@ -314,11 +314,6 @@ def list_facets(conn: Connection = Depends(get_db)) -> JobFacetsResponse:
 @router.get("/settings", response_model=PublicSettingsResponse)
 def public_settings(conn: Connection = Depends(get_db)) -> PublicSettingsResponse:
     """Public, UNAUTHENTICATED read of the client-visible feature flags.
-
-    Declared between `/facets` and the parametrized detail route: one path
-    segment vs two, so there is no actual overlap. No `vercel.json` change is
-    needed — its `/api/jobs/:path(.*)` rewrite already covers it; `api/jobs.ts`
-    gains exactly one member in its sub-path allowlist.
 
     IT MUST FALL BACK TO `False` ON ANY READ FAILURE, and `get_public_settings`
     is where that happens. Failing closed is the correct direction for a REVEAL

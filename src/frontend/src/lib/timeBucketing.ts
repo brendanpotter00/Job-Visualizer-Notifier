@@ -79,19 +79,6 @@ function pickAllTimeBucketSize(spanMs: number): number {
  * proper graph visualization with consistent X-axis spacing, even when there are
  * gaps in job posting activity.
  *
- * **Algorithm:**
- * 1. Calculate bucket size based on time window (e.g., 24h → 1-hour buckets)
- * 2. Create a map to efficiently store jobs by bucket timestamp
- * 3. Assign each job to its corresponding bucket (rounded to bucket boundary)
- * 4. Generate all buckets in the time range, including empty ones
- * 5. Return sorted array of buckets with job IDs and counts
- *
- * **Time Complexity:** O(n + b) where:
- * - n = number of jobs
- * - b = number of buckets (~30 max for most time windows)
- *
- * **Space Complexity:** O(b) for bucket storage
- *
  * **Important Design Decisions:**
  * - Empty buckets are created for the entire range (critical for proper graph spacing)
  * - Bucket boundaries are aligned to clean intervals (e.g., top of the hour)
@@ -138,7 +125,6 @@ export function bucketJobsByTime(jobs: Job[], timeWindow: TimeWindow): TimeBucke
     windowStart = new Date(now.getTime() - windowDurationMs);
   }
 
-  // Create map to store jobs by bucket
   const bucketMap = new Map<string, { jobIds: string[]; bucketStart: Date }>();
 
   // Assign jobs to buckets by when we first saw them (firstSeenAt), matching the
@@ -146,12 +132,10 @@ export function bucketJobsByTime(jobs: Job[], timeWindow: TimeWindow): TimeBucke
   jobs.forEach((job) => {
     const jobDate = new Date(job.firstSeenAt);
 
-    // Skip jobs outside the time window
     if (jobDate < windowStart) {
       return;
     }
 
-    // Round job date to bucket start
     const bucketStart = roundToBucketStart(jobDate, bucketSizeMs);
     const bucketKey = bucketStart.toISOString();
 
@@ -165,7 +149,6 @@ export function bucketJobsByTime(jobs: Job[], timeWindow: TimeWindow): TimeBucke
     bucketMap.get(bucketKey)!.jobIds.push(job.id);
   });
 
-  // Create all buckets (including empty ones)
   const allBuckets: TimeBucket[] = [];
   let currentBucketStart = roundToBucketStart(windowStart, bucketSizeMs);
 

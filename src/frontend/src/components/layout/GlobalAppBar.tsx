@@ -9,9 +9,6 @@ import { OneSecondMark } from '../shared/OneSecondMark';
 import { SidebarToggleButton } from './SidebarToggleButton';
 import { WORDMARK_COLOR, WORDMARK_FONT_FAMILY } from '../../config/brand';
 
-/**
- * Props for the GlobalAppBar component
- */
 interface GlobalAppBarProps {
   /** Whether the drawer is currently open */
   open: boolean;
@@ -19,17 +16,6 @@ interface GlobalAppBarProps {
   onDrawerToggle: () => void;
 }
 
-/**
- * Global application header with app name and drawer toggle
- *
- * Features:
- * - Displays app title
- * - Sidebar toggle button
- * - Spans the full width above the drawer
- *
- * @param props - Component props
- * @returns Global app bar component
- */
 export function GlobalAppBar({ open, onDrawerToggle }: GlobalAppBarProps) {
   return (
     <AppBar position="fixed" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>

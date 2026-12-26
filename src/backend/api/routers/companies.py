@@ -482,11 +482,7 @@ async def _board_behind_careers_page(
     only the requests. Failure is never propagated: this is an extra, and a careers
     page that 403s us is still the careers page we were going to offer.
 
-    IT ALSO REPORTS WHERE THE FETCH LANDED, for free — see ``_CareersPageBoard``.
-    On the miss path ``DiscoveryResult.final_url`` is the landing page's own
-    resolved URL (``sniff_embedded_ats``'s ``landing_final_url``), which is the one
-    fact the caller needs to notice that the page it is about to offer redirects to
-    something that is not a job list at all.
+    Also reports where the fetch landed; see ``_CareersPageBoard``.
     """
     budget = min(deadline, time.monotonic() + _CAREERS_RESOLVE_BUDGET_S)
     if budget - time.monotonic() <= 0:
@@ -640,15 +636,11 @@ async def search_company_by_name(
     user and a paid discovery run, it costs no search, and it only ever looks at
     the one URL we had already decided to offer.
 
-    A COMPANY WE ALREADY PUBLISH IS SAID SO HERE, not one press later. This route
-    used to have no database access at all, so it was structurally incapable of
-    knowing what we publish: typing ``databricks`` was answered with a careers page
-    under a filled "Use this careers page" button, and only the ADD call behind that
-    button could say "this looks like Databricks, which we already track". Same three
-    checks the add endpoint runs (``custom_companies_service``), run against both the
+    A COMPANY WE ALREADY PUBLISH IS SAID SO HERE, before anything is offered. The
+    same checks the add endpoint runs (``custom_companies_service``) run against the
     boards this search resolved and the careers URL we are about to offer, and the
-    answer rides back as ``already_public``. The add endpoint still runs its own — a
-    replayed request must hit the same wall — and this changes nothing it does.
+    answer rides back as ``already_public``. The add endpoint still runs its own, so
+    a replayed request hits the same wall.
 
     503 (not an empty 200) when the flag is off or search is unavailable, because
     "we could not look" and "we looked and there is no board" must never reach a
@@ -691,23 +683,12 @@ async def search_company_by_name(
 
         shown = await _probe_shown(candidates, http, deadline)
 
-        # ── DO WE ALREADY PUBLISH THIS COMPANY? Asked HERE, before anything is
-        # offered, because the answer was always knowable here and used to arrive one
-        # press too late. Typing `databricks` produced a careers page and a filled
-        # "Use this careers page" button; only the add call behind that button said
-        # "this looks like Databricks, which we already track". The owner's verdict:
-        # "There should not be that flow. If we already track it, just say that."
-        #
-        # The add endpoint keeps every one of these checks — this is an earlier,
-        # friendlier answer and never a replacement for server-side enforcement, so a
-        # bookmarked or replayed add still hits the same wall.
+        # Do we already publish this company? Asked before anything is offered; see
+        # the docstring.
         already_public = _published_candidate(conn, candidates)
 
-        # THE ESCALATION, and its trigger is the whole design. Not "we found no
-        # boards" — "we found nothing the user can just accept". A board that
-        # resolves but is somebody else's, or is theirs and is dead (Walmart's own
-        # Workday tenant answers HTTP 422), leaves the user exactly as stuck as no
-        # board at all, and until now it also silently suppressed the careers page.
+        # THE ESCALATION runs when nothing is auto-addable, not only when there are
+        # no candidates; see ``_careers_fallback``.
         #
         # Read from `shown`, not from `candidates`, because `auto_addable` only
         # becomes final after the probe: `_probe_shown` ANDs the name gate with
@@ -733,12 +714,9 @@ async def search_company_by_name(
                 if match is not None:
                     already_public = _already_public(match, careers_url)
                 else:
-                    # IS THERE A BOARD BEHIND THAT PAGE? Asked here, of the one URL
-                    # we were about to offer, because the alternative to these few
-                    # free requests is the paid discovery run the button under it
-                    # starts. `jobs.ebayinc.com/us/en/search-results` — which this
-                    # endpoint already found — is `workday:ebay` with 287 jobs, and
-                    # we were charging a browser session to learn that.
+                    # Is there a board behind that page? A few free requests
+                    # against a paid discovery run; see
+                    # ``_board_behind_careers_page``.
                     #
                     # NOT ASKED when we already publish the company: there is then
                     # nothing to offer, and resolving a board we would not use is

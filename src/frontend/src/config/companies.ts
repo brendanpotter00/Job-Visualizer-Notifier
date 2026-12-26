@@ -41,10 +41,6 @@ function createBackendScraperCompany(
   };
 }
 
-/**
- * Company configurations for multi-ATS support
- */
-
 export const COMPANIES: Company[] = [
   // Backend scraper companies (formerly Greenhouse)
   createBackendScraperCompany('spacex', 'SpaceX', 'https://boards.greenhouse.io/spacex', {
@@ -87,9 +83,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%223254263%22%5D',
   }),
-  // `xai` was removed here on 2026-12-12 (greenhouse/xai 404s; its roles moved to
-  // greenhouse/spacex). The `companies` row stays with enabled=FALSE: see the
-  // retire_dead_boards migration.
   createBackendScraperCompany('anthropic', 'Anthropic', 'https://boards.greenhouse.io/anthropic', {
     sourceAts: 'greenhouse',
     recruiterLinkedInUrl:
@@ -527,8 +520,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22108761911%22%5D',
   }),
-  // `cursor` was removed here on 2026-12-12 (ashby/cursor 404s; Cursor is now Grok
-  // Build, roles on greenhouse/spacex). The `companies` row stays with enabled=FALSE.
   createBackendScraperCompany('modal', 'Modal Labs', 'https://careers.ashbyhq.com/modal', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -615,10 +606,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22100163306%22%5D',
   }),
-  // `console` was removed here on 2026-09-15 (acquired by Palo Alto Networks,
-  // board emptied). The COMPANIES entry and its COMPANY_IDS member go; the
-  // `companies` row stays with enabled=FALSE — the unity3d/poke soft-disable
-  // precedent, see migration 7e2c9a4b51df.
   createBackendScraperCompany('workos', 'WorkOS', 'https://jobs.ashbyhq.com/workos', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -639,20 +626,8 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2293213132%22%5D',
   }),
-  // Migrated off Greenhouse to Ashby (2026-07-30 and 2026-08-05). The
-  // Greenhouse boards 404'd/emptied after the companies moved ATS; the JVN
-  // `id` is unchanged (it is the PK + logo key), only the board token moved:
-  //   appliedintuition -> ashby token `applied`           (2026-07-30)
-  //   fal              -> ashby token `fal-ai`            (2026-07-30)
-  //   merge            -> ashby token `merge`             (2026-07-30)
-  //   fireworksai      -> ashby token `fireworks`         (2026-08-05)
-  //   thinkingmachines -> ashby token `thinkingmachines`  (2026-08-05)
-  //   hightouch        -> ashby token `hightouch-inc`     (2026-10-02)
-  // Backend counterpart: the repoint migrations in src/backend/alembic/versions/.
-  // hightouch's token is `hightouch-inc`, NOT `hightouch`: the bare `hightouch`
-  // Ashby board also answers 200, but with a single 2021 posting left over from
-  // a board they abandoned. Verified live 2026-10-02 — `hightouch-inc` serves 82
-  // jobs, matching hightouch.com/careers exactly.
+  // These moved off Greenhouse. The JVN `id` never changes (it is the PK + logo key).
+  // hightouch's token is `hightouch-inc`: the bare `hightouch` board is an abandoned one.
   createBackendScraperCompany('appliedintuition', 'Applied Intuition', 'https://jobs.ashbyhq.com/applied', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -684,18 +659,7 @@ export const COMPANIES: Company[] = [
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2242344868%22%5D',
   }),
 
-  // Migrated the OTHER way — off Ashby to Greenhouse (2026-11-17). Same rule as
-  // the block above: the JVN `id` is the PK + logo key and never changes, only
-  // the board token and `sourceAts` move.
-  //   browserbase -> greenhouse token `browserbaseinc`
-  // Greenhouse token is `browserbaseinc`, NOT `browserbase`: the bare
-  // `browserbase` token 404s on Greenhouse. The Ashby board was DELETED rather
-  // than drained — api.ashbyhq.com/posting-api/job-board/browserbase returns a
-  // hard 404 (same as a bogus token), so there is no 200-empty ambiguity here.
-  // Verified live 2026-11-17: `browserbaseinc` serves 16 jobs with
-  // company_name "Browserbase", and its titles match the 9 frozen Ashby rows
-  // (Content Lead, Sales Engineer, Software Engineer (Agent Platform),
-  // Technical Customer Success Manager, Account Executive, Recruiter).
+  // Moved off Ashby. The Greenhouse token is `browserbaseinc`; bare `browserbase` 404s.
   createBackendScraperCompany('browserbase', 'Browserbase', 'https://job-boards.greenhouse.io/browserbaseinc', {
     sourceAts: 'greenhouse',
     recruiterLinkedInUrl:
@@ -953,9 +917,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2299471972%22%5D',
   }),
-  // Identity proven, not inferred: the job id in the posting URL this was added
-  // from (e8168e8a-451e-41bb-9c13-8f24b4b84e50) resolves on the `llamaindex`
-  // board as "Member of Technical Staff, Infrastructure".
   createBackendScraperCompany('llamaindex', 'LlamaIndex', 'https://www.llamaindex.ai/careers', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -970,8 +931,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%223871272%22%5D',
   }),
-  // All 31 job ids linked from firecrawl.dev/careers resolve on the `firecrawl`
-  // board, so the careers page and the board are the same set.
   createBackendScraperCompany('firecrawl', 'Firecrawl', 'https://www.firecrawl.dev/careers', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1262,8 +1221,6 @@ export const COMPANIES: Company[] = [
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22107123113%22%5D',
   }),
 
-  // Batch add (2026-10-21) — hand-picked boards, each verified live on the day it
-  // was added.
   createBackendScraperCompany('attio', 'Attio', 'https://attio.com/careers', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1315,16 +1272,7 @@ export const COMPANIES: Company[] = [
 
   // Batch add (2026-10-21) — Greenfield Partners' Disruptors 60, Class of 2026 plus
   // the 2026 Pioneers we did not already track (disruptors60.ai/winners/2026).
-  // Every board_token verified live on the day it was added (HTTP 200 JSON). The
-  // D60 companies on unsupported ATSes (Comeet, Workable, custom pages, …) are
-  // listed in the PR that added this block, not here.
 
-  // `accomplish` was removed here on 2026-11-28 (Ashby board 404s, never had a
-  // job). The `companies` row stays with enabled=FALSE — the soft-disable
-  // precedent, see the retire_accomplish migration.
-  // Moved Gem -> Ashby (2026-11-18). The Gem board was not deleted, it was drained:
-  // api.gem.com/job_board/v0/boltz/job_posts/ still answers 200 with `[]`, so there
-  // was never a 404 to mark the move. All 12 roles are on Ashby under the same token.
   createBackendScraperCompany('boltz', 'Boltz', 'https://jobs.ashbyhq.com/boltz', {
     sourceAts: 'ashby',
     recruiterLinkedInUrl:
@@ -1366,8 +1314,6 @@ export const COMPANIES: Company[] = [
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%22103435439%22%5D',
   }),
-  // `corma` was removed here on 2026-12-12 (its Ashby board never listed a job; it
-  // hires on an unsupported ATS). The `companies` row stays with enabled=FALSE.
   // IDENTITY TRAP: Ashby `corridor` is a DIFFERENT Corridor (corridor.dev, an AI
   // security product). This is the benefits brokerage at corridoradvisors.com, whose
   // board is `corridor-advisors` (`corridoradvisors` 404s).
@@ -1570,10 +1516,6 @@ export const COMPANIES: Company[] = [
   // Batch add (2026-10-22) — hand-picked boards, each verified live on the day it
   // was added. (Whatnot was asked for too, but its Ashby board has the public
   // posting API switched off, so no supported client can read it.)
-  // Bedrock Robotics (bedrockrobotics.com) — autonomy stack for heavy construction
-  // equipment, raised $350M and demoed the first fully-autonomous commercial excavator
-  // deployments. Ashby token `bedrock-robotics` (hyphenated, lowercase); 58 open roles
-  // on the day it was added, 39 of which are engineering.
   createBackendScraperCompany(
     'bedrock-robotics',
     'Bedrock Robotics',
@@ -1582,34 +1524,23 @@ export const COMPANIES: Company[] = [
       sourceAts: 'ashby',
     }
   ),
-  // Mecka AI (mecka.ai) — robot-learning data and deployment layer for physical AI;
-  // raised a $60M Series B led by Sequoia in Oct 2026. Ashby token `mecka.ai` (with the
-  // dot, lowercase, same shape as `happyrobot.ai`); 48 open roles on the day it was added.
   createBackendScraperCompany('mecka.ai', 'Mecka AI', 'https://www.mecka.ai/careers', {
     sourceAts: 'ashby',
   }),
-  // Concept (concept.dev), the applied AI lab in San Francisco that makes the Operator
-  // agent. Ashby token `concept`; 4 open roles on the day it was added.
   createBackendScraperCompany('concept', 'Concept', 'https://concept.dev/careers', {
     sourceAts: 'ashby',
   }),
-  // San Francisco Data (sfdata.com) turns production agent traces into RL training
-  // environments for frontier models. Ashby token `sfdata`; 7 open roles on the day it was added.
   createBackendScraperCompany('sfdata', 'San Francisco Data', 'https://www.sfdata.com/careers', {
     sourceAts: 'ashby',
   }),
-  // Kernel (kernel.sh) — browser infrastructure for AI agents. Ashby token `usekernel`
-  // (not `kernel`); 17 open roles on the day it was added.
+  // Kernel's Ashby token is `usekernel`, not `kernel`.
   createBackendScraperCompany('kernel', 'Kernel', 'https://www.kernel.sh/careers', {
     sourceAts: 'ashby',
   }),
-  // Valkai (valkai.com) — AI agent systems for life sciences. Ashby token `valkai`;
-  // 15 open roles on the day it was added.
   createBackendScraperCompany('valkai', 'Valkai', 'https://www.valkai.com/careers', {
     sourceAts: 'ashby',
   }),
-  // AfterQuery (afterquery.com) — expert training data for frontier AI labs. Ashby
-  // token `AfterQuery` (its hosted-page casing); 43 open roles on the day it was added.
+  // AfterQuery's Ashby token is `AfterQuery` (its hosted-page casing).
   createBackendScraperCompany('afterquery', 'AfterQuery', 'https://www.afterquery.com/careers', {
     sourceAts: 'ashby',
   }),
@@ -1933,9 +1864,6 @@ export const enum COMPANY_IDS {
   Zoox = 'zoox',
 }
 
-/**
- * Get company configuration by ID
- */
 export function getCompanyById(id: string): Company | undefined {
   return COMPANIES.find((c) => c.id === id);
 }

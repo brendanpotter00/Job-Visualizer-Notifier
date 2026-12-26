@@ -46,8 +46,8 @@ type RenderedStatus = DiscoveryStep['status'] | 'partial' | 'waiting';
  * no claim that anything failed. Nothing here did.
  *
  * `waiting` borrows `pending`'s empty circle because that is what it is: a rung we have
- * not got past yet, which will be tried again tonight without anyone doing anything. Its
- * caption is the difference — "not yet, and here's why" rather than a silent ○.
+ * not got past yet, which will be tried again on the next scheduled run without anyone
+ * doing anything. Its caption is the difference — "not yet, and here's why" rather than a silent ○.
  */
 const STEP_MARK: Record<RenderedStatus, string> = {
   pending: '○',
@@ -82,7 +82,7 @@ const STEP_COLOR: Record<RenderedStatus, string> = {
  *
  * The rule this encodes: alarm colour is for a state the reader can do something about.
  * A refusal qualifies (the pasted URL was probably the wrong page, and `NextActions`
- * says so). A partial board and a first scan that will retry tonight do not, and
+ * says so). A partial board and a first scan that will retry on its own do not, and
  * dressing them in red or amber is telling someone to act when there is no act.
  */
 const STEP_DETAIL_COLOR: Record<RenderedStatus, string> = {
@@ -126,13 +126,8 @@ function liveViewSrc(url: string): string {
  * If it silently stops arriving, the lease still ends the frame and the only symptom is
  * the old few-second window coming back.
  *
- * AND IT IS NOISY, WHICH IS THE PART THAT WAS NOT KNOWN WHEN THIS SHIPPED. It is not
- * only unversioned and undocumented; it is WRONG about the session, routinely and
- * early. On a real Browserbase capture the frame posts it roughly a second after its own
- * `load` — the first socket closing behind a reconnect — and then goes on painting the
- * live browser for the next twenty seconds. So a handler that treats it as terminal
- * deletes almost the whole feature. `LIVE_VIEW_DISCONNECT_GRACE` is what it costs to
- * keep the fast path without believing it.
+ * It can also be wrong about the session: a frame may post it while its socket is still
+ * connecting. See `LIVE_VIEW_DISCONNECT_GRACE` and `LIVE_VIEW_FRAME_SETTLE_MS`.
  */
 const LIVE_VIEW_DISCONNECT_MESSAGE = 'browserbase-disconnected';
 
@@ -190,16 +185,8 @@ const FRAME_LOAD_TIMEOUT_MS = 10_000;
  *
  * Derived from `DISCOVERY_POLL_INTERVAL_MS` rather than written as a number, so a
  * cadence change cannot silently turn this into a flicker (window < cadence) or a no-op
- * (window >> cadence). THREE intervals, and not the one-interval-plus-2s it was: that
- * allowance was measured against the wrong quantity. The cadence is the POLL TIMER's, but
- * what has to fit inside this window is the END-TO-END gap between two fulfilled payloads,
- * and through `vercel dev` — which proxies the list endpoint and adds a second or two to
- * every request — that gap measured 4.8s, 5.4s, 7.0s and 5.7s on a single real run. A 6s
- * window therefore expired mid-session, on a healthy capture, with the browser still open:
- * the live view flashed up and was gone inside a second. Three intervals tolerates three
- * missed polls, which is the thing the number was always trying to say — be slow, not
- * silent — and it is still far below the capture subprocess's own 120s cap, so a run that
- * is merely long can never reach it.
+ * (window >> cadence). THREE intervals, because what has to fit is the END-TO-END gap
+ * between two fulfilled payloads, which through `vercel dev` measured up to 7.0s.
  */
 const LIVE_VIEW_TRUST_MS = DISCOVERY_POLL_INTERVAL_MS * 3;
 
@@ -236,16 +223,8 @@ const LIVE_VIEW_ENDED_HOLD_MS = 1_400;
  *
  * ONE, and both halves of that number are load-bearing.
  *
- * That it is not ZERO is the bug this constant exists for. The message used to set
- * `retiredUrl` — the hardest, stickiest closer in the file — while the comment above it
- * claimed the file "does not lean on it". Measured against a real Browserbase session
- * (`e2e/live-view/ui-live/real_discovery.spec.ts`, run 20260904T150614Z), the frame
- * loaded at t=9.2s and posted `browserbase-disconnected` at t=10.2s — 1.06 seconds
- * later — while the SERVER went on publishing the same `liveViewUrl` for at least
- * another fourteen seconds. The session was fine; the frame's socket blipped, almost
- * certainly on its first reconnect. One undocumented string from someone else's page
- * therefore deleted ~22 of the ~24 watchable seconds, every run. That is the whole of
- * "it pops up and disappears within a second".
+ * That it is not ZERO is policy: an undocumented string from someone else's page must
+ * never end a session on its own say-so.
  *
  * That it is not UNBOUNDED is the other failure, pointing the other way. On a session
  * that has genuinely ended the frame will keep failing to connect and keep posting the
@@ -256,23 +235,8 @@ const LIVE_VIEW_ENDED_HOLD_MS = 1_400;
  * common case (a blip) whole and the terminal case (a dead session) cost at most one
  * remount.
  *
- * WHAT THAT REMOUNT COSTS, precisely: the message is emitted BEFORE Browserbase builds
- * its "Debugging connection was closed" dialog, in the same synchronous call — which is
- * why unmounting on it beats the paint rather than merely shortening it. So a remount
- * onto a dead session shows a blank frame reconnecting for the moment before it posts
- * again and goes for good. It does not show their error text, which is the thing all of
- * these closers exist to keep out of our layout.
- *
- * AND THAT REMOUNT IS WHAT THE USER CALLED "IT CAME IN AND OUT" — so read this next to
- * `LIVE_VIEW_FRAME_SETTLE_MS`, which now decides whether a disconnect is eligible for
- * this grace at all. The measurement quoted above — a frame posting 1.06s after its own
- * load while the capture ran on — is run 20260904T150614Z, which is the run that FOUND
- * the truncated-URL bug and predates its fix: the URL in it was clipped to 400
- * characters, so that socket really was dead. The session was fine and the FRAME was
- * not. Every run since the URL fix posts exactly once, ~26s after its load, at the
- * genuine end. So this grace is worth keeping as POLICY — an undocumented string from
- * someone else's page must never end a session on its own say-so — and is not worth
- * paying for on a frame that has settled.
+ * That remount shows a blank frame for a moment, never their error dialog. Only a frame
+ * younger than `LIVE_VIEW_FRAME_SETTLE_MS` is eligible for it at all.
  */
 const LIVE_VIEW_DISCONNECT_GRACE = 1;
 
@@ -280,30 +244,11 @@ const LIVE_VIEW_DISCONNECT_GRACE = 1;
  * HOW LONG A FRAME HAS TO HAVE BEEN UP before its own `browserbase-disconnected` stops
  * being a guess about a socket and starts being the end of the session.
  *
- * THE DISCRIMINATOR THE GRACE ABOVE WAS STANDING IN FOR, and the reason the live view
- * still blinked after the URL fix. Measured, four real Browserbase discoveries at
- * `047db740` (`e2e/live-view --live`, artifacts 20260905T005745Z / 005925Z / 010148Z /
- * 010310Z):
- *
- *   run        frame-load   first disconnect   gap     server retracted
- *   005745Z      19197ms         45127ms      25.9s        +1.8s
- *   005925Z      15529ms         41057ms      25.5s        +4.7s
- *   010148Z       9143ms         34792ms      25.6s        +2.5s
- *   010310Z       9685ms         36556ms      26.9s        +1.0s
- *
- * ONE message per session, every time, twenty-six seconds after the frame loaded and
- * within five seconds of the server's own retraction. There is no mid-session blip on a
- * healthy capture — the only measurement that ever looked like one is the pre-fix
- * clipped-URL run, where the socket genuinely died (see `LIVE_VIEW_DISCONNECT_GRACE`).
- *
- * So the two cases separate by one quantity, and by a factor of twenty: 1.06s on the
- * connect-time side, 25.5s on the ending side. Under that gap, run 005925Z is the whole
- * bug — its retraction was 4.7s behind the disconnect, longer than the poll, so a payload
- * STILL CARRYING THE URL landed 76ms after the frame said its socket was gone and
- * disproved it. That payload was fetched before the socket died, which is exactly why it
- * still carried the URL; it was never evidence of anything. The iframe remounted onto a
- * released session, painted nothing for 807ms and died again. Real page, gone, blank
- * white flash, gone.
+ * Measured on real Browserbase sessions: the one connect-time disconnect came 1.06s after
+ * the frame's load, the genuine endings 25.5-26.9s after (table in
+ * `e2e/live-view/README.md`). A payload can still carry the URL after a genuine ending,
+ * because it was fetched before the socket died. Believing it remounts the iframe onto a
+ * released session and flashes a blank box.
  *
  * ONE poll interval, derived rather than written down, because that is the smallest
  * window that means anything to the rest of this file: a frame that outlived a poll is a
@@ -353,9 +298,7 @@ type LiveViewPhase = 'live' | 'ending' | 'gone';
  * `url` is `watchableLiveViewUrl`, which is non-null only while the last payload said a
  * browser was open — the backend clears `live_view_url` in the same write that releases
  * the session, so that much is a published fact rather than something inferred from step
- * state. (It was inferred once, from `open_page` being `active`, and a screenshot killed
- * it: that step was still bold and spinning while the frame under it already read
- * "WebSocket disconnected". The socket dies with the browser, before the step ticks.)
+ * state, which lags the socket (see `watchableLiveViewUrl`).
  *
  * WHAT THAT FACT CANNOT DO IS ARRIVE IN TIME, and that is the whole reason this
  * component is more than one boolean. The browser dies inside the capture child; the
@@ -460,8 +403,8 @@ function LiveView({
   // STICKY because neither is a claim a later poll could disprove. A session does not
   // come back.
   //
-  // The frame's own dead socket used to be filed here and IT WAS THE BUG. It is not a
-  // statement about the session at all — see the `postMessage` listener below.
+  // The frame's own dead socket is NOT filed here, because it says nothing certain about the
+  // session. See the `postMessage` listener below.
   const [retiredUrl, setRetiredUrl] = useState<string | null>(null);
   // `expiredLease` is the SOFT one, and it is a weaker claim on purpose: not "the session
   // ended" but "nothing recent enough has confirmed it". It records the exact payload
@@ -472,8 +415,8 @@ function LiveView({
   const [expiredLease, setExpiredLease] = useState<{ url: string; receivedAt: number } | null>(
     null
   );
-  // `frameDisconnect` is the OTHER soft one, and it used to be filed with the hard ones
-  // above. Same shape as `expiredLease` and for the same reason — it records the payload
+  // `frameDisconnect` is the OTHER soft one.
+  // Same shape as `expiredLease` and for the same reason — it records the payload
   // it was decided on, so a newer payload carrying the same url disproves it — plus a
   // COUNT, because unlike the lease this claim can be re-made. See
   // `LIVE_VIEW_DISCONNECT_GRACE` for what the count is worth.
@@ -558,16 +501,9 @@ function LiveView({
   // that nothing here reads a clock — the few milliseconds of render lag are noise
   // against a twelve-second window.
   //
-  // AND UN-SAID BY THE NEXT PAYLOAD THAT CONFIRMS THE URL. This half used to be the
-  // opposite — an expired lease was permanent, on the reasoning that a recovered payload
-  // is itself one poll behind, so remounting on it is guessing again and the cost of
-  // guessing wrong is the frame flickering back to show someone else's error. What that
-  // traded away is worse than what it bought: a lease is not evidence the session ENDED,
-  // only that we stopped hearing about it, so one slow poll ended the frame for the rest
-  // of a live capture and nothing could bring it back. The three closers that really do
-  // know the session is over are still permanent, and the fast one among them
-  // (`LIVE_VIEW_DISCONNECT_MESSAGE`) closes the healthy path in milliseconds — so what a
-  // recovering poll can restore is only ever a frame nobody has said is dead.
+  // AND UN-SAID BY THE NEXT PAYLOAD THAT CONFIRMS THE URL: an expired lease is not evidence
+  // the session ENDED, only that we stopped hearing about it, so one slow poll must not end
+  // the frame for the rest of a live capture.
   useEffect(() => {
     if (url === null || receivedAt === 0) {
       return undefined;
@@ -653,20 +589,9 @@ function LiveView({
   // sender is a browserbase.com document inside our page, there is exactly one of those
   // and we put it there, and a ref read purely to re-prove that buys nothing.
   //
-  // NOT AUTHORITATIVE, AND NOW THE CODE SAYS SO TOO. This comment always claimed the
-  // file did not lean on it; the handler underneath set `retiredUrl`, the hardest and
-  // stickiest closer here, which is the most leaning a line of this file can do. The two
-  // disagreed, and the comment was the half telling the truth.
-  //
-  // So it writes `frameDisconnect` instead — soft, disproved by the next payload that
-  // still carries the URL, and permanent only from the second time it fires. Everything
-  // that made it worth having is untouched: it is still the only closer that fires AT
-  // the disconnect rather than at the next poll, it still beats their error dialog's
-  // paint, and if it stops arriving entirely the lease still ends the frame and the only
-  // thing lost is the milliseconds. What it may no longer do is END A SESSION on its own
-  // say-so, because it does not know whether one has ended. It knows its socket dropped
-  // — which, measured, it does about a second after connecting, on sessions that then
-  // run for another twenty.
+  // It writes `frameDisconnect`, not `retiredUrl`: the next payload that still carries the
+  // URL can disprove it, until the frame has settled or `LIVE_VIEW_DISCONNECT_GRACE` is
+  // spent. If the message stops arriving, the lease still ends the frame.
   useEffect(() => {
     if (liveUrl === null) {
       return undefined;
@@ -835,11 +760,9 @@ function renderedStatus(step: DiscoveryStep, outcome: DiscoveryOutcomeState): Re
     // is partial. Marking all five would qualify four true things to fix one false one,
     // and would cost the list the scannability it was cut back to get.
     if (step.status === 'done' && outcome === 'partial') return 'partial';
-    // A FIRST HARVEST THAT FAILED IS NOT AN ERROR THE READER OWNS, and it used to draw
-    // the same red ✕ a refusal draws — under a chip that said "Successfully tracking",
-    // which is the badge-versus-rungs contradiction again, pointing the other way. The
-    // board is tracked, the scheduler retries tonight, and there is no button, no URL to
-    // change, nothing. So it renders as the rung we have not got past yet, with the
+    // A FIRST HARVEST THAT FAILED IS NOT AN ERROR THE READER OWNS, so no red ✕. The
+    // board is tracked, the scheduler retries on its next run, and there is no button, no
+    // URL to change, nothing. So it renders as the rung we have not got past yet, with the
     // backend's own "we will try again" underneath it in plain grey.
     //
     // ONLY on a run that was not refused: a refusal genuinely is red, and its ✕ is the
@@ -856,7 +779,7 @@ function renderedStatus(step: DiscoveryStep, outcome: DiscoveryOutcomeState): Re
  * Three sources, one slot, so no rung can ever show two:
  *  - `failed` / `waiting` — the step's own `result`, which is the reason. On the ✕ it
  *    says whether the board is unreadable or the pasted URL was the wrong page; on the ○
- *    it says why tonight's harvest came back empty.
+ *    it says why the last harvest came back empty.
  *  - `partial` — the board's own numbers (`describePartialScope`), which is the entire
  *    content of the claim the chip above makes.
  *  - everything else — nothing. A ✓'s `result` is engine telemetry ("recorded 14 JSON
@@ -933,11 +856,8 @@ function StepRow({
  * same capture and reaches the same refusal, so "try again" spends a browser session
  * and an LLM call to reproduce the answer the user already has.
  *
- * ONE action, not the three this used to list. "Remove it" restated the Remove button
- * sitting a few pixels above; "tell us about this board" survives as a caption because
- * it is the only escape hatch for a board we genuinely cannot support, but it is not a
- * peer of the action that actually fixes most refusals — the pasted URL being a
- * marketing careers page rather than the job listings themselves.
+ * The vote link is only a caption: it is the way out for a board we cannot support, while
+ * most refusals are fixed by pasting the job listings page instead of a marketing page.
  */
 function NextActions({ boardUrl }: { boardUrl: string }) {
   return (
@@ -984,18 +904,10 @@ interface DiscoveryChecklistProps {
  * reading jobs → building web scraper → ready to track → fetching all current jobs.
  *
  * ONE heading, five rungs, and — on a refusal only — the reason and the one action
- * that changes it. The version before this said the same thing four times over: a
- * headline, a one-line ✓/✕ chain of the same steps, the steps themselves with a line
- * of engine telemetry under each, and a three-bullet "What you can do". Everything a
- * reader cannot act on has been cut; what is left is the narration and the error.
+ * that changes it.
  *
- * THE ACCORDION IS WHAT LETS THE EVIDENCE STAY. This panel used to delete itself the
- * moment the first harvest landed, because a permanent setup receipt on every row is
- * clutter — and it was, while it was always expanded. Folded, a settled row costs one
- * line, and in exchange the record of HOW we read a board (which request we picked out
- * of sixteen, the JSON it returned) stops vanishing. It never was deleted server-side;
- * it is 5 KB sitting in `provider_config->'discovery'` surviving every reload, and a
- * panel that disappears is indistinguishable from data that was thrown away.
+ * A settled row folds to one line instead of disappearing, so the record of HOW we read
+ * the board stays reachable.
  *
  * OPEN while something is still happening or something went wrong, CLOSED once the row
  * has settled — `shouldExpandDiscovery` is the whole of that rule, and it is read once
@@ -1003,9 +915,8 @@ interface DiscoveryChecklistProps {
  *
  * Then, in order: the live view while there is a browser to watch, and under it the
  * network log (`DiscoveryNetworkLog`) — open, streaming, and narrowing to the one
- * request we picked as soon as there is one. The log used to sit above the frame and
- * start closed; both were wrong. Above, it pushed the only watchable thing on the page
- * down as rows arrived; closed, it hid the arriving rows, which are the streaming.
+ * request we picked as soon as there is one. It sits below so arriving rows do not push
+ * the frame down, and starts open because those rows are what there is to watch.
  * Narrowing is what keeps that affordable: many rows while we are working, one row and
  * its JSON once we are done.
  *

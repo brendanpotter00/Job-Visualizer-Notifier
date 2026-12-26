@@ -24,7 +24,7 @@ function facetLabel(slug: string): string {
 /**
  * Enrichment chips (category + level) for a job card.
  *
- * The standalone Remote chip is NOT rendered here — main moved that to the
+ * The standalone Remote chip is NOT rendered here: it belongs to the
  * location row, where a remote job already carries a `kind: 'remote'` tag.
  *
  * THE SUBCATEGORY CHIPS SUBSTITUTE FOR THE CATEGORY CHIP — they do not add to
@@ -40,7 +40,7 @@ function facetLabel(slug: string): string {
  *   labelled  -> the specialty chips, primary first
  *   `[]`      -> the CATEGORY chip
  *   `null`    -> the CATEGORY chip
- *   flag off  -> the CATEGORY chip (byte-identical to today)
+ *   flag off  -> the CATEGORY chip
  *
  * The reveal flag is read from context, not from the query hook: this component
  * renders once per card inside a virtualized list, so the hook form would mint
@@ -48,7 +48,7 @@ function facetLabel(slug: string): string {
  */
 export function JobChipsSection({ category, level, subcategories }: JobChipsSectionProps) {
   const revealSubcategories = useSubcategoryRevealEnabled();
-  // Main's guard, widened: a card with only subcategories must still render.
+  // A card with only subcategories must still render.
   if (!category && !level && !subcategories?.length) return null;
 
   return (

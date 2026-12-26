@@ -50,25 +50,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     req.query;
 
   // Sub-path routing (vercel.json rewrites /api/jobs/:path -> ?path=...).
-  // Only the facets catalog and the Recent page's search endpoint are exposed;
-  // the internal enrichment routes must never be reachable through this public
-  // proxy.
-  //
-  // The allowlist was always right here — a single literal comparison can't be
-  // traversed. What it lacked was NORMALIZATION: `?path=facets/` and the array
-  // form `?path=facets&path=` both 404'd a legitimate caller. Sharing
-  // `resolveProxyPath` with the other seven proxies fixes that and keeps one
-  // implementation of the control instead of eight.
+  // Only the routes listed below are exposed; internal routes must never be
+  // reachable through this public proxy.
   //
   // `:source/:job` is the single-posting detail route `GET
-  // /api/jobs/{source_id}/{job_id}`. It stayed off the allowlist until something
-  // actually needed it — the WebMCP `get_job` tool now does, so this is the
-  // deliberate decision the old comment asked for, not a cleanup. Two dynamic
-  // segments matched by the `:param` form `resolveProxyPath` already supports
-  // (each `:name` matches exactly one already-canonicalized segment); a
-  // traversal like `/api/jobs/../admin` is rejected in canonicalization before
-  // it can reach this pattern. The GET-only detail read injects the internal key
-  // like every other sub-path and 404s cleanly when no row matches.
+  // /api/jobs/{source_id}/{job_id}`, used by the WebMCP `get_job` tool. Each
+  // `:name` matches exactly one already-canonicalized segment, so a traversal
+  // like `/api/jobs/../admin` is rejected before it can reach this pattern.
   const sub = resolveProxyPath(path, ['', 'facets', 'search', 'settings', ':source/:job']);
   if (sub === null) {
     res.status(PROXY_REJECTION.status).json(PROXY_REJECTION.body);
@@ -195,10 +183,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await forwardResponse(response, res);
   } catch (error) {
     // Logged, never returned: Node's fetch errors carry the internal backend
-    // hostname and port, which a public 500 must not expose. Same split as every
-    // other proxy in this directory (api/locations.ts, api/admin.ts, …) — this
-    // was the one that swallowed the reason entirely, leaving an opaque 500 with
-    // nothing on either side of the wire to debug from.
+    // hostname and port, which a public 500 must not expose.
     console.error('[api/jobs] Upstream fetch failed:', error);
     res.status(500).json({ error: 'Failed to fetch from backend' });
   }

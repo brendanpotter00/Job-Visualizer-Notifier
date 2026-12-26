@@ -10,12 +10,9 @@ import type { CompanyOption } from '../../../features/userCompanies/effectiveCom
 import { TextBadge } from '../../shared/TextBadge';
 
 /**
- * Fixed field width. The old `<Select>` had `minWidth: 200` and grew to fit the
- * selected name; a text input can't size itself to its content, so it gets one
- * width instead. 240 keeps it close to the old 200 while leaving room for every
- * name on the roster but the very longest (which MUI ellipsizes). The parent
- * stacks the header into a column on phones, where `maxWidth: '100%'` stops it
- * overflowing a narrow screen.
+ * A text input can't size itself to its content, so it gets one width. 240 leaves room for
+ * all but the very longest names (which MUI ellipsizes), and `maxWidth: '100%'` stops it
+ * overflowing a narrow phone screen.
  */
 const FIELD_SX = { width: 240, maxWidth: '100%' } as const;
 
@@ -71,13 +68,7 @@ function resolveValue(
  * company (`disableClearable`), because the page always shows one: typing and
  * then leaving without picking puts the selected name back (`clearOnBlur`).
  *
- * ONE ALPHABETICAL LIST. A user's own boards used to sit in a second block under
- * a "Your companies" subheader, below all ~135 curated ones. That put the
- * distinction ahead of the name: finding a company you track meant first
- * remembering which of the two lists it was filed under, and the second list was
- * off the bottom of a scrolling menu. Now every company is where its name says
- * it should be, and the ones you added carry a quiet badge — the distinction is
- * still there, it just stopped being the organising principle.
+ * ONE ALPHABETICAL LIST: a user's own boards sit where their name says, with a quiet badge.
  */
 export function CompanySelector() {
   const dispatch = useAppDispatch();

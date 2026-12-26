@@ -1,13 +1,5 @@
 """Process-wide cap on how many LOCAL Chromium processes may be alive at once.
 
-WHAT THIS IS, STATED HONESTLY
------------------------------
-A guard on a path production does not currently exercise — not a fix for an
-observed problem. Nothing has OOMed. Read the next two sections before deciding
-this is dead code, because raising the interactive lane from 2 to 6 is exactly
-what turns a latent two-browser fallback into a latent six-browser one, and the
-failure mode is an OOM of the whole API container, not a slow company add.
-
 Queue slots are not memory. ``main._INTERACTIVE_WORKER_CONCURRENCY`` is 6, which
 is the right number of SLOTS — it is what lets six simultaneous adds all START
 instead of sitting in ``todo`` looking frozen. It is not a promise that six
@@ -73,24 +65,10 @@ with the smallest blast radius — ahead of the lane sizes, ahead of the
 Procrastinate connector pool, and far ahead of ``db_pool_max``, which must not
 move at all (``docs/incidents/2026-05-17-recent-jobs-pool-exhaustion.md``).
 
-A TRAP, NAMED SO THE NEXT PERSON AVOIDS IT
-------------------------------------------
-``capture/_capture_main.py`` opens with "Our OWN Chromium by default". That is
-true of the DEFAULT and FALSE of production, where ``CAPTURE_USE_BROWSERBASE`` is
-on. Sizing anything here from that docstring without checking the DEPLOYED env
-gives the wrong answer — it happened once already while this module was being
-written. Check the Railway variable, not the code default.
-
-Note the consequence for scoping: ``network_capture`` takes a permit ONLY when it
+``network_capture`` takes a permit ONLY when it
 is about to launch locally (no ``cdp_url`` in the plan), because throttling a
 remote browser would buy nothing and would serialise the path that is normal in
 production.
-
-WHY KEEP IT IF IT DOES NOT RUN
-------------------------------
-About twenty lines. Deleting them means the 2 -> 6 concurrency increase silently
-widens a latent OOM on two paths that are one discovery result, or one Browserbase
-outage, away from being live.
 """
 
 from __future__ import annotations

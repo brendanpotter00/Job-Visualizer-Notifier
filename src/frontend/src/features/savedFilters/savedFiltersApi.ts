@@ -128,8 +128,7 @@ function validateKeywordList(value: unknown, ctx: string): KeywordList {
 }
 
 /**
- * Exported for tests only — the same reason `serializeParamsWithEncodedSpaces`
- * is. Driving it through the endpoint would mean standing up
+ * Exported for tests only: driving it through the endpoint would mean standing up
  * `fetchBaseQuery`'s absolute-URL machinery in jsdom, and the rejection cases
  * would then all pass on the wrong error.
  */

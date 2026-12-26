@@ -34,7 +34,6 @@ import { COMPANIES } from '../../config/companies';
 import { RESPONSIVE, TABLE_SCROLL_SX } from '../../config/responsive';
 import { DevResetPanel } from './DevResetPanel';
 
-// Backend scraper companies for QA filtering
 const BACKEND_SCRAPER_COMPANIES = COMPANIES.filter((c) => c.ats === 'backend-scraper');
 
 const SCRAPE_RUN_COLUMNS = [
@@ -96,27 +95,16 @@ interface ScraperResult {
   isAuthError?: boolean;
 }
 
-/**
- * QAPage - Development-only page for viewing all jobs from the backend
- *
- * Features:
- * - Fetches all jobs from /api/jobs endpoint
- * - Displays jobs in a table with key fields
- * - Only visible in development mode
- *
- * @returns QA page component
- */
+/** Admin page for triggering scrapers and viewing scrape runs and jobs. */
 export function QAPage() {
   // Bearer token is required for /api/jobs-qa/*: the backend gates those
   // endpoints behind require_admin, so unauthenticated requests return 401.
   // AdminRoute already ensures only signed-in admins reach this page.
   const { getToken } = useAuth();
 
-  // Scrape-related state
   const [scrapingInProgress, setScrapingInProgress] = useState(false);
   const [scrapeResult, setScrapeResult] = useState<ScraperResult | null>(null);
 
-  // Jobs filter state
   const [searchTags, setSearchTags] = useState<SearchTag[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
@@ -124,14 +112,11 @@ export function QAPage() {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  // Jobs table pagination state
   const [jobsPage, setJobsPage] = useState(0);
   const [jobsRowsPerPage, setJobsRowsPerPage] = useState(25);
 
-  // Company filter state
   const [selectedCompany, setSelectedCompany] = useState<QACompanySelection>('all');
 
-  // Jobs sort state
   const [sortBy, setSortBy] = useState<SortableJobField>('lastSeenAt');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
@@ -222,17 +207,8 @@ export function QAPage() {
         token = await getToken();
       } catch (err) {
         if (err instanceof NotAuthenticatedError) {
-          // Anonymous click should never happen (AdminRoute guards this
-          // page). When it DOES happen (mid-session expiry, signed-out
-          // race), the user clicks "Trigger Scrape" and previously saw
-          // nothing — silent failure. Surface an actionable warning via
-          // the scrapeResult Alert so the admin knows to re-auth instead
-          // of staring at an unresponsive button.
-          //
-          // ``isAuthError`` distinguishes this from a real scraper crash
-          // at the Alert render — the scraper isn't broken, the session
-          // is. Use ``severity="warning"`` + "Session expired:" prefix
-          // instead of the red "Scrape failed:" treatment.
+          // The session can expire mid-visit. ``isAuthError`` makes the Alert say so as a
+          // warning instead of reporting a scraper failure.
           setScrapeResult({
             exitCode: -1,
             output: '',
@@ -303,10 +279,8 @@ export function QAPage() {
     }
   };
 
-  // Filter jobs based on search tags and status
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
-      // Status filter
       if (statusFilter !== 'all' && job.status !== statusFilter) {
         return false;
       }
@@ -341,7 +315,6 @@ export function QAPage() {
     });
   }, [jobs, statusFilter, searchTags]);
 
-  // Sort filtered jobs
   const sortedJobs = useMemo(() => {
     return [...filteredJobs].sort((a, b) => {
       const aVal = a[sortBy];
@@ -352,37 +325,31 @@ export function QAPage() {
       if (aVal == null) return 1;
       if (bVal == null) return -1;
 
-      // Handle date fields
       if (sortBy === 'firstSeenAt' || sortBy === 'lastSeenAt' || sortBy === 'postedOn') {
         const aTime = new Date(aVal as string).getTime();
         const bTime = new Date(bVal as string).getTime();
         return sortDirection === 'asc' ? aTime - bTime : bTime - aTime;
       }
 
-      // Handle string fields
       const comparison = String(aVal).localeCompare(String(bVal));
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [filteredJobs, sortBy, sortDirection]);
 
-  // Paginate jobs table
   const paginatedJobs = useMemo(() => {
     const start = jobsPage * jobsRowsPerPage;
     return sortedJobs.slice(start, start + jobsRowsPerPage);
   }, [sortedJobs, jobsPage, jobsRowsPerPage]);
 
-  // Reset jobs page when filters change
   useEffect(() => {
     setJobsPage(0);
   }, [searchTags, statusFilter, selectedCompany]);
 
-  // Paginate scrape runs
   const paginatedRuns = useMemo(() => {
     const start = page * rowsPerPage;
     return scrapeRuns.slice(start, start + rowsPerPage);
   }, [scrapeRuns, page, rowsPerPage]);
 
-  // Handlers for search tags
   const handleAddTag = useCallback((tag: SearchTag) => {
     setSearchTags((prev) => [...prev, tag]);
   }, []);
@@ -418,7 +385,6 @@ export function QAPage() {
             unless the backend says the reset is available. */}
         <DevResetPanel />
 
-        {/* Scrape Controls */}
         <Box sx={{ mb: 4, p: 2, bgcolor: 'background.paper', borderRadius: 1 }}>
           <Typography variant="h5" gutterBottom>
             Scrape Controls
@@ -473,7 +439,6 @@ export function QAPage() {
           </Box>
         </Box>
 
-        {/* Scrape Runs Table */}
         <Box sx={{ mb: 4 }}>
           <Typography variant="h5" gutterBottom>
             {selectedCompany === 'all'
@@ -557,14 +522,12 @@ export function QAPage() {
           )}
         </Box>
 
-        {/* Jobs Table */}
         <Typography variant="h5" gutterBottom>
           {selectedCompany === 'all'
             ? 'All Jobs'
             : `${BACKEND_SCRAPER_COMPANIES.find((c) => c.id === selectedCompany)?.name} Jobs`}
         </Typography>
 
-        {/* Jobs Filters */}
         <Box sx={{ mb: 3 }}>
           <Stack spacing={2}>
             <SearchTagsInput

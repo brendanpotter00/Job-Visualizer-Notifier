@@ -167,15 +167,8 @@ function describeRequest(request: DiscoveryRequest): string {
 /**
  * The payload sample — the answer to "what IS a job, underneath".
  *
- * IT HAS A NAME NOW. It used to open on "One of the 88 records it sent back", which
- * describes our plumbing (a record, from a response) rather than the thing a reader is
- * looking at (a job, as the board actually stores it). The heading says what it is; the
- * line under it keeps the provenance, which is the supporting fact rather than the point.
- *
- * AND IT NO LONGER SCROLLS. It sat in a 220px `overflow: auto` box, so the single most
- * interesting artifact on the page was delivered four lines at a time through a letterbox
- * — inside a list row, where a nested scroll region is also the thing that steals the
- * page's own scroll. Full height instead. That is only safe because the text is CLIPPED
+ * Full height, no scroll box: a nested scroll region inside a list row steals the page's
+ * own scroll. That is only safe because the text is CLIPPED
  * SERVER-SIDE (`progress.py::_MAX_SAMPLE_CHARS`) before it is ever sent, so this cannot
  * grow without bound however verbose a board's JSON is; if that clip is ever loosened,
  * this is the box that has to grow a ceiling again.
@@ -329,12 +322,8 @@ interface DiscoveryNetworkLogProps {
 /**
  * "Show me what you're actually doing" — the evidence, under the live view.
  *
- * OPEN BY DEFAULT, AND IT NARROWS. Those are one decision, not two. It used to be
- * collapsed in every state, on the reasoning that the checklist above had just been cut
- * from ~14 lines to ~8 for being busy and forty unfurled rows would undo that. What
- * that reasoning missed is that a collapsed log has no streaming in it: rows landing
- * three and four at a time is the only part of a one-time setup a person can actually
- * watch, and it was happening inside a closed box.
+ * OPEN BY DEFAULT, AND IT NARROWS. It is open because rows landing as they arrive are the
+ * only part of a one-time setup a person can actually watch.
  *
  * The narrowing is what pays for opening it. While the capture runs the list is long
  * because that is the point — this is the machine's own record arriving. The moment a

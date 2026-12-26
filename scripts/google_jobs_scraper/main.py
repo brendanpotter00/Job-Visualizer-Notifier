@@ -33,16 +33,13 @@ console = Console()
 
 async def run_scraper(args):
     """Main scraper execution function"""
-    # Set up logging
     setup_logging(verbose=args.verbose)
 
-    # Determine output path
     output_path = args.output or str(
         Path(DEFAULT_OUTPUT_DIR) / DEFAULT_OUTPUT_FILE
     )
     ensure_output_directory(output_path)
 
-    # Determine search queries
     search_queries = args.queries if args.queries else SEARCH_QUERIES
 
     console.print(f"\n[bold cyan]Google Jobs Scraper[/bold cyan]")
@@ -54,7 +51,6 @@ async def run_scraper(args):
         console.print(f"Max jobs: {args.max_jobs}")
     console.print()
 
-    # Load checkpoint if resuming
     checkpoint = None
     if args.resume:
         checkpoint = load_checkpoint()
@@ -64,7 +60,6 @@ async def run_scraper(args):
                 f"{len(checkpoint.jobs)} jobs already scraped[/yellow]\n"
             )
 
-    # Initialize checkpoint if not resuming
     if not checkpoint:
         checkpoint = CheckpointData(
             completed_queries=[],
@@ -91,14 +86,12 @@ async def run_scraper(args):
                 console=console,
             ) as progress:
 
-                # Create main progress task
                 query_task = progress.add_task(
                     "[cyan]Scraping queries...",
                     total=len(search_queries),
                 )
 
                 for query in search_queries:
-                    # Skip completed queries if resuming
                     if query in checkpoint.completed_queries:
                         console.print(
                             f"[dim]Skipping completed query: {query}[/dim]"
@@ -110,13 +103,11 @@ async def run_scraper(args):
                         query_task, description=f"[cyan]Scraping: {query}"
                     )
 
-                    # Scrape job list for this query
                     job_cards = await scraper.scrape_query(
                         query, max_jobs=args.max_jobs
                     )
                     total_jobs_seen += len(job_cards)
 
-                    # Optionally scrape job details
                     if args.detail_scrape and job_cards:
                         console.print(
                             f"[yellow]Scraping details for {len(job_cards)} jobs...[/yellow]"
@@ -128,7 +119,6 @@ async def run_scraper(args):
                     else:
                         all_jobs_data.extend(job_cards)
 
-                    # Update checkpoint
                     checkpoint.completed_queries.append(query)
                     checkpoint.total_jobs_seen = total_jobs_seen
                     checkpoint.last_updated = get_iso_timestamp()
@@ -139,7 +129,6 @@ async def run_scraper(args):
 
                     progress.advance(query_task)
 
-                    # Check if we've hit max jobs
                     if args.max_jobs and total_jobs_seen >= args.max_jobs:
                         console.print(
                             f"[yellow]Reached max jobs limit ({args.max_jobs})[/yellow]"
@@ -152,7 +141,6 @@ async def run_scraper(args):
             )
             unique_jobs = scraper.deduplicate_jobs(all_jobs_data)
 
-            # Create output
             output = ScraperOutput(
                 scraped_at=get_iso_timestamp(),
                 total_jobs=total_jobs_seen,
@@ -169,7 +157,6 @@ async def run_scraper(args):
                 jobs=unique_jobs,
             )
 
-            # Write output to JSON
             with open(output_path, "w") as f:
                 json.dump(output.model_dump(), f, indent=2)
 
@@ -183,13 +170,11 @@ async def run_scraper(args):
                 f"Duration: {(datetime.now() - start_time).total_seconds():.1f}s"
             )
 
-            # Delete checkpoint on success
             delete_checkpoint()
 
     except KeyboardInterrupt:
         console.print("\n[yellow]Scraping interrupted by user[/yellow]")
 
-        # Save checkpoint with current progress
         checkpoint.jobs = scraper.deduplicate_jobs(all_jobs_data)
         checkpoint.total_jobs_seen = total_jobs_seen
         checkpoint.last_updated = get_iso_timestamp()
@@ -204,7 +189,6 @@ async def run_scraper(args):
     except Exception as e:
         console.print(f"\n[bold red]Error: {e}[/bold red]")
 
-        # Save checkpoint on error
         checkpoint.jobs = scraper.deduplicate_jobs(all_jobs_data)
         checkpoint.total_jobs_seen = total_jobs_seen
         checkpoint.last_updated = get_iso_timestamp()

@@ -62,17 +62,14 @@ python scripts/run_scraper.py -q "machine learning" "AI engineer"
 
 ### Database Mode
 ```bash
-# SQLite database (local development)
-python scripts/run_scraper.py --db-url sqlite:///jobs.db
-
 # PostgreSQL database (production)
 python scripts/run_scraper.py --db-url postgresql://user:pass@host:5432/db
 
 # Incremental scrape (smart updates - only fetch new jobs)
-python scripts/run_scraper.py --db-url sqlite:///jobs.db --incremental
+python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --incremental
 
 # Full scrape with details to database
-python scripts/run_scraper.py --db-url sqlite:///jobs.db --detail-scrape
+python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --detail-scrape
 ```
 
 ### Command Line Arguments
@@ -267,7 +264,7 @@ scripts/
 │   ├── config.py                 # Configuration constants
 │   └── utils.py                  # Helper functions
 ├── shared/                       # Multi-scraper framework│   ├── base_scraper.py           # Abstract base class for scrapers
-│   ├── database.py               # SQLite/PostgreSQL abstraction
+│   ├── database.py               # PostgreSQL access
 │   ├── incremental.py            # 5-phase incremental algorithm
 │   └── models.py                 # Database-aligned models
 ├── tests/                        # Test suite│   ├── conftest.py               # Shared fixtures
@@ -281,7 +278,7 @@ scripts/
 - **Salary extraction**: Parsed from the "About the job" text when available (format: "$X-$Y + bonus + equity")
 - **Resume capability** (JSON mode): The scraper saves checkpoints, so you can safely interrupt and resume
 - **Deduplication**: Jobs appearing in multiple search queries are automatically deduplicated by URL
-- **Database mode** (NEW): Stores jobs in SQLite or PostgreSQL with incremental tracking
+- **Database mode** (NEW): Stores jobs in PostgreSQL with incremental tracking
 - **Incremental scraping** (NEW): 5-phase algorithm only fetches details for new jobs, dramatically reducing scrape time
 - **Env-agnostic tables**: Table names (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`) are identical across every environment; test isolation is handled via throwaway Postgres schemas, not table suffixes.
 
@@ -305,13 +302,13 @@ python scripts/run_scraper.py -q "machine learning" "ML engineer" "AI" -o data/m
 ### Database Mode Examples
 #### Initial Full Scrape to Database
 ```bash
-python scripts/run_scraper.py --db-url sqlite:///jobs.db --detail-scrape
+python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --detail-scrape
 ```
 
 #### Incremental Updates (Fast)
 ```bash
 # Run daily/hourly - only fetches new jobs
-python scripts/run_scraper.py --db-url sqlite:///jobs.db --incremental
+python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --incremental
 ```
 
 #### Production PostgreSQL

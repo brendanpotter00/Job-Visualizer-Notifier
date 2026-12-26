@@ -44,14 +44,6 @@ export function savedFiltersPropagationActions(
   lists: KeywordList[],
   options: { listsLoaded?: boolean } = {}
 ): UnknownAction[] {
-  // When the keyword-lists cache hasn't loaded yet, `lists` is empty for a
-  // reason orthogonal to the user's intent: we simply can't resolve a non-null
-  // active pointer to its tags. Emitting `setSearchTags(undefined)` in that case
-  // would clear a live keyword filter for a list that still exists (the
-  // propagate-on-save keyword-wipe bug). So when lists are NOT loaded we still
-  // propagate the time-window / location values, but skip the search-tag action
-  // for any page whose active pointer is non-null (unresolvable-because-not-
-  // loaded, distinct from an intentional `null` clear, which we DO propagate).
   const { listsLoaded = true } = options;
 
   // Category / level / subcategory are shared lists (like locations): pushed to

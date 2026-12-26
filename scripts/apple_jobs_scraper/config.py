@@ -69,10 +69,8 @@ JOBS_PER_PAGE = 20
 # cross-checked against Apple's advertised total-pages count (get_total_pages).
 # The US board is ~226 pages (~3,350 kept) today. Bumped 250 -> 300 for headroom:
 # at 250 a board that grew past 5,000 listings would have silently truncated at
-# the cap. That is no longer silent — scrape_query logs a loud SCRAPER TRUNCATION
-# error whenever the walk ends short of the advertised page count, including at
-# this cap — but the extra headroom keeps the cap from biting a growing board in
-# the first place.
+# the cap. scrape_query now raises JobSearchError when the walk ends short of the
+# advertised page count, this cap included, so a cap set too low fails the run.
 MAX_PAGES = 300  # 300 * 20 = 6000 jobs max
 
 # Per-page retry for the list walk. Apple's search backend intermittently

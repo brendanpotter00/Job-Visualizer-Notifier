@@ -1,12 +1,6 @@
 /**
  * Recent Jobs filters <-> browser URL query string.
  *
- * WHY THIS EXISTS: before the server-side search endpoint, the Recent page's
- * filters were client-only state with no wire representation at all, so a
- * shareable link would have meant inventing a serialization from scratch. The
- * endpoint already takes the whole filter set as query params, so a shareable
- * page URL is now a mapping rather than a design problem.
- *
  * DELIBERATELY NOT the endpoint's own param names. This is a URL a person pastes
  * into Slack: `?time=24h&tag=backend&tag=-senior` reads, `?since=1970-01-01T…`
  * does not. The page URL is a user-facing contract about FILTERS; the endpoint's
@@ -85,11 +79,8 @@ function encodeTag(tag: SearchTag): string {
  * Inverse of `encodeTag`, and the ORDER of the two steps is the whole point.
  *
  * `encodeTag` escapes first and prefixes second, so `{text: '-suite', mode:
- * 'exclude'}` goes out as `-\-suite`. Unescaping only in the "no exclude prefix"
- * branch — which is what this did — handled the include half and corrupted the
- * exclude half: `-\-suite` came back as the literal text `\-suite`, excluded.
- * That is a keyword that matches nothing, so every job the sender excluded
- * silently reappears for the recipient, and the chip on screen reads `\-suite`.
+ * 'exclude'}` goes out as `-\-suite`. An excluded tag that is not unescaped comes back
+ * as `\-suite`, a keyword that matches nothing.
  * Stripping the prefix FIRST and unescaping the remainder makes the decode the
  * exact mirror of the encode in both modes.
  */
@@ -114,15 +105,14 @@ const isTimeWindow = (value: string): value is TimeWindow =>
  *
  * Returns `null` in TWO cases, and both mean "ordinary visit — let saved filters
  * hydrate": the URL carries none of our params, OR it carries some but not one
- * survived validation. See the note on the second case below; it is the more
- * surprising of the two and it was a real bug before it was a rule.
+ * survived validation. See the note on the second case below.
  *
  * Unknown or malformed values are DROPPED rather than rejected: a link is often
  * hand-edited or truncated by a chat client, and showing a result set that is
  * merely imprecise beats showing an error page.
  *
- * A DROP IS NOT ALWAYS SAFE IN THE SAME DIRECTION, and an earlier version of
- * this comment claimed it was. Dropping an unparseable `time` widens the result
+ * A DROP IS NOT ALWAYS SAFE IN THE SAME DIRECTION.
+ * Dropping an unparseable `time` widens the result
  * set, which is the harmless direction. But `category`, `level`, `location` and
  * include-`tag` are OR-ed WITHIN their dimension, so losing one of them — to a
  * truncated link, or to the caps below — makes the recipient's set strictly

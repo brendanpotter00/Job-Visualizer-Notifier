@@ -6,11 +6,6 @@ import { RESPONSIVE } from '../../config/responsive';
 /** Shared styling for Paper sections */
 const sectionPaperSx: SxProps<Theme> = { p: RESPONSIVE.spacing.paperPadding, mb: 4 };
 
-/**
- * WhyPage - Explains the purpose of this application
- *
- * @returns Why This Was Built page component
- */
 export function WhyPage() {
   return (
     <Container maxWidth={false} sx={{ px: { xs: 2, sm: 3, md: 4 } }}>
@@ -24,7 +19,6 @@ export function WhyPage() {
           Why This Was Built
         </Typography>
 
-        {/* Introduction section */}
         <Paper sx={sectionPaperSx}>
           <Typography variant="body1" component="p" sx={{ mb: 2 }}>
             I made this platform because the best way to get job interviews is to apply early. Other

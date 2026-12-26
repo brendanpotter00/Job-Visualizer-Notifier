@@ -99,7 +99,7 @@ class BatchWriter:
             #
             # Safe without any first-run predicate BECAUSE ``first_seen_at`` is
             # absent from ``_UPSERT_ON_CONFLICT``'s SET list
-            # (``database.py:108-120``): this line only ever decides the value of
+            # (``database.py``): this line only ever decides the value of
             # an INSERT, and can never rewrite a row that already exists. Adding
             # first_seen_at to that SET list would compile, pass most tests, and
             # silently import Workday's daily date slide into the product while

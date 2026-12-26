@@ -22,17 +22,8 @@ for a bot-walled board, and the hosted live-view URL the discovery-progress UI e
 When it IS on, this parent creates the session and passes only the resulting CDP URL to
 the child on stdin — the API key itself never leaves this process.
 
-Two rules make that opt-in safe to leave on:
-
-* the live-view URL is handed to the caller through the ``on_live_view`` CALLBACK the
-  instant the session exists — before the child spawns, before the page loads — because
-  a hosted view of a session that has already ended is a dead iframe, and RETRACTED
-  through ``on_live_view_closed`` the instant it stops being watchable, because the
-  caller cannot work that moment out for itself (it is earlier than any step it ticks);
-  and
-* the session is RELEASED in a ``finally``, on the success path, the refusal path and
-  the cancellation path alike. Browserbase bills per browser-hour; a session we merely
-  stop using goes on charging until its own ``timeout`` expires.
+See :func:`capture_board` for the live-view callbacks and
+:func:`_release_browserbase_session` for why the session is always released.
 
 RAISES :class:`CaptureError` on every failure. Discovery turns that into
 ``DiscoveryOutcome(ok=False, refuse_reason=…)``; nothing is ever stored from a capture
@@ -126,17 +117,11 @@ class RunSubprocess(Protocol):
 UrlValidator = Callable[[str], Any]
 OpenSession = Callable[[], Awaitable["BrowserSession | None"]]
 ReleaseSession = Callable[["BrowserSession"], Awaitable[None]]
-# Called with the hosted live-view URL the MOMENT a session has one — see the call site
-# in :func:`capture_board` for why it is a callback and not a return value.
+# Called with the hosted live-view URL the MOMENT a session has one. See the
+# :func:`capture_board` docstring for why it is a callback and not a return value.
 LiveViewFn = Callable[[str], Awaitable[None]]
 # Called with nothing the moment that hosted view stops being WATCHABLE — the teardown
 # half of ``LiveViewFn``, fired from the same ``finally`` that hands the session back.
-# It exists because "is the browser still open?" was being INFERRED by the UI from the
-# checklist ("step 1 is active, so there must be a browser"), and that inference is
-# false: the child closes the browser (killing the CDP socket the live view is a view
-# OF) and only then does discovery score, publish and tick step 1 over. The frame went
-# dead seconds before the checklist admitted it. This callback is the backend stating
-# the fact instead of the frontend guessing at it.
 LiveViewClosedFn = Callable[[], Awaitable[None]]
 # Called with ONE display-ready record per response the browser saw, the moment it is
 # seen — see :func:`capture_board` for why it is a callback and not a return value.
@@ -360,8 +345,7 @@ async def _subprocess_run(
     one is in play) goes on **stdin**, never argv.
 
     ``on_event`` receives each line the child prints about a response it just recorded,
-    as it is printed. It is optional and it is cosmetic: a run with no callback behaves
-    exactly as this did before streaming existed.
+    as it is printed. It is optional and cosmetic.
     """
     backend_root, repo_root = _child_roots(__file__)
     env = _child_env()
@@ -403,16 +387,12 @@ async def _subprocess_run(
         async def _feed_and_collect() -> tuple[bytes, bytes]:
             """Write the plan in, then drain BOTH pipes to EOF, narrating stdout as it goes.
 
-            This replaced ``proc.communicate()`` for exactly one reason: ``communicate``
-            returns when the process EXITS, so every line the child printed while the
-            browser was open arrived 30-80 seconds late, all at once. Nothing about the
-            capture changed; what changed is that the parent now sees each response as the
-            child records it.
+            Not ``proc.communicate()``: that returns only when the process EXITS, so
+            every line would arrive 30-80 seconds late, all at once.
 
             BOTH pipes are drained CONCURRENTLY, which is the part that is not optional: a
             child blocked writing a full stderr pipe never gets to finish its report, and a
-            sequential reader is how that deadlock happens. (``communicate`` did this too —
-            this is keeping the property, not adding one.)
+            sequential reader is how that deadlock happens.
 
             The plan is written first rather than inside the gather because it is a few
             hundred bytes, i.e. orders of magnitude under one pipe buffer; a plan that could
@@ -829,11 +809,8 @@ async def capture_board(
         if session is not None:
             plan["cdp_url"] = session.cdp_url
             if session.live_view_url and on_live_view is not None:
-                # BEFORE the child spawns — i.e. before the page is even opened. This
-                # used to ride back on the RESULT, which meant the URL reached the
-                # progress blob only once the capture was finished and the session
-                # released: a dead frame, every time. Publishing here is what makes it
-                # a live view rather than a screenshot of one.
+                # BEFORE the child spawns, i.e. before the page is even opened. See
+                # the docstring.
                 #
                 # Guarded because the callback writes to the database. Narration must
                 # never be able to fail a capture we can otherwise complete — the same

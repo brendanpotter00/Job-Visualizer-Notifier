@@ -84,21 +84,12 @@ export function describeHealthState(healthState: string): HealthBadge {
  * Binance tracked one department of fourteen, Kakao the tab its own page opened by
  * itself, Walmart ten jobs of forty-seven thousand.
  *
- * GREEN, OUTLINED — and it used to be amber, which was the bug. Amber is the colour
- * this app spends on "Tracking paused", i.e. something has gone wrong and you may need
- * to look at it. There is nothing to look at here: Microsoft's own feed is hard-capped
- * at 1,000 (100 pages × 10) and Amazon's at 10,000 of ~22,500, permanently, by their
- * API and not by anything we or the user can change. An alarm colour over a permanent
- * property of someone else's server trains people to ignore the colour — and it sat
- * directly above five green ticks, so the row read as a malfunction rather than as a
- * fact ("Why is this stuck in orange? All the steps are done").
+ * GREEN, OUTLINED, never amber: amber means something went wrong and may need a look, and
+ * here there is nothing to do. The cap is permanent and belongs to the board's own API
+ * (Microsoft's stops at 1,000 jobs, Amazon's at 10,000).
  *
- * It is still not the same chip as a whole board, and that is the other half of the
- * fix: same hue, hollow instead of solid, and it names WHAT is partial. Solid green
- * "Successfully tracking" vs hollow green "Tracking part of this board" separates at a
- * glance without claiming anything is broken. The checklist below carries the board's
- * own numbers (`describePartialScope`), and the LAST RUNG carries the same fact — so
- * the chip now corroborates the list instead of contradicting it.
+ * Hollow rather than solid, so it still differs from a whole board, and it names WHAT is
+ * partial. The checklist's last rung carries the same fact (`describePartialScope`).
  *
  * The signal comes from the discovery blob, not from `healthState`, because the backend
  * decides it once at discovery from the captured bytes and there is no column for it —
@@ -114,7 +105,7 @@ export function describeCompanyHealth(
   if (company.healthState === 'unverified' && !company.lastSuccessAt) {
     return isFirstScanFailing(company)
       ? // The one thing we can say that stays true however long this lasts. Blue, not
-        // amber: a harvest that failed tonight is retried tomorrow by the scheduler, and
+        // amber: a failed harvest is retried by the scheduler on its next run, and
         // there is nothing for the reader to do in between.
         { label: "Couldn't fetch yet — retrying", color: 'info' }
       : { label: 'Fetching all current jobs…', color: 'info' };
@@ -151,7 +142,7 @@ export function describeCompanyHealth(
  * "Successfully tracking" over "0 open jobs" is a lie.
  *
  * `active` OR `failed`, both meaning "not landed yet": `failed` retries on the next
- * nightly harvest with nobody doing anything, so it is a fetch still in progress rather
+ * scheduled harvest with nobody doing anything, so it is a fetch still in progress rather
  * than a finished one. `pending` is deliberately EXCLUDED — a blob written before this
  * rung existed has no entry for it and `read_progress` fills it in as `pending`, so
  * treating that as in-flight would strand every legacy row on "Fetching…" forever.
@@ -172,7 +163,7 @@ export function isFirstScanInFlight(company: Pick<UserCompany, 'discovery'>): bo
  *
  * IT CANNOT COVER AN ATS ROW, which has no checklist: there is nothing on
  * `GET /api/users/companies` that distinguishes "added ten seconds ago" from "has failed
- * every night this week" — no created-at, no last-attempt, no last-failure. That is a
+ * every run this week" — no created-at, no last-attempt, no last-failure. That is a
  * real gap and it needs a wire field, not a cleverer read of this one. Until then the
  * backstop is the backend's own: repeated failures quarantine the row, and the chip goes
  * amber — which is the right colour there, because a board that has stopped working IS
@@ -205,39 +196,22 @@ export interface LastFetchLine {
 /**
  * The freshness line on a company row — WHEN WE LAST GOT JOBS, not when we last looked.
  *
- * THE LIE THIS REPLACES. The line read "Last checked <exact timestamp>" over
- * `lastSuccessAt`, and `lastSuccessAt` is stamped ONLY by a run that did not fail
- * (`mark_last_success`, called wherever `scrape_runs.success = true`). So a board the
- * scheduler hit every night and failed on every night said "Last checked 3 days ago" —
- * a claim that nobody had looked, about a board we had looked at three times. The board
- * read as merely quiet when it was actually broken. The number was right; the verb was
- * not.
+ * "Last fetched", never "Last checked": `lastSuccessAt` is stamped ONLY by a run that did
+ * not fail (`mark_last_success`), so on a board that fails every run "checked" would
+ * claim nobody had looked.
  *
- * "Last fetched" is the same number under a verb that stays true in that case: a fetch
- * that failed fetched nothing, so the newest jobs we hold really are three days old. It
- * also moves the line from an event about us (we looked) to a fact about the count sitting
- * next to it (this is how old that number is), which is what the reader wanted anyway.
- *
- * NOT "Last full scrape", the first wording proposed. `lastSuccessAt` moves on any
- * non-FAILED run, VERIFIED *or* UNVERIFIED, and a knowingly-partial read is an ordinary
- * successful run — Microsoft's 2,055 of 2,075 stamps this field. "Full" would trade this
- * lie for a completeness claim we cannot back, on precisely the boards the hollow green
- * "Tracking part of this board" chip above it exists to be honest about.
+ * NOT "Last full scrape" either: a knowingly partial read is an ordinary successful run and
+ * stamps this field too.
  *
  * WHAT NO WORDING HERE CAN SAY: whether anything has tried since. The payload carries no
  * `lastAttemptAt`/`lastFailureAt` (the same gap `isFirstScanFailing` names), so on an ATS
- * row "added ten seconds ago" and "failing nightly for a week" are identical bytes. This
- * line is now honest about what it IS instead of implying it is that. "Last SUCCESSFUL
- * fetch" was rejected for the same reason: it advertises failures we cannot count, and
- * pointing at trouble the reader can neither see nor act on is the rule this area already
- * settled (see `describeCompanyHealth` on amber).
+ * row "added ten seconds ago" and "failing hourly for a week" are identical bytes. "Last
+ * SUCCESSFUL fetch" was rejected because it advertises failures we cannot count.
  *
- * RELATIVE, not the old `toLocaleString()`. The fact underneath is a nightly harvest, so
- * "8/24/2026, 10:10:22 PM" spent seconds-level precision on something good to the day and
- * made the reader do date arithmetic to answer their only question. Coarse buckets read
- * faster AND stop claiming a precision the fact does not have. The cost, named: a relative
+ * RELATIVE, not a full timestamp: the fact underneath is an hourly harvest, so an
+ * exact time claims a precision it does not have. The cost: a relative
  * string goes stale in a tab left open, because `receivedAt` advances only on a poll and a
- * settled list stops polling. Hour/day granularity hides nearly all of that drift, and
+ * settled list stops polling. Coarse units hide most of that drift, and
  * `exactAt` on the row's `title` is never wrong.
  *
  * `receivedAt` is the caller's `fulfilledTimeStamp`, NOT `Date.now()` — reading the clock
@@ -268,8 +242,8 @@ export function describeLastFetched(
 }
 
 /**
- * Age → the phrase a person would say. Coarse on purpose: the underlying event is a
- * nightly harvest, so a finer grain would be inventing confidence.
+ * Age → the phrase a person would say. Coarse on purpose: the underlying event is an
+ * hourly harvest, so a finer grain would be inventing confidence.
  *
  * A NEGATIVE age falls in the first branch and reads "just now" — that is clock skew
  * between the server that stamped the row and this browser, not a fetch from the future,
@@ -300,10 +274,8 @@ function countAgo(value: number, unit: string): string {
 
 // ── discovery checklist (E7 capture pivot) ─────────────────────────────────
 //
-// The one-time setup used to be a spinner because the retired DOM agent's work was
-// genuinely unpredictable. The capture engine's steps are deterministic and known
-// before the run starts, so they get NAMED — four rungs a person can watch tick
-// across, in the order they happen.
+// The capture engine's steps are deterministic and known before the run starts, so they get
+// NAMED, in the order they happen, instead of hiding behind a spinner.
 
 /**
  * Label per step. `Record<DiscoveryStepKey, …>` on a CLOSED union, so a backend
@@ -358,19 +330,9 @@ export function resolveDiscoveryOutcome(
 /**
  * Should this row show its checklist at all?
  *
- * NOW: whenever there is one to show, except on a `quarantined` row. It used to
- * disappear the moment `lastSuccessAt` was set, on the reasoning that a permanent setup
- * receipt is clutter — and that reasoning was right about a panel that was always
- * expanded. It is no longer one: the checklist is a COLLAPSED accordion once a row has
- * settled (`shouldExpandDiscovery`), so what a tracked row now carries forever is one
- * caption-sized line. Clutter was the entire cost, and the accordion pays it.
- *
- * What the old rule cost, measured on the owner's own list: he assumed the evidence was
- * gone ("I'm assuming if I refresh it all goes away"). It never was — the blob is 5 KB
- * of `provider_config->'discovery'` and survives every reload — but a panel that
- * vanishes on the first harvest is indistinguishable from one that was deleted. The one
- * record of HOW we read a board (which request we picked out of sixteen, the JSON it
- * returned) is worth more than the line it costs, and now it costs a line.
+ * Whenever there is one to show, except on a `quarantined` row. A settled row keeps it as
+ * one collapsed line (`shouldExpandDiscovery`), because a panel that vanished would look
+ * like the record of HOW we read the board had been deleted.
  *
  * `quarantined` is still excluded, and for the original reason: that row is one the
  * backend has marked broken, and a "We can read {X}'s board" receipt under a "Tracking
@@ -396,9 +358,7 @@ export function shouldShowDiscovery(
  * ONE rule: open while something is still happening, or while something went wrong.
  * Closed once the row has settled into an ordinary tracked company.
  *
- * `lastSuccessAt` is what "settled" means, and it is the same signal the old
- * `shouldShowDiscovery` used to DELETE the panel on — the change is that the evidence
- * now folds away instead of being thrown away. So:
+ * `lastSuccessAt` is what "settled" means. So:
  *  - `discovering` → open. The rungs ticking and the requests arriving ARE the feature;
  *    a one-time setup that happens inside a closed box is the spinner it replaced.
  *  - `refused` → open. The verdict and the one action that changes it must not need a
@@ -419,11 +379,8 @@ export function shouldExpandDiscovery(
 /**
  * The one heading above the checklist, framed from the COMPANY's point of view.
  *
- * A bare string, and the ONLY prose the panel gets. This used to return a title, a
- * one-line "Opening the careers page ✓ · Finding the jobs feed ✕" chain AND a
- * severity — and the chain said, in one line, exactly what the four rungs below it
- * said in four. One fact, stated once: the heading names the verdict, the rungs
- * show how far we got, and the ✕ carries why.
+ * A bare string, and the ONLY prose the panel gets: the heading names the verdict, the
+ * rungs show how far we got, and the ✕ carries why.
  *
  * "Discovery failed" would tell the user nothing they can act on, so a refusal names
  * the company instead: this is about their board, not about our pipeline.
@@ -457,11 +414,8 @@ export function describeDiscoveryOutcome(
  * The board's own numbers behind a `partial` verdict — the sentence that goes UNDER the
  * last rung — or null when we cannot state them.
  *
- * THE INCONSISTENCY THIS CLOSES. A partial row used to render five unqualified ✓s,
- * ending in one that read as complete success, under a chip saying we only read part of
- * the board. Two things disagreeing, and the chip lost: it looked like a malfunction.
- * The chip was the correct one, so the fix is to make the last rung say what it actually
- * achieved. Then the chip corroborates the list.
+ * Without it the last rung would read as complete success under a chip saying we only read
+ * part of the board.
  *
  * The numbers exist in exactly ONE place on the wire, and it is prose: `verify_read`'s
  * result, which the backend composes as
@@ -520,24 +474,12 @@ export const DISCOVERY_POLL_INTERVAL_MS = 4_000;
 /**
  * The hosted live-view URL WHILE THERE IS STILL A BROWSER OPEN — otherwise null.
  *
- * The URL used to outlive its own session: the backend published it the moment the
- * Browserbase session existed and then never cleared it, so a blob 200 seconds past the
- * end of the session still carried a URL pointing at a closed socket. Browserbase's own
- * inspector painted "Debugging connection was closed. Reason: WebSocket disconnected"
- * across a 16:10 box inside our page — on every SUCCESSFUL run, never an error state.
- *
  * The backend now CLEARS `live_view_url` in the same write that releases the session, so
  * the server states the fact and this function mostly consumes it.
  *
- * IT IS NOT `open_page` BEING `active`, and that was the previous fix's mistake. The
- * theory was that the release in `capture_board`'s `finally` returns straight into
- * `ledger.finish(STEP_OPEN_PAGE)`, making "step 1 is still running" the same instant as
- * "the browser is still open". A screenshot disproved it: `Opening the page` was still
- * bold with its spinner turning while the frame beneath it already read "WebSocket
- * disconnected". The CDP socket dies when the BROWSER closes, which is strictly earlier
- * than the ledger write that ticks the step over, and that gap is exactly where the dead
- * frame lives. Never infer browser liveness from step state — it is always at least one
- * write behind the thing it is guessing at.
+ * IT IS NOT `open_page` BEING `active`. The CDP socket dies when the BROWSER closes, which
+ * is strictly earlier than the ledger write that ticks the step over. Never infer browser
+ * liveness from step state: it is always at least one write behind.
  *
  * `outcome === 'running'` stays as the second half of the AND, belt-and-braces: a
  * discovery TIMEOUT freezes the last live snapshot instead of writing a terminal one
@@ -621,8 +563,6 @@ export function describeNetworkSummary(
   const network = company.discovery?.network;
   const requests = network?.requests ?? [];
   if (requests.length === 0) return null;
-  // `recorded` over `requests.length`: the stored list is clipped to a size budget, and
-  // the honest headline is what we SAW, not how much of it survived the budget.
   const count = Math.max(network?.recorded ?? 0, requests.length);
   const noun = count === 1 ? 'request' : 'requests';
   // "Did we pick one" is asked BEFORE "is it still running", so this line always
