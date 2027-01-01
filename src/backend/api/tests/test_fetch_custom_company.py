@@ -758,3 +758,21 @@ async def test_a_company_deleted_mid_run_writes_no_jobs_and_records_a_failed_run
         "a harvest that wrote nothing at all was recorded as a SUCCESS, with a "
         "jobs_seen count, for a board that no longer exists"
     )
+
+
+@pytest.mark.parametrize("new_jobs, priority", [(50, 1), (51, 0)])
+async def test_only_a_small_boards_tagging_goes_ahead_of_waiting_boards(
+    db_conn, monkeypatch, new_jobs, priority
+):
+    company_id = "u-tagfirst01"
+    _seed_custom_company(db_conn, company_id, "duolingo")
+    _patch_env(monkeypatch)
+    patch_greenhouse_meta(monkeypatch, [_raw_job(i) for i in range(new_jobs)], new_jobs)
+    configure = MagicMock()
+    configure.return_value.defer_async = AsyncMock(return_value=None)
+    monkeypatch.setattr(task_mod.normalize_location, "configure", configure)
+
+    await fetch_custom_company(company_id=company_id)
+
+    priorities = [call.kwargs.get("priority") for call in configure.call_args_list]
+    assert priorities == [priority] * new_jobs

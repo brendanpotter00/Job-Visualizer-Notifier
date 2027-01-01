@@ -26,7 +26,12 @@ from api.services.llm_client import (
     normalize_location_via_llm,
 )
 from api.services.location_normalization import normalize_string
-from api.tasks.normalize_location import _RETRY_MAX_ATTEMPTS, CONFIDENCE_FLOOR, normalize_location
+from api.tasks.normalize_location import (
+    _RETRY_MAX_ATTEMPTS,
+    CONFIDENCE_FLOOR,
+    normalize_location,
+    tagging_priority,
+)
 from api.tasks.procrastinate_app import procrastinate_app
 
 pytestmark = pytest.mark.asyncio
@@ -338,6 +343,32 @@ async def test_network_errors_are_still_retried(monkeypatch, network_error, sdk_
 ])
 async def test_errors_from_elsewhere_are_still_retried(exc):
     assert _will_retry(exc)
+
+
+@pytest.mark.parametrize("new_jobs, priority", [(1, 1), (50, 1), (51, 0)])
+async def test_only_a_small_boards_tagging_goes_ahead_of_waiting_boards(new_jobs, priority):
+    assert tagging_priority(new_jobs) == priority
+
+
+async def test_tagging_queued_without_a_priority_stays_behind_the_boards():
+    """The scan and the admin button name no priority, and neither would a new
+    caller. A backlog they queue must not go ahead of the boards."""
+    assert normalize_location.priority == 0
+
+
+async def test_a_retry_goes_back_behind_the_waiting_boards(db_conn, monkeypatch):
+    """Through a worker. While Anthropic hangs, a retry that kept priority 1 would
+    take a slot ahead of the waiting boards every time."""
+    jid = _insert_job(db_conn, location="sf")
+    _patch_anthropic_http(monkeypatch, lambda request: _api_error(500, "api_error"))
+    monkeypatch.setattr(procrastinate_app.periodic_registry, "periodic_tasks", {})
+    queue = InMemoryConnector()
+    with procrastinate_app.replace_connector(queue):
+        queued = await normalize_location.configure(priority=1).defer_async(job_id=jid)
+        await procrastinate_app.run_worker_async(
+            queues=["normalize"], wait=False, install_signal_handlers=False)
+    row = queue.jobs[queued]
+    assert (row["status"], row["attempts"], row["priority"]) == ("todo", 1, 0)
 
 
 async def test_refused_job_fails_after_one_call_and_recovers_when_requeued(db_conn, monkeypatch):

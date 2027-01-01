@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,7 @@ from api.tasks.enrich_pending import enrich_pending
 from .conftest import _insert_job, _make_job
 from .test_decider_labels import design_response
 from .test_internal_enrichment import _enrichment_isolation  # noqa: F401 — autouse
+from .test_procrastinate_bootstrap import procrastinate_open  # noqa: F401
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decider"
 KEY = "pplx-test-key-never-logged"
@@ -773,5 +775,34 @@ def test_registered_every_minute_on_the_bulk_lane_one_run_at_a_time():
     # able to block every later run, which Procrastinate's `lock` would do.
     assert entry.task.queueing_lock == "enrich_pending"
     assert entry.task.lock is None
+    # Ahead of the half-hour rush of board fetches (all priority 0), behind the
+    # heartbeat that proves the worker is alive.
+    assert entry.task.priority == 1
+    assert entry.task.priority < entries["worker_heartbeat"].task.priority
     assert ENRICHMENT_QUEUE in _BULK_QUEUES
     assert ENRICHMENT_QUEUE not in _INTERACTIVE_QUEUES
+
+
+@pytest.mark.asyncio
+async def test_the_every_minute_run_is_stored_with_the_priority(procrastinate_open):  # noqa: F811
+    """The worker orders by the priority in the stored row, and production only
+    queues this task through the library's periodic deferrer. The library's
+    version is not pinned, so check the row it writes."""
+    from procrastinate.periodic import PeriodicDeferrer
+
+    from api.tasks.procrastinate_app import procrastinate_app
+
+    registry = procrastinate_app.periodic_registry
+    entry = registry.periodic_tasks[("enrich_pending", "enrich_pending")]
+    # The queue's tables are shared with other test files: drop a waiting run one
+    # of them may have left, which would hold the queueing lock.
+    clear = "DELETE FROM procrastinate_jobs WHERE task_name = 'enrich_pending'"
+    await procrastinate_app.connector.execute_query_async(clear)
+    await PeriodicDeferrer(registry).defer_jobs([(entry, time.time_ns())])
+    try:
+        rows = await procrastinate_app.connector.execute_query_all_async(
+            "SELECT priority FROM procrastinate_jobs WHERE task_name = 'enrich_pending'"
+        )
+        assert [row["priority"] for row in rows] == [1]
+    finally:
+        await procrastinate_app.connector.execute_query_async(clear)

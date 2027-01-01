@@ -62,7 +62,7 @@ from ..services.eightfold_client import (
     fetch_jobs_with_meta,
     transform_to_job_listings,
 )
-from .normalize_location import normalize_location
+from .normalize_location import normalize_location, tagging_priority
 from .procrastinate_app import procrastinate_app
 
 logger = logging.getLogger(__name__)
@@ -285,6 +285,7 @@ async def fetch_eightfold_company(
                 try:
                     await normalize_location.configure(
                         queueing_lock=f"normalize:{job_id}",
+                        priority=tagging_priority(len(new_ids)),
                     ).defer_async(job_id=job_id)
                     normalize_deferred += 1
                 except procrastinate_exceptions.AlreadyEnqueued:

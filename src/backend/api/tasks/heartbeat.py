@@ -117,11 +117,12 @@ def _cleanup_heartbeats_sync(database_url: str) -> int:
             )
 
 
-# priority=9 (well above the default 0 of every fetch/normalize task): the
-# worker fetches jobs `ORDER BY priority DESC, id ASC`, so without this the
-# heartbeat — which is deferred with a higher id than the per-company fetches a
-# fan-out just enqueued — would queue BEHIND the entire fetch backlog and go
-# stale under load, even on a perfectly healthy worker. That stale-under-load
+# priority=9 (well above everything else here: labelling and a small board's
+# location tagging have 1, the fetches and the rest the default 0): the worker
+# fetches jobs `ORDER BY priority DESC, id ASC`, so without this the heartbeat —
+# which is deferred with a higher id than the per-company fetches a fan-out just
+# enqueued — would queue BEHIND the entire fetch backlog and go stale under
+# load, even on a perfectly healthy worker. That stale-under-load
 # window is exactly what worker_watchdog reads to decide a worker is wedged, so
 # a starved heartbeat would risk a false-positive restart during a heavy drain
 # (e.g. right after recovering from an outage). Jumping the one sub-second

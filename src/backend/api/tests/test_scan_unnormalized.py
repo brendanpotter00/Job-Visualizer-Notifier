@@ -11,10 +11,12 @@ from unittest.mock import AsyncMock, MagicMock
 import psycopg2
 import pytest
 from procrastinate import exceptions as procrastinate_exceptions
+from procrastinate.testing import InMemoryConnector
 from psycopg2 import sql
 
 import api.tasks.scan_unnormalized as scan_mod
 from api.config import settings
+from api.tasks.procrastinate_app import procrastinate_app
 from api.tasks.scan_unnormalized import scan_unnormalized
 
 pytestmark = pytest.mark.asyncio
@@ -65,6 +67,17 @@ async def test_defers_one_per_null_row(db_conn, defer_mock):
     assert {c.kwargs["job_id"] for c in defer_mock.await_args_list} == set(ids)
     locks = {c.kwargs["queueing_lock"] for c in defer_mock._configure.call_args_list}
     assert locks == {f"normalize:{jid}" for jid in ids}
+
+
+async def test_the_backlog_is_queued_behind_the_waiting_boards(db_conn):
+    """A scan can queue 100 jobs at once, so they must not go ahead of the board
+    fetches (priority 0) the way a small board's new jobs do."""
+    for i in range(2):
+        _insert_job(db_conn, f"job-{i}", None)
+    queue = InMemoryConnector()
+    with procrastinate_app.replace_connector(queue):
+        await scan_unnormalized(timestamp=0, limit=10)
+    assert [row["priority"] for row in queue.jobs.values()] == [0, 0]
 
 
 async def test_throttle_caps_at_limit(db_conn, defer_mock):

@@ -552,7 +552,7 @@ class TestFetchGreenhouseCompany:
         }
         assert deferred_ids == {"400"}
         assert defer_mock.await_count == 1
-        assert configure_calls == [{"queueing_lock": "normalize:400"}]
+        assert configure_calls == [{"queueing_lock": "normalize:400", "priority": 1}]
 
         # Sanity: the scrape itself still recorded the new job.
         runs = _scrape_runs(db_conn, company)

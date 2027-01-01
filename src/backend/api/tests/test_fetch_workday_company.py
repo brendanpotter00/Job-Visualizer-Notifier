@@ -794,7 +794,7 @@ class TestFetchWorkdayCompany:
         }
         assert deferred_ids == {"JR-DDD"}
         assert defer_mock.await_count == 1
-        assert configure_calls == [{"queueing_lock": "normalize:JR-DDD"}]
+        assert configure_calls == [{"queueing_lock": "normalize:JR-DDD", "priority": 1}]
 
         runs = _scrape_runs(db_conn, company)
         assert len(runs) == 1
