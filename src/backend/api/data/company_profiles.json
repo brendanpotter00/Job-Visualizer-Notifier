@@ -218,6 +218,10 @@
     "blurb": "Corridor is an AI-native benefits brokerage that pairs licensed advisors with AI agents to help small businesses design, buy and manage health benefits.",
     "accomplishment": "Raised a 25 million dollar seed round led by Bain Capital Ventures in September 2026."
   },
+  "cowboy-space": {
+    "blurb": "Cowboy Space, formerly Aetherflux, is building Big Iron, a reusable rocket whose upper stage stays in orbit as an AI data center.",
+    "accomplishment": "Raised a $275 million Series B at a $2 billion valuation in May 2026, led by Index Ventures."
+  },
   "crowdstrike": {
     "accomplishment": "At Fal.Con 2026, CrowdStrike unveiled Falcon IQ — agentic AI security built on NVIDIA's Nemotron models — and expanded Falcon to Google Cloud and Snowflake, sending its shares to record highs.",
     "blurb": "CrowdStrike builds the Falcon platform, a cloud-native cybersecurity suite that protects endpoints, cloud workloads, identity, and data through AI-driven detection and response."
