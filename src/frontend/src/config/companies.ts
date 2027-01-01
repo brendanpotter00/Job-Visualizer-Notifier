@@ -1623,6 +1623,12 @@ export const COMPANIES: Company[] = [
   createBackendScraperCompany('cowboy-space', 'Cowboy Space', 'https://www.cowboyspace.com/careers', {
     sourceAts: 'ashby',
   }),
+  // Ironsite (ironsite.ai) — camera-equipped hard hats and wearables for construction crews,
+  // plus vision AI that finds what slows crews down. Ashby token `ironsite`; 22 open roles
+  // on the day it was added.
+  createBackendScraperCompany('ironsite', 'Ironsite', 'https://ironsite.ai/careers', {
+    sourceAts: 'ashby',
+  }),
 ];
 
 export const enum COMPANY_IDS {
@@ -1738,6 +1744,7 @@ export const enum COMPANY_IDS {
   HumansAnd = 'humans-and',
   Instacart = 'instacart',
   Intel = 'intel',
+  Ironsite = 'ironsite',
   Irregular = 'irregular',
   JaneStreet = 'janestreet',
   JudgmentLabs = 'judgmentlabs',

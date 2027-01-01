@@ -481,6 +481,10 @@
     "accomplishment": "Nvidia agreed to a $5 billion investment in Intel to jointly develop data-center and PC chips, while Intel's 18A process reached production as its bid to retake process leadership.",
     "blurb": "Intel designs and manufactures semiconductors, including CPUs for PCs and servers, and operates Intel Foundry, a contract chipmaking business competing to build the world's most advanced chips."
   },
+  "ironsite": {
+    "blurb": "Ironsite makes camera-equipped hard hats and wearables for construction crews, and uses AI on the footage to find what slows crews down.",
+    "accomplishment": "Closed a $30.8 million equity round in September 2026, according to its SEC Form D filing."
+  },
   "irregular": {
     "blurb": "Irregular (formerly Pattern Labs) is a frontier AI security lab that stress-tests frontier models for misuse and attack resistance for labs including OpenAI, Anthropic and Google.",
     "accomplishment": "Raised 80 million dollars led by Sequoia and Redpoint in September 2025 at a reported 450 million dollar valuation."

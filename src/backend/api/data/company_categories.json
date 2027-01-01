@@ -175,7 +175,8 @@
         "sfdata",
         "kernel",
         "valkai",
-        "afterquery"
+        "afterquery",
+        "ironsite"
       ]
     },
     {
@@ -390,7 +391,8 @@
         "westmag",
         "nox-metals",
         "allen-control-systems",
-        "cowboy-space"
+        "cowboy-space",
+        "ironsite"
       ]
     },
     {
