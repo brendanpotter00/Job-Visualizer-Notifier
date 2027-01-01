@@ -1617,6 +1617,12 @@ export const COMPANIES: Company[] = [
       sourceAts: 'ashby',
     }
   ),
+  // Cowboy Space (cowboyspace.com), formerly Aetherflux — building Big Iron, a reusable
+  // rocket whose upper stage stays in orbit as an AI data center. Ashby token
+  // `cowboyspace`; 71 open roles on the day it was added.
+  createBackendScraperCompany('cowboy-space', 'Cowboy Space', 'https://www.cowboyspace.com/careers', {
+    sourceAts: 'ashby',
+  }),
 ];
 
 export const enum COMPANY_IDS {
@@ -1672,6 +1678,7 @@ export const enum COMPANY_IDS {
   Concept = 'concept',
   Conduct = 'conduct',
   Corridor = 'corridor',
+  CowboySpace = 'cowboy-space',
   CrowdStrike = 'crowdstrike',
   Crunchyroll = 'crunchyroll',
   Crusoe = 'crusoe',
