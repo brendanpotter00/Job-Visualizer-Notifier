@@ -1584,8 +1584,9 @@ export const COMPANIES: Company[] = [
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2290594574%22%5D',
   }),
   // kalshi.com/careers rate-limits non-browser clients (429), so the board URL is used.
-  createBackendScraperCompany('kalshi', 'Kalshi', 'https://job-boards.greenhouse.io/kalshi', {
-    sourceAts: 'greenhouse',
+  // Moved off Greenhouse to Ashby on 2027-01-01; the Greenhouse board now 404s.
+  createBackendScraperCompany('kalshi', 'Kalshi', 'https://jobs.ashbyhq.com/kalshi', {
+    sourceAts: 'ashby',
     recruiterLinkedInUrl:
       'https://www.linkedin.com/search/results/content/?keywords=hiring%20software%20engineer&origin=FACETED_SEARCH&sortBy=%5B%22relevance%22%5D&authorCompany=%5B%2219087660%22%5D',
   }),
