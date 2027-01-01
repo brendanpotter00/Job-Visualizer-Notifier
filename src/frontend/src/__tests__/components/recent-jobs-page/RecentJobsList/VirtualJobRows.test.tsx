@@ -1,7 +1,17 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { VirtualJobRows } from '../../../../components/recent-jobs-page/RecentJobsList/VirtualJobRows';
+import { VIRTUAL_LIST_CONFIG } from '../../../../constants/ui';
 import type { Job } from '../../../../types';
+
+// Called once by each card each time it renders, so it counts card renders.
+const cardRendered = vi.fn();
+vi.mock('../../../../features/analytics/useTrackApplyClick', () => ({
+  useTrackApplyClick: (job: Job, surface: string | undefined) => {
+    cardRendered(job.id, surface);
+    return () => {};
+  },
+}));
 
 /**
  * jsdom performs no layout, so every element reports `offsetHeight: 0` and the
@@ -11,14 +21,22 @@ import type { Job } from '../../../../types';
  * is a handful of rows plus the overscan buffer, exactly as in a browser.
  */
 const MOCK_CARD_HEIGHT = 200;
+let cardHeight = MOCK_CARD_HEIGHT;
 let originalOffsetHeight: PropertyDescriptor | undefined;
 
 beforeAll(() => {
   originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
     configurable: true,
-    get: () => MOCK_CARD_HEIGHT,
+    get: () => cardHeight,
   });
+});
+
+afterEach(() => {
+  cardHeight = MOCK_CARD_HEIGHT;
+  window.scrollY = 0;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 afterAll(() => {
@@ -55,6 +73,13 @@ function createMockJobs(count: number): Job[] {
   });
 }
 
+function scrollTo(y: number) {
+  act(() => {
+    window.scrollY = y;
+    window.dispatchEvent(new Event('scroll'));
+  });
+}
+
 function mountedRowCount() {
   return screen.queryAllByRole('listitem').length;
 }
@@ -69,7 +94,7 @@ describe('VirtualJobRows', () => {
   it('mounts only a viewport-sized window of a 29,000-row list', () => {
     const jobs = createMockJobs(29000);
 
-    render(<VirtualJobRows jobs={jobs} totalCount={jobs.length} />);
+    render(<VirtualJobRows jobs={jobs} totalCount={jobs.length} surface="recent" />);
 
     expect(mountedRowCount()).toBeGreaterThan(0);
     expect(mountedRowCount()).toBeLessThanOrEqual(60);
@@ -77,7 +102,7 @@ describe('VirtualJobRows', () => {
 
   it('renders a spacer tall enough for every row, not just the mounted ones', () => {
     const { container } = render(
-      <VirtualJobRows jobs={createMockJobs(1000)} totalCount={1000} />
+      <VirtualJobRows jobs={createMockJobs(1000)} totalCount={1000} surface="recent" />
     );
 
     const list = container.querySelector('[role="list"]') as HTMLElement;
@@ -92,7 +117,7 @@ describe('VirtualJobRows', () => {
     // (`RecentJobsList` passes the server's own `counts.total`). Announcing the
     // 50 instead would tell a screen-reader user they are at the end of the list
     // while 3,950 matching rows are still one scroll away.
-    render(<VirtualJobRows jobs={createMockJobs(50)} totalCount={4000} />);
+    render(<VirtualJobRows jobs={createMockJobs(50)} totalCount={4000} surface="recent" />);
 
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveAttribute('aria-setsize', '4000');
@@ -105,7 +130,7 @@ describe('VirtualJobRows', () => {
     // counts" — nothing has measured the result set. -1 is ARIA's own value for
     // "the total number of items is unknown"; a plausible number would be a claim
     // no part of the system made.
-    render(<VirtualJobRows jobs={createMockJobs(50)} totalCount={null} />);
+    render(<VirtualJobRows jobs={createMockJobs(50)} totalCount={null} surface="recent" />);
 
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveAttribute('aria-setsize', '-1');
@@ -122,20 +147,91 @@ describe('VirtualJobRows', () => {
     // previous render still carry the old, larger indices. See the guard's own
     // note in `VirtualJobRows.tsx`; deleting it renders `undefined.id` and throws.
     const { rerender, container } = render(
-      <VirtualJobRows jobs={createMockJobs(1000)} totalCount={1000} />
+      <VirtualJobRows jobs={createMockJobs(1000)} totalCount={1000} surface="recent" />
     );
     expect(mountedRowCount()).toBeGreaterThan(0);
 
     expect(() =>
-      rerender(<VirtualJobRows jobs={createMockJobs(3)} totalCount={3} />)
+      rerender(<VirtualJobRows jobs={createMockJobs(3)} totalCount={3} surface="recent" />)
     ).not.toThrow();
 
     expect(mountedRowCount()).toBe(3);
     expect(container.querySelector('[role="list"]')).toHaveAttribute('data-client-window', '3');
   });
 
+  it('scrolling draws only the cards that come into range, not the ones already there', () => {
+    render(<VirtualJobRows jobs={createMockJobs(500)} totalCount={500} surface="recent" />);
+    const before = new Set(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent));
+    cardRendered.mockClear();
+
+    scrollTo(5 * MOCK_CARD_HEIGHT);
+
+    const after = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    const arrived = after.filter((title) => !before.has(title));
+    expect(arrived.length).toBeGreaterThan(0);
+    expect(cardRendered).toHaveBeenCalledTimes(arrived.length);
+  });
+
+  it('shows the same jobs when it remounts at the same scroll offset (the Back button)', () => {
+    // jsdom has no ResizeObserver, which is how cards that scroll into view get
+    // measured, and it reports every element at the top. Stand in for both.
+    let pending: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        callback: (entries: Array<{ target: Element }>) => void;
+        constructor(callback: (entries: Array<{ target: Element }>) => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          pending.push(() => this.callback([{ target }]));
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: -window.scrollY }) as DOMRect
+    );
+    const measure = () =>
+      act(() => {
+        const due = pending;
+        pending = [];
+        due.forEach((report) => report());
+      });
+
+    // Taller than the estimate: with estimates alone, the same offset falls on a later job.
+    cardHeight = VIRTUAL_LIST_CONFIG.ESTIMATED_CARD_HEIGHT + 40;
+    const jobs = createMockJobs(500).map((job) => ({ ...job, id: `back-${job.id}` }));
+    const list = <VirtualJobRows jobs={jobs} totalCount={500} surface="recent" />;
+    const titles = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+
+    const { unmount } = render(list);
+    for (let y = 0; y <= 20000; y += 1000) {
+      scrollTo(y);
+      measure();
+    }
+    const before = titles();
+    // 20,000px of 240px cards: the first one on screen is row 83.
+    expect(before).toContain('Software Engineer 83');
+    unmount();
+    render(list);
+    measure();
+
+    expect(titles()).toEqual(before);
+  });
+
+  it('hands its surface to every card, for the apply-click log', () => {
+    cardRendered.mockClear();
+    render(<VirtualJobRows jobs={createMockJobs(100)} totalCount={100} surface="company" />);
+
+    expect(new Set(cardRendered.mock.calls.map(([, surface]) => surface))).toEqual(
+      new Set(['company'])
+    );
+  });
+
   it('renders nothing but an empty list container for an empty array', () => {
-    const { container } = render(<VirtualJobRows jobs={[]} totalCount={0} />);
+    const { container } = render(<VirtualJobRows jobs={[]} totalCount={0} surface="recent" />);
 
     expect(container.querySelector('[role="list"]')).toBeInTheDocument();
     expect(mountedRowCount()).toBe(0);

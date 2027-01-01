@@ -5,17 +5,18 @@ import type { Job } from '../../../types';
 import { JobListingCard } from '../../shared/JobCard/JobListingCard.tsx';
 import { VIRTUAL_LIST_CONFIG } from '../../../constants/ui.ts';
 import { useIsMobile } from '../../../hooks/useIsMobile.ts';
+import type { ApplyClickSurface } from '../../../features/auth/authService';
 
 interface VirtualJobRowsProps {
-  /** Rows to render. Already filtered and ordered by the server. */
+  /** Rows to render, already filtered and ordered. */
   jobs: Job[];
   /**
    * Length of the list the reader is navigating, for `aria-setsize` — NOT the
    * rows loaded so far, which is a paging detail assistive tech must never hear.
-   * The two are different numbers and the difference is the whole point: the
-   * caller pages server-side, so `jobs` is "what has arrived", while this is the
-   * filtered result set the endpoint measured. Passing `jobs.length` makes a
-   * screen reader announce "item 20 of 20" in the middle of a 4,000-row walk.
+   * Recent Jobs pages server-side, so there `jobs` is "what has arrived", while
+   * this is the filtered result set the endpoint measured. Passing `jobs.length`
+   * there makes a screen reader announce "item 20 of 20" in the middle of a
+   * 4,000-row walk. A company list has every row already, so there it is right.
    *
    * `null` means the total is genuinely UNKNOWN — page 1 (which carries the
    * counts) has not landed, or its failure nulled them. That renders
@@ -23,7 +24,19 @@ interface VirtualJobRowsProps {
    * items is unknown", rather than a number nothing has measured.
    */
   totalCount: number | null;
+  /** Where the list is rendered, logged with each apply click. */
+  surface: ApplyClickSurface;
 }
+
+/**
+ * Heights of the cards measured so far, by row key. A list that unmounts (open
+ * another page, then press Back) would start over with estimates, and the scroll
+ * offset that the browser restores would then land on a different job. It can
+ * still be a few jobs off after a jump: on Back the list first renders at the
+ * other page's scroll offset, which measures cards the reader had jumped over.
+ * One number per card seen, gone on reload.
+ */
+const measuredHeights = new Map<string, number>();
 
 /**
  * Window-scrolled virtual list of `JobListingCard`s.
@@ -55,7 +68,7 @@ interface VirtualJobRowsProps {
  * sees the rows that have arrived, which on a server-paged list is not the
  * list.
  */
-export function VirtualJobRows({ jobs, totalCount }: VirtualJobRowsProps) {
+export function VirtualJobRows({ jobs, totalCount, surface }: VirtualJobRowsProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
 
@@ -118,18 +131,31 @@ export function VirtualJobRows({ jobs, totalCount }: VirtualJobRowsProps) {
   // `getTotalSize()` — and every row offset below the viewport — drifted until
   // the list happened to remount. Changing the key retires the stale cache and
   // the rows re-measure.
+  //
+  // The surface is part of it too: `measuredHeights` outlives the list, and the
+  // same job is taller on the company page, which leaves a wider gap on phones.
   const getItemKey = useCallback(
-    (index: number) => `${isMobile ? 'm' : 'd'}:${jobs[index]?.id ?? index}`,
-    [isMobile, jobs]
+    (index: number) => `${surface}:${isMobile ? 'm' : 'd'}:${jobs[index]?.id ?? index}`,
+    [surface, isMobile, jobs]
   );
 
   const virtualizer = useWindowVirtualizer({
     count: jobs.length,
-    estimateSize: () => VIRTUAL_LIST_CONFIG.ESTIMATED_CARD_HEIGHT,
+    estimateSize: (index) =>
+      measuredHeights.get(getItemKey(index)) ?? VIRTUAL_LIST_CONFIG.ESTIMATED_CARD_HEIGHT,
     overscan: VIRTUAL_LIST_CONFIG.OVERSCAN,
     scrollMargin,
     getItemKey,
   });
+
+  useEffect(
+    () => () => {
+      for (const { key, size } of virtualizer.takeSnapshot()) {
+        measuredHeights.set(String(key), size);
+      }
+    },
+    [virtualizer]
+  );
 
   return (
     <Box
@@ -181,7 +207,7 @@ export function VirtualJobRows({ jobs, totalCount }: VirtualJobRowsProps) {
               transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`,
             }}
           >
-            <JobListingCard job={job} surface="recent" />
+            <JobListingCard job={job} surface={surface} />
           </div>
         );
       })}
