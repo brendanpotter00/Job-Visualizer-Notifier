@@ -165,16 +165,25 @@ def test_a_start_records_its_migrations_even_if_it_fails_later(database, monkeyp
     assert _recorded(database) == ["20260419_040255_91337142414f_baseline.py"]
 
 
-def test_a_scraper_run_records_the_migrations_it_ran_even_if_it_fails(database, tmp_path):
+@pytest.mark.parametrize(
+    ("revision", "recorded"),
+    [
+        ("91337142414f", ["20260419_040255_91337142414f_baseline.py"]),
+        # Alembic cannot load the history of this one, and neither can the record.
+        ("from_another_branch", None),
+    ],
+)
+def test_a_scraper_that_fails_is_reported_and_its_migrations_recorded(database, tmp_path, revision, recorded):
     postgres.query(
         "CREATE TABLE job_listings (source_id text, id text, title text, location text, url text,"
         " status text, details json, company text)",
         database,
     )
+    run_migration = f"CREATE TABLE alembic_version AS SELECT '{revision}' AS version_num"
     (tmp_path / "run_scraper.py").write_text(
         "import sys, psycopg2\n"
         "conn = psycopg2.connect(sys.argv[sys.argv.index('--db-url') + 1])\n"
-        f"conn.cursor().execute({_RUN_THE_FIRST_MIGRATION!r})\n"
+        f"conn.cursor().execute({run_migration!r})\n"
         "conn.commit()\n"
         "sys.exit(1)\n"
     )
@@ -188,5 +197,6 @@ def test_a_scraper_run_records_the_migrations_it_ran_even_if_it_fails(database, 
         text=True,
         check=False,
     )
-    assert "the scraper stopped (1)" in answer.stderr
-    assert _recorded(database) == ["20260419_040255_91337142414f_baseline.py"]
+    assert answer.stderr.splitlines()[-1].startswith("error: the scraper stopped (1)")
+    if recorded:
+        assert _recorded(database) == recorded

@@ -102,8 +102,8 @@ async def scraper(company: str) -> None:
     # The scraper runs new migrations first.
     with migration_log.noting(settings.database_url):
         status, errors = await asyncio.to_thread(outcome.stream, command)
-    if status != 0:
-        raise SystemExit(f"error: the scraper stopped ({status}): {errors[0] if errors else 'see above'}")
+        if status != 0:
+            raise SystemExit(f"error: the scraper stopped ({status}): {errors[0] if errors else 'see above'}")
     after = _jobs(company)
     _print_difference(company, before, after)
     touched = [job for job in after if before.get(job) != after[job]]
