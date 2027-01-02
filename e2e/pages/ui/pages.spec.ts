@@ -104,8 +104,10 @@ test('the company list has every company, in order', async ({ page }) => {
 
 test('the admin page of users lists every account', async ({ page }) => {
   await signIn(page, 'admin');
+  // Before the page: other cases make accounts at the same time.
+  const { emails } = facts();
   await page.goto('/admin/users');
-  for (const email of facts().emails) await expect(page.getByText(email)).toBeVisible();
+  for (const email of emails) await expect(page.getByText(email)).toBeVisible();
 });
 
 test('no admin route answers an ordinary user, or nobody', async ({ request }) => {
