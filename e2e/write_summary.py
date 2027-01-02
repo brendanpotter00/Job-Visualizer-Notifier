@@ -54,6 +54,10 @@ def _parse_junit(path: Path) -> list[CaseResult]:
     return out
 
 
+# Cases left over when Playwright stops early: see maxFailures in its config.
+NOT_REACHED = "not run, because enough others had failed"
+
+
 def _walk_playwright_suites(suites: list[dict[str, Any]], prefix: str = "") -> list[CaseResult]:
     out: list[CaseResult] = []
     for suite in suites:
@@ -69,6 +73,8 @@ def _walk_playwright_suites(suites: list[dict[str, Any]], prefix: str = "") -> l
                 outcome = test.get("status") or (results[-1].get("status") if results else "")
                 if outcome == "skipped":
                     status = "BLOCKED"
+                    if not results or results[-1].get("status") == "interrupted":
+                        detail = NOT_REACHED
                 elif outcome not in ("expected", "passed"):
                     status = "FAIL"
                     for r in results:

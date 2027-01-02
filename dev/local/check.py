@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
+from e2e.write_summary import NOT_REACHED
+
 from . import e2e, environment, install, postgres, template
 from .checkout import REPO, Checkout, Registry
 
@@ -451,8 +453,11 @@ def section_results(
     if code and not counts["fail"]:
         text = f"it broke {'outside its cases' if total else 'before its first case'}: {why}"
     results = [Result(name, "failed" if code else "passed", text, log, seconds)]
-    for case in summary["cases"] if summary else []:
-        if case["status"] == "BLOCKED":
+    blocked = [case for case in summary["cases"] if case["status"] == "BLOCKED"] if summary else []
+    if not_reached := [case for case in blocked if case["detail"] == NOT_REACHED]:
+        results.append(Result(f"{name}: {len(not_reached)} more cases", "not checked", NOT_REACHED))
+    for case in blocked:
+        if case["detail"] != NOT_REACHED:
             results.append(Result(f"{name}: {case['name'].rpartition('::')[2]}", "not checked", case["detail"] or "skipped"))
     for note in summary["notes"] if summary else []:
         results.append(Result(name, "not checked", note))

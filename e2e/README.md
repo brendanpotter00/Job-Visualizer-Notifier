@@ -46,6 +46,8 @@ they were written, older than the shared runner: ports, databases and scripts th
 - **The real `api/*.ts`** between browser and backend, with the rewrites of `vercel.json`.
 - **A summary** in `artifacts/<run>/summary.md` and `.json`. A board that is down gives BLOCKED,
   an interrupted run ABORTED. Neither is a pass, and neither is a bug.
+- **The browser tests stop at the third failure**, so a broken app is red in minutes. The
+  cases they did not reach are listed as not run.
 - **Everything stops at the end**, also after Ctrl-C. `--keep-up` leaves it running, and
   `./local down` stops it.
 

@@ -5,7 +5,7 @@ import pytest
 from dev.local import e2e, install, postgres, sample, template
 from dev.local.checkout import Checkout
 from dev.local.e2e import SECTIONS, Options, Run
-from e2e.write_summary import write
+from e2e.write_summary import NOT_REACHED, write
 
 KILLED = "kill -9 $$"
 
@@ -89,6 +89,23 @@ def test_a_run_without_a_case_did_not_pass(tmp_path):
     code, _, verdict = written(tmp_path)
     assert code == 1
     assert verdict.startswith("**RED**")
+
+
+def test_a_skipped_case_is_told_apart_from_one_that_was_never_reached(tmp_path):
+    (tmp_path / "ui").mkdir()
+    tests = [
+        {"status": "unexpected", "results": [{"status": "failed"}]},
+        {"status": "skipped", "results": [{"status": "skipped"}]},
+        {"status": "skipped", "results": [{"status": "interrupted"}]},
+        {"status": "skipped", "results": []},
+    ]
+    specs = [{"title": str(n), "tests": [test]} for n, test in enumerate(tests)]
+    (tmp_path / "ui/playwright-report.json").write_text(json.dumps({"suites": [{"title": "", "specs": specs}]}))
+    written(tmp_path, exit_code=1)
+    cases = json.loads((tmp_path / "summary.json").read_text())["cases"]
+    assert [(case["status"], case["detail"]) for case in cases] == [
+        ("FAIL", ""), ("BLOCKED", ""), ("BLOCKED", NOT_REACHED), ("BLOCKED", NOT_REACHED),
+    ]  # fmt: skip
 
 
 def test_the_paid_live_view_is_read_from_its_own_folder(tmp_path):

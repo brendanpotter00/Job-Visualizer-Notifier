@@ -8,6 +8,7 @@ from dev.local import check, cli, postgres, template
 from dev.local.check import Command, Plan, Result, Rules, Run, count_tests, exit_code, plan, reason, section_results
 from dev.local.checkout import REPO
 from dev.local.e2e import SECTIONS
+from e2e.write_summary import NOT_REACHED
 
 RULES = Rules(
     everything=["shared/**"],
@@ -162,6 +163,18 @@ def summary(*cases, notes=(), missed=(), code=0):
         "missed": list(missed),
         "cases": [{"name": f"api::case{n}", "status": s, "detail": d} for n, (s, d) in enumerate(cases)],
     }
+
+
+def test_cases_left_over_after_an_early_stop_are_one_line():
+    found = section_results(
+        "pages", 1, summary(("FAIL", ""), ("BLOCKED", NOT_REACHED), ("BLOCKED", NOT_REACHED), ("BLOCKED", "board is down")),
+        "log", 5, "",
+    )  # fmt: skip
+    assert [(r.name, r.status, r.text) for r in found] == [
+        ("pages", "failed", "1 of 4 cases failed"),
+        ("pages: 2 more cases", "not checked", NOT_REACHED),
+        ("pages: case3", "not checked", "board is down"),
+    ]
 
 
 def test_a_section_with_skipped_cases_did_not_check_them():

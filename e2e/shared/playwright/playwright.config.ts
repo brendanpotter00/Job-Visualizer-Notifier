@@ -26,6 +26,8 @@ export function baseConfig(testDir: string, outputDir: string) {
     fullyParallel: false,
     forbidOnly: !!process.env.CI,
     retries: 0,
+    // With everything broken, each case would wait out the limit above.
+    maxFailures: 3,
     workers: 1,
     reporter: [['list'], ['json', { outputFile: `${outputDir}/playwright-report.json` }]],
     use: {
