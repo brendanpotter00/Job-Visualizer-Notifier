@@ -90,7 +90,8 @@ curl "$admin/enrichment/jobs/ashby_api/<id>/correct" -H "$token" -H 'Content-Typ
 
 This is the gate; `./local smoke` is not. It ends with PASSED, FAILED and NOT CHECKED. Exit
 code 0 means nothing failed, 1 that something did, 2 that a check could not run. Read NOT
-CHECKED: a green run proves only what is under PASSED.
+CHECKED: a green run proves only what is under PASSED. If it starts with LOOK AT, nothing
+failed there, but your change did something you should see for yourself.
 
 ## Running the tests yourself
 

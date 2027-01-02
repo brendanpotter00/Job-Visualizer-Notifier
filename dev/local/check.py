@@ -3,7 +3,7 @@
 It picks the checks from the changed files (``checks.toml``), runs them side by side
 and ends with three lists: PASSED, FAILED and NOT CHECKED. The last one is the point.
 It holds everything that was not proved, so that a green answer is never read as more
-than it says.
+than it says. A check can add a fourth, LOOK AT, which comes first.
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ from . import e2e, environment, install, postgres, template
 from .checkout import REPO, Checkout, Registry
 
 PASSED, FAILED, NOT_RUN = 0, 1, 2
-Status = Literal["passed", "failed", "not checked"]
+Status = Literal["look at", "passed", "failed", "not checked"]
+# Where a check writes what a person should see although nothing failed: see look_at.
+_NOTES = "CHECK_NOTES"
 
 # Longest first: two run at a time, so a long one at the end would run alone.
 SECTIONS = (
@@ -84,6 +86,20 @@ class Command:
     cwd: Path
     # A suite that ran no test proves nothing, even with exit code 0.
     has_tests: bool = True
+
+
+def look_at(text: str) -> None:
+    """For the code of a check: put a line at the top of the final list, above PASSED.
+
+    For a result that is not wrong by itself and still needs a person, such as how many
+    jobs a changed rule moves. It does not change the exit code. Works from inside
+    pytest, which hides what a passing test prints. Outside ``check`` it only prints.
+    """
+    line = " ".join(text.split())
+    print(line)
+    if file := os.environ.get(_NOTES):
+        with open(file, "a") as notes:
+            notes.write(line + "\n")
 
 
 def plan(files: Iterable[str], rules: Rules, *, everything: bool = False) -> Plan:
@@ -202,7 +218,7 @@ class Run:
                 waiting = [first.submit(self._suite, suite) for suite in suites]
                 listed = [second.submit(self._section, name) for name in sections]
                 for one in waiting:
-                    results.append(one.result())
+                    results += one.result()
                 for many in listed:
                     results += many.result()
             except BaseException:
@@ -295,10 +311,11 @@ class Run:
             ],
         }  # fmt: skip
 
-    def _suite(self, suite: Command) -> Result:
+    def _suite(self, suite: Command) -> list[Result]:
         log = self._out / f"{suite.name.replace(' ', '-')}.log"
+        notes = log.with_suffix(".notes")
         started = time.monotonic()
-        code = self._execute(suite.steps, suite.env, suite.cwd, log)
+        code = self._execute(suite.steps, {**suite.env, _NOTES: str(notes)}, suite.cwd, log)
         seconds = int(time.monotonic() - started)
         text = ""
         if suite.has_tests:
@@ -306,7 +323,9 @@ class Run:
             text = ", ".join(f"{counts[word]} {word}" for word in ("failed", "passed", "skipped") if counts.get(word))
             if not counts.get("passed"):
                 code, text = code or FAILED, text or "it ran no test"
-        return self._tell(Result(suite.name, "failed" if code else "passed", text, str(log), seconds))
+        said = notes.read_text().splitlines() if notes.exists() else []
+        done = self._tell(Result(suite.name, "failed" if code else "passed", text, str(log), seconds))
+        return [*(Result(suite.name, "look at", line) for line in said), done]
 
     def _section(self, name: str) -> list[Result]:
         out = self._out / name
@@ -486,8 +505,10 @@ def _print_results(results: list[Result], files: list[str], seconds: int) -> Non
     """Made to be pasted into a pull request."""
     print(f"\n./local check: {len(files)} changed files, {seconds // 60} min {seconds % 60} s")
     line: Callable[[Result], str] = lambda r: f"- {r.name}" + (f": {r.text}" if r.text else "")
-    for status in ("passed", "failed", "not checked"):
+    for status in ("look at", "passed", "failed", "not checked"):
         listed = [result for result in results if result.status == status]
+        if status == "look at" and not listed:
+            continue
         print(f"\n{status.upper()}{'' if listed else ': nothing'}")
         for result in listed:
             print(line(result))

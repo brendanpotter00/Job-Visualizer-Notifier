@@ -48,6 +48,10 @@ Keep one promise when you change them: never say more than was proved. A check t
 test fails, a skipped case is listed as not checked, and a check that could not run makes the
 exit code 2.
 
+A check that is green and still found something a person should see calls
+`look_at("places: 1,418 of 1,632 texts move")` from `check.py`. The line comes first in the
+final list, under LOOK AT, and does not change the exit code.
+
 ## Nothing of production gets in
 
 Settings are not blanked one by one, because that fails the day somebody adds a key. The

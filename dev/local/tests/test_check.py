@@ -1,9 +1,11 @@
 import subprocess
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 from dev.local import check
-from dev.local.check import Plan, Result, Rules, count_tests, exit_code, plan, reason, section_results
+from dev.local.check import Command, Plan, Result, Rules, Run, count_tests, exit_code, plan, reason, section_results
 from dev.local.checkout import REPO
 from dev.local.e2e import SECTIONS
 
@@ -106,6 +108,25 @@ def test_the_reason_is_the_last_error():
     assert reason("billing: $0\nerror: no Docker\n") == "no Docker"
     assert reason("one\ntwo\n") == "two"
     assert reason("") == "it said nothing"
+
+
+def test_what_a_green_check_says_comes_first_in_the_list(tmp_path, capsys):
+    """Through pytest, which hides the output of a test that passes."""
+    test = tmp_path / "test_rule.py"
+    test.write_text("from dev.local.check import look_at\ndef test(): look_at('12 jobs\\n  move')\n")
+    (tmp_path / "check").mkdir()
+    run = Run(SimpleNamespace(run_dir=tmp_path), None, [], Plan([]), RULES)
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(test)]
+    results = run._suite(Command("rules", [command], {"PYTHONPATH": str(REPO)}, tmp_path))
+
+    assert [(r.status, r.text) for r in results] == [("look at", "12 jobs move"), ("passed", "1 passed")]
+    assert exit_code(results) == 0
+    capsys.readouterr()
+    check._print_results(results, [], 5)
+    printed = capsys.readouterr().out
+    assert printed.index("LOOK AT\n- rules: 12 jobs move") < printed.index("PASSED\n")
+    check._print_results(results[1:], [], 5)
+    assert "LOOK AT" not in capsys.readouterr().out
 
 
 def tracked():
