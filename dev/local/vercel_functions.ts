@@ -73,18 +73,19 @@ export function vercelFunctions({ repo, backend }: { repo: string; backend: stri
     name: 'vercel-functions',
     apply: 'serve',
     configureServer(server) {
-      const config = JSON.parse(
-        fs.readFileSync(path.join(repo, 'vercel.json'), 'utf8')
-      ) as VercelConfig;
-      const functions = fs
-        .readdirSync(path.join(repo, 'api'))
-        .filter((file) => file.endsWith('.ts'))
-        .map((file) => file.slice(0, -'.ts'.length));
       // What api/_utils/backendUrl.ts reads for a request to this machine.
       process.env.LOCAL_BACKEND_URL = backend;
 
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://local');
+        // Read every time, so that an edit counts at once.
+        const config = JSON.parse(
+          fs.readFileSync(path.join(repo, 'vercel.json'), 'utf8')
+        ) as VercelConfig;
+        const functions = fs
+          .readdirSync(path.join(repo, 'api'))
+          .filter((file) => file.endsWith('.ts'))
+          .map((file) => file.slice(0, -'.ts'.length));
         const target = resolve(url.pathname, config, functions);
         switch (target.kind) {
           case 'function':

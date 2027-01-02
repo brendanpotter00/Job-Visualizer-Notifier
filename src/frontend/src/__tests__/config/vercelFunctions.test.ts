@@ -1,8 +1,14 @@
 // @vitest-environment node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { resolve, type VercelConfig } from '../../../../../dev/local/vercel_functions';
+import { describe, expect, it, vi } from 'vitest';
+import type { ViteDevServer } from 'vite';
+import {
+  resolve,
+  vercelFunctions,
+  type VercelConfig,
+} from '../../../../../dev/local/vercel_functions';
 
 const repo = path.resolve(__dirname, '../../../../..');
 const config = JSON.parse(fs.readFileSync(path.join(repo, 'vercel.json'), 'utf8')) as VercelConfig;
@@ -60,5 +66,37 @@ describe('vercel.json in a local dev server', () => {
 
   it('answers a redirect with its own status', () => {
     expect(at('/recent-jobs')).toMatchObject({ kind: 'redirect', status: 308 });
+  });
+
+  it('follows an edit of vercel.json without a restart', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'vercel-json-'));
+    fs.mkdirSync(path.join(folder, 'api'));
+    const redirectTo = (location: string) =>
+      fs.writeFileSync(
+        path.join(folder, 'vercel.json'),
+        JSON.stringify({
+          rewrites: [],
+          routes: [{ src: '/old', status: 308, headers: { Location: location } }],
+        })
+      );
+    redirectTo('/before');
+
+    const use = vi.fn();
+    const plugin = vercelFunctions({ repo: folder, backend: 'http://127.0.0.1:9' });
+    const configure = plugin.configureServer as (server: ViteDevServer) => void;
+    vi.stubEnv('LOCAL_BACKEND_URL', '');
+    configure({ middlewares: { use } } as unknown as ViteDevServer);
+    const visit = () => {
+      const res = { writeHead: vi.fn().mockReturnThis(), end: vi.fn() };
+      use.mock.calls[0][0]({ url: '/old' }, res, vi.fn());
+      return res.writeHead.mock.calls[0][1];
+    };
+
+    expect(visit()).toEqual({ Location: '/before' });
+    redirectTo('/after');
+    expect(visit()).toEqual({ Location: '/after' });
+
+    vi.unstubAllEnvs();
+    fs.rmSync(folder, { recursive: true });
   });
 });
