@@ -25,7 +25,6 @@ Real Stripe **sandbox**, real signed webhooks (`stripe listen`), test clocks for
 ## Not covered
 
 - The Auth0 redirect back to `/pricing?intent=pro`: the e2e stack signs in with a minted token. Covered by `src/frontend/src/__tests__/app/HomeRouteReturnTo.test.tsx`.
-- The Vercel proxy `api/billing.ts`: the frontend runs under plain `vite dev`, as in every section. Covered by `billing.serverless.test.ts`.
 - Screens inside Stripe's portal. BL-12 calls the same API the portal calls.
 - The grace clock is wall-clock time in the backend; test clocks cannot move it, so BL-08 moves `past_due_since`.
 - The production webhook endpoint (Stripe Dashboard → Railway). See `docs/implementations/pricingStripe/SETUP.md`.

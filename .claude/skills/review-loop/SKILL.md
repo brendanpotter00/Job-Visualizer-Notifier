@@ -541,32 +541,13 @@ should be first-class evidence in the main thread for the user to see.
 
 ### Step E1 — Start the local dev environment
 
-If this is a **smoke-only** run (feature-flow tier gated off by the diff), you can skip
-standing up the local backend and seeding entirely — just bring up the frontend (item 2)
-and confirm it loads. Only do the full backend topology below when you'll run the
-feature-flow tier.
+1. `./local up` from the repo root. It starts the backend, the frontend with the `api/`
+   proxies, and a database with real jobs, and prints the addresses. `./local smoke`
+   covers the smoke tier; `./local sign-in <user|admin|pro|new>` prints a link that signs
+   you in for the feature flows.
+2. If it does not come up, that is itself a **Critical** finding: surface it and stop.
 
-1. **Decide the backend topology first.** Read `api/jobs.ts` and check the Vercel
-   dev env to learn where the frontend's `/api/jobs` (and `/api/admin`) proxy
-   points in local dev. Per the **"Vercel Dev env var trap"** memory, cloud env
-   vars can make `npm run dev:vercel` proxy to the **prod Railway backend** — in
-   which case you do NOT need a local backend at all and should verify against the
-   already-live prod data. Only stand up a local backend if the proxy is wired to
-   `localhost`:
-   - `docker compose up -d postgres`
-   - `source .venv/bin/activate && PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload` (background)
-   - Wait for `http://localhost:8000/health` to return 200. If the local DB has no
-     seeded data the feature flows need, seed it (`src/backend/seed/…`) or fall
-     back to the prod-backend topology.
-2. **Frontend (always required):** `npm run dev:vercel -w src/frontend`
-   (background — REQUIRED over plain `npm run dev`; the Vercel serverless proxies
-   in `api/` are what serve `/api/jobs`, `/api/admin`, etc.). Wait for the dev URL
-   (typically `http://localhost:3000`) to be reachable.
-3. Record the chosen topology in the log: `local-frontend → {local|prod} backend`.
-
-Start servers with `run_in_background: true` and keep their task IDs for teardown
-(Step E4). If a server does not come up after a reasonable wait, that is itself a
-**Critical** finding — surface it and stop.
+Stop it with `./local down` in Step E4.
 
 ### Step E2 — Drive the verification with Playwright (MCP)
 
@@ -596,7 +577,6 @@ Append an `## End-to-end verification` section to `REVIEW_LOOP_LOG.md`:
 ```markdown
 ## End-to-end verification — <YYYY-MM-DD>
 
-- Topology: local-frontend → <local|prod> backend (or: smoke-only, no backend)
 - Smoke: <pass/fail> — <notes, console error count>
 - Feature flow(s): <pass/fail per flow | skipped: diff touched no frontend/api> — <notes>
 - Screenshots: <paths>

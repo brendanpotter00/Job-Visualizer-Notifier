@@ -6,14 +6,13 @@ Python FastAPI web API that serves job data from PostgreSQL and runs automated s
 
 ```bash
 # From project root
-docker compose up -d postgres                    # Start PostgreSQL
+./local up                                       # Install, build a database, start (docs/LOCAL-SETUP.md)
 source .venv/bin/activate
-PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload  # Start API (dev)
 
-# Dependencies
-pip install -r src/backend/api/requirements.txt  # Install API dependencies
+# By hand, against a database of your own
+PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload
 
-# Testing (from src/backend/)
+# Testing (from src/backend/), against a database from `eval "$(./local env)"`
 cd src/backend && pytest                                 # Run all backend tests
 cd src/backend && pytest -v                              # Verbose output
 cd src/backend && pytest api/tests/test_jobs_router.py   # Single file
@@ -68,8 +67,7 @@ clean before committing (mirrors the frontend's "Zero TypeScript Errors Required
 
 ## Prerequisites
 
-- PostgreSQL running on localhost:5432 (use `docker compose up -d postgres` from project root)
-- Database: `jobscraper` (created on first lifespan/migration run). Key tables include `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`, `user_saved_filters`, `user_keyword_lists`, `admins`, `features`, `feature_upvotes`, `companies`, `locations`, `job_locations`, `job_enrichment`, `job_categories`, `job_levels`, `job_subcategories`, `company_categories`, `company_category_members`, `app_settings`, `feedback`, `worker_heartbeats`, the email digest's `email_digest_runs` / `email_digest_sends` / `email_digest_send_jobs` / `email_suppressions` / `resend_events`, and others — see `src/backend/docs/database-schema.md` for the full schema.
+- PostgreSQL; `./local up` starts it and builds the database. An empty one cannot be migrated by the backend alone: the chain starts from the tables in `dev/local/pre_alembic.sql`. Key tables include `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`, `user_saved_filters`, `user_keyword_lists`, `admins`, `features`, `feature_upvotes`, `companies`, `locations`, `job_locations`, `job_enrichment`, `job_categories`, `job_levels`, `job_subcategories`, `company_categories`, `company_category_members`, `app_settings`, `feedback`, `worker_heartbeats`, the email digest's `email_digest_runs` / `email_digest_sends` / `email_digest_send_jobs` / `email_suppressions` / `resend_events`, and others — see `src/backend/docs/database-schema.md` for the full schema.
 - Python 3.13+ with dependencies from `src/backend/api/requirements.txt`
 
 ## Configuration
@@ -442,7 +440,7 @@ a copy.
 - **Rendering:** `services/email_digest_render.py` + `api/templates/email_digest.html` / `email_digest_job.html` (`string.Template`; every value HTML-escaped before substitution). Subject `"{n} new jobs · posted {age}"` (`n` counts every job that cleared the bar; `age` is the newest listed job's `posted_at` said like its row's "2h ago"). The preheader is only the companies ("OpenAI, Reddit, Slack and 2 more"), followed by invisible filler (`PREHEADER_PADDING`) so the inbox preview does not run on into the body. Logos come from `<PUBLIC_SITE_URL>/logos/icons/<id>.png` only for ids in `api/data/email_logo_icons.json`, else an initial-letter box; the backend image has no `src/frontend`, so regenerate that manifest with `python tools/generate_email_logo_manifest.py` after adding a logo (`test_email_logo_manifest.py` fails until you do).
 - **Sender:** `services/email_sender.py` is the only Resend caller (`ResendEmailSender`, 15 s timeout). Code takes an `EmailSender`, and the admin endpoints get it from the `get_email_sender` dependency, so tests inject a fake. Sends are spaced 0.6 s apart (Resend's default 2 requests/s).
 - **Metrics:** `metrics.email_clicks_daily` (one row per America/Chicago day with a send or a click: `sends`, `clicks`, `unique_clickers`, `clicks_all`) is created in the digest's migration and mirrored in `db_models.py` as a DDL hook on `job_apply_clicks`, so create_all-built test schemas have it; keep the two copies identical. `sends` = not `failed`, not `test_mode`; `clicks` = `surface='email'` and not `suspected_bot`; internal accounts and clicks on admin test sends are skipped. The admin stats endpoint reads it, and its own top-users query repeats the same exclusions (`email_digest_stats._COUNTED_EMAIL_CLICKS`). `metrics.apply_clicks_weekly` (North Star) counts email clicks as apply clicks (owner's call) but, since rev `8ac3f8bf0a74`, not `suspected_bot` rows: they add neither a click nor a session. That view is migration-only (not mirrored in `db_models.py`).
-- **Testing it:** `tools/email_digest_e2e.sh` (run from the repo root) is the local end-to-end runner (`docs/implementations/emailDigest/E2E.md`); `api/tests/test_email_digest_e2e.py` is the CI journey. `api/cli/email_digest_simulate.py` is the owner's production check (`python -m api.cli.email_digest_simulate simulate --date … [--send]`, `resubscribe`): it records sends as `test_mode`, refuses any address not in `EMAIL_DIGEST_TEST_RECIPIENTS` (the daily run goes to everyone eligible; this CLI never does), and passes `window_end` so a past 5pm lists only that window's jobs. Runbook: `docs/implementations/emailDigest/PROD-CHECK.md` and the `email-digest-prod-check` skill. The toggle and the CLI share `user_service.change_daily_updates` (write, stamp, PostHog event).
+- **Testing it:** `./local run digest` sends today's digest to disk and says for each account why it got one or not; read the mail at `/__local/outbox`. The older `tools/email_digest_e2e.sh` (`docs/implementations/emailDigest/E2E.md`) checks more steps but needs the previous Postgres container; `api/tests/test_email_digest_e2e.py` is the CI journey. `api/cli/email_digest_simulate.py` is the owner's production check (`python -m api.cli.email_digest_simulate simulate --date … [--send]`, `resubscribe`): it records sends as `test_mode`, refuses any address not in `EMAIL_DIGEST_TEST_RECIPIENTS` (the daily run goes to everyone eligible; this CLI never does), and passes `window_end` so a past 5pm lists only that window's jobs. Runbook: `docs/implementations/emailDigest/PROD-CHECK.md` and the `email-digest-prod-check` skill. The toggle and the CLI share `user_service.change_daily_updates` (write, stamp, PostHog event).
 
 **Features Router (`/api/features`):**
 - `GET /api/features` - List all features with upvote counts, current user's vote state, and `completedAt` (null = open candidate, set = shipped) (optional auth)
@@ -702,7 +700,16 @@ For a human-readable overview of every table — an ER diagram plus per-column n
 - FastAPI's lifespan hook runs `apply_alembic_migrations(settings.database_url)` from `src/backend/api/migrations.py` on every startup. Dev and prod use the same code path. `SCRAPER_ENVIRONMENT` is not read anywhere.
 - After migrations and the pool, the lifespan runs three soft-fail seeds, in order: `features_seed.seed_starter_features`, `companies_seed.seed_company_profiles` (`data/company_profiles.json`), then `company_categories.seed_company_categories` (`data/company_categories.json`, idempotent: upsert categories and members, delete what the file dropped). A failed seed is logged and boot continues on the last-good rows. After a deploy that changes the categories file, `SELECT count(*) FROM company_category_members` should equal the file's membership count (472 at launch).
 - Tables are bare across all envs (`job_listings`, `scrape_runs`, `users`, `user_enabled_companies`). The Alembic tracker is the default `alembic_version`; `src/backend/alembic/env.py` does NOT pass `version_table=`.
-- To add a schema change: edit `db_models.py`, then `alembic revision --autogenerate`, then review the generated file per the combined-ALTER-TABLE rule in `docs/implementations/alembicMigration/DEPLOY.md`. Never hand-write a revision file — always autogenerate.
+- To add a schema change: edit `db_models.py`, then run this from the repo root:
+
+  ```bash
+  ./local up && ./local down              # your own local database at the current head, servers stopped
+  eval "$(./local env)"
+  PYTHONPATH=src/backend:. .venv/bin/alembic revision --autogenerate -m "add saved jobs"
+  ```
+
+  Keep the servers down until you have reviewed the file: a running backend restarts on any save under `src/backend/api` or `scripts`, and that runs every new migration. So does `./local run scraper`. The database container keeps running after `./local down`, so Alembic still works. Then `./local up` runs the migration; after that, `.venv/bin/alembic check` (same `PYTHONPATH`) says whether models and migrations agree. Autogenerate leaves out the `procrastinate_*` tables: the job queue library owns them, and dropping them in production deletes every queued job. `api/tests/test_migrations_leave_job_queue_alone.py` fails if a migration touches them.
+- Review the generated file per the combined-ALTER-TABLE rule in `docs/implementations/alembicMigration/DEPLOY.md`. Never hand-write a revision file — always autogenerate. Data migrations are the exception; `docs/location-backfill.md` is an example that moves stored locations.
 - Tests bootstrap the schema via `Base.metadata.create_all` + `stamp_alembic_head(db_url)` inside a throwaway Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`): one per test module in `src/backend/api/tests/conftest.py::db_conn`, one per run in `scripts/tests/conftest.py::postgres_db`. Tables are emptied before each test that uses the database; teardown is `DROP SCHEMA … CASCADE`.
 
 See `docs/implementations/envAgnosticTables/DEPLOY.md` for the env-suffix removal runbook (rename migration, Railway env-var cleanup, rollback with `-x env=prod`). The prior `docs/implementations/alembicMigration/DEPLOY.md` is historical — its `alembic_version_<env>` and `SCRAPER_ENVIRONMENT` references no longer match the live code. See `docs/incidents/2026-04-18-migration-filled-postgres-volume/` for why combined ALTER TABLE is load-bearing.

@@ -46,7 +46,7 @@ Before claiming "ready to test" on anything touching:
 - `src/backend/api/models.py` — `UserResponse.onboarding_completed_at`, `OnboardingRequest/Response`
 - `src/backend/api/db_models.py` `User`, and any migration touching `users` or
   `user_saved_filters` (the stamp column has NO server default — on purpose)
-- `api/users.ts` (the Vercel proxy's `onboarding` allow-list entry — see non-coverage below)
+- `api/users.ts` (the Vercel proxy's `onboarding` allow-list entry)
 - `services/job_search.py`'s specialty scope — also gated by `subcategories` SC-03
 
 ## Files this suite does NOT own — report bugs there, don't fix them here
@@ -106,8 +106,6 @@ the step screenshots under `screenshots/<case>/`. `stack/backend.log` has every 
 
 ## Known non-coverage
 
-- The Vercel proxy (`api/users.ts`'s `onboarding` allow-list entry) — plain `vite dev`, same gap as
-  every section; covered by `src/frontend/src/__tests__/api/serverless/users.serverless.test.ts`.
 - Real Auth0 / Google One Tap sign-in — the minted token rides the Google-credential path, which
   is exactly the path the gate reads (`GET /api/users`), but no OAuth redirect is exercised.
 - The PostHog events (`onboarding_viewed`, `onboarding_completed`, …) — deliberately off.

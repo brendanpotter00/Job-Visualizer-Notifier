@@ -85,8 +85,6 @@ mirror is asserting against a subset for a reason nobody checked.
 
 ## Known non-coverage
 
-- The Vercel serverless proxy (`api/jobs.ts`) — the suite runs the frontend under plain
-  `vite dev`, same gap as `add-companies`.
 - The **write** path (the backend Decider task) — the fixtures are seeded with SQL, so nothing
   here decides whether the right slugs get assigned.
 - `user_saved_filters.subcategory` round-tripping through the saved-filters API.

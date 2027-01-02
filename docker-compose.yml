@@ -1,9 +1,23 @@
+# Postgres for local work, shared by every copy of this repo on the machine.
+# `./local up` starts it and gives each copy its own databases, so you rarely run
+# this by hand.
+#
+# The older e2e sections still want a container called jobscraper-postgres, which this
+# is not: see docs/LOCAL-SETUP.md.
+#
+# The fixed project name is what makes it shareable: without one, Compose names the
+# container and its data after the folder it was started from.
+name: jvn-local
+
 services:
   postgres:
     image: postgres:15
-    container_name: jobscraper-postgres
+    container_name: jvn-local-postgres
+    # Everything in here can be rebuilt with `./local reset`, so it skips waiting
+    # for the disk. That makes building a database several times faster.
+    command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=400
     ports:
-      - "5432:5432"
+      - "127.0.0.1:55432:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -11,10 +25,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      # Over TCP: while the image sets itself up it already answers on the socket.
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 1s
       timeout: 5s
-      retries: 5
+      retries: 60
 
 volumes:
   postgres_data:

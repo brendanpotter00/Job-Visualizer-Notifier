@@ -8,8 +8,9 @@ React SPA for job posting analytics. Visualizes job posting activity over time f
 
 ```bash
 # Development
-npm run dev:vercel -w src/frontend  # Start with Vercel Dev (REQUIRED - includes API proxies)
-npm run dev              # Vite only (no API proxies, limited functionality)
+./local up               # The whole app with real jobs, no keys needed (docs/LOCAL-SETUP.md)
+./local sign-in admin    # A link that signs you in; also user, pro, new
+./local smoke            # The main pages open, as each kind of user
 npm run build            # Production build (runs tsc + vite build)
 npm run type-check       # TypeScript validation only
 
@@ -797,7 +798,7 @@ Use the `add-company` skill (repo-root `.claude/skills/add-company/`, `/add-comp
 
 ## Critical Gotchas
 
-1. **Use Vercel Dev**: Must run `npm run dev:vercel -w src/frontend` (not `npm run dev`) - Vercel serverless functions in `api/` directory proxy ATS API calls to avoid CORS issues
+1. **Run the app with `./local up`**, not `npm run dev`: plain Vite does not run the functions in `api/`, so most requests fail. See the root AGENTS.md.
 2. **Vite env files must live in `src/frontend/`, NOT the project root**: Two `vite.config.ts` files exist — `src/frontend/vite.config.ts` (used by `npm run dev`; no explicit `root:` key, so Vite defaults to `src/frontend/` as its root) and the project-root `vite.config.ts` (used by `vercel dev`; sets `root: path.resolve(__dirname, 'src/frontend')` explicitly). In both cases Vite resolves `.env` files relative to `src/frontend/`, so it reads `src/frontend/.env.local`, NOT `<project-root>/.env.local`. **DO NOT add `envDir` to either `vite.config.ts` to point at the project root** — this breaks Vercel Dev's API proxy routing, causing all `/api/*` requests to fail. Instead, frontend `VITE_*` env vars go in `src/frontend/.env.local` and backend/Vercel env vars go in `<project-root>/.env.local`.
 3. **Vercel Dev cloud env vars override ALL local `.env` files for serverless functions (`api/*.ts`)**: `vercel dev` pulls env vars from the linked Vercel project and they take absolute precedence — `.env.local`, `.env.development.local`, and even shell env vars are all ignored. The `api/_utils/backendUrl.ts` helper works around this by detecting `localhost` in the request Host header to use `http://localhost:8000` for local dev. **Do NOT rely on `process.env` in serverless functions for local dev config.**
 4. **macOS port 5000 is AirPlay**: Never configure backend services on port 5000 — macOS Monterey+ runs AirPlay Receiver there via ControlCenter. It silently accepts HTTP connections and returns 403, masking "connection refused" errors. The backend runs on port 8000.

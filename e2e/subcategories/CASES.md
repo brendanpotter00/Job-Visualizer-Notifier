@@ -28,10 +28,6 @@ blocked by.
 UI tier signs in (reusing `shared/auth`) only because a signed-out Recent page caps the list at
 12 cards behind an overlay.
 
-**Non-coverage, stated plainly**: the Vercel serverless proxy (`api/jobs.ts`) is **not
-exercised** — the frontend runs under plain `vite dev`, same known gap as `add-companies`
-(`PLAN.md` §7 lists this and four others).
-
 ## Case table
 
 | ID | Proves | Tier | Status | Notes |
@@ -102,10 +98,6 @@ whatever runs after it.
 
 ## Known non-coverage
 
-- **The Vercel proxy layer** (`api/jobs.ts`) — plain `vite dev`, not `vercel dev`. It
-  allow-lists query params and **appends** repeatable ones; comma-joining `subcategory` there
-  would send one bogus slug that matches nothing, with a 200. Covered by
-  `api/tests/test_proxy_path_allowlists.py`, not here.
 - **The write path.** Nothing drives the Decider task — whether the right slugs are *assigned*
   is `test_internal_enrichment.py`'s and `test_enrich_pending.py`'s question.
 - **Saved filters.** `user_saved_filters.subcategory` round-tripping is not covered. The obvious

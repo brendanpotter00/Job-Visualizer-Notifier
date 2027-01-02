@@ -54,7 +54,6 @@ match it.
 
 ## Known non-coverage
 
-- The Vercel serverless proxy layer (`api/users.ts`, `api/companies.ts`, `api/jobs.ts`) is
-  not exercised — the suite runs the frontend under plain `vite dev`, not `vercel dev`
-  (`e2e/add-companies/PLAN.md` §2 "Trap 1").
+- Vercel's own runtime, caching and headers. The UI tier does go through the real `api/*.ts`
+  proxies (`e2e/shared/stack/vite.e2e.config.ts`).
 - Hermetic replay of discovery does not exist — AC-03/04/05/06 are genuinely live every run.

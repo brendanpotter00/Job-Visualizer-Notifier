@@ -241,7 +241,8 @@ async def run_database_mode(args):
                     scraper=scraper,
                     batch_size=50,
                     detail_scrape=args.detail_scrape,
-                    use_upsert=False  # Full scrape uses insert
+                    # A full scrape only adds, unless asked to rewrite what it finds
+                    use_upsert=args.update_existing,
                 )
 
                 # Track details count (used in scrape run record)
@@ -383,6 +384,12 @@ Examples:
         "--incremental",
         action="store_true",
         help="Run in incremental mode (only fetch new jobs, requires --db-url)",
+    )
+
+    parser.add_argument(
+        "--update-existing",
+        action="store_true",
+        help="Without --incremental: also rewrite the jobs already stored (default: only add new ones)",
     )
 
     args = parser.parse_args()

@@ -1,13 +1,11 @@
 -- Local dev seed: `companies` table, aligned with production.
 --
 -- WHY THIS EXISTS
---   The one-time local schema bootstrap (docs/LOCAL-SETUP.md step 8) materializes
---   the schema with `Base.metadata.create_all` + `alembic stamp head`, which
---   intentionally SKIPS every Alembic migration's data body -- including the
---   `seed_*` company migrations. A freshly bootstrapped local DB therefore has an
---   empty `companies` table, so the Procrastinate fan-out has no companies to
---   scrape and `job_listings` never fills. Apply this file after the bootstrap to
---   re-seed the same company set production runs.
+--   `src/backend/tools/email_digest_e2e.py` builds its database with
+--   `Base.metadata.create_all` + `alembic stamp head`, which SKIPS every Alembic
+--   migration's data body -- including the `seed_*` company migrations -- and so
+--   leaves `companies` empty. It applies this file to fill it. `./local` does not
+--   need it: there the migrations themselves run.
 --
 -- IDEMPOTENT
 --   Every row uses `ON CONFLICT (id) DO NOTHING`, wrapped in one transaction.
@@ -30,10 +28,6 @@
 --   Snapshot: 2026-06-14  |  rows: 126
 --   NOTE: 'cursor' and 'xai' were set to enabled=false by hand, matching prod
 --   after the retire_dead_boards migration (7ab151791fcc).
---
--- APPLY (from repo root, with the Postgres container running)
---   docker exec -i jobscraper-postgres psql -U postgres -d jobscraper \
---     -v ON_ERROR_STOP=1 -f - < src/backend/seed/companies_seed.sql
 --
 BEGIN;
 INSERT INTO companies (id, display_name, ats, board_token, enabled, provider_config) VALUES ('adobe', 'Adobe', 'workday', 'adobe', true, '{"base_url": "https://adobe.wd5.myworkdayjobs.com", "tenant_slug": "adobe", "default_facets": {"jobFamilyGroup": ["591af8b812fa10737af39db3d96eed9f", "591af8b812fa10737b43a1662896f01c"], "locationCountry": ["bc33aa3152ec42d4995f4791a106ed09"]}, "career_site_slug": "external_experienced"}'::jsonb) ON CONFLICT (id) DO NOTHING;

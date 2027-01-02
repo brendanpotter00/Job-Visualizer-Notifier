@@ -76,7 +76,7 @@ bash "$REPO/.claude/skills/verify-onesecondswe/helpers/launch.sh"
 3. Runs `e2e/shared/stack/stack_up.sh --artifacts-dir <skill>/artifacts/<run>/stack`,
    which refreshes the DB seam, boots uvicorn on the JWKS-patched
    `e2e/shared/stack/e2e_app.py`, boots `vite dev` under
-   `e2e/shared/stack/vite.e2e.config.ts` (the whole-`/api` proxy), and health-waits
+   `e2e/shared/stack/vite.e2e.config.ts` (which serves the real `api/` functions), and health-waits
    both.
 
 **Prerequisites** (launch.sh checks and fails loudly if missing):
