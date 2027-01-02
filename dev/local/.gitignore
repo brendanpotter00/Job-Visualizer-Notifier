@@ -1,2 +1,4 @@
 # This copy of the app: logs, process state, sent mail, test key. Never committed.
 .run/
+# A quick check of your own: see example.spec.ts
+mine*.spec.ts

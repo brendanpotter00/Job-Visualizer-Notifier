@@ -11,16 +11,19 @@ and ``scripts``, never ``dev`` or ``e2e``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 
-from .accounts import Kind, identity
+from . import migration_log
+from .accounts import Kind, sign_in
 from .checkout import DATABASE_PREFIX
 
 # Made-up values the app needs to have at all. Same as in env.local-stack.
@@ -77,9 +80,26 @@ def write_mail(outbox: Path, **mail: Any) -> str:
     outbox.mkdir(parents=True, exist_ok=True)
     message_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.monotonic_ns() % 10**6:06d}"
     (outbox / f"{message_id}.html").write_text(mail["html"])
+    (outbox / f"{message_id}.txt").write_text(mail["text"])
     envelope = {name: mail[name] for name in ("to", "subject", "headers", "tags")}
     (outbox / f"{message_id}.json").write_text(json.dumps(envelope, indent=1, default=dict))
     return message_id
+
+
+def note_migrations(app: FastAPI) -> None:
+    """The app runs new migrations whenever it starts, which is also after every edit."""
+    from api.config import settings
+
+    start = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[Any]:
+        started = time.time()
+        async with start(app) as state:
+            await asyncio.to_thread(migration_log.note, settings.database_url, started=started)
+            yield state
+
+    app.router.lifespan_context = lifespan
 
 
 def cut_off() -> None:
@@ -104,12 +124,14 @@ def create_app() -> FastAPI:
     from e2e.shared.auth.mint import mint_token
     from e2e.shared.stack.e2e_app import app
 
-    def token(kind: Kind, request: Request) -> dict[str, str]:
+    def token(kind: Kind | Literal["again"], request: Request) -> dict[str, str]:
         # A page elsewhere can point its own name at 127.0.0.1 and then read answers
         # as if they were its own. Its name still shows up here.
         if request.url.hostname not in {"127.0.0.1", "localhost"}:
             raise HTTPException(403, "only for this machine")
-        who = identity(kind)
+        who = sign_in(kind, Path(os.environ["LOCAL_RUN_DIR"], "last-new-account"))
+        if who is None:
+            raise HTTPException(404, "no brand-new account was made yet")
         claims = {
             "sub": who.subject,
             "email": who.email,
@@ -120,5 +142,6 @@ def create_app() -> FastAPI:
 
     # So that the API docs open in a browser, which cannot send the key.
     internal_key._EXEMPT_PATHS |= {"/docs", "/openapi.json"}
+    note_migrations(app)
     app.add_api_route("/api/__local/token/{kind}", token, methods=["GET"])
     return app

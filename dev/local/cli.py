@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from . import environment, install, postgres, sample, servers, template
+from . import environment, flags, install, migration_log, postgres, sample, servers, template
 from .checkout import (
     DATABASE_PREFIX,
     REPO,
@@ -28,7 +28,7 @@ from .checkout import (
     port_is_free,
 )
 
-KINDS = ("user", "admin", "pro", "new")
+KINDS = ("user", "admin", "pro", "new", "again")
 SCRAPERS = ("google", "apple", "microsoft", "amazon", "tiktok", "meta")
 DEFAULT_PAGE = {"admin": "/admin/users"}
 
@@ -37,6 +37,7 @@ def up(registry: Registry, args: argparse.Namespace) -> None:
     """Always restarts the servers. It takes seconds, and servers that were left running
     can be broken, or older than the packages and migrations just installed."""
     checkout = registry.checkout()
+    switches = flags.chosen(args.flag)
     install.ensure()
     postgres.start()
     servers.stop(registry, checkout.key)
@@ -47,8 +48,10 @@ def up(registry: Registry, args: argparse.Namespace) -> None:
     ports = checkout.ports()
     if not (port_is_free(ports.frontend) and port_is_free(ports.backend)):
         checkout = registry.move(checkout, is_free=port_is_free)
-    servers.start(registry, checkout)
+    _flags_file(checkout).write_text("".join(f"{name}={value}\n" for name, value in switches.items()))
+    servers.start(registry, checkout, switches)
     _print_addresses(checkout)
+    _print_edited_migrations(checkout)
     about = _about_database(checkout)
     if about["sample"] == "public" and sample.age_in_days(about) > sample.OLD_AFTER_DAYS:
         print(f"The jobs are {_days(about)} old. For today's: ./local up --refresh")
@@ -83,11 +86,14 @@ def status(registry: Registry, _: argparse.Namespace) -> None:
         print(f"sample     {about['source']}, {_days(about)} old, taken at main {about['main_commit'][:8]}")
     else:
         print("sample     invented companies and jobs")
+    if switches := _flags(checkout):
+        print(f"flags      {', '.join(f'{name}={value}' for name, value in switches.items())}")
     print("invented   the accounts, their feedback, and how sure the labels are (0.95)")
     if real and about["added_companies"]:
         print(f"drift      on the site but in no migration: {', '.join(about['added_companies'])}")
     if about["skipped_columns"]:
         print(f"drift      in the sample but not in the schema: {', '.join(about['skipped_columns'])}")
+    _print_edited_migrations(checkout)
 
 
 def sign_in(registry: Registry, args: argparse.Namespace) -> None:
@@ -110,29 +116,48 @@ def run(registry: Registry, args: argparse.Namespace) -> int:
         raise postgres.Failure("there is no database yet: ./local up")
     if args.work == "scraper":
         install.ensure_scraper_browser()
+    options = []
+    if answer := getattr(args, "answer", None):
+        # It runs in another folder, so a file needs its full path.
+        options = [str(Path(answer).resolve()) if Path(answer).is_file() else answer]
     return subprocess.run(
         [
             str(install.VENV / "bin" / "python"), "-m", "dev.local.background", args.work,
-            *([args.name] if "name" in args else []),
+            *([args.name] if "name" in args else []), *options,
         ],
-        env=environment.stack(checkout, install.node()),
+        env=environment.stack(checkout, install.node(), flags=_flags(checkout)),
         cwd=servers.empty_cwd(checkout),
         check=False,
     ).returncode  # fmt: skip
 
 
-def smoke(registry: Registry, _: argparse.Namespace) -> int:
+def smoke(registry: Registry, args: argparse.Namespace) -> int:
+    """Without a file, a first look. With one, the developer's own check of a feature."""
     checkout = registry.checkout()
     if "frontend" not in servers.running(registry, checkout.key):
         raise postgres.Failure("nothing is running: ./local up")
     install.ensure_playwright()
     modules = REPO / "e2e" / "node_modules"
-    return subprocess.run(
+    spec = Path(args.file).resolve() if args.file else REPO / "dev" / "local" / "smoke.spec.ts"
+    if not spec.is_file():
+        raise postgres.Failure(f"there is no {spec}; start from dev/local/example.spec.ts")
+    result = subprocess.run(
         [modules / ".bin" / "playwright", "test", "--config", REPO / "dev" / "local" / "smoke.config.ts"],
-        env=environment.stack(checkout, install.node()) | {"NODE_PATH": str(modules)},
+        env=environment.stack(checkout, install.node(), flags=_flags(checkout))
+        | {"NODE_PATH": str(modules), "SMOKE_FILE": str(spec)},
         cwd=checkout.run_dir,
         check=False,
     ).returncode
+    if not args.file and result == 0:
+        print("The pages open, and the admin API refuses strangers. This is not the check before a push.")
+    return result
+
+
+def list_flags(registry: Registry, _: argparse.Namespace) -> None:
+    now = _flags(registry.checkout())
+    for name, on in flags.known().items():
+        print(f"{'on ' if now.get(name, 'true' if on else 'false') == 'true' else 'off'}  {name}")
+    print("Change one until the next up: ./local up --flag NAME, or NAME=false")
 
 
 def env(registry: Registry, args: argparse.Namespace) -> None:
@@ -227,6 +252,20 @@ def _days(about: dict[str, Any]) -> str:
     return f"{age} day{'' if age == 1 else 's'}"
 
 
+def _flags_file(checkout: Checkout) -> Path:
+    return checkout.run_dir / "flags"
+
+
+def _flags(checkout: Checkout) -> dict[str, str]:
+    file = _flags_file(checkout)
+    return environment.read_env_file(file) if file.exists() else {}
+
+
+def _print_edited_migrations(checkout: Checkout) -> None:
+    for file in migration_log.changed_since_it_ran(checkout.database()):
+        print(f"migration  {file} changed after it ran here, and will not run again: ./local reset")
+
+
 def _print_addresses(checkout: Checkout) -> None:
     ports = checkout.ports()
     print(f"app        http://127.0.0.1:{ports.frontend}")
@@ -247,10 +286,15 @@ def _parser() -> argparse.ArgumentParser:
     with_jobs = command("up", up, "Install, build the database, start both servers")
     with_jobs.add_argument("--sample", choices=("public", "invented"), help="which jobs; starts over")
     with_jobs.add_argument("--refresh", action="store_true", help="copy today's public jobs; starts over")
+    with_jobs.add_argument(
+        "--flag", action="append", default=[], metavar="NAME", help="turn a feature switch on; see flags"
+    )
     command("down", down, "Stop this copy's servers")
-    command("reset", reset, "A fresh database, then up").add_argument(
+    again = command("reset", reset, "A fresh database, then up")
+    again.add_argument(
         "--sample", choices=("public", "invented"), help="which jobs (default: the same again)"
     )
+    again.set_defaults(flag=[])
     command("status", status, "What runs, and where the jobs come from")
     signing = command("sign-in", sign_in, "Print a link that signs you in")
     signing.add_argument("kind", choices=KINDS)
@@ -259,14 +303,19 @@ def _parser() -> argparse.ArgumentParser:
     works = command("run", run, "Do one piece of background work now").add_subparsers(
         dest="work", required=True, metavar="WORK"
     )
-    works.add_parser("board", help="read one company's real job board").add_argument(
-        "name", metavar="COMPANY", help="its id, for example ramp"
+    board = works.add_parser("board", help="read one company's real job board")
+    board.add_argument("name", metavar="COMPANY", help="its id, for example ramp")
+    board.add_argument(
+        "--answer", metavar="FILE|empty|error", help="pretend that the board answered this instead"
     )
     works.add_parser("scraper", help="run one scraper for a few jobs").add_argument(
         "name", choices=SCRAPERS
     )
     works.add_parser("digest", help="send today's email digest, to disk")
-    command("smoke", smoke, "Open the main pages as each kind of user")
+    command("smoke", smoke, "Open the main pages as each kind of user").add_argument(
+        "file", nargs="?", help="your own browser check instead; start from dev/local/example.spec.ts"
+    )
+    command("flags", list_flags, "List the feature switches, and which are on")
     command("env", env, "Print the database addresses, for running tests by hand").add_argument(
         "--section", choices=SECTIONS, help="the ports and database of an e2e section instead"
     )

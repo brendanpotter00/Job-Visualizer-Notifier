@@ -9,6 +9,7 @@ and neither can one somebody adds next year.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from .checkout import REPO, Checkout, Ports
@@ -50,6 +51,7 @@ def stack(
     *first_on_path: Path,
     ports: Ports | None = None,
     database: str | None = None,
+    flags: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """For the backend, for Vite and for anything that acts like the backend."""
     ports = ports or checkout.ports()
@@ -58,6 +60,7 @@ def stack(
     return (
         python(checkout.path, database, *first_on_path)
         | read_env_file(REPO / "dev" / "local" / "env.local-stack")
+        | dict(flags or {})
         | {
             "E2E_EXPECTED_DB": database,
             "LOCAL_FRONTEND_PORT": str(ports.frontend),

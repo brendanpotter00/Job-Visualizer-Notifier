@@ -1,41 +1,7 @@
 // `./local smoke`: does the local stack work at all? One visit as each kind of
-// user, through the same page a person would use. What the features do in detail is
-// for the sections in e2e/.
-import { expect, test as base, type Page } from '@playwright/test';
-
-const PAGES_MAY_LOAD_FROM = [
-  '127.0.0.1',
-  // The font the app uses.
-  'api.fontshare.com',
-  'cdn.fontshare.com',
-  // Google's sign-in script. The library fetches it even with no client id, and then
-  // has nothing to sign in to.
-  'accounts.google.com',
-];
-
-// Every test also checks where its page sent requests: a local page view must not
-// reach analytics, or the live site.
-const test = base.extend<{ page: Page }>({
-  page: async ({ page }, use) => {
-    const elsewhere = new Set<string>();
-    page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (/^https?:$/.test(url.protocol) && !PAGES_MAY_LOAD_FROM.includes(url.hostname)) {
-        elsewhere.add(url.origin);
-      }
-    });
-    await use(page);
-    expect([...elsewhere], 'requests that left this machine').toEqual([]);
-  },
-});
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
-
-async function signIn(page: Page, button: string): Promise<void> {
-  await page.goto('/__local');
-  await page.getByRole('button', { name: button }).click();
-  await page.waitForURL((url) => url.pathname !== '/__local');
-}
+// user, through the same page a person would use, and whether the admin API refuses
+// everybody else. It says nothing about a feature: for that, see example.spec.ts.
+import { expect, heading, signIn, test } from './browser';
 
 test('signed out: jobs are listed, and Sign In leads to the local accounts', async ({ page }) => {
   await page.goto('/jobs');
@@ -77,3 +43,39 @@ test('an address vercel.json does not know is not found, whoever asks', async ({
     expect((await request.get(path)).status(), path).toBe(404);
   }
 });
+
+// Reported by key to a scheduled job, which cannot sign in. See jobs_qa.py.
+const NO_ADMIN_NEEDED = ['/api/jobs-qa/scraper-health', '/api/jobs-qa/custom-company-integrity'];
+
+// From the backend's own list, so that a new route is covered the day it is added.
+// Straight to the backend, with the key its proxy would add: an admin page that sends
+// people away proves nothing about the data behind it.
+for (const [who, status] of [
+  ['signed out', 401],
+  ['a normal user', 403],
+] as const) {
+  test(`admin API: refuses ${who} on every route`, async ({ request }) => {
+    const backend = process.env.LOCAL_BACKEND_URL;
+    const headers: Record<string, string> = {
+      'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '',
+    };
+    if (status === 403) {
+      const answer = await request.get(`${backend}/api/__local/token/user`, { headers });
+      headers.Authorization = `Bearer ${((await answer.json()) as { token: string }).token}`;
+    }
+    const { paths } = (await (await request.get(`${backend}/openapi.json`)).json()) as {
+      paths: Record<string, Record<string, unknown>>;
+    };
+    const routes = Object.entries(paths)
+      .filter(([path]) => /^\/api\/(admin|jobs-qa)\//.test(path) && !NO_ADMIN_NEEDED.includes(path))
+      .flatMap(([path, methods]) => Object.keys(methods).map((method) => ({ method, path })));
+    expect(routes.length).toBeGreaterThan(20);
+    for (const { method, path } of routes) {
+      const answer = await request.fetch(backend + path.replace(/\{.*?\}/g, '1'), {
+        method,
+        headers,
+      });
+      expect.soft(answer.status(), `${method.toUpperCase()} ${path}`).toBe(status);
+    }
+  });
+}

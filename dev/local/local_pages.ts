@@ -35,9 +35,11 @@ export function localPages({ backend, internalKey, signInHost, outbox }: Options
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body);
         if (url.pathname === '/__local') return void html(signInPage());
         if (url.pathname === '/__local/outbox') return void html(outboxPage(outbox));
-        const mail = /^\/__local\/outbox\/([\w-]+\.html)$/.exec(url.pathname);
+        const mail = /^\/__local\/outbox\/([\w-]+\.(html|txt))$/.exec(url.pathname);
         if (mail && fs.existsSync(path.join(outbox, mail[1]))) {
-          return void html(fs.readFileSync(path.join(outbox, mail[1]), 'utf8'));
+          const body = fs.readFileSync(path.join(outbox, mail[1]), 'utf8');
+          if (mail[2] === 'html') return void html(body);
+          return void res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(body);
         }
         res.writeHead(404).end();
       });
@@ -77,6 +79,7 @@ const signInPage = (): string =>
 <button data-as="admin">Admin</button>
 <button data-as="pro">Pro user</button>
 <button data-as="new">Brand-new account (goes through onboarding)</button>
+<button data-as="again">The last new account, again</button>
 <button data-as="">Signed out</button>
 </div>
 <p><a href="/__local/outbox">Mail the app sent</a></p>
@@ -119,7 +122,7 @@ function outboxPage(outbox: string): string {
   const rows = mails.map((file) => {
     const mail = JSON.parse(fs.readFileSync(path.join(outbox, file), 'utf8')) as Mail;
     const name = file.replace(/\.json$/, '');
-    return `<li><a href="/__local/outbox/${name}.html">${escape(mail.subject)}</a><br>to ${escape(mail.to)}, ${name}`;
+    return `<li><a href="/__local/outbox/${name}.html">${escape(mail.subject)}</a> (<a href="/__local/outbox/${name}.txt">plain text</a>)<br>to ${escape(mail.to)}, ${name}`;
   });
   return page(
     'Mail the app sent',

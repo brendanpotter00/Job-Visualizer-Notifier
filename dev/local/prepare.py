@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 import psycopg2
 from psycopg2.extensions import connection as Connection
@@ -24,6 +25,7 @@ from api.services.saved_filters_service import upsert_saved_filters
 from api.services.user_service import get_or_create_user
 from scripts.shared.database import PRIMARY_COUNTRY_EXPR, SEARCH_TEXT_EXPR
 
+from . import migration_log
 from .accounts import KINDS, Kind, identity
 from .stack_app import check_hosting, check_settings
 
@@ -59,7 +61,9 @@ def make_recent(conn: Connection) -> None:
                    posted_on = posted_on + ahead,
                    -- These can be later than the newest first_seen_at.
                    created_at = least(created_at + ahead, now()),
-                   closed_on = least(closed_on + ahead, now())
+                   -- least() skips NULL, and an open job has no closing date.
+                   closed_on = CASE WHEN closed_on IS NOT NULL
+                                    THEN least(closed_on + ahead, now()) END
               FROM shift WHERE ahead > %s::interval
             """,
             (STALE_AFTER,),
@@ -120,7 +124,12 @@ def add_accounts(conn: Connection) -> None:
 def main(mode: str) -> None:
     check_hosting(os.environ)
     check_settings(settings)
-    apply_alembic_migrations(settings.database_url)
+    started = time.time()
+    try:
+        apply_alembic_migrations(settings.database_url)
+    finally:
+        # Also when one failed: those before it did run.
+        migration_log.note(settings.database_url, started=started)
     conn = psycopg2.connect(settings.database_url, cursor_factory=RealDictCursor)
     try:
         if mode == "new":

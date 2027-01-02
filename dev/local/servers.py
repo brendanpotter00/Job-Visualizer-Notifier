@@ -12,7 +12,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -28,11 +28,11 @@ _GAVE_UP = ("Application startup failed", "Process SpawnProcess-")
 Record = dict[str, Any]
 
 
-def start(registry: Registry, checkout: Checkout) -> None:
+def start(registry: Registry, checkout: Checkout, flags: Mapping[str, str]) -> None:
     cwd = empty_cwd(checkout)
     ports = checkout.ports()
     node = install.node()
-    env = environment.stack(checkout, node)
+    env = environment.stack(checkout, node, flags=flags)
     commands: dict[str, list[str]] = {
         "backend": [
             str(install.VENV / "bin" / "python"), "-m", "uvicorn",
@@ -40,7 +40,6 @@ def start(registry: Registry, checkout: Checkout) -> None:
             "--host", "127.0.0.1", "--port", str(ports.backend),
             "--reload", "--timeout-graceful-shutdown", "3",
             "--reload-dir", str(REPO / "src" / "backend" / "api"),
-            "--reload-dir", str(REPO / "src" / "backend" / "alembic"),
             "--reload-dir", str(REPO / "scripts"),
         ],
         "frontend": [
