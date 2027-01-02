@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
+import subprocess
+import sys
+import time
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 
 import psycopg2
 import pytest
+from fastapi import FastAPI
 
 from dev.local import environment, migration_log, postgres, sample, template
-from dev.local.checkout import DATABASE_PREFIX, Checkout
+from dev.local.checkout import DATABASE_PREFIX, REPO, Checkout
 
 NAME = f"{DATABASE_PREFIX}devtests_{os.getpid()}"
 
@@ -98,3 +104,89 @@ def test_a_reset_runs_an_edited_migration_only_if_main_does_not_have_it(tmp_path
         (tmp_path / name).write_text("edited")
     assert not template.reset_runs(on_main.name, tmp_path)
     assert template.reset_runs("new_here.py", tmp_path)
+
+
+def test_a_migration_saved_while_they_ran_is_reported(database, tmp_path):
+    """Nobody can tell which version ran, and the next start must not take it for fine."""
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (tmp_path / "env.py").touch()
+    _migration(versions, "one", None)
+    _migration(versions, "two", "one")
+    began = time.time()
+    os.utime(versions / "one.py", (began - 60, began - 60))
+    os.utime(versions / "two.py", (began + 1, began + 1))
+    postgres.query("CREATE TABLE alembic_version AS SELECT 'two' AS version_num", database)
+
+    url = environment.database_url(database)
+    for started in (began, began + 60):
+        migration_log.note(url, versions, started=started)
+        assert migration_log.changed_since_it_ran(database, versions) == ["two.py"]
+
+
+_RUN_THE_FIRST_MIGRATION = "CREATE TABLE alembic_version AS SELECT '91337142414f' AS version_num"
+
+
+def _recorded(database: str) -> list[str]:
+    return [file for (file,) in postgres.query("SELECT file FROM local_stack.migrations_ran", database)]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_start_records_its_migrations_even_if_it_fails_later(database, monkeypatch, fails):
+    monkeypatch.setenv("DATABASE_URL", environment.database_url(database))
+    from api.config import settings
+
+    from dev.local.stack_app import note_migrations
+
+    monkeypatch.setattr(settings, "database_url", environment.database_url(database))
+    seen = []
+
+    @asynccontextmanager
+    async def start(_):
+        postgres.query(_RUN_THE_FIRST_MIGRATION, database)
+        if fails:
+            raise RuntimeError("no queue")
+        yield {"from": "the app"}
+        seen.append("stopped")
+
+    app = FastAPI(lifespan=start)
+    note_migrations(app)
+
+    async def run():
+        async with app.router.lifespan_context(app) as state:
+            seen.append(state["from"])
+
+    if fails:
+        with pytest.raises(RuntimeError, match="no queue"):
+            asyncio.run(run())
+    else:
+        asyncio.run(run())
+        assert seen == ["the app", "stopped"]
+    assert _recorded(database) == ["20260419_040255_91337142414f_baseline.py"]
+
+
+def test_a_scraper_run_records_the_migrations_it_ran_even_if_it_fails(database, tmp_path):
+    postgres.query(
+        "CREATE TABLE job_listings (source_id text, id text, title text, location text, url text,"
+        " status text, details json, company text)",
+        database,
+    )
+    (tmp_path / "run_scraper.py").write_text(
+        "import sys, psycopg2\n"
+        "conn = psycopg2.connect(sys.argv[sys.argv.index('--db-url') + 1])\n"
+        f"conn.cursor().execute({_RUN_THE_FIRST_MIGRATION!r})\n"
+        "conn.commit()\n"
+        "sys.exit(1)\n"
+    )
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    answer = subprocess.run(
+        [sys.executable, "-m", "dev.local.background", "scraper", "apple"],
+        env=environment.stack(Checkout(REPO, 0), database=database) | {"SCRAPER_SCRIPTS_PATH": str(tmp_path)},
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "the scraper stopped (1)" in answer.stderr
+    assert _recorded(database) == ["20260419_040255_91337142414f_baseline.py"]

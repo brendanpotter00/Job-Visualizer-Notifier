@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import boards, outcome
+from . import boards, migration_log, outcome
 from .stack_app import cut_off
 
 cut_off()
@@ -94,14 +94,14 @@ async def board(company: str, answer: str | None = None) -> None:
 async def scraper(company: str) -> None:
     before = _jobs(company)
     # Without --incremental it closes nothing, so a handful of jobs cannot close the rest.
-    status, errors = await asyncio.to_thread(
-        outcome.stream,
-        [
-            sys.executable, str(Path(settings.scraper_scripts_path, "run_scraper.py")),
-            "--company", company, "--max-jobs", str(SCRAPER_JOBS), "--update-existing",
-            "--detail-scrape", "--db-url", settings.database_url,
-        ],
-    )  # fmt: skip
+    command = [
+        sys.executable, str(Path(settings.scraper_scripts_path, "run_scraper.py")),
+        "--company", company, "--max-jobs", str(SCRAPER_JOBS), "--update-existing",
+        "--detail-scrape", "--db-url", settings.database_url,
+    ]  # fmt: skip
+    # The scraper runs new migrations first.
+    with migration_log.noting(settings.database_url):
+        status, errors = await asyncio.to_thread(outcome.stream, command)
     if status != 0:
         raise SystemExit(f"error: the scraper stopped ({status}): {errors[0] if errors else 'see above'}")
     after = _jobs(company)

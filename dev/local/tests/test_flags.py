@@ -19,6 +19,12 @@ def test_a_switch_can_be_set_but_nothing_else_can(tmp_path):
     env = environment.stack(Checkout(tmp_path, 0), "node", flags=chosen)
     assert env["CUSTOM_COMPANY_SOURCES_ENABLED"] == "false"
 
-    for refused in ("ANTHROPIC_API_KEY=x", "DATABASE_URL=elsewhere", "NO_SUCH_ENABLED", "DEV_RESET_ENABLED=1"):
+    for refused in (
+        "ANTHROPIC_API_KEY=x",
+        "DATABASE_URL=elsewhere",
+        "NO_SUCH_ENABLED",
+        "CUSTOM_COMPANY_SOURCES_ENABLED=1",
+        "DEV_RESET_ENABLED",
+    ):
         with pytest.raises(Failure):
             flags.chosen([refused])

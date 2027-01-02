@@ -22,6 +22,8 @@ def known() -> dict[str, bool]:
         if "__tests__" not in file.parts:
             for name in re.findall(r"import\.meta\.env\??\.(VITE_\w+_ENABLED)\b", file.read_text()):
                 found.setdefault(name, False)
+    # `./local reset` covers it, and its panel cannot reach this backend.
+    found.pop("DEV_RESET_ENABLED", None)
     ours = read_env_file(REPO / "dev" / "local" / "env.local-stack")
     return {name: ours[name] == "true" if name in ours else on for name, on in sorted(found.items())}
 

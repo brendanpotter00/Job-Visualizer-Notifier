@@ -9,8 +9,10 @@ Alembic, which compares ``public``, does not see it.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import time
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
@@ -18,6 +20,8 @@ from . import postgres
 from .checkout import REPO
 
 VERSIONS = REPO / "src" / "backend" / "alembic" / "versions"
+# Equal to no file's digest, so the file counts as changed.
+_UNSURE = "saved while the migrations ran"
 
 
 def changed_since_it_ran(database: str, versions: Path = VERSIONS) -> list[str]:
@@ -31,11 +35,25 @@ def changed_since_it_ran(database: str, versions: Path = VERSIONS) -> list[str]:
     ]
 
 
+@contextlib.contextmanager
+def noting(database_url: str) -> Iterator[None]:
+    """Around anything that runs migrations. If it fails, those before the failure did
+    run, but that failure is the one to report."""
+    started = time.time()
+    try:
+        yield
+    except BaseException:
+        with contextlib.suppress(Exception):
+            note(database_url, started=started)
+        raise
+    note(database_url, started=started)
+
+
 def note(database_url: str, versions: Path = VERSIONS, *, started: float | None = None) -> None:
     """Remember every file that has run on this database by now.
 
     ``started`` is when the migrations began: a file saved after that may not be what
-    ran, so it is left for the next time.
+    ran, so it is reported as changed.
     """
     import psycopg2
     from alembic.script import ScriptDirectory
@@ -57,10 +75,9 @@ def note(database_url: str, versions: Path = VERSIONS, *, started: float | None 
             return
         for revision in ScriptDirectory(str(versions.parent)).iterate_revisions(head[0], "base"):
             file = Path(revision.path)
-            if file.name not in known and file.stat().st_mtime <= started:
-                cur.execute(
-                    "INSERT INTO local_stack.migrations_ran VALUES (%s, %s)", (file.name, _digest(file))
-                )
+            if file.name not in known:
+                digest = _digest(file) if file.stat().st_mtime <= started else _UNSURE
+                cur.execute("INSERT INTO local_stack.migrations_ran VALUES (%s, %s)", (file.name, digest))
 
 
 def _digest(file: Path) -> str:

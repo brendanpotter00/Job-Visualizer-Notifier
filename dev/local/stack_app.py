@@ -11,12 +11,11 @@ and ``scripts``, never ``dev`` or ``e2e``.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import time
 from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -94,9 +93,9 @@ def note_migrations(app: FastAPI) -> None:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[Any]:
-        started = time.time()
-        async with start(app) as state:
-            await asyncio.to_thread(migration_log.note, settings.database_url, started=started)
+        async with AsyncExitStack() as running:
+            with migration_log.noting(settings.database_url):
+                state = await running.enter_async_context(start(app))
             yield state
 
     app.router.lifespan_context = lifespan
