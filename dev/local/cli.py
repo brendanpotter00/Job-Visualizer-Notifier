@@ -1,0 +1,278 @@
+"""``./local``: the whole app on this machine, apart from everything that is live.
+
+Standard library only, because it runs before anything is installed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from . import environment, install, postgres, sample, servers, template
+from .checkout import DATABASE_PREFIX, REPO, SECTIONS, Checkout, Registry, port_is_free
+
+KINDS = ("user", "admin", "pro", "new")
+SCRAPERS = ("google", "apple", "microsoft", "amazon", "tiktok", "meta")
+DEFAULT_PAGE = {"admin": "/admin/users"}
+
+
+def up(registry: Registry, args: argparse.Namespace) -> None:
+    checkout = registry.checkout()
+    install.ensure()
+    postgres.start()
+    if args.sample or args.refresh or not _has_database(checkout):
+        _stop(registry, checkout)
+        _new_database(checkout, args.sample or _sample_in_use(checkout), refresh=args.refresh)
+    elif set(servers.running(registry, checkout.key)) != {"backend", "frontend"}:
+        _stop(registry, checkout)
+        _migrate(checkout)
+    if not servers.running(registry, checkout.key):
+        ports = checkout.ports()
+        if not (port_is_free(ports.frontend) and port_is_free(ports.backend)):
+            checkout = registry.move(checkout, is_free=port_is_free)
+        servers.start(registry, checkout)
+    _print_addresses(checkout)
+    about = _about_database(checkout)
+    if about["sample"] == "public" and sample.age_in_days(about) > sample.OLD_AFTER_DAYS:
+        print(f"The jobs are {_days(about)} old. For today's: ./local up --refresh")
+
+
+def reset(registry: Registry, args: argparse.Namespace) -> None:
+    """A database as it was the first time, with this branch's migrations run again."""
+    args.sample = args.sample or _sample_in_use(registry.checkout())
+    args.refresh = False
+    up(registry, args)
+
+
+def down(registry: Registry, _: argparse.Namespace) -> None:
+    stopped = servers.stop(registry, registry.checkout().key)
+    print(f"Stopped the {' and the '.join(stopped)}" if stopped else "Nothing was running")
+
+
+def status(registry: Registry, _: argparse.Namespace) -> None:
+    checkout = registry.checkout()
+    running = servers.running(registry, checkout.key)
+    print(f"running    {', '.join(running) or 'nothing (./local up)'}")
+    if running:
+        _print_addresses(checkout)
+    if not (postgres.is_running() and _has_database(checkout)):
+        print("database   none yet (./local up)")
+        return
+    about = _about_database(checkout)
+    real = about["sample"] == "public"
+    counts = ", ".join(f"{count:,} {name}" for name, count in about["counts"].items())
+    print(f"database   {checkout.database()}, made with {counts}")
+    if real:
+        print(f"sample     {about['source']}, {_days(about)} old, taken at main {about['main_commit'][:8]}")
+    else:
+        print("sample     invented companies and jobs")
+    print("invented   the accounts, their feedback, and how sure the labels are (0.95)")
+    if real and about["added_companies"]:
+        print(f"drift      on the site but in no migration: {', '.join(about['added_companies'])}")
+    if about["skipped_columns"]:
+        print(f"drift      in the sample but not in the schema: {', '.join(about['skipped_columns'])}")
+
+
+def sign_in(registry: Registry, args: argparse.Namespace) -> None:
+    checkout = registry.checkout()
+    if "frontend" not in servers.running(registry, checkout.key):
+        raise postgres.Failure("nothing is running: ./local up")
+    app = f"http://127.0.0.1:{checkout.ports().frontend}"
+    if args.token:
+        with urllib.request.urlopen(f"{app}/api/__local/token/{args.kind}", timeout=10) as answer:
+            print(json.load(answer)["token"])
+    else:
+        page = args.to or DEFAULT_PAGE.get(args.kind, "/jobs")
+        print(f"{app}/__local?as={args.kind}&to={page}")
+
+
+def run(registry: Registry, args: argparse.Namespace) -> int:
+    checkout = registry.checkout()
+    postgres.start()
+    if not _has_database(checkout):
+        raise postgres.Failure("there is no database yet: ./local up")
+    if args.work == "scraper":
+        install.ensure_scraper_browser()
+    return subprocess.run(
+        [
+            str(install.VENV / "bin" / "python"), "-m", "dev.local.background", args.work,
+            *([args.name] if "name" in args else []),
+        ],
+        env=environment.stack(checkout, install.node()),
+        cwd=servers.empty_cwd(checkout),
+        check=False,
+    ).returncode  # fmt: skip
+
+
+def smoke(registry: Registry, _: argparse.Namespace) -> int:
+    checkout = registry.checkout()
+    if "frontend" not in servers.running(registry, checkout.key):
+        raise postgres.Failure("nothing is running: ./local up")
+    install.ensure_playwright()
+    modules = REPO / "e2e" / "node_modules"
+    return subprocess.run(
+        [modules / ".bin" / "playwright", "test", "--config", REPO / "dev" / "local" / "smoke.config.ts"],
+        env=environment.stack(checkout, install.node()) | {"NODE_PATH": str(modules)},
+        cwd=checkout.run_dir,
+        check=False,
+    ).returncode
+
+
+def env(registry: Registry, args: argparse.Namespace) -> None:
+    """Shell assignments, for running something by hand: ``eval "$(./local env)"``."""
+    checkout = registry.checkout()
+    if args.section:
+        ports = checkout.ports(args.section)
+        values = {
+            "E2E_FRONTEND_PORT": str(ports.frontend),
+            "E2E_BACKEND_PORT": str(ports.backend),
+            "E2E_TARGET_DB": checkout.database(args.section),
+            "E2E_DATABASE_URL": environment.database_url(checkout.database(args.section)),
+            "E2E_PG_CONTAINER": postgres.CONTAINER,
+        }
+    else:
+        postgres.start()
+        if not postgres.exists(checkout.tests_database):
+            postgres.create(checkout.tests_database)
+        values = {
+            "DATABASE_URL": environment.database_url(checkout.database()),
+            "TEST_DATABASE_URL": environment.database_url(checkout.tests_database),
+        }
+    for name, value in values.items():
+        print(f"export {name}={value}")
+
+
+def clean(registry: Registry, args: argparse.Namespace) -> None:
+    postgres.start()
+    gone = {key: record for key, record in registry.read().items() if not Path(record["path"]).is_dir()}
+    if not gone:
+        print("Nothing to clean: every copy of the repo still exists")
+        return
+    for key, record in gone.items():
+        databases = postgres.databases(DATABASE_PREFIX + key)
+        left = [*databases, *servers.running(registry, key)]
+        print(f"{record['path']} is gone. It left: {', '.join(left) or 'its ports'}")
+        if args.yes:
+            servers.stop(registry, key)
+            for database in databases:
+                postgres.drop(database)
+            with registry.edit() as records:
+                del records[key]
+    print("Dropped and stopped" if args.yes else "Nothing touched yet. To do it: ./local clean --yes")
+
+
+def _new_database(checkout: Checkout, kind: str, *, refresh: bool) -> None:
+    file = sample.ensure(kind, refresh=refresh, main_commit=template.main_commit())
+    name = template.ensure(file)
+    template.copy_for(checkout, name, run_cwd=servers.empty_cwd(checkout))
+    about = template.report(name) | {"sample": kind}
+    _about_file(checkout).write_text(json.dumps(about))
+
+
+def _migrate(checkout: Checkout) -> None:
+    try:
+        template.prepare(checkout, "again", run_cwd=servers.empty_cwd(checkout))
+    except postgres.Failure as failure:
+        if "Can't locate revision" in str(failure):
+            raise postgres.Failure(
+                "this database has a migration from another branch. For a fresh one: ./local reset"
+            ) from None
+        raise
+
+
+def _has_database(checkout: Checkout) -> bool:
+    """A database without our note beside the code belonged to an earlier folder of
+    the same name, so it does not count."""
+    return _about_file(checkout).exists() and postgres.exists(checkout.database())
+
+
+def _about_file(checkout: Checkout) -> Path:
+    return checkout.run_dir / "database.json"
+
+
+def _about_database(checkout: Checkout) -> dict[str, Any]:
+    about: dict[str, Any] = json.loads(_about_file(checkout).read_text())
+    return about
+
+
+def _sample_in_use(checkout: Checkout) -> str:
+    return str(_about_database(checkout)["sample"]) if _about_file(checkout).exists() else "public"
+
+
+def _days(about: dict[str, Any]) -> str:
+    age = sample.age_in_days(about)
+    return f"{age} day{'' if age == 1 else 's'}"
+
+
+def _stop(registry: Registry, checkout: Checkout) -> None:
+    servers.stop(registry, checkout.key)
+
+
+def _print_addresses(checkout: Checkout) -> None:
+    ports = checkout.ports()
+    print(f"app        http://127.0.0.1:{ports.frontend}")
+    print(f"sign in    http://127.0.0.1:{ports.frontend}/__local")
+    print(f"backend    http://127.0.0.1:{ports.backend}/docs")
+    print(f"logs       {servers.log_file(checkout, '*')}")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="./local", description="The whole app on this machine.")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def command(name: str, action: Any, text: str) -> argparse.ArgumentParser:
+        added = commands.add_parser(name, help=text, description=text)
+        added.set_defaults(action=action)
+        return added
+
+    with_jobs = command("up", up, "Install, build the database, start both servers")
+    with_jobs.add_argument("--sample", choices=("public", "invented"), help="which jobs; starts over")
+    with_jobs.add_argument("--refresh", action="store_true", help="copy today's public jobs; starts over")
+    command("down", down, "Stop this copy's servers")
+    command("reset", reset, "A fresh database, then up").add_argument(
+        "--sample", choices=("public", "invented"), help="which jobs (default: the same again)"
+    )
+    command("status", status, "What runs, and where the jobs come from")
+    signing = command("sign-in", sign_in, "Print a link that signs you in")
+    signing.add_argument("kind", choices=KINDS)
+    signing.add_argument("--to", help="the page to land on")
+    signing.add_argument("--token", action="store_true", help="print a token for curl instead")
+    works = command("run", run, "Do one piece of background work now").add_subparsers(
+        dest="work", required=True, metavar="WORK"
+    )
+    works.add_parser("board", help="read one company's real job board").add_argument(
+        "name", metavar="COMPANY", help="its id, for example ramp"
+    )
+    works.add_parser("scraper", help="run one scraper for a few jobs").add_argument(
+        "name", choices=SCRAPERS
+    )
+    works.add_parser("digest", help="send today's email digest, to disk")
+    command("smoke", smoke, "Open the main pages as each kind of user")
+    command("env", env, "Print the database addresses, for running tests by hand").add_argument(
+        "--section", choices=SECTIONS, help="the ports and database of an e2e section instead"
+    )
+    command("clean", clean, "Drop what deleted worktrees left behind").add_argument(
+        "--yes", action="store_true", help="do it, not only list it"
+    )
+    return parser
+
+
+def main(arguments: list[str]) -> int:
+    if arguments == ["help"]:
+        arguments = ["--help"]
+    args = _parser().parse_args(arguments)
+    try:
+        return int(args.action(Registry(), args) or 0)
+    except (postgres.Failure, urllib.error.URLError) as failure:
+        print(f"error: {failure}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
