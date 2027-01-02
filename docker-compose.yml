@@ -2,6 +2,9 @@
 # `./local up` starts it and gives each copy its own databases, so you rarely run
 # this by hand.
 #
+# The older e2e sections still want a container called jobscraper-postgres, which this
+# is not: see docs/LOCAL-SETUP.md.
+#
 # The fixed project name is what makes it shareable: without one, Compose names the
 # container and its data after the folder it was started from.
 name: jvn-local

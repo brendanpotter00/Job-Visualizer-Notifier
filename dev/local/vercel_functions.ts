@@ -86,8 +86,6 @@ export function vercelFunctions({ repo, backend }: { repo: string; backend: stri
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://local');
         const target = resolve(url.pathname, config, functions);
-        const wantsPage = req.headers.accept?.includes('text/html');
-        const isOurs = url.pathname.startsWith('/api/');
         switch (target.kind) {
           case 'function':
             return void run(server, repo, target, url, req, res);
@@ -98,8 +96,9 @@ export function vercelFunctions({ repo, backend }: { repo: string; backend: stri
           case 'elsewhere':
             return void res.writeHead(204).end();
           case 'missing':
-            // Vite's own files (/src/..., /@vite/...) are asked for as scripts, not pages.
-            if (isOurs || (wantsPage && !path.extname(url.pathname))) {
+            // Vite would answer any other path with the app. What is left to it are its own
+            // modules (/src/main.tsx, /@vite/client) and the files in public/.
+            if (!url.pathname.startsWith('/@') && !path.extname(url.pathname)) {
               return void res
                 .writeHead(404, { 'Content-Type': 'text/plain' })
                 .end(`404: no rewrite in vercel.json matches ${url.pathname}\n`);
@@ -163,10 +162,16 @@ export async function forward(
 ): Promise<void> {
   try {
     const body = await readBody(req);
-    const type = req.headers['content-type'];
+    const passedOn = new Headers(headers);
+    // The backend tells readers from mail scanners by the last two.
+    passedOn.set('X-Forwarded-For', req.socket.remoteAddress ?? '');
+    for (const name of ['content-type', 'user-agent']) {
+      const value = req.headers[name];
+      if (typeof value === 'string') passedOn.set(name, value);
+    }
     const answer = await fetch(to, {
       method: req.method,
-      headers: { ...(type ? { 'Content-Type': type } : {}), ...headers },
+      headers: passedOn,
       body: body.length ? new Uint8Array(body) : undefined,
       redirect: 'manual',
     });

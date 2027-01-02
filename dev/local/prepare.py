@@ -9,6 +9,7 @@ derivation rule changed on this branch runs over real rows, as it would in produ
 
 from __future__ import annotations
 
+import os
 import sys
 
 import psycopg2
@@ -24,6 +25,7 @@ from api.services.user_service import get_or_create_user
 from scripts.shared.database import PRIMARY_COUNTRY_EXPR, SEARCH_TEXT_EXPR
 
 from .accounts import KINDS, Kind, identity
+from .stack_app import check_hosting, check_settings
 
 # Under this age the sample still looks live; leave the dates of work in progress alone.
 STALE_AFTER = "1 hour"
@@ -116,6 +118,8 @@ def add_accounts(conn: Connection) -> None:
 
 
 def main(mode: str) -> None:
+    check_hosting(os.environ)
+    check_settings(settings)
     apply_alembic_migrations(settings.database_url)
     conn = psycopg2.connect(settings.database_url, cursor_factory=RealDictCursor)
     try:

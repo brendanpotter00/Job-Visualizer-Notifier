@@ -71,3 +71,9 @@ test('brand-new account: the first question of onboarding', async ({ page }) => 
   await signIn(page, 'Brand-new account');
   await expect(page.getByText('What roles are you looking for?')).toBeVisible();
 });
+
+test('an address vercel.json does not know is not found, whoever asks', async ({ request }) => {
+  for (const path of ['/no-such-page', '/api/no-such-function']) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
+});

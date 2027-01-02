@@ -31,31 +31,25 @@ def main_commit() -> str:
     return (base or _git("rev-parse", "HEAD") or b"").decode().strip()
 
 
-def ensure(sample: Path) -> str:
-    """The name of a template holding ``sample``, built if there is none yet."""
+def copy_for(checkout: Checkout, sample: Path) -> dict[str, Any]:
+    """Replace the checkout's database with a fresh copy, for ``prepare`` to finish.
+
+    Returns what the loader said. One lock around all of it, so that no other checkout
+    removes the template in between.
+    """
     commit = main_commit()
     name = PREFIX + _fingerprint(commit, sample)
+    report = _report_file(name)
     with locked("template"):
-        if not (postgres.exists(name) and _report_file(name).exists()):
+        if not (postgres.exists(name) and report.exists()):
             print("Building the database once: every migration, then the jobs", flush=True)
             _build(name, commit, sample)
-            _drop_old(keep=name)
-    return name
-
-
-def report(name: str) -> dict[str, Any]:
-    """What the loader said about this template."""
-    answer: dict[str, Any] = json.loads(_report_file(name).read_text())
+        report.touch()
+        _drop_old()
+        postgres.drop(checkout.database())
+        postgres.create(checkout.database(), name)
+        answer: dict[str, Any] = json.loads(report.read_text())
     return answer
-
-
-def copy_for(checkout: Checkout, template: str, *, run_cwd: Path) -> None:
-    """Replace the checkout's database with a fresh copy, migrated to its own code."""
-    database = checkout.database()
-    with locked("template"):
-        postgres.drop(database)
-        postgres.create(database, template)
-    prepare(checkout, "new", run_cwd=run_cwd)
 
 
 def prepare(checkout: Checkout, mode: str, *, run_cwd: Path) -> None:
@@ -82,16 +76,16 @@ def _build(name: str, commit: str, sample: Path) -> None:
     postgres.query(f'ALTER DATABASE "{unfinished}" RENAME TO "{name}"')
 
 
-def _drop_old(*, keep: str) -> None:
-    """A copy does not need its template any more, so old ones are only disk space."""
+def _drop_old() -> None:
+    """Keep the ones used last. A copy does not need its template any more, so the
+    others are only disk space."""
+    used = {name: _report_file(name) for name in postgres.databases(PREFIX)}
     newest_first = sorted(
-        (name for name in postgres.databases(PREFIX) if name != keep),
-        key=lambda name: _report_file(name).stat().st_mtime if _report_file(name).exists() else 0,
-        reverse=True,
+        used, key=lambda name: used[name].stat().st_mtime if used[name].exists() else 0, reverse=True
     )
-    for name in newest_first[_KEEP - 1 :]:
+    for name in newest_first[_KEEP:]:
         postgres.drop(name)
-        _report_file(name).unlink(missing_ok=True)
+        used[name].unlink(missing_ok=True)
 
 
 def _fingerprint(commit: str, sample: Path) -> str:

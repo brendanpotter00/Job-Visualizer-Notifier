@@ -39,6 +39,7 @@ def start(registry: Registry, checkout: Checkout) -> None:
             "--host", "127.0.0.1", "--port", str(ports.backend),
             "--reload", "--timeout-graceful-shutdown", "3",
             "--reload-dir", str(REPO / "src" / "backend" / "api"),
+            "--reload-dir", str(REPO / "src" / "backend" / "alembic"),
             "--reload-dir", str(REPO / "scripts"),
         ],
         "frontend": [
@@ -125,7 +126,7 @@ def _wait(name: str, address: str, process: subprocess.Popen[bytes], log: Path) 
 def _started(pid: int) -> str:
     done = subprocess.run(
         ["ps", "-o", "lstart=", "-p", str(pid)],
-        env={"PATH": os.defpath, "LC_ALL": "C"},
+        env={"PATH": os.defpath, "LC_ALL": "C", "TZ": "UTC"},
         capture_output=True,
         text=True,
         check=False,

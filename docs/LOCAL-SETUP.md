@@ -73,7 +73,13 @@ How it works, and why none of it can reach production: [dev/local/README.md](../
 ## The older e2e sections
 
 `e2e/run.sh` still uses the previous container, `jobscraper-postgres` on port 5432, which
-`docker-compose.yml` no longer creates. If you have it: `docker start jobscraper-postgres`.
+`docker-compose.yml` no longer creates. So does `src/backend/tools/email_digest_e2e.sh`. If
+you have it: `docker start jobscraper-postgres`. If not:
+
+```bash
+docker run -d --name jobscraper-postgres -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jobscraper postgres:15
+```
 
 ## When something is wrong
 

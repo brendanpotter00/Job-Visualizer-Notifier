@@ -10,6 +10,7 @@ longer has is skipped and reported, never an error and never silent.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -28,6 +29,8 @@ from api.services.decider.labels import Rubric
 from api.services.location_normalization import normalize_string
 
 from .sample import read
+from .stack_app import check_hosting, check_settings
+from .template import PREFIX as TEMPLATE_PREFIX
 
 # A company the migrations do not know has no board address we could fetch.
 NO_BOARD = "local-sample"
@@ -248,6 +251,8 @@ def _place(spot: Row) -> Place:
 
 
 def main(file: str) -> None:
+    check_hosting(os.environ)
+    check_settings(settings, prefix=TEMPLATE_PREFIX)
     sample = read(Path(file))
     apply_alembic_migrations(settings.database_url)
     conn = psycopg2.connect(settings.database_url)

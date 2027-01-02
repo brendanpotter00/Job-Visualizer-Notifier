@@ -44,7 +44,7 @@ def check_hosting(environ: Mapping[str, str]) -> None:
         raise Refused(f"the local stack does not run on a hosting platform ({hosted[0]} is set)")
 
 
-def check_settings(settings: Any) -> None:
+def check_settings(settings: Any, prefix: str = DATABASE_PREFIX) -> None:
     """The database is ours, and no credential is set. By name, so that a credential
     setting added next month is covered without an edit here."""
     from psycopg2.extensions import parse_dsn
@@ -53,12 +53,12 @@ def check_settings(settings: Any) -> None:
 
     try:
         assert_local_database(settings.database_url)
-    except NonLocalDatabaseError as error:
-        raise Refused(f"the local stack needs a database on this machine: {error}") from None
+    except NonLocalDatabaseError:
+        raise Refused("the local stack needs a database on this machine, not DATABASE_URL's") from None
     # libpq's own reading of it: a ``?dbname=`` beats the name in the path.
     name = parse_dsn(settings.database_url).get("dbname", "")
-    if not name.startswith(DATABASE_PREFIX):
-        raise Refused(f"database {name!r} is not one of ours ({DATABASE_PREFIX}...)")
+    if not name.startswith(prefix):
+        raise Refused(f"database {name!r} is not one of ours ({prefix}...)")
 
     for setting in type(settings).model_fields:
         secret = setting.endswith(("_key", "_token", "_secret")) or setting == "workday_proxy_url"
@@ -100,6 +100,7 @@ def cut_off() -> None:
 
 def create_app() -> FastAPI:
     cut_off()
+    from api.auth import internal_key
     from e2e.shared.auth.mint import mint_token
     from e2e.shared.stack.e2e_app import app
 
@@ -117,5 +118,7 @@ def create_app() -> FastAPI:
         }
         return {"token": mint_token(claims)}
 
+    # So that the API docs open in a browser, which cannot send the key.
+    internal_key._EXEMPT_PATHS |= {"/docs", "/openapi.json"}
     app.add_api_route("/api/__local/token/{kind}", token, methods=["GET"])
     return app

@@ -6,16 +6,27 @@ Standard library only, because it runs before anything is installed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from . import environment, install, postgres, sample, servers, template
-from .checkout import DATABASE_PREFIX, REPO, SECTIONS, Checkout, Registry, port_is_free
+from .checkout import (
+    DATABASE_PREFIX,
+    REPO,
+    SECTIONS,
+    Checkout,
+    Registry,
+    key_of,
+    locked,
+    port_is_free,
+)
 
 KINDS = ("user", "admin", "pro", "new")
 SCRAPERS = ("google", "apple", "microsoft", "amazon", "tiktok", "meta")
@@ -23,20 +34,20 @@ DEFAULT_PAGE = {"admin": "/admin/users"}
 
 
 def up(registry: Registry, args: argparse.Namespace) -> None:
+    """Always restarts the servers. It takes seconds, and servers that were left running
+    can be broken, or older than the packages and migrations just installed."""
     checkout = registry.checkout()
     install.ensure()
     postgres.start()
+    servers.stop(registry, checkout.key)
     if args.sample or args.refresh or not _has_database(checkout):
-        _stop(registry, checkout)
         _new_database(checkout, args.sample or _sample_in_use(checkout), refresh=args.refresh)
-    elif set(servers.running(registry, checkout.key)) != {"backend", "frontend"}:
-        _stop(registry, checkout)
+    else:
         _migrate(checkout)
-    if not servers.running(registry, checkout.key):
-        ports = checkout.ports()
-        if not (port_is_free(ports.frontend) and port_is_free(ports.backend)):
-            checkout = registry.move(checkout, is_free=port_is_free)
-        servers.start(registry, checkout)
+    ports = checkout.ports()
+    if not (port_is_free(ports.frontend) and port_is_free(ports.backend)):
+        checkout = registry.move(checkout, is_free=port_is_free)
+    servers.start(registry, checkout)
     _print_addresses(checkout)
     about = _about_database(checkout)
     if about["sample"] == "public" and sample.age_in_days(about) > sample.OLD_AFTER_DAYS:
@@ -89,7 +100,7 @@ def sign_in(registry: Registry, args: argparse.Namespace) -> None:
             print(json.load(answer)["token"])
     else:
         page = args.to or DEFAULT_PAGE.get(args.kind, "/jobs")
-        print(f"{app}/__local?as={args.kind}&to={page}")
+        print(f"{app}/__local?as={args.kind}&to={urllib.parse.quote(page, safe='/')}")
 
 
 def run(registry: Registry, args: argparse.Namespace) -> int:
@@ -169,10 +180,12 @@ def clean(registry: Registry, args: argparse.Namespace) -> None:
 
 def _new_database(checkout: Checkout, kind: str, *, refresh: bool) -> None:
     file = sample.ensure(kind, refresh=refresh, main_commit=template.main_commit())
-    name = template.ensure(file)
-    template.copy_for(checkout, name, run_cwd=servers.empty_cwd(checkout))
-    about = template.report(name) | {"sample": kind}
+    cwd = servers.empty_cwd(checkout)
+    about = {"sample": kind, "ready": False}
     _about_file(checkout).write_text(json.dumps(about))
+    about |= template.copy_for(checkout, file)
+    template.prepare(checkout, "new", run_cwd=cwd)
+    _about_file(checkout).write_text(json.dumps(about | {"ready": True}))
 
 
 def _migrate(checkout: Checkout) -> None:
@@ -187,9 +200,13 @@ def _migrate(checkout: Checkout) -> None:
 
 
 def _has_database(checkout: Checkout) -> bool:
-    """A database without our note beside the code belonged to an earlier folder of
-    the same name, so it does not count."""
-    return _about_file(checkout).exists() and postgres.exists(checkout.database())
+    """Only one that our note says was finished. A database without a note belonged to
+    an earlier folder of the same name."""
+    return (
+        _about_file(checkout).exists()
+        and bool(_about_database(checkout).get("ready"))
+        and postgres.exists(checkout.database())
+    )
 
 
 def _about_file(checkout: Checkout) -> Path:
@@ -208,10 +225,6 @@ def _sample_in_use(checkout: Checkout) -> str:
 def _days(about: dict[str, Any]) -> str:
     age = sample.age_in_days(about)
     return f"{age} day{'' if age == 1 else 's'}"
-
-
-def _stop(registry: Registry, checkout: Checkout) -> None:
-    servers.stop(registry, checkout.key)
 
 
 def _print_addresses(checkout: Checkout) -> None:
@@ -267,8 +280,11 @@ def main(arguments: list[str]) -> int:
     if arguments == ["help"]:
         arguments = ["--help"]
     args = _parser().parse_args(arguments)
+    # Two at once in one folder would drop each other's database.
+    one_at_a_time = args.action in (up, reset, down)
     try:
-        return int(args.action(Registry(), args) or 0)
+        with locked(f"checkout-{key_of(REPO)}") if one_at_a_time else contextlib.nullcontext():
+            return int(args.action(Registry(), args) or 0)
     except (postgres.Failure, urllib.error.URLError) as failure:
         print(f"error: {failure}", file=sys.stderr)
         return 2
