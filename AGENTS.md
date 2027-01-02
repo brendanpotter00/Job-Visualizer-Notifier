@@ -19,6 +19,7 @@ Job Posting Analytics - A monorepo containing a TypeScript + React frontend, Pyt
 ├── src/backend/api/       # FastAPI backend (see src/backend/AGENTS.md)
 ├── scripts/               # Python scrapers (see scripts/AGENTS.md)
 ├── api/                   # Vercel serverless functions (ATS proxies)
+├── dev/local/             # The ./local command (never deployed; see its README.md)
 └── docs/                  # Docs: local setup, implementations, incidents, analysis, enrichment
 ```
 
@@ -26,8 +27,9 @@ Job Posting Analytics - A monorepo containing a TypeScript + React frontend, Pyt
 
 ```bash
 # Development
-npm run dev:vercel -w src/frontend  # Start with Vercel Dev (REQUIRED - includes API proxies)
-npm run dev              # Vite only (no API proxies, limited functionality)
+./local up               # The whole app with real jobs, no keys needed (docs/LOCAL-SETUP.md)
+./local sign-in admin    # A link that signs you in; also user, pro, new
+./local smoke            # The main pages work, as each kind of user
 npm run build            # Production build (runs tsc + vite build)
 npm run type-check       # TypeScript validation only
 
@@ -43,15 +45,12 @@ npm run format           # Prettier formatting
 ## Backend Development
 
 ```bash
-# Start PostgreSQL (required for backend)
-docker compose up -d postgres
+./local up                 # Starts it with the frontend, and prints the address of its API docs
+./local run board ramp     # Read one company's job board now; schedules are off locally
+./local reset              # Run this branch's migrations over a fresh set of jobs
 
-# Run backend API (from project root)
-source .venv/bin/activate
-PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload
-
-# Backend runs on http://localhost:8000
-# API docs: http://localhost:8000/docs
+eval "$(./local env)"      # An empty database for the tests
+cd src/backend && ../../.venv/bin/pytest -n 4 --dist loadfile
 ```
 
 ## Architecture Quick Reference
@@ -133,7 +132,7 @@ Every PR to `main` needs one completed run of the local no-mistakes pipeline: `g
 
 ## Critical Gotchas
 
-1. **Use Vercel Dev**: Must run `npm run dev:vercel -w src/frontend` (not `npm run dev`) - Vercel serverless functions in `api/` directory proxy ATS API calls to avoid CORS issues
+1. **Run the app with `./local up`**, not `npm run dev`: plain Vite does not run the functions in `api/`, so most requests fail. `npm run dev:vercel -w src/frontend` is only for trying the real Auth0 and Google sign-in screens, and needs access to the Vercel project.
 2. **Single Filter Source (companies page)**: The graph and the job list share one filter slice (`graphFilters`) — the list reflects the graph. There is no separate list-filter slice and no sync buttons.
 3. **Empty Buckets Matter**: Time bucketing creates empty buckets for full range - don't filter them out
 4. **Factory Patterns**: When modifying API or filter logic, update the factory functions, not individual implementations

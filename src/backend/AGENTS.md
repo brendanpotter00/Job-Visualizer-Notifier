@@ -6,14 +6,13 @@ Python FastAPI web API that serves job data from PostgreSQL and runs automated s
 
 ```bash
 # From project root
-docker compose up -d postgres                    # Start PostgreSQL
+./local up                                       # Install, build a database, start (docs/LOCAL-SETUP.md)
 source .venv/bin/activate
-PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload  # Start API (dev)
 
-# Dependencies
-pip install -r src/backend/api/requirements.txt  # Install API dependencies
+# By hand, against a database of your own
+PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload
 
-# Testing (from src/backend/)
+# Testing (from src/backend/), against a database from `eval "$(./local env)"`
 cd src/backend && pytest                                 # Run all backend tests
 cd src/backend && pytest -v                              # Verbose output
 cd src/backend && pytest api/tests/test_jobs_router.py   # Single file
@@ -68,8 +67,7 @@ clean before committing (mirrors the frontend's "Zero TypeScript Errors Required
 
 ## Prerequisites
 
-- PostgreSQL running on localhost:5432 (use `docker compose up -d postgres` from project root)
-- Database: `jobscraper` (created on first lifespan/migration run). Key tables include `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`, `user_saved_filters`, `user_keyword_lists`, `admins`, `features`, `feature_upvotes`, `companies`, `locations`, `job_locations`, `job_enrichment`, `job_categories`, `job_levels`, `job_subcategories`, `company_categories`, `company_category_members`, `app_settings`, `feedback`, `worker_heartbeats`, the email digest's `email_digest_runs` / `email_digest_sends` / `email_digest_send_jobs` / `email_suppressions` / `resend_events`, and others — see `src/backend/docs/database-schema.md` for the full schema.
+- PostgreSQL; `./local up` starts it and builds the database. An empty one cannot be migrated by the backend alone: the chain starts from the tables in `dev/local/pre_alembic.sql`. Key tables include `job_listings`, `scrape_runs`, `users`, `user_enabled_companies`, `user_saved_filters`, `user_keyword_lists`, `admins`, `features`, `feature_upvotes`, `companies`, `locations`, `job_locations`, `job_enrichment`, `job_categories`, `job_levels`, `job_subcategories`, `company_categories`, `company_category_members`, `app_settings`, `feedback`, `worker_heartbeats`, the email digest's `email_digest_runs` / `email_digest_sends` / `email_digest_send_jobs` / `email_suppressions` / `resend_events`, and others — see `src/backend/docs/database-schema.md` for the full schema.
 - Python 3.13+ with dependencies from `src/backend/api/requirements.txt`
 
 ## Configuration

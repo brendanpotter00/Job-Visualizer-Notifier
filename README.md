@@ -4,45 +4,19 @@ A job board that pulls software engineering postings directly from company ATS s
 
 ## Prerequisites
 
-- Node.js (supported versions: [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md#prerequisites))
-- [Vercel CLI](https://vercel.com/docs/cli): `npm i -g vercel`
-- Python 3.13+ (full stack only)
-- Docker (full stack only — runs PostgreSQL)
+- Docker, Node.js 22.13+ and Python 3.13+ ([details](docs/LOCAL-SETUP.md#prerequisites))
 
-## Quick Start (frontend only)
+## Quick Start
 
 ```bash
-npm install
-npm run dev:vercel
+./local up
 ```
 
-Opens at `http://localhost:3000`. You must use `dev:vercel` — it runs Vercel Dev which serves the API proxy functions in `api/`. Plain `npm run dev` skips the proxies and most companies won't load.
-
-## Full Stack (frontend + backend + scrapers)
-
-```bash
-# 1. Start PostgreSQL
-docker compose up -d postgres
-
-# 2. Set up Python environment
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r src/backend/api/requirements.txt
-pip install -r scripts/requirements.txt
-.venv/bin/playwright install chromium
-
-# 3. Start the backend
-PYTHONPATH=. uvicorn src.backend.api.main:app --host 0.0.0.0 --port 8000 --reload
-
-# 4. In another terminal, start the frontend
-npm run dev:vercel
-```
-
-Backend API docs: `http://localhost:8000/docs`
+It installs what is missing, builds a database with about 5,000 real jobs, starts the backend and the frontend, and prints their addresses. No keys or accounts needed. Signing in, pulling a job board and everything else it can do: [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md).
 
 ## Running Scrapers
 
-Scrapers pull job listings from company career sites into JSON or a database. Requires the Python environment from "Full Stack" setup above.
+Scrapers pull job listings from company career sites into JSON or a database. Run `./local up` once for the Python environment, then `source .venv/bin/activate`. To try one against the local app: `./local run scraper apple`.
 
 ```bash
 # Google (default)
@@ -76,7 +50,7 @@ See `scripts/README.md` for the full list of CLI options, output format, and tro
 
 | Command | Description |
 | --- | --- |
-| `npm run dev:vercel` | Start frontend with API proxies |
+| `./local up` / `./local down` | Start and stop the app |
 | `npm run build` | Production build |
 | `npm test` | Run tests |
 | `npm run type-check` | TypeScript type checking |
