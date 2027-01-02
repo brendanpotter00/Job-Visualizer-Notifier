@@ -895,7 +895,7 @@ class Runner:
         from api.dependencies import close_pool, init_pool
         from api.main import app
 
-        r.check(port_is_free(self.port), f"port {self.port} is free", "pass --port to use another")
+        r.check(port_is_free(self.port), f"port {self.port} is free", f"see what uses it: lsof -i :{self.port}")
         self.rewrites = vercel_rewrites()
         r.equal(
             "vercel.json rewrites /c/ and /u/ to the backend",

@@ -49,7 +49,7 @@ they were written, older than the shared runner: ports, databases and scripts th
   `./local down` stops it.
 
 Exit codes: 0 all passed, 1 a case failed or the app did not start, 2 it could not run (no
-Docker, a missing key).
+Docker, a missing key) or only in part (`pages` without the public jobs).
 
 To run a single test file by hand on a stack that is up: `eval "$(./local env --section NAME)"`.
 

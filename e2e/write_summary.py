@@ -1,7 +1,8 @@
 """Writes summary.md and summary.json for one run of an e2e section.
 
 Reads pytest's JUnit XML (the API cases) and Playwright's JSON report (the browser
-cases), and cases.json from a section with a runner of its own. A skipped case is BLOCKED, neither passed nor failed: conftest's
+cases), cases.json from a section with a runner of its own, and results.json from
+company-name-search. A skipped case is BLOCKED, neither passed nor failed: conftest's
 ``require_reachable`` skips the cases of a job board that does not answer.
 """
 
@@ -89,6 +90,23 @@ def _parse_playwright(path: Path) -> list[CaseResult]:
     return _walk_playwright_suites(data.get("suites", []))
 
 
+def _parse_name_search(path: Path) -> list[CaseResult]:
+    """Its known limitations are neither passed nor failed. Any verdict not named here failed."""
+    if not path.exists():
+        return []
+    statuses = {"PASS": "PASS", "FIXED": "PASS", "KNOWN": "BLOCKED", "SKIP": "BLOCKED"}
+    return [
+        CaseResult(
+            case["key"],
+            "API",
+            statuses.get(case["verdict"], "FAIL"),
+            sum(attempt["seconds"] for attempt in case["attempts"]),
+            "" if case["verdict"] == "PASS" else f"{case['verdict']}: {case['known_limitation'] or case['actual']}",
+        )
+        for case in json.loads(path.read_text())["cases"]
+    ]
+
+
 def write(
     artifacts: Path,
     *,
@@ -99,13 +117,18 @@ def write(
     interrupted: bool,
     blocked: list[str],
     notes: list[str],
-) -> None:
-    """``notes`` are things this run could not check, in words."""
-    cases = _parse_junit(artifacts / "pytest-junit.xml") + _parse_playwright(
-        artifacts / "ui" / "playwright-report.json"
-    )
+    missed: list[str],
+) -> int:
+    """``notes`` are things this run does not check, in words, and ``missed`` the ones it
+    should have. The answer is the exit code: a run without a case did not pass."""
+    cases = _parse_junit(artifacts / "pytest-junit.xml")
+    # The second one is live-view --live.
+    for ui in ("ui", "ui-live"):
+        cases += _parse_playwright(artifacts / ui / "playwright-report.json")
+    cases += _parse_name_search(artifacts / "results.json")
     if (artifacts / "cases.json").exists():
         cases += [CaseResult(**case) for case in json.loads((artifacts / "cases.json").read_text())]
+    exit_code = exit_code or int(not cases)
     count = {status: sum(case.status == status for case in cases) for status in ("PASS", "FAIL", "BLOCKED")}
     summary = {
         "section": section,
@@ -115,6 +138,7 @@ def write(
         "exitCode": exit_code,
         "blockedBoards": blocked,
         "notes": notes,
+        "missed": missed,
         "counts": {name.lower(): number for name, number in count.items()},
         "cases": [asdict(case) for case in cases],
     }
@@ -126,7 +150,7 @@ def write(
         f"{count['PASS']} passed, {count['FAIL']} failed, {count['BLOCKED']} blocked, in {seconds} s",
         "",
         *(f"- Board not reachable: {board}" for board in blocked),
-        *(f"- Not checked: {note}" for note in notes),
+        *(f"- Not checked: {note}" for note in [*notes, *missed]),
         "",
         "| Case | Tier | Status | Duration | Notes |",
         "|---|---|---|---|---|",
@@ -134,17 +158,20 @@ def write(
     for case in cases:
         note = case.detail.splitlines()[0][:140] if case.detail else ""
         lines.append(f"| {case.name} | {case.tier} | {case.status} | {case.duration_s:.1f}s | {note} |")
-    lines += ["", _verdict(count, exit_code, interrupted)]
+    lines += ["", _verdict(count, exit_code, interrupted, missed)]
     (artifacts / "summary.md").write_text("\n".join(lines) + "\n")
+    return exit_code
 
 
-def _verdict(count: dict[str, int], exit_code: int, interrupted: bool) -> str:
+def _verdict(count: dict[str, int], exit_code: int, interrupted: bool, missed: list[str]) -> str:
     if interrupted:
         # The servers went away under the cases that were still to come, so their
         # failures say nothing.
         return "**ABORTED**: stopped before it finished. Neither green nor red: run it again."
     if count["FAIL"] or exit_code:
         return f"**RED**: exit code {exit_code}. With no failed case above, read the logs in stack/."
+    if missed:
+        return "**INCOMPLETE**: nothing failed, but something that should have been checked was not."
     if count["BLOCKED"]:
-        return "**BLOCKED**: nothing failed, but the blocked cases did not run."
+        return "**BLOCKED**: nothing failed, but the blocked cases prove nothing."
     return "**GREEN**"

@@ -66,7 +66,7 @@ The failure was then invisible because the thing that broke was **inside a cross
 
 1. **A URL-integrity assertion, not a coverage number.** `e2e/pages/ui/live-view-url.spec.ts` checks the live-view URL end to end — ledger write → wire → `<iframe src>` — asserting it is **not truncated and carries no ellipsis**. Deterministic, `$0`, and it fails at every commit before `047db740`. This is the assertion that would have caught the original bug on day one.
 2. **Liveness, not presence.** The same spec reads what the frame actually **painted** through `frameLocator`. A mounted frame showing a disconnect dialog now fails.
-3. **A knob instead of an edit.** `LIVE_VIEW_SEED_CLIPPED=1` reproduces the clipped-URL failure without editing shared source — so proving a fix fails-first never again requires breaking the tree other people are running.
+3. **A knob instead of an edit.** At the time, `LIVE_VIEW_SEED_CLIPPED=1` reproduced the clipped-URL failure without editing shared source. It is gone since the check became part of `e2e/run.sh pages`: each run now has its own copy of the code's servers and database, so proving a fix fails-first disturbs nobody.
 4. **`e2e/run.sh live-view --live`** measures a real session and writes `frame-shots/` every 4s. Its README states its own blind spot in writing: the deterministic mode cannot catch a backend-mangled URL.
 
 ### Rules worth keeping

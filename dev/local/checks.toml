@@ -16,19 +16,32 @@ everything = [
   "src/backend/api/tasks/procrastinate_app.py",
 ]
 
-# Words and pictures: no program reads them.
+# Words: no program reads them. A file that a check below names in full still counts there.
 nothing = [
   "*.md", "docs/**", "**/AGENTS.md", "**/README.md", "**/CASES.md", "**/PLAN.md", "scripts/ARCHITECTURE.md",
-  ".claude/**/*.md", "src/backend/docs/**", "src/frontend/public/logos/**",
+  ".claude/**/*.md", "src/backend/docs/**",
   "src/backend/api/eval/**/*.md", ".coderabbit.yaml", "**/.gitignore",
 ]
 
 [checks]
 # Types, lint, build and tests of the area, and `pages`: every page, on real jobs.
-frontend = ["src/frontend/**", "vite.config.ts", ".nvmrc"]
-backend = ["src/backend/**", "scripts/shared/**"]
-local = ["dev/local/**", "local"]
-scripts = ["scripts/**", "src/backend/alembic/**", "src/backend/api/db_models.py"]
+# A file that the tests of another area read is in the list of that area too.
+frontend = [
+  "src/frontend/**", "vite.config.ts", ".nvmrc",
+  "src/backend/api/tests/fixtures/subcategory_filter_oracle.json",
+]
+backend = [
+  "src/backend/**", "scripts/shared/**",
+  "src/frontend/public/logos/**", ".claude/skills/scraper-health-watch/SKILL.md",
+]
+local = [
+  "dev/local/**", "local",
+  "src/frontend/src/config/companies.ts", "src/frontend/src/config/billing.ts",
+]
+scripts = [
+  "scripts/**", "src/backend/alembic/**", "src/backend/api/db_models.py",
+  ".github/workflows/scraper-health.yml", ".github/workflows/ci.yml",
+]
 pages = ["src/frontend/**", "src/backend/**", "scripts/shared/**", "e2e/pages/**"]
 
 # The sections of e2e/: their own files, and the code of their feature.

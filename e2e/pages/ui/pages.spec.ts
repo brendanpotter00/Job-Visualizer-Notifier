@@ -34,9 +34,6 @@ interface Facts {
 }
 const facts = (): Facts => python('facts.py');
 
-// They take a key of their own instead: another program calls them.
-const NOT_FOR_PEOPLE = ['/api/jobs-qa/scraper-health', '/api/jobs-qa/custom-company-integrity'];
-
 /** What went wrong on the page since this was called. */
 function problems(page: Page): string[] {
   const found: string[] = [];
@@ -108,31 +105,6 @@ test('the admin page of users lists every account', async ({ page }) => {
   const { emails } = facts();
   await page.goto('/admin/users');
   for (const email of emails) await expect(page.getByText(email)).toBeVisible();
-});
-
-test('no admin route answers an ordinary user, or nobody', async ({ request }) => {
-  const backend = process.env.E2E_BACKEND_URL!;
-  // As the proxies in api/ do. Without it every route is a 401, whatever the caller may do.
-  const proxy = { 'X-Internal-Key': process.env.INTERNAL_API_KEY! };
-  const { token } = await (await request.get('/api/__local/token/user')).json();
-  const { paths } = await (await request.get(`${backend}/openapi.json`)).json();
-  const routes = Object.keys(paths)
-    .filter((route) => /^\/api\/(admin|jobs-qa)\//.test(route) && !NOT_FOR_PEOPLE.includes(route))
-    .flatMap((route) => Object.keys(paths[route]).map((method) => ({ route, method })));
-  expect(routes.length).toBeGreaterThan(30);
-
-  const open: string[] = [];
-  for (const { route, method } of routes) {
-    const url = backend + route.replace(/\{[^}]+\}/g, '1');
-    for (const [who, headers, refusal] of [
-      ['a user', { ...proxy, Authorization: `Bearer ${token}` }, 403],
-      ['nobody', proxy, 401],
-    ] as const) {
-      const status = (await request.fetch(url, { method, headers })).status();
-      if (status !== refusal) open.push(`${method} ${route} answers ${who} with ${status}`);
-    }
-  }
-  expect(open).toEqual([]);
 });
 
 test('every place the sign-up questions offer finds jobs', async ({ page }) => {

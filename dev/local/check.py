@@ -53,7 +53,11 @@ class Rules:
 
     @classmethod
     def read(cls) -> Rules:
-        return cls(**tomllib.loads((REPO / "dev" / "local" / "checks.toml").read_text()))
+        file = REPO / "dev" / "local" / "checks.toml"
+        try:
+            return cls(**tomllib.loads(file.read_text()))
+        except (OSError, TypeError, ValueError) as error:
+            raise postgres.Failure(f"{file} cannot be read: {error}") from None
 
 
 @dataclass
@@ -103,7 +107,9 @@ def look_at(text: str) -> None:
 
 
 def plan(files: Iterable[str], rules: Rules, *, everything: bool = False) -> Plan:
-    files = [file for file in files if not _in(file, rules.nothing)]
+    # A file that a check names in full is read by it, whatever ``nothing`` says.
+    named = {pattern for patterns in rules.checks.values() for pattern in patterns}
+    files = [file for file in files if file in named or not _in(file, rules.nothing)]
     everything = everything or any(_in(file, rules.everything) for file in files)
     known = [*rules.everything, *(pattern for patterns in rules.checks.values() for pattern in patterns)]
     known += [pattern for entry in rules.cannot for pattern in entry["files"]]
@@ -138,6 +144,8 @@ def main(registry: Registry, args: argparse.Namespace) -> int:
     base = template.merge_base()
     files = changed_files(base) if base else []
     todo = plan(files, rules, everything=args.all or base is None)
+    if base is None:
+        todo.cannot = [(entry["what"], entry["how"]) for entry in rules.cannot]
     if args.list:
         _print_plan(files, todo, rules)
         return PASSED
@@ -199,7 +207,7 @@ class Run:
                 suites += self._suites()[name]
             elif name == "billing" and (reason := _billing_problem()):
                 results.append(Result(name, "not checked", reason))
-            elif name in SECTIONS or name in ("backend", "scripts"):
+            elif name in SECTIONS or name in ("backend", "scripts", "local"):
                 if database_problem:
                     results.append(Result(name, "not checked", database_problem, missed=True))
                 elif name in SECTIONS:
@@ -208,6 +216,7 @@ class Run:
                     suites += self._suites()[name]
             else:
                 suites += self._suites()[name]
+        suites = list({suite.name: suite for suite in suites}.values())
         sections.sort(key=SECTIONS.index)
         if sections:
             install.ensure_playwright()
@@ -236,6 +245,7 @@ class Run:
         node = install.node()
         binaries = install.VENV / "bin"
         pytest, mypy = str(binaries / "pytest"), str(binaries / "mypy")
+        # Settings come from .env files in the current folder, so tests start in an empty one.
         empty = self._out / "empty"
         empty.mkdir(exist_ok=True)
         plain = environment.base(binaries, node) | {"NO_COLOR": "1"}
@@ -251,7 +261,13 @@ class Run:
         tools = REPO / "node_modules" / ".bin"
         searches = REPO / "e2e" / "company-name-search"
         recorded = max((searches / "recorded").glob("*.json"))
-        # Settings come from .env files in the current folder, so tests start in an empty one.
+        backend_tests = [pytest, "-q", "-rs", "-c", str(backend / "pyproject.toml"), "--rootdir", str(backend)]
+        # Part of the backend's tests, but it reads the files of the frontend and the scrapers.
+        not_shipped = Command(
+            "nothing local is shipped",
+            [[*backend_tests, str(backend / "api/tests/test_local_env_not_shipped.py")]],
+            with_database("backend"), empty,
+        )  # fmt: skip
         return {
             "frontend": [
                 Command(
@@ -268,15 +284,13 @@ class Run:
                     plain, frontend, has_tests=False,
                 ),
                 Command("frontend tests", [[str(tools / "vitest"), "--run"]], web, frontend),
+                not_shipped,
             ],
             "backend": [
                 Command("backend types", [[mypy]], plain, backend, has_tests=False),
                 Command(
                     "backend tests",
-                    [[
-                        pytest, "-n", "4", "--dist", "loadfile", "-q", "-rs",
-                        "-c", str(backend / "pyproject.toml"), "--rootdir", str(backend), str(backend / "api/tests"),
-                    ]],
+                    [[*backend_tests, "-n", "4", "--dist", "loadfile", str(backend / "api/tests")]],
                     with_database("backend"), empty,
                 ),
             ],
@@ -285,7 +299,8 @@ class Run:
                     "scraper tests",
                     [[pytest, "-q", "-rs", "-c", str(scripts / "pytest.ini"), "--rootdir", str(scripts), str(scripts / "tests")]],
                     with_database("scripts"), empty,
-                )
+                ),
+                not_shipped,
             ],
             "company-name-search": [
                 Command(
@@ -293,7 +308,7 @@ class Run:
                     [
                         [str(binaries / "python"), f"{searches}/intent_test.py", "--validate-only"],
                         [str(binaries / "python"), f"{searches}/intent_test.py", "--replay", str(recorded)],
-                        [pytest, "-q", f"{searches}/test_judge.py"],
+                        [pytest, "-q", "-rs", f"{searches}/test_judge.py"],
                     ],
                     in_python, empty,
                 )
@@ -304,7 +319,7 @@ class Run:
                     [
                         [mypy, "--config-file", "dev/local/mypy.ini", "dev/local"],
                         [str(tools / "tsc"), "-p", "dev/local"],
-                        [pytest, "-q", "dev/local/tests"],
+                        [pytest, "-q", "-rs", "dev/local/tests"],
                     ],
                     in_python | {"MYPYPATH": in_python["PYTHONPATH"]}, REPO,
                 )
@@ -317,15 +332,19 @@ class Run:
         started = time.monotonic()
         code = self._execute(suite.steps, {**suite.env, _NOTES: str(notes)}, suite.cwd, log)
         seconds = int(time.monotonic() - started)
-        text = ""
+        text, skipped = "", []
         if suite.has_tests:
-            counts = count_tests(log.read_text(errors="replace"))
+            output = log.read_text(errors="replace")
+            counts = count_tests(output)
+            if number := counts.get("skipped"):
+                why = "; ".join(skip_reasons(output)) or "no reason given"
+                skipped = [Result(f"{suite.name}: {number} skipped", "not checked", why)]
             text = ", ".join(f"{counts[word]} {word}" for word in ("failed", "passed", "skipped") if counts.get(word))
             if not counts.get("passed"):
                 code, text = code or FAILED, text or "it ran no test"
         said = notes.read_text().splitlines() if notes.exists() else []
         done = self._tell(Result(suite.name, "failed" if code else "passed", text, str(log), seconds))
-        return [*(Result(suite.name, "look at", line) for line in said), done]
+        return [*(Result(suite.name, "look at", line) for line in said), done, *skipped]
 
     def _section(self, name: str) -> list[Result]:
         out = self._out / name
@@ -416,6 +435,10 @@ def section_results(
     name: str, code: int, summary: dict[str, Any] | None, log: str, seconds: int, why: str
 ) -> list[Result]:
     """One e2e run as results. Cases it skipped are not checked, whatever it says itself."""
+    missed = summary["missed"] if summary else []
+    if summary and missed and code == NOT_RUN:
+        # The cases have an answer of their own.
+        code = summary["exitCode"]
     if code == NOT_RUN or (code == 0 and summary is None):
         return [Result(name, "not checked", why, log, seconds, missed=True)]
     counts = summary["counts"] if summary else {"pass": 0, "fail": 0, "blocked": 0}
@@ -431,13 +454,18 @@ def section_results(
             results.append(Result(f"{name}: {case['name'].rpartition('::')[2]}", "not checked", case["detail"] or "skipped"))
     for note in summary["notes"] if summary else []:
         results.append(Result(name, "not checked", note))
-    return results
+    return results + [Result(name, "not checked", what, log, missed=True) for what in missed]
 
 
 def count_tests(output: str) -> dict[str, int]:
     """By result, from the last line of pytest or Vitest that says so."""
     totals = re.findall(r"^(?:\s+Tests\s+|=+ |)\d+ \w+.*(?: in [\d.]+s|\(\d+\))", output, re.MULTILINE)
     return {word: int(number) for number, word in re.findall(r"(\d+) (\w+)", totals[-1])} if totals else {}
+
+
+def skip_reasons(output: str) -> list[str]:
+    """Each once, from what pytest prints with ``-rs``."""
+    return list(dict.fromkeys(re.findall(r"^SKIPPED \[\d+\] \S+?: (.+)$", output, re.MULTILINE)))
 
 
 def changed_files(base: str) -> list[str]:

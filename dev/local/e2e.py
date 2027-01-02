@@ -197,6 +197,8 @@ class Run:
         self._env: dict[str, str] = {}
         self._blocked: list[str] = []
         self._notes: list[str] = []
+        # Should have been checked and could not be: the run is then incomplete.
+        self._missed: list[str] = []
 
     def run(self) -> int:
         started = time.monotonic()
@@ -220,7 +222,7 @@ class Run:
             finally:
                 if not self._options.keep_up:
                     _stop_recorded(self._checkout, self._section.name)
-                write_summary(
+                code = write_summary(
                     self._artifacts,
                     section=self._section.name,
                     seconds=int(time.monotonic() - started),
@@ -229,12 +231,13 @@ class Run:
                     interrupted=code == INTERRUPTED,
                     blocked=self._blocked,
                     notes=self._notes,
+                    missed=self._missed,
                 )
                 print(f"Result and logs: {self._artifacts}", flush=True)
             if self._options.keep_up:
                 print(f'Still running. To aim a test at it: eval "$(./local env --section {self._section.name})"')
                 print("To stop it: ./local down")
-            return code
+            return code or (NOT_RUN if self._missed else PASSED)
 
     def _everything(self) -> int:
         postgres.start()
@@ -326,7 +329,11 @@ class Run:
         try:
             jobs = sample.ensure("public", refresh=False, main_commit=main)
         except postgres.Failure as failure:
-            self._notes.append(f"this branch's migrations on real rows: {failure}")
+            print(failure, file=sys.stderr)
+            self._missed.append(
+                "this branch's migrations on real rows: the public jobs are not on this machine. "
+                "To get them: ./local up --refresh"
+            )
             jobs = sample.ensure("invented", refresh=False, main_commit=main)
         template.copy_for(self._checkout, jobs, "pages")
         with _or_broken():
@@ -382,7 +389,9 @@ class Run:
             ]
         )  # fmt: skip
         nothing_selected = 5
-        return None if self._options.case and code == nothing_selected else min(code, FAILED)
+        if self._options.case and code == nothing_selected:
+            return None
+        return FAILED if code else PASSED
 
     def _ui_tests(self) -> int | None:
         config = self._code / self._section.config
@@ -406,7 +415,7 @@ class Run:
         )  # fmt: skip
         if self._options.case and "No tests found" in output.read_text():
             return None
-        return min(code, FAILED)
+        return FAILED if code else PASSED
 
     def _left_out(self) -> list[str]:
         parts = [f"its cases marked {self._section.slow_marker}"] if self._section.slow_marker else []

@@ -52,7 +52,8 @@ touches one of those features, run it, or say that nobody did.
 |---|---|
 | **GREEN** | Every case passed |
 | **RED** | A case failed, or none ran: usually the app did not start, see `stack/backend.log` |
-| **BLOCKED** | A live board did not answer. Not a bug, and not green either: those cases did not run |
+| **BLOCKED** | A live board did not answer, or a case has a known limitation. Not a bug, and not green either: those cases prove nothing |
+| **INCOMPLETE** | Nothing failed, but something free could not be checked: the line `Not checked` says what, and how to get it |
 | **ABORTED** | Interrupted. No result at all: run it again, and do not read its table as failures |
 
 ## What to do with a red
