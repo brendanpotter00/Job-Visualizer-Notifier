@@ -10,7 +10,7 @@ React SPA for job posting analytics. Visualizes job posting activity over time f
 # Development
 ./local up               # The whole app with real jobs, no keys needed (docs/LOCAL-SETUP.md)
 ./local sign-in admin    # A link that signs you in; also user, pro, new
-./local smoke            # The main pages work, as each kind of user
+./local smoke            # The main pages open, as each kind of user
 npm run build            # Production build (runs tsc + vite build)
 npm run type-check       # TypeScript validation only
 

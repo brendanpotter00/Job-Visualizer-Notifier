@@ -29,7 +29,7 @@ From the repo root, in any worktree, with no keys and no login:
 
 ```bash
 ./local up      # prints the addresses; run it again after a pull or a branch switch
-./local smoke   # the main pages work, as each kind of user
+./local smoke   # the main pages open, as each kind of user; not a check of your change
 ./local down    # when you are done
 ```
 
@@ -38,12 +38,14 @@ logs are in `dev/local/.run/*.log`.
 
 | To check | Do |
 |---|---|
-| A page, signed in | Open the link from `./local sign-in user`, `admin`, `pro` or `new` (onboarding). `--to /account` picks the page |
+| A page, signed in | Open the link from `./local sign-in user`, `admin`, `pro`, `new` (onboarding) or `again` (the last new one). `--to /account` picks the page |
+| Your change, in a browser | Copy `dev/local/example.spec.ts` to `dev/local/mine.spec.ts`, edit it, `./local smoke dev/local/mine.spec.ts` |
+| Something behind a switch | `./local flags`, then `./local up --flag NAME` |
 | An API route | `curl -H "Authorization: Bearer $(./local sign-in admin --token)" <app address>/api/admin/users`. Use the app's address, not the backend's, so the `api/` proxy is checked too |
-| Reading a job board | `./local run board ramp` prints new, changed and closed jobs. New ones have no labels: clear the category filter |
-| A scraper | `./local run scraper apple` saves 5 jobs |
+| Reading a job board | `./local run board ramp` prints new, changed and closed jobs. New ones have no labels: clear the category filter and widen the time window. `--answer FILE`, `empty` or `error` pretends the board changed |
+| A scraper | `./local run scraper apple` reads 5 jobs, says which fields changed and prints one |
 | The email digest | `./local run digest`, then open `/__local/outbox` |
-| A migration | `./local reset` runs it over real rows |
+| A migration | `./local up` runs a new one over real rows, `./local reset` an edited one. How to write one: `src/backend/AGENTS.md`, "Schema migrations" |
 | Backend tests | `eval "$(./local env)"`, then `cd src/backend && ../../.venv/bin/pytest` |
 
 Use a headless browser. Nothing here costs money or touches production: schedules and

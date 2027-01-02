@@ -7,14 +7,14 @@
 That installs what is missing, builds a database with about 5,000 real jobs, starts the
 backend and the frontend, and prints their addresses. It needs no keys, no Vercel login
 and no `.env.local`, and it costs nothing. The first time on a machine takes a few
-minutes, a new worktree about one, and after that a few seconds.
+minutes, a new worktree about one, and after that 10 to 30 seconds.
 
 ## Prerequisites
 
 | Tool | Version |
 |---|---|
 | Docker | any recent one; on macOS `./local up` starts it for you |
-| Node.js | 22.13 or newer (`nvm install 22`; an nvm copy is found even if another is on your `PATH`) |
+| Node.js | 22.13 or newer (`nvm install`, which reads `.nvmrc`; an nvm copy is found even if another is on your `PATH`) |
 | Python | 3.13 or newer |
 | [uv](https://docs.astral.sh/uv/) | optional, makes installing much faster |
 
@@ -24,21 +24,56 @@ minutes, a new worktree about one, and after that a few seconds.
 |---|---|
 | `./local up` | Start everything. Add `--sample invented` to work without the internet |
 | `./local down` | Stop it |
-| `./local reset` | A fresh database, with your branch's migrations run over the jobs again |
+| `./local reset` | A fresh database, with your branch's migrations run over the jobs again. Accounts you made and jobs you pulled are gone |
 | `./local status` | What is running, and how old the jobs are |
-| `./local sign-in admin` | A link that signs you in: `user`, `admin`, `pro`, or `new` for onboarding. `--token` prints a token for `curl` instead |
-| `./local run board ramp` | Read one company's real job board once |
-| `./local run scraper apple` | Run one scraper for 5 jobs |
-| `./local run digest` | Send today's email digest, to disk |
-| `./local smoke` | Open the main pages as each kind of user |
+| `./local sign-in admin` | A link that signs you in: `user`, `admin`, `pro`, `new` for onboarding, or `again` for the last new one. `--token` prints a token for `curl` instead |
+| `./local run board ramp` | Read one company's real job board once. `--answer` pretends the board said something else, see below |
+| `./local run scraper apple` | Run one scraper for 5 jobs, over what is stored, and say which fields changed |
+| `./local run digest` | Send today's email digest, to disk, and say for each account why it got one or not |
+| `./local flags` | The feature switches, and which are on. `./local up --flag NAME` turns one on, until the next `up` |
+| `./local smoke` | The main pages open, and the admin API refuses others. Not a check of your change |
+| `./local smoke FILE` | Your own browser check; start from `dev/local/example.spec.ts` |
 | `./local env` | Database addresses, for running tests by hand |
 | `./local clean` | List the databases of deleted worktrees; `--yes` drops them |
 
 The same sign-in choices are buttons at `/__local`, which is also where the app's own
 Sign In button leads. Mail the app sent is at `/__local/outbox`.
 
-Code changes reload by themselves. After pulling or switching branches, run `./local up`
-again: it installs what changed and runs new migrations.
+Code changes, and edits of `vercel.json`, reload by themselves. After pulling or switching
+branches, run `./local up` again: it installs what changed and runs new migrations.
+
+## Trying a change
+
+**A migration.** Write one as [the backend's AGENTS.md](../src/backend/AGENTS.md#schema-migrations)
+says, then `./local up` runs it over the jobs. It runs once: after editing it, `./local
+reset`. `up` and `status` say so when you forget.
+
+**Jobs that change or disappear.** For companies on Ashby, Greenhouse, Lever and Gem:
+
+```bash
+./local run board ramp                          # saves the real answer in dev/local/.run/boards/
+cp dev/local/.run/boards/ramp.json /tmp/board.json   # then edit it
+./local run board ramp --answer /tmp/board.json # or: --answer empty, --answer error
+```
+
+A job closes when it is missing twice in a row, so run it twice. Many missing at once are
+taken for a broken board and nothing closes.
+
+**Places and labels for new jobs.** Here a new job gets a place only if its text has been
+seen before, and no labels, because the models behind both are paid. By hand it is free:
+
+```bash
+admin="http://127.0.0.1:21000/api/admin"        # the port that ./local up printed
+token="Authorization: Bearer $(./local sign-in admin --token)"
+
+# This text means this place. Then `./local run board` again uses it.
+curl -X PUT "$admin/locations/aliases/NYC%20HQ" -H "$token" -H 'Content-Type: application/json' \
+  -d '{"locations": [{"kind": "city", "canonicalName": "New York, NY, US", "city": "New York", "region": "NY", "country": "US"}]}'
+
+# The labels of one job: its source_id and id.
+curl "$admin/enrichment/jobs/ashby_api/<id>/correct" -H "$token" -H 'Content-Type: application/json' \
+  -d '{"category": "software_engineering", "level": "senior"}'
+```
 
 ## Running the tests
 
@@ -88,4 +123,5 @@ docker run -d --name jobscraper-postgres -p 127.0.0.1:5432:5432 \
 | `this database has a migration from another branch` | `./local reset` |
 | `the backend did not start` | The reason is printed; the full log is in `dev/local/.run/backend.log` |
 | `could not read https://onesecondswe.dev/...` | `./local up --sample invented` |
-| A new company's jobs are missing from a filtered list | They have no labels here; clear the category filter |
+| A new company's jobs are missing from a filtered list | They have no labels here, and many were posted long ago: clear the category filter **and** widen the time window. Or [label them by hand](#trying-a-change) |
+| `migration X changed after it ran here` | `./local reset`; pull the jobs you still need again |

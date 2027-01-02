@@ -24,6 +24,10 @@ share one Postgres container (`docker-compose.yml`, port 55432) and one cache
 
 "`main`" is the commit where the branch left `origin/main`.
 
+The app runs new migrations whenever it starts. `migration_log.py` remembers what was in
+each file that ran, in the schema `local_stack`, which is how `up` and `status` notice one
+that was edited afterwards.
+
 The loader skips a column that no longer exists and says so in `./local status`. It fails
 if there are no jobs, labels, places or companies.
 

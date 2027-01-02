@@ -28,7 +28,7 @@ mode: read-write
 
 # Add a Company
 
-Onboarding one company means **five edits plus logos**, all keyed by a single
+Onboarding one company means **five edits plus logos and the list made from them**, all keyed by a single
 lowercase `id` (the slug, e.g. `reducto`, `spacex`, `happyrobot.ai`):
 
 | # | What | File |
@@ -38,6 +38,7 @@ lowercase `id` (the slug, e.g. `reducto`, `spacex`, `happyrobot.ai`):
 | 3 | Brand logos (icon + wordmark) | `src/frontend/public/logos/{icons,wordmarks}/<id>.png` |
 | 4 | Curated blurb + accomplishment | `src/backend/api/data/company_profiles.json` |
 | 5 | Company categories (1+) | `src/backend/api/data/company_categories.json` |
+| 6 | The icons the email digest may show (generated) | `src/backend/api/data/email_logo_icons.json` |
 
 > **Canonical reference commits** — copy these patterns exactly, but only for the
 > files in the table above (all three also edited a file that has since been
@@ -188,6 +189,12 @@ if either `icons/<id>.png` or `wordmarks/<id>.png` is missing. **Invoke the
 vector art, composites opaque tiles, and visually verifies. Do not hand-roll
 logos; use that skill.
 
+Then make the email digest's list of icons again, or `test_email_logo_manifest.py` fails:
+
+```bash
+(cd src/backend && ../../.venv/bin/python tools/generate_email_logo_manifest.py)
+```
+
 ---
 
 ## Step 4 — Curated blurb + accomplishment
@@ -244,14 +251,20 @@ or on a subsidiary, so ask before adding one.
 ## Step 5 — Verify
 
 ```bash
+./local up                      # runs the seed migration; edited it since? ./local reset
+./local run board <id>          # its real jobs, once; a wrong board_token ends in "404"
 python3 .claude/skills/add-company/scripts/current_head.py          # exactly one head
 npm run type-check                                                  # zero TS errors
 npm test                                                            # incl. companyLogoAssets + config tests
 python3 .claude/skills/add-company/scripts/check_categories.py      # every company has 1+ category
 # categories (Node 22.14.0; never pipe a test run through tail/head):
 cd src/frontend && npx vitest run src/__tests__/config/companyCategories.test.ts
-# backend (needs local Postgres): cd src/backend && pytest api/tests/test_company_categories_data.py
+# backend:
+eval "$(./local env)"; (cd src/backend && ../../.venv/bin/pytest api/tests/test_company_categories_data.py api/tests/test_email_logo_manifest.py)
 ```
+
+Then look at it: its page, its logo, and its jobs in the list (clear the category filter
+and widen the time window, since new jobs have no labels here; docs/LOCAL-SETUP.md).
 
 Checklist before declaring done:
 - [ ] `companies.ts` entry + `COMPANY_IDS` member (alphabetical), `sourceAts` set
@@ -259,7 +272,7 @@ Checklist before declaring done:
 - [ ] confirmed what the board's posted date actually is (step 0.5)
 - [ ] `company_profiles.json` entry with `blurb` + `accomplishment`
 - [ ] `company_categories.json`: id in 1+ categories, sources for the factual ones in the PR
-- [ ] `icons/<id>.png` + `wordmarks/<id>.png` committed (logo skill)
+- [ ] `icons/<id>.png` + `wordmarks/<id>.png` committed (logo skill), and the id in `email_logo_icons.json`
 - [ ] `npm run type-check` + `npm test` green
 - [ ] **script-scraped company only:** careers hosts registered (step 6)
 
