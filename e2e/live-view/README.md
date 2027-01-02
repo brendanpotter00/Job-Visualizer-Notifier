@@ -170,8 +170,8 @@ and blank; at `047db740` (the fix), 92.1% painting the real careers page. A fram
 unmounts scores near-perfect while being completely dead, so coverage must always be read
 next to something that says what the frame *rendered*.
 
-It runs `stack_app.py`, the only entrypoint in this repo that permits
-`CAPTURE_USE_BROWSERBASE=true`, with the guard inverted and every other guard kept. Cost:
+It is the only run that permits `CAPTURE_USE_BROWSERBASE=true` (`dev/local/e2e.py` names the
+settings each run may have); every other guard stays. Cost:
 one billed browser-minute (Browserbase rounds up, and the session is ~31s) plus one
 Anthropic selection round.
 
@@ -179,8 +179,8 @@ Anthropic selection round.
 
 - The default gate is **$0** and opens no session. The shared stack refuses to boot with
   `CAPTURE_USE_BROWSERBASE=true` or a Browserbase key set.
-- It reuses the add-companies stack (`:8201` / `:3201`) and therefore takes the **same run
-  lock**, so it can never tear down a gate that is mid-run.
+- It has its own servers, ports and database, so it can run beside another section. The same
+  section twice in one folder is refused.
 - `retries: 0`, deliberately: this measures a timeline, and a retry would turn a real
   flicker into "it passed the second time".
 
