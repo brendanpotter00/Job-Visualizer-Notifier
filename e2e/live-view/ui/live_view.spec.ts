@@ -51,9 +51,11 @@ async function runSession(
 ): Promise<Verdict> {
   const recorder = await instrument(page);
   await serveStandIn(page);
-  await scriptListEndpoint(page, script);
+  const handle = await scriptListEndpoint(page, script);
   await page.goto(ADD_COMPANIES);
-  await page.waitForTimeout(totalMs);
+  const startedAt = await handle.started;
+  recorder.startClock(startedAt);
+  await page.waitForTimeout(startedAt + totalMs - Date.now());
   const samples = await recorder.samples();
   return { recorder, samples };
 }
@@ -151,9 +153,8 @@ test.describe('LV-03 one slow poll', () => {
     );
     const report = v.recorder.report(v.samples);
     expect(everPresent(v.samples), `the frame never appeared\n${report}`).toBe(true);
-    // It must be back — and back for good — before the session ends. The slow poll is
-    // the first one after 6s: at 8s to 10s, depending on how fast the page loaded, so
-    // it lands at 21.5s to 23.5s.
+    // It must be back — and back for good — before the session ends. The page asks every
+    // 4s, so the slow poll is the one at 8s, and it lands at about 21.5s.
     const late = v.samples.filter((s) => s.at >= 24_000 && s.at <= RETRACT_AT_MS);
     expect(
       late.length > 0 && late.every((s) => s.present),
@@ -189,6 +190,7 @@ async function endingSession(
     liveViewUrl: standInUrl({ dieAfterMs: 18_000 }),
   });
   await page.goto(ADD_COMPANIES);
+  recorder.startClock(await handle.started);
   const line = await waitForLine(
     recorder,
     (l) => l.event === 'closer-fired' && l.fields.which === 'postMessage',

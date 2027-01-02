@@ -223,7 +223,7 @@ function company(liveViewUrl: string | null): UserCompany {
 }
 
 export interface SessionScript {
-  /** ms (from `scriptListEndpoint`) at which the first payload carries the URL. */
+  /** ms (from the first poll) at which the first payload carries the URL. */
   urlAtMs: number;
   /** ms at which the server retracts it — the session genuinely ending. */
   retractAtMs: number;
@@ -238,8 +238,9 @@ export interface SessionScript {
 }
 
 export interface ScriptHandle {
-  /** ms since the script was installed — the clock every assertion is in. */
-  now(): number;
+  /** When the page first asked for the list: the session starts there. Every time in
+   * the script counts from it, so a slow page load does not use the session up. */
+  started: Promise<number>;
   /** How many list polls the page has actually made. */
   polls(): number;
   /**
@@ -265,7 +266,9 @@ export async function scriptListEndpoint(
   page: Page,
   script: SessionScript
 ): Promise<ScriptHandle> {
-  const t0 = Date.now();
+  let t0 = 0;
+  let start: (at: number) => void;
+  const started = new Promise<number>((resolve) => (start = resolve));
   let pollCount = 0;
   let slowPollUsed = false;
   let retractAt = script.retractAtMs;
@@ -278,6 +281,10 @@ export async function scriptListEndpoint(
         return;
       }
       pollCount += 1;
+      if (pollCount === 1) {
+        t0 = Date.now();
+        start(t0);
+      }
       const elapsed = Date.now() - t0;
       if (script.slowPoll && !slowPollUsed && elapsed >= script.slowPoll.afterMs) {
         slowPollUsed = true;
@@ -298,7 +305,7 @@ export async function scriptListEndpoint(
   );
 
   return {
-    now: () => Date.now() - t0,
+    started,
     polls: () => pollCount,
     retractIn: (delayMs: number) => {
       retractAt = Date.now() - t0 + delayMs;

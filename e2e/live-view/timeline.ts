@@ -23,7 +23,7 @@ export const FRAME_TESTID = 'discovery-live-view';
 const SAMPLE_INTERVAL_MS = 50;
 
 export interface LogLine {
-  /** ms since the page started, from Playwright's clock, not the page's. */
+  /** ms since the clock started (`Recorder.startClock`). */
   at: number;
   /** The raw line, minus the `[live-view] ` prefix. */
   text: string;
@@ -49,8 +49,7 @@ export interface Gap {
  * `addInitScript`, which is the only hook that beats the app's own first render.
  */
 export async function instrument(page: Page): Promise<Recorder> {
-  const lines: LogLine[] = [];
-  const started = Date.now();
+  const recorder = new Recorder(page);
 
   page.on('console', (msg) => {
     const text = msg.text();
@@ -62,7 +61,7 @@ export async function instrument(page: Page): Promise<Recorder> {
       const eq = token.indexOf('=');
       if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
     }
-    lines.push({ at: Date.now() - started, text: body, event, fields });
+    recorder.lines.push({ at: recorder.now(), text: body, event, fields });
   });
 
   await page.addInitScript(
@@ -85,26 +84,38 @@ export async function instrument(page: Page): Promise<Recorder> {
     }
   );
 
-  return new Recorder(page, lines, started);
+  return recorder;
 }
 
 export class Recorder {
-  constructor(
-    private readonly page: Page,
-    readonly lines: LogLine[],
-    private readonly started: number
-  ) {}
+  readonly lines: LogLine[] = [];
+  private started = Date.now();
 
-  /** ms since `instrument()` was called, on the test runner's clock. */
+  constructor(private readonly page: Page) {}
+
+  /** Count from `at` instead: a slow page load must not use up the session's time. */
+  startClock(at: number): void {
+    for (const line of this.lines) line.at += this.started - at;
+    this.started = at;
+  }
+
+  /** ms since the clock started, for the lines and the samples alike. */
   now(): number {
     return Date.now() - this.started;
   }
 
   async samples(): Promise<Sample[]> {
-    const raw = await this.page.evaluate((key) => {
-      return ((window as unknown as Record<string, unknown>)[key] as [number, number][]) ?? [];
-    }, SAMPLES_KEY);
-    return raw.map(([at, present]) => ({ at, present: present === 1 }));
+    const { raw, origin } = await this.page.evaluate(
+      (key) => ({
+        raw: ((window as unknown as Record<string, unknown>)[key] as [number, number][]) ?? [],
+        origin: performance.timeOrigin,
+      }),
+      SAMPLES_KEY
+    );
+    return raw.map(([at, present]) => ({
+      at: Math.round(origin + at - this.started),
+      present: present === 1,
+    }));
   }
 
   /** Every `closer-fired` line, in order. */
