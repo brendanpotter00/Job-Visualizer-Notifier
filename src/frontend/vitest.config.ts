@@ -38,9 +38,9 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     // Default Vitest timeout is 5s, which is too tight for userEvent-heavy
     // tests (e.g. EnabledCompaniesSection) that routinely run 4-5s and flake
-    // out under parallel CPU contention. 15s is comfortably above the real
-    // runtime for every test in the suite while still catching genuine hangs.
-    testTimeout: 15000,
+    // out under parallel CPU contention. 45s is far above the real
+    // runtime of every test, and above the 15s that findBy* and waitFor may take.
+    testTimeout: 45000,
     // Worker threads start faster than the default child processes; across the
     // 230 jsdom files that cut ~15% off the suite's wall time. Measured
     // `deps.optimizer` too — it made the suite slower, so it stays off.

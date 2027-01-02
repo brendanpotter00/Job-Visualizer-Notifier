@@ -87,14 +87,13 @@ export async function expectJobs(
     await expect
       .poll(async () => Number(await jobList(page).getAttribute('data-client-window')), {
         message: `${what}: the list should hold exactly ${expected.length} job(s): ${expected.join(', ')}`,
-        timeout: 20_000,
       })
       .toBe(expected.length);
   }
   await expect
     .poll(
       async () => (await list.getByRole('heading', { level: 3 }).allInnerTexts()).map((t) => t.trim()).sort(),
-      { message: `${what}: the rendered job titles`, timeout: 20_000 },
+      { message: `${what}: the rendered job titles` },
     )
     .toEqual(expected);
 }

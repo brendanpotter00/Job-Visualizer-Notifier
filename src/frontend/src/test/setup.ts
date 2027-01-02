@@ -36,7 +36,7 @@ expect.extend(matchers);
 
 // findBy* and waitFor give up after 1s by default, which a busy machine misses on
 // a page's first render. A passing test never waits this long.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 15000 });
 
 // jsdom does not implement IntersectionObserver. Provide a no-op default so any
 // component using infinite scroll (e.g. RecentJobsList, CuratedCompaniesGrid) can

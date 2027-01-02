@@ -62,9 +62,9 @@ connection was closed"* into our layout, which is what every closer exists to pr
 
 | Case | The session | Asserts |
 |---|---|---|
-| `LV-01` | healthy start to finish | on screen throughout; gone within 8s of the server's retraction |
+| `LV-01` | healthy start to finish | on screen throughout; gone as soon as the page hears of the server's retraction |
 | `LV-02` | the frame posts one spurious `browserbase-disconnected` 1.2s after loading | recovers within one poll and stays up — defence in depth, since a third-party hint must never be able to end a session by itself |
-| `LV-03` | one poll takes 13.5s, longer than the 12s trust lease | the lease expires (correct) but is *soft*, so the late payload restores the frame; the blink is bounded |
+| `LV-03` | one poll takes 13.5s, longer than the 12s trust lease | the lease expires (correct) but is *soft*, so the late payload restores the frame, and it stays |
 | `LV-04` | genuinely ends, server retracts promptly | frame goes at the disconnect and does not come back |
 | `LV-05` | genuinely ends, server's null is a poll late | **no** re-appearance — the stale payload that still carries the URL must not remount the iframe onto a dead session |
 

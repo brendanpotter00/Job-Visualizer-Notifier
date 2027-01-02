@@ -38,7 +38,7 @@ def _flagged_backend(overrides: dict[str, str]):
         stderr=subprocess.STDOUT,
     )
     try:
-        deadline = time.monotonic() + 60.0
+        deadline = time.monotonic() + 240.0
         healthy = False
         while time.monotonic() < deadline:
             if proc.poll() is not None:

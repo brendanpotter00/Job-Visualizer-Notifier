@@ -285,7 +285,7 @@ class Run:
                     [[str(tools / "vite"), "build", "--outDir", str(self._out / "dist")]],
                     plain, frontend, has_tests=False,
                 ),
-                Command("frontend tests", [[str(tools / "vitest"), "--run"]], web, frontend),
+                Command("frontend tests", [[str(tools / "vitest"), "--run", "--maxWorkers", "4"]], web, frontend),
                 *not_shipped,
             ],
             "backend": [

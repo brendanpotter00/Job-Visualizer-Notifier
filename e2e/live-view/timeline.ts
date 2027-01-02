@@ -61,7 +61,9 @@ export async function instrument(page: Page): Promise<Recorder> {
       const eq = token.indexOf('=');
       if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
     }
-    recorder.lines.push({ at: recorder.now(), text: body, event, fields });
+    // The browser's time, like the samples: on a busy machine the line gets here late, and
+    // the frame would seem to go before the closer that took it away.
+    recorder.lines.push({ at: recorder.since(msg.timestamp()), text: body, event, fields });
   });
 
   await page.addInitScript(
@@ -99,9 +101,13 @@ export class Recorder {
     this.started = at;
   }
 
-  /** ms since the clock started, for the lines and the samples alike. */
   now(): number {
-    return Date.now() - this.started;
+    return this.since(Date.now());
+  }
+
+  /** ms since the clock started, for the lines and the samples alike. */
+  since(epochMs: number): number {
+    return Math.round(epochMs - this.started);
   }
 
   async samples(): Promise<Sample[]> {
@@ -113,7 +119,7 @@ export class Recorder {
       SAMPLES_KEY
     );
     return raw.map(([at, present]) => ({
-      at: Math.round(origin + at - this.started),
+      at: this.since(origin + at),
       present: present === 1,
     }));
   }

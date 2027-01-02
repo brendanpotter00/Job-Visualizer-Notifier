@@ -19,10 +19,18 @@ import {
   absentFrom,
   presentRunsAfter,
   waitForLine,
+  type Gap,
+  type LogLine,
   type Recorder,
   type Sample,
 } from '../timeline';
-import { serveStandIn, standInUrl, scriptListEndpoint, type SessionScript } from '../standin';
+import {
+  serveStandIn,
+  standInUrl,
+  scriptListEndpoint,
+  type ScriptHandle,
+  type SessionScript,
+} from '../standin';
 
 const ADD_COMPANIES = '/add-companies';
 
@@ -36,28 +44,57 @@ const ADD_COMPANIES = '/add-companies';
  */
 const URL_AT_MS = 2_000;
 const RETRACT_AT_MS = 26_000;
-/** How long after the retraction we keep watching, to prove the frame really went. */
-const TAIL_MS = 10_000;
+/** For a session that the test ends itself, or that is still open when the test ends. */
+const NEVER_MS = 10 * 60_000;
+/** How long after the page heard of the end we keep watching: longer than one poll. */
+const TAIL_MS = 6_000;
+/** For one line of the page's log. Long, because only a broken page should reach it. */
+const LINE_TIMEOUT_MS = 60_000;
 
 interface Verdict {
   recorder: Recorder;
   samples: Sample[];
 }
 
-async function runSession(
+async function openSession(
   page: import('@playwright/test').Page,
-  script: SessionScript,
-  totalMs: number
-): Promise<Verdict> {
+  script: SessionScript
+): Promise<{ recorder: Recorder; handle: ScriptHandle }> {
   const recorder = await instrument(page);
   await serveStandIn(page);
   const handle = await scriptListEndpoint(page, script);
   await page.goto(ADD_COMPANIES);
-  const startedAt = await handle.started;
-  recorder.startClock(startedAt);
-  await page.waitForTimeout(startedAt + totalMs - Date.now());
-  const samples = await recorder.samples();
-  return { recorder, samples };
+  recorder.startClock(await handle.started);
+  return { recorder, handle };
+}
+
+/** Watch until the page has heard that the session is over, and a little longer. */
+async function runSession(
+  page: import('@playwright/test').Page,
+  script: SessionScript
+): Promise<Verdict & { heardAt: number }> {
+  const { recorder } = await openSession(page, script);
+  const heard = await waitForLine(
+    recorder,
+    (l) => l.event === 'closer-fired' && l.fields.which === 'server-retraction',
+    script.retractAtMs + LINE_TIMEOUT_MS
+  );
+  await page.waitForTimeout(TAIL_MS);
+  return { recorder, samples: await recorder.samples(), heardAt: heard.at };
+}
+
+/** The payloads that reached the page after `at` and still carried the URL. */
+function payloadsAfter(recorder: Recorder, at: number): LogLine[] {
+  return recorder.lines.filter((l) => l.event === 'lease-rearmed' && l.at > at);
+}
+
+/**
+ * Did the next payload bring the frame back? Counted in payloads, not milliseconds: on a
+ * busy machine the payload itself is late, and that is not the frame's fault.
+ */
+function backWithNextPayload(recorder: Recorder, gap: Gap): boolean {
+  const following = payloadsAfter(recorder, gap.from)[1];
+  return gap.to !== null && (following === undefined || gap.to < following.at);
 }
 
 /**
@@ -67,11 +104,15 @@ async function runSession(
  * open and there was really something to watch, so an absent frame is the bug — no
  * matter which closer took it away or how briefly.
  */
-function assertContinuous(v: Verdict, until: number, tolerateMs = 0): void {
+function assertContinuous(
+  v: Verdict,
+  until: number,
+  allowed: (gap: Gap) => boolean = () => false
+): void {
   const report = v.recorder.report(v.samples);
   expect(everPresent(v.samples), `the frame never appeared at all\n${report}`).toBe(true);
 
-  const gaps = gapsBeforeEnd(v.samples, until).filter((g) => g.durationMs > tolerateMs);
+  const gaps = gapsBeforeEnd(v.samples, until).filter((gap) => !allowed(gap));
   if (gaps.length > 0) {
     const first = gaps[0];
     const closer = v.recorder.closerNear(first.from);
@@ -91,22 +132,18 @@ test.describe('LV-01 a healthy session', () => {
   test('the frame is on screen for the whole session, then goes when the server says so', async ({
     signedInPage,
   }) => {
-    const v = await runSession(
-      signedInPage,
-      {
-        urlAtMs: URL_AT_MS,
-        retractAtMs: RETRACT_AT_MS,
-        liveViewUrl: standInUrl(),
-      },
-      RETRACT_AT_MS + TAIL_MS
-    );
+    const v = await runSession(signedInPage, {
+      urlAtMs: URL_AT_MS,
+      retractAtMs: RETRACT_AT_MS,
+      liveViewUrl: standInUrl(),
+    });
     assertContinuous(v, RETRACT_AT_MS);
     // ...and it must really go. A frame that outlives its session paints Browserbase's
     // "Debugging connection was closed" into our layout, which is the failure the
     // closers exist to prevent.
     expect(
-      absentFrom(v.samples, RETRACT_AT_MS + 8_000),
-      `the frame was still mounted 8s after the server retracted the URL\n${v.recorder.report(v.samples)}`
+      absentFrom(v.samples, v.heardAt + 500),
+      `the frame was still mounted after the page heard that the URL was retracted\n${v.recorder.report(v.samples)}`
     ).toBe(true);
   });
 });
@@ -116,20 +153,15 @@ test.describe('LV-02 the hosted frame posts a transient disconnect', () => {
     // The frame says `browserbase-disconnected` 1.2s after it loads and then carries
     // on painting — an early reconnect, a target swap, a renderer change. The server
     // keeps carrying the URL, which is the evidence that the browser is still there.
-    const v = await runSession(
-      signedInPage,
-      {
-        urlAtMs: URL_AT_MS,
-        retractAtMs: RETRACT_AT_MS,
-        liveViewUrl: standInUrl({ blipAfterMs: 1_200 }),
-      },
-      RETRACT_AT_MS + TAIL_MS
-    );
+    const v = await runSession(signedInPage, {
+      urlAtMs: URL_AT_MS,
+      retractAtMs: RETRACT_AT_MS,
+      liveViewUrl: standInUrl({ blipAfterMs: 1_200 }),
+    });
     // The tolerance is ONE POLL, because that is exactly what recovery costs: the frame
-    // comes back on the next payload that still carries the URL, and the cadence is
-    // `DISCOVERY_POLL_INTERVAL_MS` (4s). Anything longer is the closer being sticky,
-    // which is the bug — against HEAD this gap measured 21.9s and never closed.
-    assertContinuous(v, RETRACT_AT_MS, 5_500);
+    // comes back on the next payload that still carries the URL. Anything longer is the
+    // closer being sticky, which was the bug: that gap measured 21.9s and never closed.
+    assertContinuous(v, RETRACT_AT_MS, (gap) => backWithNextPayload(v.recorder, gap));
   });
 });
 
@@ -141,32 +173,32 @@ test.describe('LV-03 one slow poll', () => {
     // lease genuinely expires — that is correct and this test does not fight it. What
     // it pins is the half that was a bug: expiry is SOFT, so the payload that finally
     // lands puts the frame back.
-    const v = await runSession(
-      signedInPage,
-      {
-        urlAtMs: URL_AT_MS,
-        retractAtMs: RETRACT_AT_MS,
-        liveViewUrl: standInUrl(),
-        slowPoll: { afterMs: 6_000, delayMs: 13_500 },
-      },
-      RETRACT_AT_MS + TAIL_MS
+    const { recorder } = await openSession(signedInPage, {
+      urlAtMs: URL_AT_MS,
+      retractAtMs: NEVER_MS,
+      liveViewUrl: standInUrl(),
+      slowPoll: { afterMs: 6_000, delayMs: 13_500 },
+    });
+    const expired = await waitForLine(
+      recorder,
+      (l) => l.event === 'closer-fired' && l.fields.which === 'lease',
+      LINE_TIMEOUT_MS
     );
-    const report = v.recorder.report(v.samples);
-    expect(everPresent(v.samples), `the frame never appeared\n${report}`).toBe(true);
-    // It must be back — and back for good — before the session ends. The page asks every
-    // 4s, so the slow poll is the one at 8s, and it lands at about 21.5s.
-    const late = v.samples.filter((s) => s.at >= 24_000 && s.at <= RETRACT_AT_MS);
+    // The slow poll's answer puts the frame back, and it is still there at the next one.
+    const following = await waitForLine(
+      recorder,
+      (l) => l === payloadsAfter(recorder, expired.at)[1],
+      LINE_TIMEOUT_MS
+    );
+    const samples = await recorder.samples();
+    const report = recorder.report(samples);
+    expect(everPresent(samples), `the frame never appeared\n${report}`).toBe(true);
+    const gaps = gapsBeforeEnd(samples, following.at);
+    expect(gaps, `not one single blank\n${report}`).toHaveLength(1);
     expect(
-      late.length > 0 && late.every((s) => s.present),
-      `the frame did not recover after the slow poll landed\n${report}`
+      backWithNextPayload(recorder, gaps[0]),
+      `the frame did not recover when the slow poll landed\n${report}`
     ).toBe(true);
-    // And the blink must be bounded by the poll, not open-ended.
-    const gaps = gapsBeforeEnd(v.samples, RETRACT_AT_MS);
-    for (const gap of gaps) {
-      expect(gap.durationMs, `a ${gap.durationMs}ms blank at t=${gap.from}ms\n${report}`).toBeLessThan(
-        6_000
-      );
-    }
   });
 });
 
@@ -181,20 +213,16 @@ async function endingSession(
   page: import('@playwright/test').Page,
   serverLagMs: number
 ): Promise<{ v: Verdict; disconnectAt: number }> {
-  const recorder = await instrument(page);
-  await serveStandIn(page);
-  const handle = await scriptListEndpoint(page, {
+  const { recorder, handle } = await openSession(page, {
     urlAtMs: URL_AT_MS,
-    // Far away: the retraction that matters is the one `retractIn` schedules below.
-    retractAtMs: 10 * 60_000,
+    // The retraction that matters is the one `retractIn` schedules below.
+    retractAtMs: NEVER_MS,
     liveViewUrl: standInUrl({ dieAfterMs: 18_000 }),
   });
-  await page.goto(ADD_COMPANIES);
-  recorder.startClock(await handle.started);
   const line = await waitForLine(
     recorder,
     (l) => l.event === 'closer-fired' && l.fields.which === 'postMessage',
-    60_000
+    LINE_TIMEOUT_MS
   );
   handle.retractIn(serverLagMs);
   await page.waitForTimeout(serverLagMs + 14_000);

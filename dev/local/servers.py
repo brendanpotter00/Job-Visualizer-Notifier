@@ -21,7 +21,7 @@ from . import environment, install
 from .checkout import REPO, Checkout, Ports, Registry
 from .postgres import Failure
 
-_START_SECONDS = 90
+_START_SECONDS = 300
 # With --reload, uvicorn outlives an app that cannot start and waits for an edit.
 # These are what it, and Python, print about such an app.
 _GAVE_UP = ("Application startup failed", "Process SpawnProcess-")

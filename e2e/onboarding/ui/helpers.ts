@@ -95,7 +95,7 @@ export async function expectStamped(identity: Identity, what: string): Promise<D
         last = dbState(identity);
         return last.onboardingCompletedAt ?? null;
       },
-      { message: `${what}: users.onboarding_completed_at should be stamped`, timeout: 15_000 },
+      { message: `${what}: users.onboarding_completed_at should be stamped` },
     )
     .not.toBeNull();
   return last;
@@ -199,7 +199,6 @@ export async function expectQuestionsNeverOpen(
     await expect
       .poll(() => tracker.settled(), {
         message: `${what}: every GET /api/users should have come back before judging`,
-        timeout: 20_000,
       })
       .toBe(true);
     await expect(page.locator('[aria-label="user menu"]'), `${what}: the user menu`).toBeVisible();
@@ -282,7 +281,6 @@ export async function expectJobs(page: Page, keys: string[], what: string): Prom
   await expect
     .poll(async () => Number(await jobList(page).getAttribute('data-client-window')), {
       message: `${what}: the list should hold exactly ${expected.length} job(s): ${expected.join(', ')}`,
-      timeout: 20_000,
     })
     .toBe(expected.length);
   const titles = (await jobList(page).getByRole('heading', { level: 3 }).allInnerTexts())

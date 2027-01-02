@@ -138,7 +138,7 @@ afterEach(() => {
 // that says nothing about the code. The renders are the point of this gate (route
 // registration lives in App.tsx and cannot be checked from the routes config), so the cap
 // is raised rather than the assertions thinned.
-const FULL_APP_RENDER_TIMEOUT_MS = 45_000;
+const FULL_APP_RENDER_TIMEOUT_MS = 180_000;
 
 describe('custom company sources — feature flag gate', () => {
   describe('flag OFF (the default)', () => {

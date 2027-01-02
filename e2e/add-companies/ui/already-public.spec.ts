@@ -27,7 +27,7 @@ test.describe('AC-01 already-public notice (exact careers-host match)', () => {
     await page.getByRole('button', { name: 'Add company' }).click();
 
     const notice = page.getByTestId('already-public');
-    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(notice).toBeVisible();
     await expect(notice).toContainText('We already track Microsoft');
     // Stated flat — no hedging on an exact match against our own declared host table.
     await expect(notice).not.toContainText('looks like');
@@ -49,7 +49,7 @@ test.describe('AC-13 name-guess notice (company name in the domain)', () => {
     await page.getByRole('button', { name: 'Add company' }).click();
 
     const notice = page.getByTestId('already-public');
-    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(notice).toBeVisible();
 
     // The headline must NOT read like AC-01's. We matched a string in a web address,
     // not a board and not a job set.

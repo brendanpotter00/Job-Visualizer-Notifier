@@ -8,9 +8,6 @@ const use = { ...devices['Desktop Chrome'] };
 
 export default {
   ...baseConfig(path.join(__dirname, 'ui'), ui),
-  timeout: 60_000,
-  // The first page after a start compiles the whole app.
-  expect: { timeout: 20_000 },
   fullyParallel: true,
   workers: 3,
   projects: [
