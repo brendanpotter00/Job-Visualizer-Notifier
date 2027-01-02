@@ -249,12 +249,7 @@ jobs:
       - name: The migrations and the models agree
         run: |
           eval "$(./local env)"
-          # Not the app's own database: there the job queue library has added its
-          # tables, which are in no model.
-          export DATABASE_URL=$TEST_DATABASE_URL PYTHONPATH=src/backend:.
-          docker exec -i jvn-local-postgres psql -U postgres -q -d "${DATABASE_URL##*/}" < dev/local/pre_alembic.sql
-          .venv/bin/alembic upgrade head
-          .venv/bin/alembic check
+          PYTHONPATH=src/backend:. .venv/bin/alembic check
 
       - name: Types and tests of dev/local
         run: |

@@ -72,6 +72,16 @@ if _PYTEST_SCHEMA is not None and not _PYTEST_SCHEMA_RE.match(_PYTEST_SCHEMA):
 target_metadata = Base.metadata
 
 
+def _include_name(name, type_, parent_names) -> bool:
+    """Leave the job queue's tables out of autogenerate and ``alembic check``.
+
+    Procrastinate creates and owns them, so no model describes them, and
+    autogenerate would write a DROP for each: in production, every queued job.
+    Running migrations does not consult this.
+    """
+    return not (type_ == "table" and name.startswith("procrastinate_"))
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode (emit SQL to stdout).
 
@@ -87,6 +97,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         compare_server_default=True,
+        include_name=_include_name,
     )
 
     with context.begin_transaction():
@@ -130,6 +141,7 @@ def run_migrations_online() -> None:
             target_metadata=target_metadata,
             compare_type=True,
             compare_server_default=True,
+            include_name=_include_name,
         )
 
         with context.begin_transaction():
