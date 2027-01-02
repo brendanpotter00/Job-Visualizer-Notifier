@@ -43,11 +43,14 @@ again: it installs what changed and runs new migrations.
 ## Running the tests
 
 ```bash
-npm test -- --run                                  # frontend
+npm test -- --run                                  # frontend, on Node 22 as in CI (see below)
 eval "$(./local env)"                              # then, with an empty database of your own:
 (cd src/backend && ../../.venv/bin/pytest -n 4 --dist loadfile)
 (cd scripts && ../.venv/bin/pytest)
 ```
+
+On Node 25 and newer about 40 frontend tests fail on `localStorage`, which Node now has a
+version of by itself. That is not your change: `nvm use 22`.
 
 ## What is different from the live site
 
