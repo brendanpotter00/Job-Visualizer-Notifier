@@ -362,14 +362,16 @@ python scripts/run_scraper.py --detail-scrape -o output/google_jobs.json
 
 **Running Apple Scraper (Database Mode):**
 ```bash
+# The local database: eval "$(./local env)" sets DATABASE_URL
 python scripts/run_scraper.py --company apple \
-  --db-url "postgresql://postgres:postgres@localhost:5432/jobscraper"
+  --db-url "$DATABASE_URL"
 ```
 
 **Running All Scrapers:**
 ```bash
+# The local database: eval "$(./local env)" sets DATABASE_URL
 python scripts/run_scraper.py --company all \
-  --db-url "postgresql://postgres:postgres@localhost:5432/jobscraper" --incremental
+  --db-url "$DATABASE_URL" --incremental
 ```
 
 **Running Incremental Database Scrape (PostgreSQL):**

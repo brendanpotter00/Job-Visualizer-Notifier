@@ -8,10 +8,10 @@ worked on the first try — no fallback was needed. Verified live: `GET /api/use
 with a minted token returns `{"companies":[]}` against the real `get_current_user` dependency
 chain, with `jwt.decode` genuinely checking algorithm/audience/issuer/expiry/email.
 
-**Non-coverage, stated plainly** (PLAN.md §2 "Trap 1"): this suite runs the frontend under
-plain `vite dev` with a whole-`/api`-prefix proxy, not `vercel dev`. The Vercel serverless
-proxies (`api/users.ts`, `api/companies.ts`, `api/jobs.ts`) are **not exercised** by this
-suite. They are thin (forward + re-emit headers) and are a known gap, not an oversight.
+**Non-coverage, stated plainly**: the UI tier goes through the real `api/*.ts` proxies and the
+`vercel.json` rewrites (`e2e/shared/stack/vite.e2e.config.ts`, which replaced PLAN.md §2's
+whole-`/api` proxy), but not through Vercel's own runtime, caching or headers. The API tier
+calls the backend directly.
 
 ## Case table
 

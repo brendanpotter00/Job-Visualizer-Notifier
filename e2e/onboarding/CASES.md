@@ -82,8 +82,6 @@ edits), the relevant cases run, and each mutation reverted (`git status` clean o
 
 ## Known non-coverage
 
-- The Vercel proxy (`api/users.ts`'s `onboarding` allow-list entry): plain `vite dev`, the same
-  gap as every section — covered by `users.serverless.test.ts`.
 - Real Auth0 / Google One Tap sign-in: the minted token rides the Google-credential path, which
   is the path the gate reads, but no OAuth redirect runs.
 - PostHog events (`onboarding_viewed`, `onboarding_completed`, `onboarding_skipped`): PostHog is

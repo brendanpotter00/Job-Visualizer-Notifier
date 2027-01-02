@@ -53,7 +53,8 @@ Sign-in here accepts tokens signed by a key on your disk.
 - `stack_app.py` refuses to start if any `RAILWAY_*` or `VERCEL*` variable is set.
 - Both servers listen on 127.0.0.1 only, and the token route refuses any other host name.
 
-`src/backend/api/tests/test_local_env_not_shipped.py` checks all of this in CI.
+`src/backend/api/tests/test_local_env_not_shipped.py` checks the image, the tokens and the
+refusals to start in CI.
 
 ## Tests
 

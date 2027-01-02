@@ -65,11 +65,12 @@ python scripts/run_scraper.py -q "machine learning" "AI engineer"
 # PostgreSQL database (production)
 python scripts/run_scraper.py --db-url postgresql://user:pass@host:5432/db
 
+# The local database: eval "$(./local env)" sets DATABASE_URL (docs/LOCAL-SETUP.md)
 # Incremental scrape (smart updates - only fetch new jobs)
-python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --incremental
+python scripts/run_scraper.py --db-url "$DATABASE_URL" --incremental
 
 # Full scrape with details to database
-python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --detail-scrape
+python scripts/run_scraper.py --db-url "$DATABASE_URL" --detail-scrape
 ```
 
 ### Command Line Arguments
@@ -87,6 +88,7 @@ python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:
 | `--company` | Which company to scrape (choices: google, all; default: google) |
 | `--db-url` | Database connection URL (enables database mode) |
 | `--incremental` | Run incremental scrape (requires --db-url) |
+| `--update-existing` | Full scrape to a database: also rewrite the jobs already stored (default: only add new ones) |
 
 ## Output Format
 
@@ -301,13 +303,13 @@ python scripts/run_scraper.py -q "machine learning" "ML engineer" "AI" -o data/m
 ### Database Mode Examples
 #### Initial Full Scrape to Database
 ```bash
-python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --detail-scrape
+python scripts/run_scraper.py --db-url "$DATABASE_URL" --detail-scrape
 ```
 
 #### Incremental Updates (Fast)
 ```bash
 # Run daily/hourly - only fetches new jobs
-python scripts/run_scraper.py --db-url postgresql://postgres:postgres@localhost:5432/jobscraper --incremental
+python scripts/run_scraper.py --db-url "$DATABASE_URL" --incremental
 ```
 
 #### Production PostgreSQL

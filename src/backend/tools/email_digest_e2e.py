@@ -8,7 +8,7 @@ What it does, in order (docs/implementations/emailDigest/E2E.md has the long for
 
 1. Makes sure local Postgres answers, drops and recreates its OWN database
    (``email_digest_e2e`` by default; it refuses any ``jobscraper*`` name), builds
-   the schema the way LOCAL-SETUP.md step 8 does (``create_all`` + ``alembic stamp
+   the schema from the models (``create_all`` + ``alembic stamp
    head``, because the Alembic chain cannot build an empty database), then runs
    ``alembic upgrade head`` as the backend's boot does, and seeds the taxonomy,
    the companies and the boot-time seeds.
@@ -651,7 +651,7 @@ class Runner:
             stamp_alembic_head,
         )
 
-        # LOCAL-SETUP.md step 8: the Alembic chain is baselined on a schema that
+        # The Alembic chain is baselined on a schema that
         # already existed, so an empty database is built from the models and
         # stamped at head; then `upgrade head` runs as the backend's boot does.
         engine = create_engine(self.db_url)
