@@ -15,20 +15,28 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from . import environment, postgres
+from . import environment, migration_log, postgres
 from .checkout import CACHE, REPO, Checkout, locked
 
 PREFIX = "jvn_template_"
 _KEEP = 3
 # The code whose migrations and labelling rules the template is built with.
 _CODE = ("alembic.ini", "src/backend/alembic", "src/backend/api", "scripts")
-_OWN_FILES = ("pre_alembic.sql", "load_sample.py", "template.py")
+_OWN_FILES = ("pre_alembic.sql", "load_sample.py", "migration_log.py", "template.py")
 
 
 def main_commit() -> str:
     """Where this branch left ``main``. Without an ``origin/main``, the branch itself."""
     base = _git("merge-base", "HEAD", "origin/main")
     return (base or _git("rev-parse", "HEAD") or b"").decode().strip()
+
+
+def reset_runs(migration: str, versions: Path = migration_log.VERSIONS) -> bool:
+    """Whether a fresh database would run this file as it is now. Not if it differs from
+    ``main``'s, because the template has run that one."""
+    path = migration_log.VERSIONS.relative_to(REPO) / migration
+    on_main = _git("show", f"{main_commit()}:{path}")
+    return on_main is None or on_main == (versions / migration).read_bytes()
 
 
 def copy_for(checkout: Checkout, sample: Path) -> dict[str, Any]:

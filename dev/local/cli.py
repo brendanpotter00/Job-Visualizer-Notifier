@@ -36,13 +36,16 @@ DEFAULT_PAGE = {"admin": "/admin/users"}
 def up(registry: Registry, args: argparse.Namespace) -> None:
     """Always restarts the servers. It takes seconds, and servers that were left running
     can be broken, or older than the packages and migrations just installed."""
+    if args.refresh and args.sample == "invented":
+        raise postgres.Failure("--refresh copies the public jobs, so it does not go with --sample invented")
     checkout = registry.checkout()
     switches = flags.chosen(args.flag)
     install.ensure()
     postgres.start()
     servers.stop(registry, checkout.key)
     if args.sample or args.refresh or not _has_database(checkout):
-        _new_database(checkout, args.sample or _sample_in_use(checkout), refresh=args.refresh)
+        kind = args.sample or ("public" if args.refresh else _sample_in_use(checkout))
+        _new_database(checkout, kind, refresh=args.refresh)
     else:
         _migrate(checkout)
     ports = checkout.ports()
@@ -263,7 +266,10 @@ def _flags(checkout: Checkout) -> dict[str, str]:
 
 def _print_edited_migrations(checkout: Checkout) -> None:
     for file in migration_log.changed_since_it_ran(checkout.database()):
-        print(f"migration  {file} changed after it ran here, and will not run again: ./local reset")
+        if template.reset_runs(file):
+            print(f"migration  {file} changed after it ran here, and will not run again: ./local reset")
+        else:
+            print(f"migration  {file} is on main, so this edit of it never runs: write a new migration")
 
 
 def _print_addresses(checkout: Checkout) -> None:

@@ -77,7 +77,7 @@ def _start_docker() -> None:
         raise Failure("Docker is not installed: https://docker.com/get-started") from None
     if sys.platform != "darwin":
         raise Failure("Docker is not running: start it (sudo systemctl start docker)")
-    print("Starting Docker in the background", flush=True)
+    print("Starting Docker in the background", file=sys.stderr, flush=True)
     subprocess.run(["open", "-g", "-a", "Docker"], check=False)
     for _ in range(_DOCKER_START_SECONDS):
         time.sleep(1)

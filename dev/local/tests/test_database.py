@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Iterator
 
 import psycopg2
 import pytest
 
-from dev.local import environment, migration_log, postgres
-from dev.local.checkout import DATABASE_PREFIX
+from dev.local import environment, migration_log, postgres, sample, template
+from dev.local.checkout import DATABASE_PREFIX, Checkout
 
 NAME = f"{DATABASE_PREFIX}devtests_{os.getpid()}"
 
@@ -71,3 +72,29 @@ def test_a_migration_edited_after_it_ran_is_reported(database, tmp_path):
     # Starting again does not run it again, so it must not look fine from then on.
     migration_log.note(url, versions)
     assert migration_log.changed_since_it_ran(database, versions) == ["two.py"]
+
+
+def test_an_edit_of_a_migration_of_main_is_reported_on_a_fresh_copy(tmp_path):
+    """The copy comes with main's migrations already run, so the edit never ran."""
+    copy = Checkout(tmp_path, 0)
+    versions = tmp_path / "alembic" / "versions"
+    shutil.copytree(migration_log.VERSIONS.parent, versions.parent)
+    (edited,) = versions.glob("*91337142414f*.py")
+    edited.write_text(edited.read_text() + "\n# edited\n")
+    try:
+        template.copy_for(copy, sample.INVENTED)
+        for _ in range(2):
+            migration_log.note(environment.database_url(copy.database()), versions)
+            assert edited.name in migration_log.changed_since_it_ran(copy.database(), versions)
+    finally:
+        postgres.drop(copy.database())
+
+
+def test_a_reset_runs_an_edited_migration_only_if_main_does_not_have_it(tmp_path):
+    (on_main,) = migration_log.VERSIONS.glob("*91337142414f*.py")
+    assert template.reset_runs(on_main.name)
+
+    for name in (on_main.name, "new_here.py"):
+        (tmp_path / name).write_text("edited")
+    assert not template.reset_runs(on_main.name, tmp_path)
+    assert template.reset_runs("new_here.py", tmp_path)

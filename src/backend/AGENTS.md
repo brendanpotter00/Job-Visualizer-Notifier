@@ -703,11 +703,12 @@ For a human-readable overview of every table — an ER diagram plus per-column n
 - To add a schema change: edit `db_models.py`, then run this from the repo root:
 
   ```bash
-  ./local up && eval "$(./local env)"     # your own local database, already at the current head
+  ./local up && ./local down              # your own local database at the current head, servers stopped
+  eval "$(./local env)"
   PYTHONPATH=src/backend:. .venv/bin/alembic revision --autogenerate -m "add saved jobs"
   ```
 
-  Review the file before `./local up` runs it; after that, `.venv/bin/alembic check` (same `PYTHONPATH`) says whether models and migrations agree. Autogenerate leaves out the `procrastinate_*` tables: the job queue library owns them, and dropping them in production deletes every queued job. `api/tests/test_migrations_leave_job_queue_alone.py` fails if a migration touches them.
+  Keep the servers down until you have reviewed the file: a running backend restarts on any save under `src/backend/api` or `scripts`, and that runs every new migration. So does `./local run scraper`. The database container keeps running after `./local down`, so Alembic still works. Then `./local up` runs the migration; after that, `.venv/bin/alembic check` (same `PYTHONPATH`) says whether models and migrations agree. Autogenerate leaves out the `procrastinate_*` tables: the job queue library owns them, and dropping them in production deletes every queued job. `api/tests/test_migrations_leave_job_queue_alone.py` fails if a migration touches them.
 - Review the generated file per the combined-ALTER-TABLE rule in `docs/implementations/alembicMigration/DEPLOY.md`. Never hand-write a revision file — always autogenerate. Data migrations are the exception; `docs/location-backfill.md` is an example that moves stored locations.
 - Tests bootstrap the schema via `Base.metadata.create_all` + `stamp_alembic_head(db_url)` inside a throwaway Postgres schema (`PYTEST_SCHEMA=test_<hex>` + `SET search_path`): one per test module in `src/backend/api/tests/conftest.py::db_conn`, one per run in `scripts/tests/conftest.py::postgres_db`. Tables are emptied before each test that uses the database; teardown is `DROP SCHEMA … CASCADE`.
 

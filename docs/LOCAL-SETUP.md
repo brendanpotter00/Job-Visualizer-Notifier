@@ -45,8 +45,11 @@ branches, run `./local up` again: it installs what changed and runs new migratio
 ## Trying a change
 
 **A migration.** Write one as [the backend's AGENTS.md](../src/backend/AGENTS.md#schema-migrations)
-says, then `./local up` runs it over the jobs. It runs once: after editing it, `./local
-reset`. `up` and `status` say so when you forget.
+says. Run `./local down` before you generate it: while the backend runs, saving any backend
+or scraper file restarts it, and that runs a migration nobody has reviewed. So does
+`./local run scraper`. The database keeps running, so Alembic still works. Review the file,
+then `./local up` runs it over the jobs. It runs once: after editing it, `./local reset`.
+`up` and `status` say so when you forget.
 
 **Jobs that change or disappear.** For companies on Ashby, Greenhouse, Lever and Gem:
 
@@ -125,3 +128,4 @@ docker run -d --name jobscraper-postgres -p 127.0.0.1:5432:5432 \
 | `could not read https://onesecondswe.dev/...` | `./local up --sample invented` |
 | A new company's jobs are missing from a filtered list | They have no labels here, and many were posted long ago: clear the category filter **and** widen the time window. Or [label them by hand](#trying-a-change) |
 | `migration X changed after it ran here` | `./local reset`; pull the jobs you still need again |
+| `migration X is on main, so this edit of it never runs` | Undo the edit and write a new migration |

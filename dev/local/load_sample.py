@@ -23,11 +23,13 @@ from psycopg2 import sql
 from psycopg2.extensions import cursor as Cursor
 from psycopg2.extras import execute_values
 
+from api import migrations
 from api.config import settings
 from api.migrations import apply_alembic_migrations
 from api.services.decider.labels import Rubric
 from api.services.location_normalization import normalize_string
 
+from . import migration_log
 from .sample import read
 from .stack_app import check_hosting, check_settings
 from .template import PREFIX as TEMPLATE_PREFIX
@@ -255,6 +257,8 @@ def main(file: str) -> None:
     check_settings(settings, prefix=TEMPLATE_PREFIX)
     sample = read(Path(file))
     apply_alembic_migrations(settings.database_url)
+    versions = Path(migrations.__file__).parents[1] / "alembic" / "versions"
+    migration_log.note(settings.database_url, versions)
     conn = psycopg2.connect(settings.database_url)
     try:
         with conn, conn.cursor() as cur:

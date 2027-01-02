@@ -5,7 +5,10 @@ That is safe because neither is part of what we deploy, because production does 
 accept what they sign, and because they refuse to run on a hosting platform.
 """
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -60,6 +63,39 @@ def test_no_shipped_file_mentions_the_local_stack(folder):
         and ONLY_LOCAL.search(file.read_text(errors="ignore"))
     ]
     assert mentions == []
+
+
+_ASK_THE_SHIPPED_APP = """
+import importlib.util
+from fastapi.testclient import TestClient
+from api.main import app
+
+assert not [name for name in ("dev", "e2e") if importlib.util.find_spec(name)]
+paths = app.openapi()["paths"]
+assert "/health" in paths
+assert not [path for path in paths if "/__local" in path]
+answer = TestClient(app).get("/api/__local/token/admin")
+assert answer.status_code == 404, answer.text
+"""
+
+
+def test_the_shipped_app_hands_out_no_local_token(tmp_path):
+    """Laid out as in the image, where neither ``dev`` nor ``e2e`` can be imported."""
+    for shipped in ("src/backend/api", "src/backend/alembic", "scripts", "alembic.ini"):
+        (tmp_path / Path(shipped).name).symlink_to(REPO / shipped)
+    answer = subprocess.run(
+        [sys.executable, "-c", _ASK_THE_SHIPPED_APP],
+        cwd=tmp_path,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(tmp_path),
+            "DATABASE_URL": "postgresql://nobody@127.0.0.1:9/nothing",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert answer.returncode == 0, answer.stderr
 
 
 @pytest.mark.parametrize("key", ["production's own key", "the local key, if it ever got there"])
