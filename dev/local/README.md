@@ -9,8 +9,8 @@ Every git worktree has its own servers, ports, databases and sign-in key. All of
 share one Postgres container (`docker-compose.yml`, port 55432) and one cache
 (`~/.cache/jvn-local`, or `JVN_LOCAL_CACHE`).
 
-- **Ports:** `slots.json` in the cache gives each worktree 20 ports from 21000 up: two
-  for the app, two for each e2e section.
+- **Ports:** `slots.json` in the cache gives each worktree its own: two
+  for the app from 21000 up, two for each e2e section from 25000 up.
 - **Databases:** `jobscraper_e2e_<hash of the folder>`, plus `_<section>` for a section.
 - Scripts get both from `./local env --section NAME`.
 
@@ -33,6 +33,20 @@ if there are no jobs, labels, places or companies.
 
 `invented_sample.json` is for CI and for working offline. Everybody in it is made up, and
 so are the accounts, their feedback and the label confidence in both samples.
+
+## The checks
+
+- **`checks.toml`** says which checks a changed file needs. A new folder nobody added there
+  shows up under NOT CHECKED, and a pattern that matches nothing fails a test.
+- **`check.py`** runs them side by side: type checks, lint, build and unit tests of the
+  area, and at most two e2e sections at a time. Logs are in `.run/check/`, the result in
+  `.run/check.json`.
+- **`e2e.py`** runs one section (`e2e/run.sh` is only a shortcut to it): a new database, the
+  servers, pytest, Playwright, a summary, and everything stopped again.
+
+Keep one promise when you change them: never say more than was proved. A check that ran no
+test fails, a skipped case is listed as not checked, and a check that could not run makes the
+exit code 2.
 
 ## Nothing of production gets in
 

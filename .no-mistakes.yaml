@@ -15,8 +15,10 @@ commands:
   prepare: "npm ci --prefer-offline --no-audit --no-fund"
   # Same eslint invocation and type-check as the "Frontend checks" CI job.
   lint: "npx -w src/frontend eslint src --max-warnings 149 && npm run type-check"
-  # No `test`: the Test step stays agent-driven and targeted to the change.
-  # The full Vitest, pytest and mypy suites run in GitHub CI (.github/workflows/ci.yml).
+  # The same command as by hand: it picks the unit tests and the end-to-end sections the
+  # change needs (dev/local/checks.toml), 1 to 4 minutes. It runs first; the agent-driven
+  # part of the Test step still follows. GitHub CI runs the full suites. Needs Docker.
+  test: "./local check"
   # No `format`: most of src/frontend is not Prettier-formatted yet, so a
   # repo-wide `npm run format` would rewrite unrelated files on every fix commit.
 

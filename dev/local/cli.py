@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from . import e2e, environment, flags, install, migration_log, postgres, sample, servers, template
+from . import check, e2e, environment, flags, install, migration_log, postgres, sample, servers, template
 from .checkout import (
     DATABASE_PREFIX,
     REPO,
@@ -153,7 +153,8 @@ def smoke(registry: Registry, args: argparse.Namespace) -> int:
         check=False,
     ).returncode
     if not args.file and result == 0:
-        print("The pages open, and the admin API refuses strangers. This is not the check before a push.")
+        print("The pages open, and the admin API refuses strangers. "
+              "This did not check your changes: ./local check does.")
     return result
 
 
@@ -314,13 +315,16 @@ def _parser() -> argparse.ArgumentParser:
         "name", choices=SCRAPERS
     )
     works.add_parser("digest", help="send today's email digest, to disk")
-    command("smoke", smoke, "Open the main pages as each kind of user").add_argument(
+    command("smoke", smoke, "Is the running app up? Not a check of your changes").add_argument(
         "file", nargs="?", help="your own browser check instead; start from dev/local/example.spec.ts"
     )
     command("flags", list_flags, "List the feature switches, and which are on")
     command("env", env, "Print the database addresses, for running tests by hand").add_argument(
         "--section", choices=SECTIONS, help="the addresses of an e2e section instead"
     )
+    checking = command("check", check.main, "Before a push: run what your changes could have broken")
+    checking.add_argument("--all", action="store_true", help="run every free check")
+    checking.add_argument("--list", action="store_true", help="only say what would run")
     command("e2e", lambda registry, args: e2e.main(registry, args.rest), "Run an end-to-end section").add_argument(
         "rest", nargs=argparse.REMAINDER, metavar="SECTION [--help]"
     )
