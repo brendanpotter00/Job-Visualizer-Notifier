@@ -9,7 +9,7 @@ whether that works, for a curated list of names, end to end, at the outermost la
 
 ```bash
 e2e/run.sh company-name-search                       # everything (~38 searches, ~$0.27, ~60s)
-e2e/run.sh company-name-search --case oracle         # one case (repeatable flag)
+e2e/run.sh company-name-search --case oracle         # one case
 e2e/run.sh company-name-search --tag careers         # one slice
 e2e/run.sh company-name-search --runs 2 --max-searches 90   # flakiness: 2/2 or it is FLAKY
 e2e/run.sh company-name-search --max-searches 10     # hard spend ceiling
@@ -195,8 +195,8 @@ ones of `e2e/shared/auth/`.
 This section asks for the Browserbase key, the one thing the other sections are refused. It may
 search, and it still refuses `CAPTURE_USE_BROWSERBASE=true`: **searches yes, browser hours never**.
 
-The key comes from the calling shell or the repo-root `.env.local`, and goes to the backend
-only. It is never printed and never written to an artifact.
+The key comes from the calling shell or the repo-root `.env.local`, and goes to this run's
+own processes only. It is never printed and never written to an artifact.
 
 To point the harness at some other backend instead (e.g. the owner's `:8000` with a real
 token):
@@ -208,5 +208,5 @@ NAME_SEARCH_TOKEN=<jwt> .venv/bin/python e2e/company-name-search/intent_test.py 
 
 ## Artifacts
 
-`artifacts/<run-id>/` holds `summary.txt` (what was printed), `results.json` (every
-response body, replayable) and `backend.log`. Gitignored.
+`artifacts/<run-id>/` holds `summary.md`, `results.json` (every response body, replayable)
+and `stack/backend.log`. Gitignored.

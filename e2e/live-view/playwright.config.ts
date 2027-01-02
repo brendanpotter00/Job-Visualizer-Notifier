@@ -9,7 +9,7 @@ const ARTIFACTS_DIR = process.env.E2E_ARTIFACTS_DIR ?? path.join(__dirname, 'art
 
 export default {
   ...baseConfig(path.join(__dirname, 'ui'), path.join(ARTIFACTS_DIR, 'ui')),
-  // Each case watches its own page for 37 seconds and talks to a scripted server.
+  // Each case watches its own page for about half a minute and talks to a scripted server.
   fullyParallel: true,
   workers: 3,
 };

@@ -12,8 +12,8 @@ a paid Browserbase Search behind it) with its own gate and its own rules —
 [`company-name-search.md`](company-name-search.md).
 
 Page: `src/frontend/src/pages/MyCompaniesPage/` (kept its pre-rename internal name).
-Flag: `VITE_CUSTOM_COMPANIES_ENABLED === 'true'` (on in the e2e frontend env) **and**
-backend `CUSTOM_COMPANY_SOURCES_ENABLED=true` (set in `env.e2e`). `/add-companies/:id`
+Flag: `VITE_CUSTOM_COMPANIES_ENABLED === 'true'` **and** backend
+`CUSTOM_COMPANY_SOURCES_ENABLED=true`; the gate sets both (`dev/local/e2e.py`). `/add-companies/:id`
 (`MY_COMPANY_DETAIL`) and `/my-companies` (`MY_COMPANIES_LEGACY`, a redirect) are the
 sub-paths; the same gate covers them.
 
@@ -25,7 +25,7 @@ sub-paths; the same gate covers them.
   domain) short-circuit to `already_public` and write nothing; `matchKind` decides whether
   "Track anyway" is offered.
 - **Discovery checklist / network log / live view** — the five-step setup narration (behind
-  `VITE_DISCOVERY_PROGRESS_ENABLED`, also on in the e2e env).
+  `VITE_DISCOVERY_PROGRESS_ENABLED`, also set by the gate).
 - **Rename, delete/purge, monthly cap, ownership isolation, idempotent re-add,
   `trackAnyway` override.**
 

@@ -32,8 +32,8 @@ never arrived shows as a missing line in the listen log; one that arrived and fa
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Every case BLOCKED | Sandbox unreachable at preflight | Network; re-run |
-| `stripe listen did not become ready` | CLI not logged in, or logged in to another account | `stripe login`, pick the sandbox |
+| Exit 2, `PREFLIGHT_BLOCKED` | Sandbox unreachable at preflight, so no case ran | Network; re-run |
+| `the Stripe CLI is not signed in to this sandbox`, or `stripe listen did not get ready` | CLI not logged in, or logged in to another account | `stripe login`, pick the sandbox |
 | `Stripe rejected the key` | Key revoked or from another account | `docs/implementations/pricingStripe/set_stripe_key.sh` |
 | UI cases fail on the Checkout form | Stripe changed the hosted page | Re-probe the selectors in `ui/helpers.ts` (`payOnCheckout`) |
 

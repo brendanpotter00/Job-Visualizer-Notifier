@@ -4,7 +4,7 @@ Cleanup finds what a run created by two tags: test clocks named `e2e-billing-*`
 (deleting a clock deletes its customers and subscriptions) and the customers
 this section's own database links to (Checkout-created, so not on a clock).
 
-  python -m e2e.billing.stripe_env preflight  # prints STRIPE_PRICE_ID_PRO=…; exit 3 = BLOCKED
+  python -m e2e.billing.stripe_env preflight  # prints STRIPE_PRICE_ID_PRO=…; exit 3 = could not run
   python -m e2e.billing.stripe_env cleanup
 """
 

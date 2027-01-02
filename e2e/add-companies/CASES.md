@@ -29,7 +29,7 @@ chain, with `jwt.decode` genuinely checking algorithm/audience/issuer/expiry/ema
 | AC-11 | Atlassian (reused) | API | live (LLM) | 🟢 GREEN | idempotent re-add, zero extra spend |
 | AC-12 | Microsoft + trackAnyway | API | live (LLM) | 🟢 GREEN | the server-side override still works and routes through real discovery, not a static clone. **The UI no longer offers it here** — see the escape-hatch note below |
 | AC-13 | Spotify (lifeatspotify.com) | API + UI | fast (one resolve, no LLM) | 🟢 GREEN | the company-name dedupe: answers `already_public`/`matchKind='name'` with **no discovery job**, and keeps the correction |
-| AC-13a | the real published fleet | API | fast, hermetic | 🟢 GREEN | no network; runs the real matcher against the e2e DB's clone of prod's ~133 public rows. Pins `dropbox`≠`box` and `figma`≠`gm` |
+| AC-13a | the real published fleet | API | fast, hermetic | 🟢 GREEN | no network; runs the real matcher against the public companies the migrations add. Pins `dropbox`≠`box` and `figma`≠`gm` |
 | AC-14 | per-user add limits | API | fast (no network — `.invalid` hosts, no LLM) | 🟢 GREEN | the 20/month cap and the 10/60s burst limiter, on the real endpoint with a replayed bearer token. Two short-lived backends with their own limits (same trick as AC-09); the main stack runs uncapped because `company_add_attempts` is append-only and survives every sweep. **Rewritten with the one-press flow** — see "What a refused add costs" below |
 | AC-14a | per-user add limits (admin) | API | fast (no network — `.invalid` hosts, no LLM) | 🟢 GREEN | **the monthly cap does not apply to an admin.** Same user, same month, one row in `admins` apart: at the cap with no grant the endpoint answers `422 monthly_limit_reached` and the counter reads 3 of 3; WITH the grant the cap does not answer at all and the `quota` block is **absent**, which is how the wire says "no cap in force". Then the grant is removed and the refusal comes back, so the exemption is proven to be the grant rather than the user. Costs nothing: the cap is checked before the resolver, so an unresolvable host is enough to tell which guard answered first |
 | AC-15 | seeded harvest histories (Goldman + Walmart shapes) | API | fast, hermetic | ⚪ NEW — not yet in a suite run | the REFUSING half of verification, and the mirror of AC-04/AC-05. No network: seeds `company_harvests` rows and drives the real `compute_baseline` + `verify_harvest` against them. Pins that a 20-of-1,074 short read and a page-one-of-N board can never verify however long their history — and, as the control, that a whole-catalogue board with the SAME history does |
@@ -214,6 +214,10 @@ lines in the backend log for this run.
 
 ### Re-runnability: proven, not assumed (2026-08-27)
 
+*Measured with the scripts of that day. The shared database, `_scrub.py`, `stack_up.sh`, the
+pidfiles and the run lock below are gone: every run now has a new database and its own ports
+([e2e/README.md](../README.md#what-every-run-does)).*
+
 One green run proves the suite can pass. It does not prove it can pass *twice* — which is the
 only property that makes it usable as a gate. Two full runs, back to back, no manual reset
 between them:
@@ -293,9 +297,9 @@ running**, which only happens on INT/TERM. All 13 "failures" were one killed pro
 **255/s in the red run vs 243/s in a green one**, and green runs have drained 9,281 and 9,287
 jobs to completion. Volume does not discriminate; interference does.
 
-Two fixes, both in `e2e/` (see `run.sh`):
+Two fixes at the time. The lock is replaced, the verdict is still there:
 
-- **A run lock** (`.pids/run.lock`, atomic `mkdir`). A second `run.sh` now REFUSES to start with
+- **A run lock** (`.pids/run.lock`, atomic `mkdir`). A second `run.sh` REFUSED to start with
   a message naming the incumbent pid, instead of silently killing it. Verified: refusal exits 2,
   leaves the incumbent's lock untouched, runs no teardown at all, and writes no stub artifacts
   directory. A lock whose holder is genuinely dead is reclaimed loudly. Liveness uses `ps -p`,
@@ -338,6 +342,6 @@ usage/cost page filtered to the run window, or the Admin API usage report
 `usage`-block logging inside `services/capture/**` remains the right long-term fix and belongs
 to whoever owns that file — flagged as a follow-up, not done here.
 
-**CAPTURE_USE_BROWSERBASE**: asserted `false` at boot (`e2e_app.py`'s `_assert_browserbase_off`,
+**CAPTURE_USE_BROWSERBASE**: asserted `false` at boot (`e2e_app.py`,
 which also refuses to start if `BROWSERBASE_API_KEY` is set) — every live discovery run in every
 attempt of this suite used local headless Chromium, $0 Browserbase spend.

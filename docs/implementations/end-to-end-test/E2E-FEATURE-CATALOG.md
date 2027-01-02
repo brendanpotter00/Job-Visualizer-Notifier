@@ -7,11 +7,12 @@ who wants to know what is covered without reading test code.
 
 ## Two test surfaces
 
-The app is verified through two independent harnesses. This catalog covers both.
+This catalog covers two harnesses. The other end-to-end sections, among them `pages`, which opens
+every route, are listed in [`e2e/README.md`](../../../e2e/README.md).
 
 | Surface | What it drives | How it acts | How it proves |
 |---|---|---|---|
-| **`verify-onesecondswe` skill** | The 8 user-facing routes, through **14 typed WebMCP tools** on `window.__webmcp__` | Tool calls (never raw DOM clicks) arrange and act | The rendered **DOM**, and rows in the **`jobscraper_e2e`** database |
+| **`verify-onesecondswe` skill** | The 8 user-facing routes, through **14 typed WebMCP tools** on `window.__webmcp__` | Tool calls (never raw DOM clicks) arrange and act | The rendered **DOM**, and rows in the database of **`./local up`** |
 | **`e2e/add-companies` gate** | The paste-a-careers-URL "Add Companies" flow only | Real form + real discovery pipeline (LLM + headless browser) | Cases **AC-01..AC-25** in [`e2e/add-companies/CASES.md`](../../../e2e/add-companies/CASES.md) |
 
 **How to read a use-case row:** *Use-case ID* · *What it tests* (user outcome) · *WebMCP
@@ -22,13 +23,10 @@ the **arrange/act** layer; the DOM and DB are the **proof** layer.
 
 Recorded up front so no reader is misled by a "failing-looking" number that is actually correct.
 
-- **Category / level filters hide un-enriched rows.** Those two filters only keep jobs the
-  enrichment pipeline has already labelled, and in the `jobscraper_e2e` clone enrichment is
-  **~100% NULL** (only ~24 rows labelled). So a category or level filter narrows the feed to
-  **≈ 0** — that is the data, not a broken filter. Assert these by the **shape** of
-  `search_jobs.meta.filteredTotal`, never against the total open-job count. Use **company /
-  keyword / time-window** filters (which have real data) whenever a test needs the list to
-  narrow to something non-empty.
+- **Category / level filters hide unlabelled rows.** Those two filters only keep jobs that are
+  already labelled. The public jobs `./local up` loads come with their labels, so the feed narrows
+  to something; a job pulled with `./local run board` has none and drops out. Never assert against
+  the total open-job count.
 - **`search_jobs` cursors are filter-bound.** Replaying a `nextCursor` after changing any
   filter restarts the walk from page 1 — it is **not** a 409, it is a fresh (valid) walk.
   Treat any filter change as "re-search from scratch." *(This corrects PLAN.md line 51, which
@@ -71,7 +69,7 @@ and time window.
 | UC-recent-01 | Filter the feed to one company | `reset_feed_filters` → `apply_feed_filters({company:['apple']})` | Every visible card is Apple; a company visible unfiltered (e.g. SpaceX) is gone; `search_jobs({company:['apple']}).meta.filteredTotal > 0` |
 | UC-recent-02 | Keyword include / exclude | `apply_feed_filters({include:['engineer'], exclude:['staff']})` | Visible titles all match an include term; none match an exclude term |
 | UC-recent-03 | Filter by location | `search_locations({q:'Seattle'})` → `apply_feed_filters({location:[canonicalName]})` | Visible cards show that location |
-| UC-recent-04 | Filter by category (the NULL-row limit) | `list_filter_options` → `apply_feed_filters({category:['software_engineering']})` | List narrows to `meta.filteredTotal` (≈ 0 in the clone — proven by `meta` **shape**, per the limit above) |
+| UC-recent-04 | Filter by category (the unlabelled-row limit) | `list_filter_options` → `apply_feed_filters({category:['software_engineering']})` | Every visible card is in that category; unlabelled jobs are gone, per the limit above |
 | UC-recent-05 | Narrow by time window | `apply_feed_filters({timeWindow:'24h'})` | Feed narrows to recent postings (read the proof off the cards — there is no header metric) |
 | UC-recent-06 | Reset restores the full feed | (filters applied) → `reset_feed_filters` | Filter chips cleared; the full unfiltered feed is back |
 | UC-recent-07 | Open a posting | `search_jobs(...)` → `open_job({url: jobs[0].url})` | Popup **intent** recorded (`page.on('popup')` / `window.open` stub); returns `{opened:true, url}` — headless popups are blocked, so intent not live nav |
@@ -126,18 +124,17 @@ in this curated set by design.
 
 A signed-in page to set default time windows (per page), shared locations, category/level
 defaults, the enabled-companies picker, and reusable keyword lists. Both writes here are proven
-by their **database** side effect. Authentication comes from the JWKS-seam fixture
-(`signedInPage`), not from a real Auth0 round trip.
+by their **database** side effect. Authentication comes from `signIn(page, 'user')`
+(`e2e/pages/ui/visitor.ts`), not from a real Auth0 round trip.
 
 | Use-case ID | What it tests | WebMCP arrange → act | DOM / DB assert |
 |---|---|---|---|
-| UC-saved-01 | Save default time windows + locations | `save_filter_defaults({recentTimeWindow:'7d', trendTimeWindow:'90d', locations:['Seattle, WA']})` on `signedInPage` | **DB:** a `user_saved_filters` row for the primary identity |
-| UC-saved-02 | Set enabled companies | `set_enabled_companies({companyIds:['apple','spacex'], autoEnroll:true})` on `signedInPage` | **DB:** `user_enabled_companies` rows for the identity |
+| UC-saved-01 | Save default time windows + locations | `save_filter_defaults({recentTimeWindow:'7d', trendTimeWindow:'90d', locations:['Seattle, WA']})` as a signed-in user | **DB:** a `user_saved_filters` row for that user |
+| UC-saved-02 | Set enabled companies | `set_enabled_companies({companyIds:['apple','spacex'], autoEnroll:true})` as a signed-in user | **DB:** `user_enabled_companies` rows for that user |
 | UC-saved-03 | Feed reflects the enabled set after reload | UC-saved-02 → reload `/` | Feed scope / fetch-progress chips narrow to the enabled set |
 
 **Feature note:** signed out, the page prompts to sign in and nothing is drivable — both tools
-return "Sign in required" without a token. The primary test identity is
-`e2e+add-companies@jvn.test`.
+return "Sign in required" without a token. The account is `user@local.test`.
 
 ---
 
@@ -149,12 +146,12 @@ Upvote candidate features and submit free-text feedback. Shipped features move t
 | Use-case ID | What it tests | WebMCP arrange → act | DOM / DB assert |
 |---|---|---|---|
 | UC-vote-01 | Submit feedback **signed-out** (anonymous) | `submit_feedback({message:'…marker…'})` on a plain page | **DB:** a `feedback` row with the marker and a NULL `user_id` |
-| UC-vote-02 | Submit feedback **signed-in** | `submit_feedback({message})` on `signedInPage` | **DB:** a `feedback` row tied to the identity |
-| UC-vote-03 | Upvote a feature | `upvote_feature({featureId:'mcp-server'})` on `signedInPage` | Returns `hasUpvoted:true`; **DB:** a `feature_upvotes` row for `(identity, mcp-server)` |
+| UC-vote-02 | Submit feedback **signed-in** | `submit_feedback({message})` as a signed-in user | **DB:** a `feedback` row tied to the identity |
+| UC-vote-03 | Upvote a feature | `upvote_feature({featureId:'mcp-server'})` as a signed-in user | Returns `hasUpvoted:true`; **DB:** a `feature_upvotes` row for `(identity, mcp-server)` |
 
 **Feature note:** feedback is the one Tier-3 capability that works **anonymously**; upvoting
 requires sign-in. Upvote is idempotent per (user, feature) — tests assert the row *exists*, not
-that a count grew by exactly one. Seeded open feature ids in the clone: `custom-dashboards`,
+that a count grew by exactly one. Seeded open feature ids: `custom-dashboards`,
 `mcp-server`, `resume-match-ai`.
 
 ---
@@ -162,17 +159,16 @@ that a count grew by exactly one. Seeded open feature ids in the clone: `custom-
 ## 6. Account / sign-in — `/account`
 
 The account page and the sign-in entry point. The sign-in tool maps the *prompt* path only —
-no token ever reaches the agent; real signed-in state for verification comes from the fixture.
+no token ever reaches the agent; real signed-in state for verification comes from `signIn`.
 
 | Use-case ID | What it tests | WebMCP arrange → act | DOM / DB assert |
 |---|---|---|---|
 | UC-account-01 | Sign-in prompt fires (smoke) | `request_sign_in` | Returns `{prompted:true}` — confirms the bridge captured `useAuth().login` and the prompt fired; it **cannot** complete headlessly |
-| UC-account-02 | Signed-in account view (via fixture) | Load with the JWKS-seam minted token (`signedInPage`) | The account page shows the signed-in user's profile |
+| UC-account-02 | Signed-in account view | Load after `signIn(page, 'user')` | The account page shows the signed-in user's profile |
 
 **Feature note:** `request_sign_in` is smoke-only — a `{prompted:true}` is not proof of a
-session. Every Tier-3 side-effect test gets its auth from the fixture, which injects a minted
-token into `localStorage`. Two identities exist: primary (`e2e+add-companies@jvn.test`) and a
-second (`e2e+other@jvn.test`) used for ownership-isolation.
+session. Every Tier-3 side-effect test gets its auth from `signIn`, which goes through
+`/__local` with a locally signed token. The accounts are in `dev/local/accounts.py`.
 
 ---
 

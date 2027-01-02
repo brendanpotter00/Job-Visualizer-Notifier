@@ -45,9 +45,8 @@ UI tier signs in (reusing `shared/auth`) only because a signed-out Recent page c
 `null` and `[]` render **identically**: `JobChipsSection` falls back to the category chip for
 both. There is no visible difference to assert, and `add-companies/PLAN.md` §3's rule is that a
 UI assertion for a non-UI fact is a lie. A UI spec here would pass whatever the wire did — which
-is worse than no spec. SC-06 is API-tier only, on purpose, and `run.sh` knows it: `--case SC-06`
-prints *"no UI spec matches — it is an API-tier-only case"* rather than failing on Playwright's
-zero-match error.
+is worse than no spec. SC-06 is API-tier only, on purpose: with `--case`, a tier
+that has no such case is skipped, and a case neither tier has is exit 2.
 
 ## The fixture corpus
 

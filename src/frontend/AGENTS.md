@@ -627,7 +627,7 @@ because discovery is deterministic and re-running the same URL reproduces the sa
   polls, the other about a `postMessage` from a page we do not own. The gate scripts the
   list endpoint and serves its own cross-origin stand-in for the hosted iframe, then
   asserts the frame is **continuously on screen from first paint until the session really
-  ends**, naming the closer responsible for any gap. `$0`, ~3.5 min:
+  ends**, naming the closer responsible for any gap. `$0`:
   `e2e/run.sh live-view`. `--live` opts into one real Browserbase discovery. The component
   narrates itself through `liveViewDebug.ts`, which is compiled out of production builds
   (`import.meta.env.DEV`) and stays silent in dev until a harness sets

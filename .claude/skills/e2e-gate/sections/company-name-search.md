@@ -8,7 +8,7 @@ dispatch card.
 
 ```bash
 e2e/run.sh company-name-search                    # the gate — required before "ready to test"
-e2e/run.sh company-name-search --case oracle      # one case, for a fix loop (repeatable)
+e2e/run.sh company-name-search --case oracle      # one case, for a fix loop
 e2e/run.sh company-name-search --tag careers      # one slice
 e2e/run.sh company-name-search --runs 3           # flakiness check: 3/3 or FLAKY
 ```
@@ -22,8 +22,8 @@ Free, spends nothing:
 
 ## THIS ONE COSTS MONEY
 
-~30 Browserbase Search calls ≈ **$0.21** per full run, at $0.007 each. The run prints the
-count and refuses to exceed `--max-searches` (default 40).
+~38 Browserbase Search calls ≈ **$0.27** per full run, at $0.007 each. The run prints the
+count and refuses to exceed `--max-searches` (default 60).
 
 **Never put it in CI, a pre-commit hook, or anything per-push.** Before changing an
 assertion, `--replay` the last run's stored bodies instead of paying for a new one.
