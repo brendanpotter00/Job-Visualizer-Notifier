@@ -165,13 +165,7 @@ export const VENDOR_ALIVE_TEXT = 'stand-in live view: streaming';
  * This variant models that vendor behaviour: the signed parameter intact and the frame
  * streams, anything else and it paints the vendor's own disconnect text. That makes a
  * clip observable as a DEAD FRAME for $0, without opening a session.
- *
- * IT LIVES HERE, NOT IN THE SKILL THAT USES IT. The skill's `@live-view` drive
- * (`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts`) is the only caller
- * today, and it had its own private copy. Two servers for one origin is how the two
- * drift: this file already owns `STANDIN_ORIGIN` and the frame contract, so if the
- * stand-in moves, both callers move with it. See that spec's header for the split of
- * WHICH assertions live where — this file owns the seam, not the assertions.
+ * Used by e2e/pages/ui/live-view-url.spec.ts.
  */
 export async function serveVendorLikeStandIn(page: Page, expectedWss: string): Promise<void> {
   await page.route(`${STANDIN_ORIGIN}/**`, async (route: Route) => {
@@ -229,7 +223,7 @@ function company(liveViewUrl: string | null): UserCompany {
 }
 
 export interface SessionScript {
-  /** ms (from `scriptListEndpoint`) at which the first payload carries the URL. */
+  /** ms (from the first poll) at which the first payload carries the URL. */
   urlAtMs: number;
   /** ms at which the server retracts it — the session genuinely ending. */
   retractAtMs: number;
@@ -244,8 +238,9 @@ export interface SessionScript {
 }
 
 export interface ScriptHandle {
-  /** ms since the script was installed — the clock every assertion is in. */
-  now(): number;
+  /** When the page first asked for the list: the session starts there. Every time in
+   * the script counts from it, so a slow page load does not use the session up. */
+  started: Promise<number>;
   /** How many list polls the page has actually made. */
   polls(): number;
   /**
@@ -271,7 +266,9 @@ export async function scriptListEndpoint(
   page: Page,
   script: SessionScript
 ): Promise<ScriptHandle> {
-  const t0 = Date.now();
+  let t0 = 0;
+  let start: (at: number) => void;
+  const started = new Promise<number>((resolve) => (start = resolve));
   let pollCount = 0;
   let slowPollUsed = false;
   let retractAt = script.retractAtMs;
@@ -284,6 +281,10 @@ export async function scriptListEndpoint(
         return;
       }
       pollCount += 1;
+      if (pollCount === 1) {
+        t0 = Date.now();
+        start(t0);
+      }
       const elapsed = Date.now() - t0;
       if (script.slowPoll && !slowPollUsed && elapsed >= script.slowPoll.afterMs) {
         slowPollUsed = true;
@@ -304,7 +305,7 @@ export async function scriptListEndpoint(
   );
 
   return {
-    now: () => Date.now() - t0,
+    started,
     polls: () => pollCount,
     retractIn: (delayMs: number) => {
       retractAt = Date.now() - t0 + delayMs;

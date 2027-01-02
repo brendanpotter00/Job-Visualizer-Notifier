@@ -12,6 +12,8 @@ different processes — agree on the same key without an env var round-trip.
 
 from __future__ import annotations
 
+import contextlib
+import os
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -35,9 +37,14 @@ def _generate_and_cache() -> RSAPrivateKey:
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    _PRIVATE_KEY_PATH.write_bytes(pem)
-    _PRIVATE_KEY_PATH.chmod(0o600)
-    return key
+    # Two sections that start together must agree on one key: the first one wins.
+    own = _KEY_DIR / f"{os.getpid()}.pem"
+    own.touch(mode=0o600)
+    own.write_bytes(pem)
+    with contextlib.suppress(FileExistsError):
+        os.link(own, _PRIVATE_KEY_PATH)
+    own.unlink()
+    return load_or_create_private_key()
 
 
 def load_or_create_private_key() -> RSAPrivateKey:

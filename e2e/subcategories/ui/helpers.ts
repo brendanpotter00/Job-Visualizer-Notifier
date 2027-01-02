@@ -148,7 +148,6 @@ export async function expectResults(page: Page, expectedTitles: string[]): Promi
 export async function withSearchResponse(page: Page, action: () => Promise<void>): Promise<void> {
   const response = page.waitForResponse(
     (r) => r.url().includes('/api/jobs/search') && r.status() === 200,
-    { timeout: 20_000 },
   );
   await action();
   await response;

@@ -7,6 +7,11 @@ import { gotoAddCompanies, waitForRowGone, waitForRowText } from './helpers';
 import { CISCO } from './boards';
 
 test.describe('AC-08 add -> remove, end to end', () => {
+  test.skip(
+    (process.env.E2E_BLOCKED_BOARDS ?? '').split(',').includes('Cisco'),
+    "BLOCKED: Cisco's careers page does not answer",
+  );
+
   test('paste Cisco, add it in one press, watch it settle, then remove it', async ({
     signedInPage: page,
   }) => {
@@ -20,7 +25,7 @@ test.describe('AC-08 add -> remove, end to end', () => {
     await page.getByLabel('Careers page link').fill(CISCO.url);
     await page.getByRole('button', { name: 'Add company' }).click();
 
-    await expect(page.getByTestId('add-company-success')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('add-company-success')).toBeVisible();
     await expect(page.getByTestId('add-company-success')).toContainText('Now tracking');
     // The confirm step and the preview it lived in are both gone.
     await expect(page.getByTestId('add-company-button')).toHaveCount(0);
@@ -28,7 +33,7 @@ test.describe('AC-08 add -> remove, end to end', () => {
 
     // The row appears with a blue "Fetching all current jobs…" chip…
     const row = page.getByTestId('my-company-row').filter({ hasText: CISCO.label });
-    await expect(row).toBeVisible({ timeout: 15_000 });
+    await expect(row).toBeVisible();
 
     // …then becomes green "Successfully tracking" with a non-zero count.
     // (Polling trap — PLAN.md §5 AC-08: a settled list stops polling, so this

@@ -5,11 +5,11 @@
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from pathlib import Path
 
 import boards
 import httpx
@@ -19,46 +19,26 @@ from conftest import BASE_URL, db, poll_until, require_reachable
 CISCO_URL = boards.CISCO.url
 ATLASSIAN_URL = boards.ATLASSIAN.url
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_ENV_E2E = _REPO_ROOT / "e2e" / "shared" / "stack" / "env.e2e"
-
-
-def _parse_env_file(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        out[key.strip()] = value.strip()
-    return out
 
 
 @contextmanager
-def _flagged_backend(port: int, overrides: dict[str, str]):
-    """A second, short-lived backend on `port` with `overrides` applied on
-    top of env.e2e (PLAN.md AC-09: "Needs a second short-lived backend on
-    another port with the flags flipped."). Same jobscraper_e2e database —
-    safe, because the flag-off routes never write anything."""
-    env = dict(os.environ)
-    env.update(_parse_env_file(_ENV_E2E))
-    env.pop("INTERNAL_API_KEY", None)
-    env["PORT"] = str(port)
-    env["SCRAPER_COMPANIES"] = ""
-    env.update(overrides)
-
+def _flagged_backend(overrides: dict[str, str]):
+    """A second, short-lived backend with some settings changed (PLAN.md AC-09), on
+    any free port. Same database: the flag-off routes never write anything."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
     proc = subprocess.Popen(
         [
-            sys.executable, "-m", "uvicorn", "e2e.shared.stack.e2e_app:app",
+            sys.executable, "-m", "uvicorn", os.environ["E2E_APP"],
             "--host", "127.0.0.1", "--port", str(port),
         ],
-        cwd=str(_REPO_ROOT),
-        env=env,
+        env={**os.environ, **overrides},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     try:
-        deadline = time.monotonic() + 60.0
+        deadline = time.monotonic() + 240.0
         healthy = False
         while time.monotonic() < deadline:
             if proc.poll() is not None:
@@ -87,7 +67,6 @@ def _flagged_backend(port: int, overrides: dict[str, str]):
 class TestDeleteMeansGone:
     """AC-07."""
 
-    @pytest.mark.live
     def test_ac07_delete_purges_everything_and_leaves_state_clean_for_a_fresh_readd(
         self, http, db_conn
     ):
@@ -157,7 +136,7 @@ class TestFeatureFlags:
     def test_ac09_sources_flag_off_503s_every_route(self, primary_token: str):
         # No require_reachable: _require_flag() 503s before the router ever
         # touches payload.url, so this never makes a live network call.
-        with _flagged_backend(8202, {"CUSTOM_COMPANY_SOURCES_ENABLED": "false"}) as base:
+        with _flagged_backend({"CUSTOM_COMPANY_SOURCES_ENABLED": "false"}) as base:
             client = httpx.Client(
                 base_url=base, headers={"Authorization": f"Bearer {primary_token}"}, timeout=30.0
             )
@@ -174,7 +153,6 @@ class TestFeatureFlags:
     ):
         require_reachable(boards.ATLASSIAN)
         with _flagged_backend(
-            8202,
             {
                 "CUSTOM_COMPANY_SOURCES_ENABLED": "true",
                 "CUSTOM_COMPANY_DISCOVERY_ENABLED": "false",
@@ -290,7 +268,7 @@ class TestPerUserAddLimits:
     of DevTools and replayed with curl. Nothing here can be satisfied by a disabled
     submit button, which is the whole reason the case exists.
 
-    Both limits get a short-lived backend on :8202 with their own values, exactly the
+    Both limits get a short-lived backend with their own values, exactly the
     way AC-09 does for the feature flags. The main stack runs with the cap raised out
     of the way (`env.e2e`, a large number — NOT 0, which now means no adds at all)
     because `company_add_attempts` is append-only and its count therefore survives
@@ -307,7 +285,6 @@ class TestPerUserAddLimits:
         db.clear_add_attempts(db_conn, user_id=user_id)
 
         with _flagged_backend(
-            8202,
             {
                 "CUSTOM_COMPANY_SOURCES_ENABLED": "true",
                 "CUSTOM_COMPANY_DISCOVERY_ENABLED": "false",
@@ -394,7 +371,6 @@ class TestPerUserAddLimits:
         db.clear_add_attempts(db_conn, user_id=user_id)
 
         with _flagged_backend(
-            8202,
             {
                 "CUSTOM_COMPANY_SOURCES_ENABLED": "true",
                 "CUSTOM_COMPANY_DISCOVERY_ENABLED": "false",
@@ -464,7 +440,6 @@ class TestPerUserAddLimits:
         db.clear_add_attempts(db_conn, user_id=user_id)
 
         with _flagged_backend(
-            8202,
             {
                 "CUSTOM_COMPANY_SOURCES_ENABLED": "true",
                 "CUSTOM_COMPANY_DISCOVERY_ENABLED": "false",

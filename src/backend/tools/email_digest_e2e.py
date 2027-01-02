@@ -1,17 +1,12 @@
-#!/usr/bin/env python3
-"""Local end-to-end run of the daily email digest: one command, PASS or FAIL.
+"""Local end-to-end run of the daily email digest: PASS or FAIL.
 
-    src/backend/tools/email_digest_e2e.sh            # from the repo root
-    .venv/bin/python src/backend/tools/email_digest_e2e.py --help
+    e2e/run.sh email-digest            # from the repo root
 
-What it does, in order (docs/implementations/emailDigest/E2E.md has the long form):
+That gives it a fresh database and a port. What it does, in order
+(docs/implementations/emailDigest/E2E.md has the long form):
 
-1. Makes sure local Postgres answers, drops and recreates its OWN database
-   (``email_digest_e2e`` by default; it refuses any ``jobscraper*`` name), builds
-   the schema from the models (``create_all`` + ``alembic stamp
-   head``, because the Alembic chain cannot build an empty database), then runs
-   ``alembic upgrade head`` as the backend's boot does, and seeds the taxonomy,
-   the companies and the boot-time seeds.
+1. Checks that database, brings it to this code's schema and runs the company seeds
+   of the backend's boot.
 2. Seeds five ``@example.com`` users with saved Recent Jobs filters and a set of
    jobs on both sides of every rule (confidence, window, OPEN, http(s) URL).
 3. Runs the real 5pm task (``tasks/send_email_digest.py``) with a fake Resend
@@ -21,8 +16,8 @@ What it does, in order (docs/implementations/emailDigest/E2E.md has the long for
    POST, re-subscribes through PUT /api/users/email-preferences, posts a
    Svix-signed Resend bounce, then runs the digest again the same day (a no-op)
    and on the next day (only new jobs; the bounced address gets nothing).
-6. Prints the summary and where the emails are, stops the backend, leaves
-   Postgres and the database as they are for inspection.
+6. Prints the summary and where the emails are, and stops the backend. The database
+   stays as it is for inspection.
 
 A dev-only tool: ``src/backend/tools/`` is not copied into the Docker image.
 Nothing here talks to Resend, PostHog, Auth0 or production. The secrets it uses
@@ -44,7 +39,6 @@ import os
 import re
 import secrets
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -62,18 +56,9 @@ TOOLS_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = TOOLS_DIR.parent
 REPO_DIR = BACKEND_DIR.parents[1]
 
-DEFAULT_DB = "email_digest_e2e"
-DEFAULT_PG = "postgresql://postgres:postgres@localhost:5432"
-DEFAULT_PORT = 8811
 DEFAULT_SITE = "https://onesecondswe.dev"
-PG_CONTAINER = "jobscraper-postgres"
 CHICAGO = ZoneInfo("America/Chicago")
 SOURCE_ID = "greenhouse_api"
-
-# Never drop these. Other checkouts and worktrees share the local Postgres.
-_PROTECTED_PREFIXES = ("jobscraper",)
-_PROTECTED_NAMES = frozenset({"postgres", "template0", "template1"})
-_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 "
@@ -477,14 +462,13 @@ class Runner:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.report = Report()
-        self.db_name: str = args.db
-        self.admin_url = f"{args.pg_url.rstrip('/')}/postgres"
-        self.db_url = f"{args.pg_url.rstrip('/')}/{self.db_name}"
+        # Made for this run by e2e/run.sh. This file never creates or drops one.
+        self.db_url = os.environ["E2E_DATABASE_URL"]
+        self.db_name = os.environ["E2E_EXPECTED_DB"]
         self.site: str = args.site_url.rstrip("/")
-        self.port: int = args.port
-        self.base_url = f"http://127.0.0.1:{self.port}"
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.out_dir: Path = (args.out or (REPO_DIR / ".e2e-out" / "email-digest" / stamp)).resolve()
+        self.base_url = os.environ["E2E_BACKEND_URL"]
+        self.port = urlsplit(self.base_url).port
+        self.out_dir: Path = args.out.resolve()
         self.email_dir = self.out_dir / "emails"
         # Throwaway per-run secrets. Never printed, never written to disk.
         self.link_secret = secrets.token_urlsafe(32)
@@ -532,17 +516,7 @@ class Runner:
             os.environ["INTERNAL_API_KEY"] = self.internal_key
         # Settings also read .env / .env.local from the working directory; run
         # from the output folder so a developer's local env files cannot leak in.
-        new_folder = not self.out_dir.exists() or not any(self.out_dir.iterdir())
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        gitignore: Path | None = None
-        if self.args.out is None:
-            gitignore = self.out_dir.parents[1] / ".gitignore"
-        elif new_folder and self.out_dir != REPO_DIR and self.out_dir.is_relative_to(REPO_DIR):
-            # An --out inside the repo ignores itself. Only a folder this run
-            # made (or found empty): a "*" there would hide anything else in it.
-            gitignore = self.out_dir / ".gitignore"
-        if gitignore is not None and not gitignore.exists():
-            gitignore.write_text("# Written by src/backend/tools/email_digest_e2e.py\n*\n")
         os.chdir(self.out_dir)
         for path in (str(BACKEND_DIR), str(REPO_DIR)):
             if path not in sys.path:
@@ -569,11 +543,11 @@ class Runner:
 
     def run(self) -> int:
         print("Email digest end-to-end run")
-        print(f"  database : {self.db_name} (on {urlsplit(self.admin_url).hostname}:{urlsplit(self.admin_url).port or 5432})")
+        print(f"  database : {self.db_name}")
         print(f"  backend  : {self.base_url}")
         print(f"  output   : {self.out_dir}")
         steps: list[tuple[str, str, Callable[[], None], bool]] = [
-            ("1", "Postgres and a clean database at the Alembic head", self.step_database, True),
+            ("1", "A new database at the Alembic head", self.step_database, True),
             ("2", "Seed users, saved filters and jobs", self.step_seed, True),
             # Not blocking: a wrong subject should not hide the HTTP results.
             # Steps that need step 3's email fail on their own if it is missing.
@@ -620,51 +594,21 @@ class Runner:
 
     def step_database(self) -> None:
         r = self.report
-        how = ensure_postgres(self.admin_url)
-        r.check(how is not None, f"Postgres answers on {urlsplit(self.admin_url).netloc.split('@')[-1]}", "could not reach or start Postgres")
-        if how is None:
+        self.db = Db(self.db_url)
+        r.equal("this is the run's own database", self.db.scalar("SELECT current_database()"), self.db_name)
+        r.equal("and it is new: no users", self.db.scalar("SELECT count(*) FROM users"), 0)
+        if not self.report.current.ok:
             return
-        r.note(how)
-
-        import psycopg2
-        from psycopg2 import sql
-
-        admin = psycopg2.connect(self.admin_url)
-        admin.autocommit = True
-        try:
-            with admin.cursor() as cur:
-                cur.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(self.db_name)))
-                cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(self.db_name)))
-        finally:
-            admin.close()
-        r.check(True, f"database {self.db_name} dropped and created empty")
 
         from alembic.config import Config
         from alembic.script import ScriptDirectory
-        from sqlalchemy import create_engine
 
-        import api.db_models as db_models
-        from api.migrations import (
-            _ALEMBIC_INI,
-            _SCRIPT_LOCATION,
-            apply_alembic_migrations,
-            stamp_alembic_head,
-        )
+        from api.migrations import _ALEMBIC_INI, _SCRIPT_LOCATION, apply_alembic_migrations
 
-        # The Alembic chain is baselined on a schema that
-        # already existed, so an empty database is built from the models and
-        # stamped at head; then `upgrade head` runs as the backend's boot does.
-        engine = create_engine(self.db_url)
-        try:
-            db_models.Base.metadata.create_all(engine)
-        finally:
-            engine.dispose()
-        stamp_alembic_head(self.db_url)
         apply_alembic_migrations(self.db_url)
         cfg = Config(str(_ALEMBIC_INI))
         cfg.set_main_option("script_location", str(_SCRIPT_LOCATION))
         heads = ScriptDirectory.from_config(cfg).get_heads()
-        self.db = Db(self.db_url)
         version = [row["version_num"] for row in self.db.all("SELECT version_num FROM alembic_version")]
         r.equal("one Alembic head", len(heads), 1)
         r.equal("alembic_version is at the head after `upgrade head`", version, list(heads))
@@ -680,7 +624,7 @@ class Runner:
         r.equal("job_categories seeded from taxonomy.json", self.db.scalar("SELECT count(*) FROM job_categories"), len(self._taxonomy()["categories"]))
         r.equal("job_levels seeded", self.db.scalar("SELECT count(*) FROM job_levels"), len(self._taxonomy()["levels"]))
         r.equal("job_subcategories seeded", self.db.scalar("SELECT count(*) FROM job_subcategories"), len(self._taxonomy()["subcategories"]))
-        r.check(self.db.scalar("SELECT count(*) FROM companies") > 50, "companies seeded from seed/companies_seed.sql")
+        r.check(self.db.scalar("SELECT count(*) FROM companies") > 50, "companies seeded by the migrations")
 
     @staticmethod
     def _taxonomy() -> dict[str, Any]:
@@ -688,33 +632,7 @@ class Runner:
         return data
 
     def _seed_reference_data(self) -> None:
-        """What migration bodies and the boot would have put there."""
-        assert self.db is not None
-        tax = self._taxonomy()
-        for c in tax["categories"]:
-            self.db.execute(
-                "INSERT INTO job_categories (slug, label, sort_order) VALUES (%s, %s, %s)"
-                " ON CONFLICT (slug) DO NOTHING",
-                c["slug"], c["label"], c["sort_order"],
-            )
-        # Parents first: new_grad points at entry.
-        for lv in sorted(tax["levels"], key=lambda x: x["parent_slug"] is not None):
-            self.db.execute(
-                "INSERT INTO job_levels (slug, label, rank, parent_slug) VALUES (%s, %s, %s, %s)"
-                " ON CONFLICT (slug) DO NOTHING",
-                lv["slug"], lv["label"], lv["sort_order"], lv["parent_slug"],
-            )
-        for s in tax["subcategories"]:
-            self.db.execute(
-                "INSERT INTO job_subcategories (slug, label, parent_slug, sort_order)"
-                " VALUES (%s, %s, %s, %s) ON CONFLICT (slug) DO NOTHING",
-                s["slug"], s["label"], s["parent_slug"], s["sort_order"],
-            )
-        with self.db.conn.cursor() as cur:
-            cur.execute((BACKEND_DIR / "seed" / "companies_seed.sql").read_text())
-
-        # The boot-time seeds the backend's lifespan runs (the runner's own
-        # lifespan skips them).
+        """The boot-time seeds of the backend's lifespan, which step 4 leaves out."""
         from api.services.companies_seed import seed_company_profiles
         from api.services.company_categories import seed_company_categories
 
@@ -977,7 +895,7 @@ class Runner:
         from api.dependencies import close_pool, init_pool
         from api.main import app
 
-        r.check(port_is_free(self.port), f"port {self.port} is free", "pass --port to use another")
+        r.check(port_is_free(self.port), f"port {self.port} is free", f"see what uses it: lsof -i :{self.port}")
         self.rewrites = vercel_rewrites()
         r.equal(
             "vercel.json rewrites /c/ and /u/ to the backend",
@@ -1380,62 +1298,25 @@ class Runner:
             print(f"  open them: open {self.out_dir / 'index.html'}")
         print(f"Backend log: {self.out_dir / 'backend.log'}")
         print(f"Database left in place for inspection: {self.db_name}")
-        summary = {
-            "result": verdict,
-            "database": self.db_name,
-            "steps": [
-                {
-                    "number": s.number,
-                    "title": s.title,
-                    "status": s.status,
-                    "error": s.error,
-                    "checks": [{"ok": ok, "label": label, "detail": detail} for ok, label, detail in s.checks],
-                }
-                for s in report.steps
-            ],
-        }
-        (self.out_dir / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
+        # Read by e2e/write_summary.py.
+        cases = [
+            {
+                "name": f"{step.number} {step.title}: {label}",
+                "tier": "API",
+                "status": "PASS" if ok else "FAIL",
+                "duration_s": 0.0,
+                "detail": "" if ok else detail,
+            }
+            for step in report.steps
+            for ok, label, detail in step.checks
+        ]
+        (self.out_dir / "cases.json").write_text(json.dumps(cases, indent=2, default=str) + "\n")
         return 0 if report.ok else 1
 
 
 # =============================================================================
-# Postgres plumbing
+# Command line
 # =============================================================================
-
-
-def can_connect(url: str) -> bool:
-    import psycopg2
-
-    try:
-        psycopg2.connect(url, connect_timeout=3).close()
-        return True
-    except psycopg2.OperationalError:
-        return False
-
-
-def ensure_postgres(admin_url: str) -> str | None:
-    """Make sure the local Postgres answers. Returns how, or None if it never did.
-
-    ``docker compose up -d postgres`` from a WORKTREE would start a second
-    compose project whose ``container_name`` collides with the main checkout's
-    ``jobscraper-postgres``, so: already up -> nothing; that container exists
-    but is stopped -> ``docker start``; no container at all -> compose up.
-    """
-    if can_connect(admin_url):
-        return "already running"
-    probe = subprocess.run(
-        ["docker", "inspect", "-f", "{{.State.Running}}", PG_CONTAINER],
-        capture_output=True, text=True,
-    )
-    if probe.returncode == 0:
-        subprocess.run(["docker", "start", PG_CONTAINER], check=True, capture_output=True)
-        how = f"started the existing {PG_CONTAINER} container"
-    else:
-        subprocess.run(["docker", "compose", "up", "-d", "postgres"], cwd=REPO_DIR, check=True)
-        how = "docker compose up -d postgres"
-    if wait_for(lambda: can_connect(admin_url), timeout=60, interval=1.0):
-        return how
-    return None
 
 
 def port_is_free(port: int) -> bool:
@@ -1448,37 +1329,13 @@ def port_is_free(port: int) -> bool:
             return False
 
 
-def check_target(db_name: str, pg_url: str) -> str | None:
-    """Why this database must not be used, or None if it is fine."""
-    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", db_name):
-        return f"database name {db_name!r} must be lower-case letters, digits and _"
-    if db_name in _PROTECTED_NAMES or db_name.startswith(_PROTECTED_PREFIXES):
-        return (
-            f"refusing to drop {db_name!r}: names starting with 'jobscraper' belong to the"
-            " shared dev database and other checkouts"
-        )
-    host = urlsplit(pg_url).hostname or ""
-    if host not in _LOOPBACK_HOSTS:
-        return f"refusing a non-local Postgres host {host!r}; this tool drops its database"
-    if urlsplit(pg_url).path not in ("", "/"):
-        return "--pg-url is the server URL without a database name"
-    return None
-
-
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Recreate a full email digest cycle locally and report PASS/FAIL.",
     )
-    parser.add_argument("--db", default=os.environ.get("E2E_DB", DEFAULT_DB),
-                        help=f"the runner's own database, dropped and recreated each run (default {DEFAULT_DB}; env E2E_DB)")
-    parser.add_argument("--pg-url", default=os.environ.get("E2E_PG_URL", DEFAULT_PG),
-                        help=f"local Postgres server URL, no database (default {DEFAULT_PG}; env E2E_PG_URL)")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("E2E_PORT", DEFAULT_PORT)),
-                        help=f"port for the backend (default {DEFAULT_PORT}; env E2E_PORT)")
     parser.add_argument("--site-url", default=os.environ.get("E2E_SITE_URL", DEFAULT_SITE),
                         help=f"PUBLIC_SITE_URL the email's links are built on (default {DEFAULT_SITE})")
-    parser.add_argument("--out", type=Path, default=None,
-                        help="output folder (default <repo>/.e2e-out/email-digest/<timestamp>)")
+    parser.add_argument("--out", type=Path, required=True, help="output folder")
     parser.add_argument("--with-internal-key", action="store_true",
                         help="also set a throwaway INTERNAL_API_KEY, as production has, and send it only"
                              " where the Vercel proxy would (the email routes must work without it)")
@@ -1488,10 +1345,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    problem = check_target(args.db, args.pg_url)
-    if problem:
-        print(f"email_digest_e2e: {problem}", file=sys.stderr)
-        return 2
     runner = Runner(args)
     runner.configure_environment()
     runner.configure_logging()

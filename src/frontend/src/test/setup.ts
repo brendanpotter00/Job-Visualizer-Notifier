@@ -36,7 +36,7 @@ expect.extend(matchers);
 
 // findBy* and waitFor give up after 1s by default, which a busy machine misses on
 // a page's first render. A passing test never waits this long.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 15000 });
 
 // jsdom does not implement IntersectionObserver. Provide a no-op default so any
 // component using infinite scroll (e.g. RecentJobsList, CuratedCompaniesGrid) can
@@ -56,6 +56,20 @@ if (!('IntersectionObserver' in globalThis)) {
     NoopIntersectionObserver as unknown as typeof IntersectionObserver;
 }
 
+// jsdom runs all animation frames from one interval. If a frame is asked for while a
+// test has fake timers on, that interval is a fake one, and no later test in the file
+// gets a frame: a store then never tells the page about its data. Cancelling what is
+// left makes the next request start a real interval. Some files run without jsdom.
+const { requestAnimationFrame, cancelAnimationFrame } = globalThis;
+let cancelled = 0;
+
+function cancelFrames(): void {
+  if (!requestAnimationFrame) return;
+  const newest = requestAnimationFrame(() => {});
+  while (cancelled < newest) cancelAnimationFrame((cancelled += 1));
+}
+
 afterEach(() => {
   cleanup();
+  cancelFrames();
 });

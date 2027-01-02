@@ -1,7 +1,5 @@
-add-companies/artifacts/
-shared/stack/.pids/
+*/artifacts/
 shared/auth/keys.local/
-add-companies/artifacts/keys/
 node_modules/
 __pycache__/
 *.pyc

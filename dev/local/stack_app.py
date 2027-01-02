@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Collection, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -46,9 +46,9 @@ def check_hosting(environ: Mapping[str, str]) -> None:
         raise Refused(f"the local stack does not run on a hosting platform ({hosted[0]} is set)")
 
 
-def check_settings(settings: Any, prefix: str = DATABASE_PREFIX) -> None:
-    """The database is ours, and no credential is set. By name, so that a credential
-    setting added next month is covered without an edit here."""
+def check_settings(settings: Any, prefix: str = DATABASE_PREFIX, allowed: Collection[str] = ()) -> None:
+    """The database is ours, and no credential is set except those ``allowed``. By name,
+    so that a credential setting added next month is covered without an edit here."""
     from psycopg2.extensions import parse_dsn
 
     from api.services.dev_reset import NonLocalDatabaseError, assert_local_database
@@ -65,7 +65,7 @@ def check_settings(settings: Any, prefix: str = DATABASE_PREFIX) -> None:
     for setting in type(settings).model_fields:
         secret = setting.endswith(("_key", "_token", "_secret")) or setting == "workday_proxy_url"
         value = getattr(settings, setting)
-        if secret and value and value != LOCAL_VALUES.get(setting):
+        if secret and value and setting not in allowed and value != LOCAL_VALUES.get(setting):
             raise Refused(f"{setting.upper()} is set; the local stack runs without it")
 
 

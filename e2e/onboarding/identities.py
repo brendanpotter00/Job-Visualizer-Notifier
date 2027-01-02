@@ -12,7 +12,7 @@ Used by the API tier directly and by the UI tier through the CLI:
     python -m e2e.onboarding.identities purge         # every e2e|onboarding-* row
 
 Every connection goes through `shared/db/assertions.connect`, which refuses any
-database but `E2E_EXPECTED_DB` (`jobscraper_e2e_onboarding` under run.sh).
+database but `E2E_EXPECTED_DB`.
 """
 
 from __future__ import annotations
@@ -33,12 +33,9 @@ if str(_REPO_ROOT) not in sys.path:
 from e2e.onboarding import fixtures  # noqa: E402
 from e2e.shared.db import assertions as db  # noqa: E402
 
-DEFAULT_DSN = os.environ.get(
-    "E2E_DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/jobscraper_e2e_onboarding",
-)
+DEFAULT_DSN = os.environ["E2E_DATABASE_URL"]
 
-#: Exported by run.sh so every identity of one run shares a recognisable tag.
+#: Set by the runner so every identity of one run shares a recognisable tag.
 RUN_ID = os.environ.get("E2E_RUN_ID") or f"local{int(datetime.now().timestamp())}"
 
 

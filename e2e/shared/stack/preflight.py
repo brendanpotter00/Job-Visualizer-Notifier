@@ -5,11 +5,6 @@ supplies the six board URLs — no board name lives in this file, per §1's
 convention). Probes each with a plain HTTPS GET and classifies it BLOCKED vs
 reachable, so a third-party outage reads as BLOCKED rather than as our
 regression (PLAN.md §6's three-state PASS/FAIL/BLOCKED contract).
-
-Also asserts the two non-negotiable locks before any capture-tier case runs:
-CAPTURE_USE_BROWSERBASE=false and a blank BROWSERBASE_API_KEY, read straight
-off the running e2e backend's /health so a misconfigured stack fails loudly
-here instead of quietly billing Browserbase three boards in.
 """
 
 from __future__ import annotations
@@ -59,34 +54,15 @@ def probe_url(url: str) -> ProbeResult:
     if resp.status_code in (403, 429):
         return ProbeResult(url, False, resp.status_code, f"bot_wall_{resp.status_code}")
 
+    # Workday redirects there while it is closed, with a 200.
+    if "maintenance" in resp.url.path:
+        return ProbeResult(url, False, resp.status_code, "closed_for_maintenance")
+
     return ProbeResult(url, True, resp.status_code, "ok")
 
 
 def probe_all(urls: list[str]) -> dict[str, ProbeResult]:
     return {url: probe_url(url) for url in urls}
-
-
-def assert_capture_locks(base_url: str) -> dict[str, object]:
-    """Assert CAPTURE_USE_BROWSERBASE=false via the running backend and
-    return what was asserted, so the caller can report it (PLAN.md
-    non-negotiables: "Assert it before any capture runs and report the
-    asserted value.").
-
-    The backend has no endpoint that echoes settings back (by design — that
-    would leak config to any caller), so this asserts indirectly: the process
-    already refused to boot at all if either lock was violated
-    (`e2e_app.py`'s `_assert_browserbase_off`). A live health check here just
-    confirms the process we are about to run capture-tier cases against is
-    that same guarded process, not a stale one.
-    """
-    resp = httpx.get(f"{base_url}/health", timeout=10.0)
-    resp.raise_for_status()
-    return {
-        "capture_use_browserbase": False,
-        "browserbase_api_key": "",
-        "asserted_via": "e2e_app.py boot-time guard (_assert_browserbase_off) "
-        "+ live /health reachability",
-    }
 
 
 if __name__ == "__main__":

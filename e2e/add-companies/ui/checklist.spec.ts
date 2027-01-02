@@ -9,7 +9,7 @@ import { test, expect } from '../../shared/playwright/fixtures';
 import { gotoAddCompanies, waitForRowText, waitForVisibleWithReload } from './helpers';
 import { SPOTIFY } from './boards';
 
-test.describe('AC-06 discovery checklist + public-board-match banner', () => {
+test.describe('AC-06 discovery checklist + public-board-match banner @live', () => {
   test('discovering lifeatspotify.com ticks the checklist and suggests the public Spotify page', async ({
     signedInPage: page,
   }) => {
@@ -24,11 +24,11 @@ test.describe('AC-06 discovery checklist + public-board-match banner', () => {
     // discovery through the correction, which is exactly what this case needs — and it
     // exercises the one branch that still has a way past the notice.
     const notice = page.getByTestId('already-public');
-    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(notice).toBeVisible();
     await expect(notice).toContainText('This looks like Spotify, which we already track');
     await page.getByTestId('track-anyway-button').click();
 
-    await expect(page.getByTestId('discovery-pending')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('discovery-pending')).toBeVisible();
 
     // The row appears immediately (provisional 'discovering' row) and its
     // checklist should tick through all five rungs on the way to settling.

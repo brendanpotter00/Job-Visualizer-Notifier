@@ -13,7 +13,7 @@ test.describe('BL-02 paying on Stripe Checkout turns Pro on', () => {
 
     await payOnCheckout(page, user.email);
 
-    await expect(page).toHaveURL(/127\.0\.0\.1:3204\/pricing\?checkout=success/, { timeout: 90_000 });
+    await expect(page).toHaveURL('/pricing?checkout=success', { timeout: 90_000 });
     await expect(page.getByText('You’re on Pro.')).toBeVisible({ timeout: 60_000 });
     await expect(proButton(page)).toHaveText('Manage billing');
     await expect(page.getByRole('link', { name: 'Account' })).toBeVisible();

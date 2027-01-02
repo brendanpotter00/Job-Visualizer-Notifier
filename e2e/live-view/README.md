@@ -1,7 +1,7 @@
 # e2e/live-view — does the live view stay on screen?
 
 ```bash
-e2e/run.sh live-view                 # the gate. 5 sessions, ~3.5 min, $0
+e2e/run.sh live-view                 # the gate. 5 sessions, ~1.5 min, $0
 e2e/run.sh live-view --case LV-02    # one scenario
 e2e/run.sh live-view --live          # one REAL Browserbase discovery (~1 billed minute)
 ```
@@ -35,23 +35,11 @@ Both earlier fixes were in the frontend, and the frontend was not where the bug 
 The frontend's closer was reporting the truth all along. After the fix, a real capture
 keeps the frame on screen for **95% of the session** (measured; it was 7%).
 
-## Who owns what (this gate is not the only drive on this panel)
+## What this gate cannot see
 
-The `verify-onesecondswe` skill carries a second drive against the same panel,
-`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts` (`@live-view`). It exists
-because of the blind spot named below, and the two do **not** assert the same thing:
-
-| | Subject | List endpoint | Cost |
-|---|---|---|---|
-| **this gate**, LV-01..LV-05 | **Continuity** — is the frame on screen from first paint until the session really ends, and which closer fired when it is not | scripted (`standin.ts`) | $0 |
-| **skill** `@live-view` | **URL integrity + liveness** — is the URL that reaches the `<iframe src>` byte-identical to what the ledger was handed, and is the frame *alive* rather than merely mounted | real | $0 |
-
-Keep it that way. Continuity needs a scriptable list endpoint, which is what makes this
-gate blind to a mangled URL; integrity needs a real one, which is what stops that drive
-from being able to place a poll and a disconnect in a chosen order. The **one** thing they
-shared — the stand-in frame server — now has a single home here:
-`serveVendorLikeStandIn` in [`standin.ts`](standin.ts), beside `serveStandIn`, imported by
-the skill. If the stand-in moves, both callers move with it.
+It scripts the list of companies, so an address that the **backend** mangled looks fine here.
+`e2e/pages/ui/live-view-url.spec.ts` covers that: real list endpoint, a row written by the
+product's own code, and a stand-in that paints "disconnected" when a character is missing.
 
 ## What it asserts
 
@@ -74,9 +62,9 @@ connection was closed"* into our layout, which is what every closer exists to pr
 
 | Case | The session | Asserts |
 |---|---|---|
-| `LV-01` | healthy start to finish | on screen throughout; gone within 8s of the server's retraction |
+| `LV-01` | healthy start to finish | on screen throughout; gone as soon as the page hears of the server's retraction |
 | `LV-02` | the frame posts one spurious `browserbase-disconnected` 1.2s after loading | recovers within one poll and stays up — defence in depth, since a third-party hint must never be able to end a session by itself |
-| `LV-03` | one poll takes 13.5s, longer than the 12s trust lease | the lease expires (correct) but is *soft*, so the late payload restores the frame; the blink is bounded |
+| `LV-03` | one poll takes 13.5s, longer than the 12s trust lease | the lease expires (correct) but is *soft*, so the late payload restores the frame, and it stays |
 | `LV-04` | genuinely ends, server retracts promptly | frame goes at the disconnect and does not come back |
 | `LV-05` | genuinely ends, server's null is a poll late | **no** re-appearance — the stale payload that still carries the URL must not remount the iframe onto a dead session |
 
@@ -117,7 +105,7 @@ seconds, and cannot be asked to drop its socket at t=1.2s and then keep painting
 - **`GET /api/users/companies`** → answered from a script, which is what makes the ORDER
   of a poll and a disconnect choosable. Both bugs so far were about that order.
 
-Everything else is the product: the real frontend, the real e2e backend on `:8201`, a
+Everything else is the product: the real frontend, the real backend, a
 real signed-in user (`e2e/shared/auth/mint.py`), RTK Query's real 4s poll, React's real
 timers, and a real `<iframe>`.
 
@@ -143,14 +131,8 @@ tell "the frame is mounted" from "the frame is painting a browser". Those were o
 answers on the same DOM, and the whole diagnosis turned on it. **If the live view ever
 misbehaves again, run this and look at the pictures first.**
 
-**The blind spot now has a $0 gate too.**
-`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts` (`@live-view`) keeps the
-list endpoint REAL — it arranges a `discovering` row through the product's own writers
-(`add_discovering_placeholder` + `ProgressLedger` + `record_discovery_progress`) and
-asserts the URL that comes back is byte-identical and carries no `…`, then reads what the
-frame **painted**. That is the assertion `--live` used to be the only source of. `--live`
-is still the only thing that exercises Browserbase's real frame, so it stays the tool for
-"the live view is misbehaving again and I need pictures".
+That blind spot is now covered for $0 by `e2e/pages/ui/live-view-url.spec.ts`. `--live` is still
+the only thing that runs Browserbase's real frame.
 
 ### The blink after the URL fix (LV-05)
 
@@ -188,8 +170,8 @@ and blank; at `047db740` (the fix), 92.1% painting the real careers page. A fram
 unmounts scores near-perfect while being completely dead, so coverage must always be read
 next to something that says what the frame *rendered*.
 
-It runs `stack_app.py`, the only entrypoint in this repo that permits
-`CAPTURE_USE_BROWSERBASE=true`, with the guard inverted and every other guard kept. Cost:
+It is the only run that permits `CAPTURE_USE_BROWSERBASE=true` (`dev/local/e2e.py` names the
+settings each run may have); every other guard stays. Cost:
 one billed browser-minute (Browserbase rounds up, and the session is ~31s) plus one
 Anthropic selection round.
 
@@ -197,8 +179,8 @@ Anthropic selection round.
 
 - The default gate is **$0** and opens no session. The shared stack refuses to boot with
   `CAPTURE_USE_BROWSERBASE=true` or a Browserbase key set.
-- It reuses the add-companies stack (`:8201` / `:3201`) and therefore takes the **same run
-  lock**, so it can never tear down a gate that is mid-run.
+- It has its own servers, ports and database, so it can run beside another section. The same
+  section twice in one folder is refused.
 - `retries: 0`, deliberately: this measures a timeline, and a retry would turn a real
   flicker into "it passed the second time".
 

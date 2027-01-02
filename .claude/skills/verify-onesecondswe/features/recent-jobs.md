@@ -85,9 +85,6 @@ in the DOM.
   only when non-null (then it bounds `serverReturned` from ABOVE). Never assert
   `serverReturned >= filteredTotal`. The page no longer renders any total, so there is
   nothing on screen to compare the tool's `meta` against.
-- **`category` / `level` filters return ~0 in `jobscraper_e2e`** (enrichment is ~100% NULL).
-  This is the clone, not a broken tool — prove those by `meta` shape; use keyword/timeWindow
-  (or `search_jobs`' `company`) for a non-empty narrowing.
 - **`apply_feed_filters` is additive** — it only touches the fields you pass; omitted fields
   are left untouched (mirrors the per-control UI). Call `reset_feed_filters` first for a
   deterministic slate.

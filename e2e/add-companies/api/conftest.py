@@ -1,9 +1,8 @@
 """pytest fixtures for the add-companies API tier (PLAN.md §5, §8, §10).
 
-Assumes the stack is already up (`e2e/shared/stack/stack_up.sh`, or `run.sh`
-driving it) at :8201 / jobscraper_e2e. Does NOT start or stop the stack —
-that is `run.sh`'s job, so a developer can also point pytest at an
-already-running stack for a fast fix loop (`--case AC-06`-style iteration).
+Assumes the stack is already up. Does NOT start or stop it — that is
+`e2e/run.sh`'s job, so a developer can also point pytest at one left running with
+`--keep-up`: `eval "$(./local env --section add-companies)"`.
 """
 
 from __future__ import annotations
@@ -41,8 +40,8 @@ from e2e.shared.auth.mint import OTHER_USER, PRIMARY_USER, mint_token  # noqa: E
 from e2e.shared.db import assertions as db  # noqa: E402
 from e2e.shared.db import reset_user  # noqa: E402
 
-BASE_URL = "http://127.0.0.1:8201"
-DB_DSN = "postgresql://postgres:postgres@localhost:5432/jobscraper_e2e"
+BASE_URL = os.environ["E2E_BACKEND_URL"]
+DB_DSN = os.environ["E2E_DATABASE_URL"]
 
 ARTIFACTS_DIR = Path(
     os.environ.get(
@@ -60,13 +59,7 @@ def _sanitize(name: str) -> str:
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
-        "live: touches a real board and/or spends an LLM call — excluded by "
-        "run.sh --fast (PLAN.md §7). A test is 'live' if it WAITS on an async "
-        "harvest/discovery completion, regardless of whether that wait itself "
-        "costs an LLM call (AC-03's Cisco harvest has no LLM but still isn't "
-        "a ~2-minute-total item) — see CASES.md for the exact split PLAN.md's "
-        "own '--fast: everything except AC-03/04/05/06' sentence leaves "
-        "ambiguous against its separate ~60s/~90s runtime table.",
+        "live: needs a real site or a paid model call, so `--fast` leaves it out",
     )
 
 

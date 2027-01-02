@@ -7,14 +7,14 @@ title or a slug of its own.
 
 WHY THIS SECTION SEEDS INSTEAD OF USING THE CORPUS
 --------------------------------------------------
-`add-companies` needs the real 46k-job clone: AC-06 compares a discovered
+`add-companies` needs real jobs: AC-06 compares a discovered
 board's titles against every published company's, so an empty seed makes it
 vacuous. This section is the opposite. The behaviours under test are
 *set-membership* facts about one SQL operator (`&&`), and the source database
 carries **three** `software_engineering` rows and **zero** subcategory arrays —
 the corpus is not evidence here, it is noise that every assertion would have to
-scope out. So the section runs on a schema-only database
-(`ensure_db.sh --schema-only`) and seeds exactly the eleven rows below.
+scope out. So the section runs on a database with
+no jobs and seeds exactly the eleven rows below.
 
 Eleven rows also means every case can assert an EXACT SET rather than a
 count or a "contains". A filter case that only checks its matches are present

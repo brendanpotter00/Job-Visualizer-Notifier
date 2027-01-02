@@ -9,13 +9,11 @@ of the resolver, not just a bare ATS URL — and Workday is one of the two
 from __future__ import annotations
 
 import boards
-import pytest
 from conftest import db, poll_until, require_reachable
 
 CISCO_URL = boards.CISCO.url
 
 
-@pytest.mark.live
 def test_ac03_resolve_finds_cisco_as_embedded_workday(http, db_conn):
     require_reachable(boards.CISCO)
     before_user = db.visibility_count(db_conn, "user")
@@ -38,7 +36,6 @@ def test_ac03_resolve_finds_cisco_as_embedded_workday(http, db_conn):
     assert after_user == before_user, "resolve alone must create no companies row"
 
 
-@pytest.mark.live
 def test_ac03_add_cisco_creates_and_harvests(http, db_conn):
     require_reachable(boards.CISCO)
     resolve = http.post("/api/companies/resolve", json={"url": CISCO_URL})

@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -136,7 +137,7 @@ def db_conn() -> Iterator[Any]:
 
 @pytest.fixture(scope="session")
 def _stand_in() -> Iterator[StandIn]:
-    server = StandIn(int(os.environ["E2E_BOARDS_PORT"]))
+    server = StandIn(urlsplit(os.environ["E2E_BOARDS_URL"]).port)
     yield server
     server.stop()
 

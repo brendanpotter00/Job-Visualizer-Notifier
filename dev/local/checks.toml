@@ -1,0 +1,218 @@
+# What `./local check` runs for a changed file. Every list a file is in counts.
+# `**` is any number of folders. A pattern that matches no file fails a test, and a
+# changed file that is in no list is shown under NOT CHECKED.
+
+# Can break anything, so all of it runs.
+everything = [
+  "local", "dev/local/**", "docker-compose.yml",
+  "e2e/__init__.py", "e2e/shared/**", "e2e/run.sh", "e2e/write_summary.py", "e2e/package.json", "e2e/package-lock.json",
+  "package.json", "package-lock.json", "src/frontend/package.json",
+  "src/frontend/stripAnalytics.ts",
+  "vercel.json", "api/**",
+  "alembic.ini", "src/backend/alembic/**", "src/backend/taxonomy.json", "src/backend/api/requirements*.txt",
+  "src/backend/api/auth/**",
+  "src/backend/api/config.py", "src/backend/api/db_models.py", "src/backend/api/dependencies.py",
+  "src/backend/api/main.py", "src/backend/api/migrations.py", "src/backend/api/models.py",
+  "src/backend/api/services/database.py",
+  "src/backend/api/tasks/procrastinate_app.py",
+]
+
+# Words: no program reads them. A file that a check below names in full still counts there.
+nothing = [
+  "*.md", "docs/**", "**/AGENTS.md", "**/README.md", "**/CASES.md", "**/PLAN.md", "scripts/ARCHITECTURE.md",
+  ".claude/**/*.md", "src/backend/docs/**",
+  "src/backend/api/eval/**/*.md", ".coderabbit.yaml", "**/.gitignore",
+]
+
+[checks]
+# Types, lint, build and tests of the area, and `pages`: every page, on real jobs.
+# A file that the tests of another area read is in the list of that area too.
+frontend = [
+  "src/frontend/**", "vite.config.ts", ".nvmrc",
+  "src/backend/api/tests/fixtures/subcategory_filter_oracle.json",
+]
+backend = [
+  "src/backend/**", "scripts/shared/**",
+  "src/frontend/public/logos/**", ".claude/skills/scraper-health-watch/SKILL.md",
+]
+local = [
+  "dev/local/**", "local",
+  "src/frontend/src/config/companies.ts", "src/frontend/src/config/billing.ts",
+]
+scripts = [
+  "scripts/**", "src/backend/alembic/**", "src/backend/api/db_models.py",
+  ".github/workflows/scraper-health.yml", ".github/workflows/ci.yml",
+]
+pages = [
+  "src/frontend/**", "src/backend/**", "scripts/shared/**", "e2e/pages/**",
+  "e2e/live-view/standin.ts", "e2e/company-name-search/recorded/**",
+]
+
+# The sections of e2e/: their own files, and the code of their feature.
+onboarding = [
+  "e2e/onboarding/**",
+  "src/frontend/src/components/onboarding/**",
+  "src/frontend/src/components/layout/RootLayout.tsx",
+  "src/frontend/src/components/recent-jobs-page/DefaultSearchButtons.tsx",
+  "src/frontend/src/features/auth/**", "src/frontend/src/features/defaultSearch/**",
+  "src/frontend/src/features/preferences/**", "src/frontend/src/features/savedFilters/**",
+  "src/backend/api/routers/users.py", "src/backend/api/routers/saved_filters.py",
+  "src/backend/api/services/user_service.py", "src/backend/api/services/user_preferences_service.py",
+  "src/backend/api/services/saved_filters_service.py",
+  "src/backend/api/data/company_categories.json", "src/backend/api/services/company_categories.py",
+]
+subcategories = [
+  "e2e/subcategories/**",
+  "src/frontend/src/pages/RecentJobPostingsPage/**", "src/frontend/src/components/recent-jobs-page/**",
+  "src/frontend/src/components/shared/filters/**", "src/frontend/src/components/shared/JobCard/**",
+  "src/frontend/src/features/filters/**", "src/frontend/src/features/jobs/**",
+  "src/backend/api/routers/jobs*.py", "src/backend/api/services/job_search.py",
+  "src/backend/api/services/app_settings.py", "src/backend/api/services/enrichment_writer.py",
+]
+company-categories = [
+  "e2e/company-categories/**",
+  "src/frontend/src/pages/CuratedCompaniesPage/**", "src/frontend/src/features/companies/**",
+  "src/frontend/src/features/filters/**", "src/frontend/src/config/companyCategories.ts",
+  "src/backend/api/data/company_categories.json",
+  "src/backend/api/services/company_categories.py", "src/backend/api/services/companies_*.py",
+  "src/backend/api/services/job_search.py",
+]
+board-fetch = [
+  "e2e/board-fetch/**", "scripts/shared/**",
+  "src/backend/api/tasks/*_board.py", "src/backend/api/tasks/normalize_location.py",
+  "src/backend/api/services/*_client.py", "src/backend/api/services/job_details.py",
+  "src/backend/api/services/location_*.py", "src/backend/api/services/pending_jobs.py",
+  "src/backend/api/services/posted_date.py",
+]
+add-companies = [
+  "e2e/add-companies/**",
+  "src/frontend/src/pages/MyCompaniesPage/**", "src/frontend/src/components/my-companies/**",
+  "src/frontend/src/features/userCompanies/**",
+  "src/backend/api/routers/companies.py", "src/backend/api/routers/user_companies.py",
+  "src/backend/api/services/ats_*.py", "src/backend/api/services/board_url.py",
+  "src/backend/api/services/careers_*.py", "src/backend/api/services/company_name_match.py",
+  "src/backend/api/services/custom_*.py", "src/backend/api/services/harvest_*.py",
+  "src/backend/api/services/published_board_match.py", "src/backend/api/services/recipe_*.py",
+  "src/backend/api/services/url_guard.py", "src/backend/api/services/add_quota.py",
+  "src/backend/api/services/rate_limit.py", "src/backend/api/services/guarded_client.py",
+  "src/backend/api/services/capture/**", "src/backend/api/services/discovery/**",
+  "src/backend/api/services/browser_fetch/**",
+  "src/backend/api/tasks/*custom_*.py", "src/backend/api/tasks/reconcile_discovering.py",
+  "src/backend/api/tasks/reap_ownerless_companies.py",
+  "src/backend/api/tests/fixtures/captures/klarna_rsc_flight.html",
+]
+email-digest = [
+  "src/backend/tools/email_digest_e2e.py",
+  "src/backend/api/routers/email.py", "src/backend/api/services/email_*.py",
+  "src/backend/api/services/resend_webhook.py", "src/backend/api/services/job_search.py",
+  "src/backend/api/services/saved_filters_service.py",
+  "src/backend/api/tasks/send_email_digest.py", "src/backend/api/templates/**",
+  "src/backend/api/routers/users.py", "src/backend/api/services/posthog_client.py",
+  "src/backend/api/services/companies_seed.py", "src/backend/api/services/company_categories.py",
+  "src/backend/api/data/company_*.json", "src/backend/api/data/email_logo_icons.json",
+]
+live-view = [
+  "e2e/live-view/**",
+  "src/frontend/src/pages/MyCompaniesPage/**", "src/frontend/src/components/my-companies/**",
+  "src/frontend/src/features/userCompanies/**",
+]
+billing = [
+  "e2e/billing/**",
+  "src/frontend/src/pages/PricingPage/**", "src/frontend/src/features/billing/**",
+  "src/frontend/src/config/billing.ts",
+  "src/backend/api/routers/billing.py", "src/backend/api/services/billing_service.py",
+  "src/backend/api/services/entitlements.py",
+]
+company-name-search = [
+  "e2e/company-name-search/**",
+  "src/backend/api/services/company_name_search.py", "src/backend/api/services/careers_page_pick.py",
+]
+
+# What no run on this machine can tell. Shown under NOT CHECKED when one of the files
+# changed.
+[[cannot]]
+what = "whether anything new does what you meant: only what already had a test is proved"
+files = ["src/frontend/src/**", "src/backend/api/**", "scripts/**/*.py"]
+how = "open it on ./local up, or write a check for it: ./local smoke FILE"
+
+[[cannot]]
+what = "Vercel itself: its runtime, caching and limits"
+files = ["api/**", "vercel.json"]
+how = "a preview deployment"
+
+[[cannot]]
+what = "the real Auth0 and Google sign-in"
+files = ["src/backend/api/auth/**", "src/frontend/src/features/auth/**", "src/frontend/src/config/auth.ts"]
+how = "sign in on a preview deployment"
+
+[[cannot]]
+what = "the migration on production's number of rows, and the locks it takes there"
+files = ["src/backend/alembic/versions/**"]
+how = "the postgres-prod-verifier agent"
+
+[[cannot]]
+what = "the account page's Plan card in a browser: its switch is off"
+files = ["src/frontend/src/pages/AccountPage/**", "src/frontend/src/config/billing.ts"]
+how = "./local up --flag VITE_ACCOUNT_PLAN_CARD_ENABLED"
+
+[[cannot]]
+what = "that a job board named in a migration exists"
+files = ["src/backend/alembic/versions/**"]
+how = "./local run board NAME"
+
+[[cannot]]
+what = "the scrapers against the real career sites"
+files = ["scripts/*_jobs_scraper/**", "scripts/shared/**", "scripts/run_scraper.py"]
+how = "./local run scraper NAME"
+
+[[cannot]]
+what = "real job boards, and Workday through the paid proxy"
+files = [
+  "src/backend/api/services/*_client.py", "src/backend/api/tasks/*_board.py",
+  "src/backend/api/tasks/fetch_*.py",
+]
+how = "./local run board COMPANY, which goes without the proxy"
+
+[[cannot]]
+what = "mail arriving: Resend, and how a mail client shows it"
+files = ["src/backend/api/services/email_sender.py", "src/backend/api/templates/**", "src/backend/api/services/email_digest_render.py"]
+how = "./local run digest, then look at /__local/outbox"
+
+[[cannot]]
+what = "how good the labels and places are that the paid model gives"
+files = [
+  "src/backend/api/services/decider/**", "src/backend/api/services/llm_client.py",
+  "src/backend/api/data/decider_rubric.json", "src/backend/api/services/location_canonicalize.py",
+]
+how = "src/backend/api/eval"
+
+[[cannot]]
+what = "what a changed location or label rule does to the jobs that are already stored"
+files = [
+  "src/backend/api/services/location_canonicalize.py", "src/backend/api/services/location_normalization.py",
+  "src/backend/api/services/enrichment_writer.py", "src/backend/api/services/decider/**",
+]
+how = "its unit tests only cover the examples in them"
+
+[[cannot]]
+what = "a paid discovery of a new board"
+files = [
+  "src/backend/api/services/capture/**", "src/backend/api/services/discovery/**",
+  "src/backend/api/tasks/discover_custom_company.py",
+]
+how = "e2e/run.sh add-companies, about 3 paid calls"
+
+[[cannot]]
+what = "the Docker image, and Railway"
+files = ["src/backend/Dockerfile", ".dockerignore", "railway.toml", "src/backend/api/requirements.txt", "scripts/requirements.txt"]
+how = "the deployment"
+
+[[cannot]]
+what = "workflows that only GitHub runs, and no-mistakes settings, which count from the merge on"
+files = [".github/**", ".no-mistakes.yaml"]
+how = "the pull request"
+
+[[cannot]]
+what = "the scripts inside the skills"
+files = [".claude/skills/**/*.py", ".claude/skills/**/*.sh", ".claude/skills/**/*.ts"]
+how = "run them, as their SKILL.md says"

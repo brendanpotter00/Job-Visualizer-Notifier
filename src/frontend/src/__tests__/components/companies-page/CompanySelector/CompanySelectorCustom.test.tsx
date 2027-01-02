@@ -169,7 +169,9 @@ describe('CompanySelector — the viewer’s own boards', () => {
       // `waitFor`, not a bare expect: RTK's auto-batch enhancer tells subscribers
       // about RTK Query actions on the next animation frame, after `act` returns.
       await waitFor(() => expect(input).toHaveValue('Acme Boards'));
-      expect(warn).not.toHaveBeenCalled();
+      // Redux Toolkit also warns when its own checks are slow: that is the machine, not us.
+      const ours = warn.mock.calls.filter(([text]) => !/took \d+ms/.test(String(text)));
+      expect(ours).toEqual([]);
       expect(error).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();

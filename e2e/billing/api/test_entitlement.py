@@ -15,6 +15,8 @@ from conftest import (
     wait_for_row,
 )
 
+PRICING = f"{os.environ['E2E_FRONTEND_URL']}/pricing"
+
 
 def test_bl01_a_new_user_is_free_with_billing_open(new_user: Any) -> None:
     user: BillingUser = new_user()
@@ -51,8 +53,8 @@ def test_bl04_starting_checkout_does_not_grant_pro(new_user: Any, sc: stripe.Str
     assert session.mode == "subscription", session.mode
     assert session.status == "open", session.status
     assert session.client_reference_id == user.user_id, "the webhook's fallback link to the user is missing"
-    assert session.success_url == "http://127.0.0.1:3204/pricing?checkout=success", session.success_url
-    assert session.cancel_url == "http://127.0.0.1:3204/pricing?checkout=cancel", session.cancel_url
+    assert session.success_url == f"{PRICING}?checkout=success", session.success_url
+    assert session.cancel_url == f"{PRICING}?checkout=cancel", session.cancel_url
     items = sc.v1.checkout.sessions.line_items.list(session_id)
     assert [li.price.id for li in items.data] == [os.environ["STRIPE_PRICE_ID_PRO"]], "Checkout is not selling the Pro price"
 

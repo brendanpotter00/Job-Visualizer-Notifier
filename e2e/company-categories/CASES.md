@@ -4,8 +4,7 @@ Design: `PLAN.md`. Runbook: `.claude/skills/e2e-gate/sections/company-categories
 Status legend: ⚪ planned · 🟢 green · 🔴 red (with reason).
 
 **Last real run: 2026-11-27, `e2e/run.sh company-categories` @ `feat/company-categories`:
-8 API + 5 UI = 13 collected, 13 PASS, exit 0.** UI tier ~16 s; a first provision of the
-database (schema-only clone of `jobscraper_pr243`, then `upgrade head`) adds about a minute, once.
+8 API + 5 UI = 13 collected, 13 PASS, exit 0.** UI tier ~16 s.
 
 The corpus (`fixtures.py`): nine rows. Six at Big Tech members (Google, Apple, Microsoft,
 Netflix, Anthropic, plus a Google product-manager row), two Fintech rows (Stripe, Ramp), and
@@ -37,4 +36,6 @@ Netflix, Anthropic, plus a Google product-manager row), two Fintech rows (Stripe
 
 ## Known non-coverage
 
+- Vercel itself: its runtime, caching and limits. The browser tests do go through the real
+  `api/*.ts` and the rewrites of `vercel.json` (`dev/local/vercel_functions.ts`).
 - The onboarding question — the `onboarding` section (OB-10, OB-U1, OB-U18).

@@ -25,8 +25,7 @@ run. It is not a hand-written fixture: every `attempts[].body` is the response t
 makes it the right first check for **every assertion change**: tighten a rule, replay, and
 see which recorded answers stop passing — $0 instead of another $0.27.
 
-It is also what lets the `verify-onesecondswe` skill carry this feature at $0
-(`.claude/skills/verify-onesecondswe/helpers/name_search.sh`).
+It is also what `./local check` and `e2e/pages/ui/name-search.spec.ts` use.
 
 ## What it is NOT
 
@@ -46,7 +45,7 @@ cp e2e/company-name-search/artifacts/<run>/results.json \
    e2e/company-name-search/recorded/<run>.json
 ```
 
-Then update the path in `helpers/name_search.sh` and `helpers/name_search.spec.ts`, and
+Then update the path in `e2e/pages/ui/name-search.spec.ts`, and
 delete the old file — two recordings invite replaying the stale one.
 
 **Only commit a run you would have shipped on.** A recording of a red run becomes a

@@ -1,8 +1,7 @@
 # Billing — case table
 
 Real Stripe **sandbox**, real signed webhooks (`stripe listen`), test clocks for time.
-**$0.** Local-only: needs `stripe login`. Stack `:8204`/`:3204`, database
-`jobscraper_e2e_billing`. Every case uses a fresh user; every clock is deleted after.
+**$0.** Local-only: needs `stripe login`. Every case uses a fresh user; every clock is deleted after.
 
 | ID | Proves | Tier |
 |---|---|---|

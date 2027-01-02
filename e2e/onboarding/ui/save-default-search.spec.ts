@@ -58,7 +58,7 @@ import {
 
 const PENDING_KEY = 'jvn.pendingDefaultSearch.v1';
 const AUTH0_HOST = 'e2e.local.test';
-const BACKEND = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8205';
+const BACKEND = process.env.E2E_BACKEND_URL;
 
 // --- Drivers -------------------------------------------------------------------
 
@@ -76,7 +76,7 @@ const SEARCH_SETTLE_MS = 400;
  */
 async function shot(page: Page, caseId: string, name: string): Promise<void> {
   await page.waitForTimeout(SEARCH_SETTLE_MS);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.evaluate(() =>
     Promise.race([
       Promise.all(

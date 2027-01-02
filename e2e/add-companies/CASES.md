@@ -8,31 +8,29 @@ worked on the first try — no fallback was needed. Verified live: `GET /api/use
 with a minted token returns `{"companies":[]}` against the real `get_current_user` dependency
 chain, with `jwt.decode` genuinely checking algorithm/audience/issuer/expiry/email.
 
-**Non-coverage, stated plainly**: the UI tier goes through the real `api/*.ts` proxies and the
-`vercel.json` rewrites (`e2e/shared/stack/vite.e2e.config.ts`, which replaced PLAN.md §2's
-whole-`/api` proxy), but not through Vercel's own runtime, caching or headers. The API tier
-calls the backend directly.
+**Not covered:** Vercel's own runtime, caching and limits. The browser tests go through the real
+`api/*.ts` and the rewrites of `vercel.json` (`dev/local/vercel_functions.ts`).
 
 ## Case table
 
 | ID | Board | Tier | `live` marker | Status | Notes |
 |---|---|---|---|---|---|
-| AC-01 | Microsoft | API + UI | fast (network, no LLM) | 🟢 GREEN | careers-host dedupe; **terminal** — the UI spec now asserts there is NO way past it |
-| AC-02 | Amazon | API | fast (network, no LLM) | 🟢 GREEN | same mechanism as AC-01 |
-| AC-03 | Cisco | API + UI | live (harvest wait, no LLM) | 🟢 GREEN | embedded Workday; posted_on coverage ~68% live (see below — plan claimed 100%) |
+| AC-01 | Microsoft | API + UI | fast (made-up page) | 🟢 GREEN | careers-host dedupe; **terminal** — the UI spec now asserts there is NO way past it |
+| AC-02 | Amazon | API | fast (made-up page) | 🟢 GREEN | same mechanism as AC-01 |
+| AC-03 | Cisco | API + UI | fast (made-up board) | 🟢 GREEN | embedded Workday; posted_on coverage ~68% live (see below — plan claimed 100%) |
 | AC-04 | Atlassian | API | live (LLM) | 🟢 GREEN | 239 jobs harvested at measurement time (plan estimated ~250). **Now lands VERIFIED `history_delta_ok`, not `UNVERIFIED no_oracle`** — the history-delta oracle; the case asserts the mechanism and that the first run still closes nothing. See `CLOSING-NO-ORACLE-BOARDS.md` |
 | AC-05 | Jane Street | API | live (LLM) | 🟢 GREEN | 234 jobs harvested (plan estimated ~235). Same verdict change as AC-04 |
 | AC-06 | Spotify (lifeatspotify.com) | API + UI | live (LLM) | 🟢 GREEN (was RED at plan time) | the §11.2 trigger fix landed mid-build; asserts intended behaviour either way — see PLAN.md note in `test_public_match.py` |
 | AC-06a | seeded rows | API | fast, hermetic | 🟢 GREEN | no network, no LLM; exercises the real matcher directly |
-| AC-07 | Cisco (reused) | API + UI | live (harvest wait) | 🟢 GREEN | full purge + `ownerlessCount` delta + fresh re-add |
-| AC-08 | Cisco | UI only | live | 🟢 GREEN | the full human journey, 33-35s |
-| AC-09 | flags | API | split — sources-off is fast, discovery-off is live (network, no LLM) | 🟢 GREEN | two short-lived flagged backends on :8202 |
+| AC-07 | Cisco (reused) | API + UI | fast (made-up board) | 🟢 GREEN | full purge + `ownerlessCount` delta + fresh re-add |
+| AC-08 | Cisco | UI only | fast (made-up board) | 🟢 GREEN | the full human journey, 33-35s |
+| AC-09 | flags | API | fast | 🟢 GREEN | two short-lived flagged backends |
 | AC-10 | two users | API | fast (one Cisco add, no harvest wait) | 🟢 GREEN | 403 on jobs, 404 on delete, row survives |
 | AC-11 | Atlassian (reused) | API | live (LLM) | 🟢 GREEN | idempotent re-add, zero extra spend |
 | AC-12 | Microsoft + trackAnyway | API | live (LLM) | 🟢 GREEN | the server-side override still works and routes through real discovery, not a static clone. **The UI no longer offers it here** — see the escape-hatch note below |
 | AC-13 | Spotify (lifeatspotify.com) | API + UI | fast (one resolve, no LLM) | 🟢 GREEN | the company-name dedupe: answers `already_public`/`matchKind='name'` with **no discovery job**, and keeps the correction |
-| AC-13a | the real published fleet | API | fast, hermetic | 🟢 GREEN | no network; runs the real matcher against the e2e DB's clone of prod's ~133 public rows. Pins `dropbox`≠`box` and `figma`≠`gm` |
-| AC-14 | per-user add limits | API | fast (no network — `.invalid` hosts, no LLM) | 🟢 GREEN | the 20/month cap and the 10/60s burst limiter, on the real endpoint with a replayed bearer token. Two short-lived backends on :8202 with their own limits (same trick as AC-09); the main stack runs uncapped because `company_add_attempts` is append-only and survives every sweep. **Rewritten with the one-press flow** — see "What a refused add costs" below |
+| AC-13a | the real published fleet | API | fast, hermetic | 🟢 GREEN | no network; runs the real matcher against the public companies the migrations add. Pins `dropbox`≠`box` and `figma`≠`gm` |
+| AC-14 | per-user add limits | API | fast (no network — `.invalid` hosts, no LLM) | 🟢 GREEN | the 20/month cap and the 10/60s burst limiter, on the real endpoint with a replayed bearer token. Two short-lived backends with their own limits (same trick as AC-09); the main stack runs uncapped because `company_add_attempts` is append-only and survives every sweep. **Rewritten with the one-press flow** — see "What a refused add costs" below |
 | AC-14a | per-user add limits (admin) | API | fast (no network — `.invalid` hosts, no LLM) | 🟢 GREEN | **the monthly cap does not apply to an admin.** Same user, same month, one row in `admins` apart: at the cap with no grant the endpoint answers `422 monthly_limit_reached` and the counter reads 3 of 3; WITH the grant the cap does not answer at all and the `quota` block is **absent**, which is how the wire says "no cap in force". Then the grant is removed and the refusal comes back, so the exemption is proven to be the grant rather than the user. Costs nothing: the cap is checked before the resolver, so an unresolvable host is enough to tell which guard answered first |
 | AC-15 | seeded harvest histories (Goldman + Walmart shapes) | API | fast, hermetic | ⚪ NEW — not yet in a suite run | the REFUSING half of verification, and the mirror of AC-04/AC-05. No network: seeds `company_harvests` rows and drives the real `compute_baseline` + `verify_harvest` against them. Pins that a 20-of-1,074 short read and a page-one-of-N board can never verify however long their history — and, as the control, that a whole-catalogue board with the SAME history does |
 | AC-16 | Meta — the real `metacareers.com/graphql` response as a fixture | API | fast, hermetic | 🟢 GREEN | **BOARD-FAILURE-TRIAGE.md category A.** Meta answers its jobs GraphQL POST with `content-type: text/html` over 186,957 B of pure JSON (877 records); the recorder's `"json" in content-type` test dropped it and discovery blamed the board for loading its jobs without any JSON request. Recorded went **0 → 4** on the live board. The case also pins the HONEST end state: Meta still refuses, because its POST body is form-encoded and a bare-`httpx` replay 400s — the triage doc's "recovers Meta outright" is wrong |
@@ -164,16 +162,13 @@ against — gets one the way a user would: it asserts the `already_public` notic
 `trackAnyway`. `boards.py`'s `SPOTIFY.path` changed from `discovery` to `already_public` to
 match. The Unit-10 assertions themselves are untouched.
 
-## The `--fast` / `live` split — a judgment call
+## The `--fast` / `live` split
 
-PLAN.md §7 says "`--fast`: everything except AC-03/04/05/06" in one sentence, but its own
-runtime table separately groups AC-09–12 as "cheap, hermetic, ~60s total" — those two
-statements are inconsistent (AC-11/AC-12 spend a real LLM call and 30-90s each; they cannot
-be part of a ~60s hermetic bucket). Resolved as: `--fast` excludes anything that **waits on
-an async harvest or discovery to settle**, regardless of whether that wait itself costs an
-LLM call — so AC-03 and AC-07 (Cisco, no LLM but a real harvest wait) are excluded from
-`--fast` alongside AC-04/05/06/11/12 (LLM). AC-01/02/09/10 stay in `--fast`: they touch the
-network (one HTTP resolve, no browser/LLM) but never wait on anything async.
+`--fast` asks no real site anything: `offline_app.py` answers for the few careers pages these
+cases paste, and no other name resolves. So it gives the same answer at any hour. Workday, for
+one, closes for maintenance on Saturday mornings, and seven cases that only needed *some* board
+failed with it. Marked `live`, and left out: the cases that need a model call, and the one that
+compares two real Nintendo pages. A full run asks the real sites for every case.
 
 ## Known drift from the plan's own measurements
 
@@ -218,6 +213,10 @@ applied one step further (`waitForVisibleWithReload` in `e2e/add-companies/ui/he
 lines in the backend log for this run.
 
 ### Re-runnability: proven, not assumed (2026-08-27)
+
+*Measured with the scripts of that day. The shared database, `_scrub.py`, `stack_up.sh`, the
+pidfiles and the run lock below are gone: every run now has a new database and its own ports
+([e2e/README.md](../README.md#what-every-run-does)).*
 
 One green run proves the suite can pass. It does not prove it can pass *twice* — which is the
 only property that makes it usable as a gate. Two full runs, back to back, no manual reset
@@ -298,9 +297,9 @@ running**, which only happens on INT/TERM. All 13 "failures" were one killed pro
 **255/s in the red run vs 243/s in a green one**, and green runs have drained 9,281 and 9,287
 jobs to completion. Volume does not discriminate; interference does.
 
-Two fixes, both in `e2e/` (see `run.sh`):
+Two fixes at the time. The lock is replaced, the verdict is still there:
 
-- **A run lock** (`.pids/run.lock`, atomic `mkdir`). A second `run.sh` now REFUSES to start with
+- **A run lock** (`.pids/run.lock`, atomic `mkdir`). A second `run.sh` REFUSED to start with
   a message naming the incumbent pid, instead of silently killing it. Verified: refusal exits 2,
   leaves the incumbent's lock untouched, runs no teardown at all, and writes no stub artifacts
   directory. A lock whose holder is genuinely dead is reclaimed loudly. Liveness uses `ps -p`,
@@ -343,6 +342,6 @@ usage/cost page filtered to the run window, or the Admin API usage report
 `usage`-block logging inside `services/capture/**` remains the right long-term fix and belongs
 to whoever owns that file — flagged as a follow-up, not done here.
 
-**CAPTURE_USE_BROWSERBASE**: asserted `false` at boot (`e2e_app.py`'s `_assert_browserbase_off`,
+**CAPTURE_USE_BROWSERBASE**: asserted `false` at boot (`e2e_app.py`,
 which also refuses to start if `BROWSERBASE_API_KEY` is set) — every live discovery run in every
 attempt of this suite used local headless Chromium, $0 Browserbase spend.

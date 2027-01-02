@@ -17,7 +17,7 @@
 // ORDERING. This spec turns the flag OFF in the database. `beforeEach`
 // re-seeds it to the state each test wants and `afterAll` puts it back ON, so
 // the specs that run after this file cannot inherit an off flag and fail for a
-// fixture reason. `run.sh` re-seeds before the UI tier for the same reason,
+// fixture reason. the runner re-seeds before the UI tier for the same reason,
 // belt and braces — an order-dependent landmine here would be green alone and
 // the cause of a mystery failure elsewhere.
 import {

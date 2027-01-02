@@ -3,10 +3,13 @@
 // names a board, a company, or a page.
 import { defineConfig, devices } from '@playwright/test';
 
-// The section's own frontend, from the environment its run.sh exports.
-// Defaults to the port `add-companies` and `live-view` share.
-export const FRONTEND_BASE_URL =
-  process.env.E2E_FRONTEND_URL ?? `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? 3201}`;
+// Set by e2e/run.sh. By hand: eval "$(./local env --section NAME)".
+const baseURL = process.env.E2E_FRONTEND_URL;
+if (!baseURL) throw new Error('E2E_FRONTEND_URL is not set: start this with e2e/run.sh');
+
+// For one step. Long, because only a broken page should reach it: the first page after a
+// start compiles the whole app, and the machine may be busy.
+const STEP_TIMEOUT_MS = 120_000;
 
 /**
  * Trace/video/screenshot policy: retain evidence ONLY on failure (PLAN.md
@@ -19,19 +22,21 @@ export function baseConfig(testDir: string, outputDir: string) {
     testDir,
     outputDir,
     timeout: 5 * 60_000,
-    expect: { timeout: 15_000 },
+    expect: { timeout: STEP_TIMEOUT_MS },
     fullyParallel: false,
     forbidOnly: !!process.env.CI,
     retries: 0,
+    // With everything broken, each case would wait out the limit above.
+    maxFailures: 3,
     workers: 1,
     reporter: [['list'], ['json', { outputFile: `${outputDir}/playwright-report.json` }]],
     use: {
-      baseURL: FRONTEND_BASE_URL,
+      baseURL,
       trace: 'retain-on-failure',
       screenshot: 'only-on-failure',
       video: 'off',
-      actionTimeout: 15_000,
-      navigationTimeout: 30_000,
+      actionTimeout: STEP_TIMEOUT_MS,
+      navigationTimeout: STEP_TIMEOUT_MS,
     },
     projects: [
       {

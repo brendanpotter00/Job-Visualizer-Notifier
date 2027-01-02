@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import Any
 
 from . import environment, install
-from .checkout import REPO, Checkout, Registry
+from .checkout import REPO, Checkout, Ports, Registry
 from .postgres import Failure
 
-_START_SECONDS = 90
+_START_SECONDS = 300
 # With --reload, uvicorn outlives an app that cannot start and waits for an edit.
 # These are what it, and Python, print about such an app.
 _GAVE_UP = ("Application startup failed", "Process SpawnProcess-")
@@ -47,17 +47,18 @@ def start(registry: Registry, checkout: Checkout, flags: Mapping[str, str]) -> N
             "--config", str(REPO / "dev" / "local" / "vite.local.config.ts"),
         ],
     }  # fmt: skip
-    started = {name: _spawn(command, env, cwd, log_file(checkout, name)) for name, command in commands.items()}
+    started = {name: spawn(command, env, cwd, log_file(checkout, name)) for name, command in commands.items()}
     with registry.edit() as records:
-        records[checkout.key]["processes"] = {
-            name: {"group": process.pid, "started": _started(process.pid)}
-            for name, process in started.items()
-        }
-    for name, address in {
-        "backend": f"http://127.0.0.1:{ports.backend}/health",
-        "frontend": f"http://127.0.0.1:{ports.frontend}/",
-    }.items():
-        _wait(name, address, started[name], log_file(checkout, name))
+        records[checkout.key]["processes"] = {name: record(process) for name, process in started.items()}
+    for name, process in started.items():
+        wait(name, address(ports, name), process, log_file(checkout, name))
+
+
+def address(ports: Ports, name: str) -> str:
+    """Answers once the server called ``name`` is ready."""
+    if name == "backend":
+        return f"http://127.0.0.1:{ports.backend}/health"
+    return f"http://127.0.0.1:{ports.frontend}/"
 
 
 def stop(registry: Registry, key: str) -> list[str]:
@@ -68,13 +69,18 @@ def stop(registry: Registry, key: str) -> list[str]:
     for name, process in processes.items():
         if is_alive(process):
             running.append(name)
-            _stop_group(process["group"])
+            stop_group(process["group"])
     return running
 
 
 def running(registry: Registry, key: str) -> list[str]:
     processes = registry.read().get(key, {}).get("processes", {})
     return [name for name, process in processes.items() if is_alive(process)]
+
+
+def record(process: subprocess.Popen[bytes]) -> Record:
+    """Enough to recognise the process group later, from another process."""
+    return {"group": process.pid, "started": _started(process.pid)}
 
 
 def is_alive(process: Record) -> bool:
@@ -104,7 +110,7 @@ def empty_cwd(checkout: Checkout) -> Path:
     return cwd
 
 
-def _spawn(command: Sequence[str], env: dict[str, str], cwd: Path, log: Path) -> subprocess.Popen[bytes]:
+def spawn(command: Sequence[str], env: dict[str, str], cwd: Path, log: Path) -> subprocess.Popen[bytes]:
     with open(log, "wb") as output:
         return subprocess.Popen(
             command,
@@ -117,7 +123,7 @@ def _spawn(command: Sequence[str], env: dict[str, str], cwd: Path, log: Path) ->
         )
 
 
-def _wait(name: str, address: str, process: subprocess.Popen[bytes], log: Path) -> None:
+def wait(name: str, address: str, process: subprocess.Popen[bytes], log: Path) -> None:
     deadline = time.monotonic() + _START_SECONDS
     while time.monotonic() < deadline:
         if process.poll() is not None or any(sign in log.read_text(errors="replace") for sign in _GAVE_UP):
@@ -142,7 +148,7 @@ def _started(pid: int) -> str:
     return done.stdout.strip()
 
 
-def _stop_group(group: int) -> None:
+def stop_group(group: int) -> None:
     for how in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(group, how)

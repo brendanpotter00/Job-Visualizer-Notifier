@@ -1,6 +1,6 @@
 """Write the :mod:`fixtures` corpus into the section's database.
 
-Reached three ways, all through :func:`reseed`: `run.sh` once after the stack
+Reached three ways, all through :func:`reseed`: the runner once the stack
 is up, `api/conftest.py` before every test, and by hand
 (`python e2e/company-categories/seed.py`) for a fix loop on a `--keep-up` stack.
 
@@ -11,8 +11,7 @@ seeds `company_categories` / `company_category_members` from the committed
 JSON on boot, and the cases save filters through the real endpoints.
 
 Every statement is scoped to this section's `source_id`, its fixture ids or its
-one reader identity, and the connection refuses any database but
-`jobscraper_e2e_company_categories`.
+one reader identity, and the connection refuses any other database.
 """
 
 from __future__ import annotations
@@ -32,10 +31,7 @@ import fixtures  # noqa: E402
 
 from e2e.shared.db import assertions as db  # noqa: E402
 
-DEFAULT_DSN = os.environ.get(
-    "E2E_DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/jobscraper_e2e_company_categories",
-)
+DEFAULT_DSN = os.environ["E2E_DATABASE_URL"]
 
 READER_SUB = fixtures.READER_SUB
 READER_EMAIL = fixtures.READER_EMAIL

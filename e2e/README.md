@@ -1,112 +1,63 @@
-# e2e — regression gates
+# e2e: one section per feature
 
-Runs **before** any agent says "ready to test" (see root `AGENTS.md` and
-`.claude/skills/e2e-gate/SKILL.md`). Each subdirectory under `e2e/` is a **section** — one
-feature area's end-to-end gate. `e2e/shared/` is feature-agnostic infrastructure every
-section reuses: the stack (backend/frontend/DB), auth (mint a real token against a patched
-JWKS seam), DB helpers, and the Playwright base config.
+**Before a push, run `./local check`.** It picks the sections your changes need, runs the free
+ones, and says what it did not check. To run one yourself:
 
 ```
-e2e/run.sh <section> [--fast] [--case AC-06] [--refresh-db]
+e2e/run.sh <section> [--fast] [--case AC-06] [--keep-up]
 ```
+
+Each directory here is a **section**, the end-to-end cases of one feature. `e2e/shared/` is what
+they share: the backend's entry point, sign-in, database helpers and the Playwright base config.
+The program that runs them is `dev/local/e2e.py`.
 
 ## Sections
 
-| Section | What it gates | Runtime (full / `--fast`) | Cost |
+| Section | What it covers | Time (full / `--fast`) | Cost |
 |---|---|---|---|
-| `add-companies` | Add Companies (E7): careers-URL resolve, ATS add, one-time discovery, delete/purge, flags, ownership isolation, idempotency, the published-board-match suggestion | ~8 min full (measured; see PLAN.md report) / ~1 min `--fast` | a few live discovery calls to Claude Haiku on the full run; $0 on `--fast` |
-| `company-name-search` | **Type a company name, get its job board** — the intent test over `POST /api/companies/search-by-name`, against a curated case list. See `company-name-search/README.md` | ~60 s full (measured) | **~38–39 live Browserbase Search calls ≈ $0.27 per run** (measured 2026-09-05: 39 calls, $0.273). Prints the count; `--max-searches` caps it; `--validate-only` and `--replay` are **$0** and skip the backend and the key entirely |
-| `live-view` | **The discovery live view stays on screen** — five scripted sessions against a real browser, a real cross-origin iframe and a real poll, asserting the frame never blinks while the session is open and really goes when it ends. See `live-view/README.md` | ~3.5 min (measured) | **$0.** Opens no browser session. `--live` opts into exactly one real Browserbase discovery (~1 billed minute) |
-| `subcategories` | **The SWE subcategory filter** — SC-00..SC-06: the parent category still returns its unlabelled rows, one subcategory returns only its own, filters AND, the `full_stack` widening stays one-way, the reveal flag gates the UI and nothing else, and `NULL` never becomes `[]`. See `subcategories/CASES.md` | ~80–95 s full (measured) / **10 s** `--fast` | **$0, unconditionally** — no LLM call, no Browserbase session, no opt-in that changes it |
-| `billing` | **Stripe Pro plan** — BL-01..BL-15: checkout pays and grants Pro, renewal, declined card with 3-day grace, recovery, cancel at period end, portal, webhook signature/replay/out-of-order safety. Real Stripe sandbox + test clocks. See `billing/CASES.md` | ~2.7 min full (measured) | **$0** — sandbox only; a live key is refused. Needs `stripe login`; local-only |
-| `onboarding` | **The first-sign-in questions** — OB-01..OB-10 (API) and OB-U1..OB-U20 (UI): a brand-new identity is asked once — straight from sign-in, never after a page loads — answers land on the filtered list, signing in again (a new browser context) never asks, Skip/Escape/leaving half-way, a failed save, an older backend, never on `/pricing`, phone layout, Save default search. Fresh identity per case. See `onboarding/CASES.md` | **~2 min** full (measured 2026-11-27) / **9 s** `--fast` | **$0, unconditionally** — PostHog blanked (and refused at boot), the browser fenced to `127.0.0.1` |
-| `company-categories` | **The Company type filter** — CC-00..CC-05 (API) and CC-U1..CC-U8 (UI): facets = the committed JSON = the seeded tables, one type returns members only, types OR, AND with category and level, an unknown type returns nothing, a complete keyset walk; the dropdown and URL, a landing card (including Back then another card), a saved default, Reset, facets without the key, and `/jobs` loading skeletons (held requests, nothing moves, reduced motion). See `company-categories/CASES.md` | see the latest `summary.md` | **$0, unconditionally** — PostHog blanked, the browser fenced to `127.0.0.1` |
-| `board-fetch` | **The Greenhouse, Ashby, Lever and Gem fetch tasks** — BF-01..BF-10, each on all four boards through the real worker: new, changed, missing, returning, empty, truncated and failing boards, location tagging, the half-hourly fan-out, and jobs queued by the previous release. See `board-fetch/CASES.md` | ~45 s full / ~15 s `--fast` (measured) | **$0, unconditionally** — stand-in boards on this machine; a proxy nothing listens on is set, so a board routed through the paid proxy fails |
+| `add-companies` | Add Companies (E7): careers-URL resolve, ATS add, one-time discovery, delete/purge, flags, ownership isolation, idempotency, the published-board-match suggestion | ~10 min / ~1 min | ~3 live Claude calls on a full run; `--fast` is **$0** and asks no real site |
+| `company-name-search` | **Type a company name, get its job board** — the intent test over `POST /api/companies/search-by-name`, against a curated case list. See `company-name-search/README.md` | ~60 s | **~$0.27**: 38 or 39 real searches. `--validate-only` and `--replay` are $0 |
+| `live-view` | **The discovery live view stays on screen** — five scripted sessions against a real browser, a real cross-origin iframe and a real poll, asserting the frame never blinks while the session is open and really goes when it ends. See `live-view/README.md` | ~1.5 min | **$0**; `--live` is one billed browser minute |
+| `subcategories` | **The SWE subcategory filter** — SC-00..SC-06: the parent category still returns its unlabelled rows, one subcategory returns only its own, filters AND, the `full_stack` widening stays one-way, the reveal flag gates the UI and nothing else, and `NULL` never becomes `[]`. See `subcategories/CASES.md` | ~55 s / 10 s | **$0** |
+| `billing` | **Stripe Pro plan** — BL-01..BL-15: checkout pays and grants Pro, renewal, declined card with 3-day grace, recovery, cancel at period end, portal, webhook signature/replay/out-of-order safety. Real Stripe sandbox + test clocks. See `billing/CASES.md` | ~2.7 min | **$0**, in a Stripe sandbox; needs its key and `stripe login` |
+| `onboarding` | **The first-sign-in questions** — OB-01..OB-10 (API) and OB-U1..OB-U20 (UI): a brand-new identity is asked once — straight from sign-in, never after a page loads — answers land on the filtered list, signing in again (a new browser context) never asks, Skip/Escape/leaving half-way, a failed save, an older backend, never on `/pricing`, phone layout, Save default search. Fresh identity per case. See `onboarding/CASES.md` | ~1 min / 15 s | **$0** |
+| `company-categories` | **The Company type filter** — CC-00..CC-05 (API) and CC-U1..CC-U8 (UI): facets = the committed JSON = the seeded tables, one type returns members only, types OR, AND with category and level, an unknown type returns nothing, a complete keyset walk; the dropdown and URL, a landing card (including Back then another card), a saved default, Reset, facets without the key, and `/jobs` loading skeletons (held requests, nothing moves, reduced motion). See `company-categories/CASES.md` | ~30 s / 10 s | **$0** |
+| `board-fetch` | **The Greenhouse, Ashby, Lever and Gem fetch tasks** — BF-01..BF-10, each on all four boards through the real worker: new, changed, missing, returning, empty, truncated and failing boards, location tagging, the half-hourly fan-out, and jobs queued by the previous release. See `board-fetch/CASES.md` | ~40 s / 15 s | **$0**, stand-in boards on this machine |
+| `email-digest` | **The daily mail** — who gets one, what is in it, the links, the webhook, and a second run that sends nothing. Cases: `src/backend/tools/email_digest_e2e.py` | ~15 s | **$0**, mails go to files |
+| `pages` | **Every page, on the live site's public jobs** — each route opens as its own kind of visitor, the feed, a company's count, the company list and the admin list match the database, no admin route answers an ordinary user, every place the sign-up questions offer has jobs, the live-view address and a typed company name pass through unchanged, the WebMCP tools, and `./local smoke`. New routes are picked up by themselves | ~35 s | **$0** |
 
-Adding a section = one directory under `e2e/` (its own `PLAN.md`, `CASES.md`, `api/`, `ui/`),
-one file under `.claude/skills/e2e-gate/sections/`, one row above. See
-`add-companies/PLAN.md` §1 for the three-rule convention.
+Adding a section: one directory here (`CASES.md`, `api/`, `ui/`), one line in
+`dev/local/e2e.py`, its name at the end of `SECTIONS` in `dev/local/checkout.py` (its ports and
+database) and in `SECTIONS` of `dev/local/check.py`, its files in `dev/local/checks.toml`, one file
+under `.claude/skills/e2e-gate/sections/`, one row above. The `PLAN.md` files are designs from the day
+they were written, older than the shared runner: ports, databases and scripts they name are gone.
 
-**Rule 2 in practice — generalise `shared/`, never fork it.** `subcategories` needed a second
-stack (its own ports, its own database, because it SEEDS fixtures). Rather than copying
-`stack_up.sh`, it parameterised the shared one: ports, env file, pidfile directory, target
-database and `--schema-only` provisioning are all knobs now, and **every default is the value
-that shipped**, so `add-companies` and `live-view` are byte-for-byte unaffected. The same goes
-for `vite.e2e.config.ts`, `e2e_app.py`, `ensure_db.sh`, `assertions.py` and both Playwright
-files. A section sets those knobs once, in its own `run.sh`. Three more live in
-`stack_up.sh` the same way — `E2E_SKIP_FRONTEND` (backend only), `E2E_INTERNAL_API_KEY` (run the
-backend with the internal-key middleware armed) and `E2E_BLANK_ANTHROPIC_KEY` — each defaulting
-to the old behaviour. See `subcategories/PLAN.md` §3 for
-the full table — including the two guards the knobs came with (`stack_up.sh` refuses to start on
-`:8000`/`:8100`/`:3000`; `ensure_db.sh` and `e2e_app.py` refuse any database not named
-`jobscraper_e2e` or `jobscraper_e2e_<section>`).
+## What every run does
 
-**Provisioning from a dev database** (`E2E_SOURCE_DB=jobscraper`, when `jobscraper_pr243` is
-absent): `ensure_db.sh --schema-only` copies the source's `alembic_version` row, so the clone is
-only as right as that row. Two generalisations (both no-ops for an older source) cover the gaps
-an up-to-date dev DB hits: `job_subcategories` rows are copied from the source when the clone is
-still empty after `upgrade head`, and `E2E_SOURCE_DB_REVISION=<rev>` stamps a FRESH clone at the
-revision the source's schema is really at — for a source a test fixture `alembic stamp head`-ed
-without upgrading (the local `jobscraper` on 2026-11-22: stamped `ef0f7d8c8e11`, column missing;
-`E2E_SOURCE_DB_REVISION=bcbc67dbd87e … --refresh-db`).
+- **A new database**, from this branch's own migrations. `pages` adds the public jobs of the
+  live site; the others add their own few rows, or none.
+- **Its own ports and database name**, by folder and section, so several sections and several
+  worktrees can run at once. The same section twice in one folder is refused.
+- **An environment made from nothing.** The calling shell and `.env.local` are not read, except
+  for the named keys of the runs that are meant to cost something. The backend refuses to start
+  with any other key, so nothing reaches production analytics or a model.
+- **The schedules that matter to no section are off**, so a run gives the same result at any
+  time of day. Which ones stay is `KEPT_SCHEDULES` in `dev/local/stack_app.py`.
+- **The real `api/*.ts`** between browser and backend, with the rewrites of `vercel.json`.
+- **A summary** in `artifacts/<run>/summary.md` and `.json`. A board that is down gives BLOCKED,
+  an interrupted run ABORTED. Neither is a pass, and neither is a bug.
+- **The browser tests stop at the third failure**, so a broken app is red in minutes. The
+  cases they did not reach are listed as not run.
+- **Everything stops at the end**, also after Ctrl-C. `--keep-up` leaves it running, and
+  `./local down` stops it.
 
-## Which runner owns what
+Exit codes: 0 all passed, 1 a case failed or the app did not start, 2 it could not run (no
+Docker, a missing key) or only in part (`pages` without the public jobs).
 
-There are **two** front doors to this repo's end-to-end coverage, and they are not
-alternatives — they own different things. `e2e/run.sh` is the gate; the
-`verify-onesecondswe` skill is the $0 driving surface that a person or an agent reaches
-for to *see a feature work*.
+To run a single test file by hand on a stack that is up: `eval "$(./local env --section NAME)"`.
 
-| Runner | Owns | Cost |
-|---|---|---|
-| `e2e/run.sh add-companies` | The Add Companies regression gate — AC-01..AC-12: resolve, add, discovery, delete/purge, flags, ownership, idempotency | $0; ~3 live Haiku calls on a full run, none on `--fast` |
-| `e2e/run.sh company-name-search` | The name-search **intent** test against the live web — is the answer still right *today* | **~$0.27** |
-| `e2e/run.sh company-name-search --replay <f>` / `--validate-only` | The same judge over recorded bodies / the case-file rules | **$0** (no backend, no key) |
-| `e2e/run.sh live-view` | Live-view **continuity** — LV-01..LV-05, is the frame on screen from first paint until the session really ends, and which closer fired | $0 (`--live`: one billed browser-minute) |
-| `e2e/run.sh subcategories` | The subcategory filter — SC-00..SC-06: parent-vs-child scope, exact single-slug matching, AND composition (and the specialty scope: a specialty narrows only its own category), the one-way `full_stack` widening, the reveal flag's UI-only reach, and the `NULL`/`'{}'` distinction | **$0** |
-| `e2e/run.sh onboarding` | The first-sign-in questions — OB-01..OB-10, OB-U1..OB-U20: asked exactly once per account, across sign-ins, contexts and devices; question 4 (company types) and the older-backend window; Save default search signed in and through sign-in | **$0** |
-| `e2e/run.sh company-categories` | The Company type filter — CC-00..CC-05, CC-U1..CC-U8: one JSON source, members only, OR/AND, landing cards, saved default, Reset, the bundled fallback, the `/jobs` loading skeletons | **$0** |
-| `e2e/run.sh board-fetch` | A job board's life through the real worker, on all four shared boards — BF-01..BF-10 | **$0** |
-| `verify-onesecondswe` skill | Driving the app the way a user does through `window.__webmcp__`, plus the two surfaces the shim cannot reach: `@live-view` (URL **integrity** + liveness) and `@name-search` (the typed name reaches the endpoint **verbatim**) | **$0**, except `helpers/name_search.sh --live` which delegates straight back to `e2e/run.sh` |
+## Money
 
-The skill does not re-implement any judging. `helpers/name_search.sh` shells out to this
-section's `intent_test.py`, and `helpers/name_search.sh --live` `exec`s `e2e/run.sh`. One
-judge, one case file, two entry points.
-
-**Deliberately still separate:** the `add-companies` gate (AC-01..AC-12) is not folded into
-the skill — it is a twelve-case regression gate with its own boards, pre-flight and
-BLOCKED semantics, and `features/add-companies.md` points at it rather than duplicating it.
-
-## Non-negotiables (every section)
-
-- Its own backend/frontend/DB — never the owner's `:8000`/`:8100`/`:3000` stack. `stack_up.sh`
-  now **refuses** to start on those three ports rather than trusting each section to get it
-  right; a section that collided would not merely fail to bind, it would have its
-  `stack_down.sh` kill the owner's dev server by pidfile on the way out. Ports in use today:
-  `:8201`/`:3201` (add-companies + live-view, sharing one stack and one lock), `:8202`
-  (add-companies' short-lived flagged backends), `:8203`/`:3203` (subcategories), `:8204`/`:3204`
-  (billing), `:8205`/`:3205` (onboarding), `:8208`/`:3208` (company-categories), `:8209`/`:8210`
-  (board-fetch: backend / stand-in boards, no frontend).
-- **A section that SEEDS rows owns its own database.** Two sections writing fixtures into one
-  database is the same class of bug as two runs sharing one stack — one silently changes the
-  other's answers. `add-companies` and `live-view` share `jobscraper_e2e` because neither seeds;
-  `subcategories`, `billing`, `onboarding`, `company-categories` and `board-fetch` each have their own `jobscraper_e2e_<section>`.
-- `CAPTURE_USE_BROWSERBASE=false`, asserted at boot. Browser hours are the expensive
-  line and no section may ever bill one.
-- A blank Browserbase key, asserted at boot — with TWO deliberate exceptions.
-  `company-name-search` tests the feature whose first step *is* a paid Browserbase
-  Search call, so it requires the key and asserts its presence instead. It still
-  refuses to boot with `CAPTURE_USE_BROWSERBASE=true`, so it can bill searches
-  ($0.007 each, counted and printed) and can never bill a browser hour. It carries
-  its own guards in `company-name-search/stack_app.py` rather than weakening
-  `e2e/shared/stack/e2e_app.py`, which protects the far more frequently run gate.
-  The second exception is `live-view --live`, and it is the only thing in this repo
-  that deliberately bills a BROWSER session. It has to: a hosted live view exists
-  only on a Browserbase capture, so a stack that cannot open one cannot observe the
-  feature at all, and the root cause of the bug it was built for was the third-party
-  frame's own behaviour. It is opt-in, never part of the default run, opens exactly
-  one session (~1 billed minute), and carries inverted guards in
-  `live-view/stack_app.py`. `e2e/run.sh live-view` with no flag opens nothing.
-- Re-runnable back to back with no manual reset.
-- A third-party outage reads as **BLOCKED**, never as a code regression (PASS/FAIL/BLOCKED,
-  never a silent pass-or-fail binary).
+`company-name-search` is the one section that may search for real; it still refuses to open a
+paid browser. `live-view --live` is the one run that opens one, because only a real session shows
+Browserbase's own frame. Neither runs unless you type it, and neither belongs in CI.
