@@ -52,6 +52,40 @@ def test_a_file_picks_every_suite_that_reads_it(file, suites):
     assert set(plan([file], Rules.read()).checks) - set(SECTIONS) == suites
 
 
+@pytest.mark.parametrize(
+    ("file", "sections"),
+    [
+        ("e2e/live-view/standin.ts", {"live-view", "pages"}),
+        ("e2e/company-name-search/recorded/20260905T021303Z.json", {"company-name-search", "pages"}),
+        (
+            "src/backend/api/data/company_categories.json",
+            {"company-categories", "email-digest", "onboarding", "pages"},
+        ),
+        ("src/backend/api/services/enrichment_writer.py", {"subcategories", "pages"}),
+        ("src/backend/api/services/companies_seed.py", {"company-categories", "email-digest", "pages"}),
+        ("src/backend/api/tests/fixtures/captures/klarna_rsc_flight.html", {"add-companies", "pages"}),
+        ("src/frontend/src/features/userCompanies/userCompaniesApi.ts", {"add-companies", "live-view", "pages"}),
+        ("src/frontend/stripAnalytics.ts", set(SECTIONS)),
+    ],
+)
+def test_a_file_picks_every_section_that_reads_it(file, sections):
+    assert set(plan([file], Rules.read()).checks) & set(SECTIONS) == sections
+
+
+@pytest.mark.parametrize(
+    ("checks", "times"), [(["frontend"], 1), (["frontend", "scripts"], 1), (["frontend", "backend"], 0)]
+)
+def test_what_the_backend_tests_cover_does_not_run_beside_them(monkeypatch, tmp_path, checks, times):
+    started = []
+    monkeypatch.setattr(postgres, "start", lambda: None)
+    monkeypatch.setattr(postgres, "exists", lambda _: True)
+    monkeypatch.setattr(Run, "_suite", lambda _, suite: started.append(suite.name) or [])
+    (tmp_path / "check").mkdir()
+    checkout = SimpleNamespace(run_dir=tmp_path, tests_database="x")
+    Run(checkout, None, [], Plan(checks), RULES)._run_checks()
+    assert started.count("nothing local is shipped") == times
+
+
 def test_without_a_base_everything_that_cannot_be_checked_is_listed(monkeypatch, capsys):
     monkeypatch.setattr(template, "merge_base", lambda: None)
     monkeypatch.setattr(Rules, "read", lambda: RULES)
@@ -156,6 +190,18 @@ def test_a_section_never_passes_without_a_passed_case(code, result, status, miss
     assert (first.status, first.missed) == (status, missed)
 
 
+@pytest.mark.parametrize(
+    ("result", "text"),
+    [
+        (summary(("FAIL", ""), ("PASS", "")), "1 of 2 cases failed"),
+        (summary(("PASS", "")), "it broke outside its cases: why"),
+        (None, "it broke before its first case: why"),
+    ],
+)
+def test_a_failed_section_says_what_failed(result, text):
+    assert section_results("s", 1, result, "log", 5, "why")[0].text == text
+
+
 def test_an_incomplete_section_keeps_its_cases_and_is_not_a_yes():
     found = section_results("pages", 2, summary(("PASS", ""), missed=["real rows"]), "log", 5, "")
     assert [(r.status, r.text, r.missed) for r in found] == [
@@ -172,7 +218,8 @@ def test_the_reason_is_the_last_error():
     failed = "FAILED prepare failed:\n  File x\nsqlalchemy.exc.IntegrityError: row 7\n[SQL: ALTER]\nResult and logs: /x\n"
     assert reason(failed) == "sqlalchemy.exc.IntegrityError: row 7"
     assert reason("billing: $0\nerror: no Docker\n") == "no Docker"
-    assert reason("one\ntwo\n") == "two"
+    assert reason("  FAIL  3 raised KeyError: 'x'\n\nRESULT: FAIL (9 checks, 0 failed)\n") == "FAIL  3 raised KeyError: 'x'"
+    assert reason("one\ntwo\nResult and logs: /x\n") == "two"
     assert reason("") == "it said nothing"
 
 

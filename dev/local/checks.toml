@@ -7,6 +7,7 @@ everything = [
   "local", "dev/local/**", "docker-compose.yml",
   "e2e/__init__.py", "e2e/shared/**", "e2e/run.sh", "e2e/write_summary.py", "e2e/package.json", "e2e/package-lock.json",
   "package.json", "package-lock.json", "src/frontend/package.json",
+  "src/frontend/stripAnalytics.ts",
   "vercel.json", "api/**",
   "alembic.ini", "src/backend/alembic/**", "src/backend/taxonomy.json", "src/backend/api/requirements*.txt",
   "src/backend/api/auth/**",
@@ -42,7 +43,10 @@ scripts = [
   "scripts/**", "src/backend/alembic/**", "src/backend/api/db_models.py",
   ".github/workflows/scraper-health.yml", ".github/workflows/ci.yml",
 ]
-pages = ["src/frontend/**", "src/backend/**", "scripts/shared/**", "e2e/pages/**"]
+pages = [
+  "src/frontend/**", "src/backend/**", "scripts/shared/**", "e2e/pages/**",
+  "e2e/live-view/standin.ts", "e2e/company-name-search/recorded/**",
+]
 
 # The sections of e2e/: their own files, and the code of their feature.
 onboarding = [
@@ -55,6 +59,7 @@ onboarding = [
   "src/backend/api/routers/users.py", "src/backend/api/routers/saved_filters.py",
   "src/backend/api/services/user_service.py", "src/backend/api/services/user_preferences_service.py",
   "src/backend/api/services/saved_filters_service.py",
+  "src/backend/api/data/company_categories.json", "src/backend/api/services/company_categories.py",
 ]
 subcategories = [
   "e2e/subcategories/**",
@@ -62,7 +67,7 @@ subcategories = [
   "src/frontend/src/components/shared/filters/**", "src/frontend/src/components/shared/JobCard/**",
   "src/frontend/src/features/filters/**", "src/frontend/src/features/jobs/**",
   "src/backend/api/routers/jobs*.py", "src/backend/api/services/job_search.py",
-  "src/backend/api/services/app_settings.py",
+  "src/backend/api/services/app_settings.py", "src/backend/api/services/enrichment_writer.py",
 ]
 company-categories = [
   "e2e/company-categories/**",
@@ -94,6 +99,7 @@ add-companies = [
   "src/backend/api/services/browser_fetch/**",
   "src/backend/api/tasks/*custom_*.py", "src/backend/api/tasks/reconcile_discovering.py",
   "src/backend/api/tasks/reap_ownerless_companies.py",
+  "src/backend/api/tests/fixtures/captures/klarna_rsc_flight.html",
 ]
 email-digest = [
   "src/backend/tools/email_digest_e2e.py",
@@ -101,10 +107,14 @@ email-digest = [
   "src/backend/api/services/resend_webhook.py", "src/backend/api/services/job_search.py",
   "src/backend/api/services/saved_filters_service.py",
   "src/backend/api/tasks/send_email_digest.py", "src/backend/api/templates/**",
+  "src/backend/api/routers/users.py", "src/backend/api/services/posthog_client.py",
+  "src/backend/api/services/companies_seed.py", "src/backend/api/services/company_categories.py",
+  "src/backend/api/data/company_*.json", "src/backend/api/data/email_logo_icons.json",
 ]
 live-view = [
   "e2e/live-view/**",
   "src/frontend/src/pages/MyCompaniesPage/**", "src/frontend/src/components/my-companies/**",
+  "src/frontend/src/features/userCompanies/**",
 ]
 billing = [
   "e2e/billing/**",

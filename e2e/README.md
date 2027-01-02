@@ -27,8 +27,9 @@ The program that runs them is `dev/local/e2e.py`.
 | `pages` | **Every page, on the live site's public jobs** — each route opens as its own kind of visitor, the feed, a company's count, the company list and the admin list match the database, no admin route answers an ordinary user, every place the sign-up questions offer has jobs, the live-view address and a typed company name pass through unchanged, the WebMCP tools, and `./local smoke`. New routes are picked up by themselves | ~35 s | **$0** |
 
 Adding a section: one directory here (`CASES.md`, `api/`, `ui/`), one line in
-`dev/local/e2e.py`, its files in `dev/local/checks.toml`, one file under
-`.claude/skills/e2e-gate/sections/`, one row above. The `PLAN.md` files are designs from the day
+`dev/local/e2e.py`, its name at the end of `SECTIONS` in `dev/local/checkout.py` (its ports and
+database) and in `SECTIONS` of `dev/local/check.py`, its files in `dev/local/checks.toml`, one file
+under `.claude/skills/e2e-gate/sections/`, one row above. The `PLAN.md` files are designs from the day
 they were written, older than the shared runner: ports, databases and scripts they name are gone.
 
 ## What every run does

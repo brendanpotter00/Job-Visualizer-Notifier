@@ -263,11 +263,13 @@ class Run:
         recorded = max((searches / "recorded").glob("*.json"))
         backend_tests = [pytest, "-q", "-rs", "-c", str(backend / "pyproject.toml"), "--rootdir", str(backend)]
         # Part of the backend's tests, but it reads the files of the frontend and the scrapers.
-        not_shipped = Command(
-            "nothing local is shipped",
-            [[*backend_tests, str(backend / "api/tests/test_local_env_not_shipped.py")]],
-            with_database("backend"), empty,
-        )  # fmt: skip
+        not_shipped = [] if "backend" in self._plan.checks else [
+            Command(
+                "nothing local is shipped",
+                [[*backend_tests, str(backend / "api/tests/test_local_env_not_shipped.py")]],
+                with_database("backend"), empty,
+            )
+        ]  # fmt: skip
         return {
             "frontend": [
                 Command(
@@ -284,7 +286,7 @@ class Run:
                     plain, frontend, has_tests=False,
                 ),
                 Command("frontend tests", [[str(tools / "vitest"), "--run"]], web, frontend),
-                not_shipped,
+                *not_shipped,
             ],
             "backend": [
                 Command("backend types", [[mypy]], plain, backend, has_tests=False),
@@ -300,7 +302,7 @@ class Run:
                     [[pytest, "-q", "-rs", "-c", str(scripts / "pytest.ini"), "--rootdir", str(scripts), str(scripts / "tests")]],
                     with_database("scripts"), empty,
                 ),
-                not_shipped,
+                *not_shipped,
             ],
             "company-name-search": [
                 Command(
@@ -446,8 +448,8 @@ def section_results(
         return [Result(name, "failed", "it ran no case", log, seconds)]
     total = sum(counts.values())
     text = f"{counts['pass']} cases" if code == 0 else f"{counts['fail']} of {total} cases failed"
-    if not total:
-        text = f"it broke before its first case: {why}"
+    if code and not counts["fail"]:
+        text = f"it broke {'outside its cases' if total else 'before its first case'}: {why}"
     results = [Result(name, "failed" if code else "passed", text, log, seconds)]
     for case in summary["cases"] if summary else []:
         if case["status"] == "BLOCKED":
@@ -507,9 +509,11 @@ def _end(process: subprocess.Popen[bytes]) -> None:
 
 def reason(output: str) -> str:
     """Why a section did not run its cases: the last error, or else the last line."""
-    errors = re.findall(r"^(?:[\w.]+(?:Error|Exception|Refused): |error: |FAILED ).*", output, re.MULTILINE)
-    lines = errors or output.split("\n") if output.strip() else ["it said nothing"]
-    return [line for line in lines if line.strip()][-1].removeprefix("error: ")
+    errors = re.findall(
+        r"^(?:[\w.]+(?:Error|Exception|Refused): |error: |FAILED | +FAIL +\S+ raised ).*", output, re.MULTILINE
+    )
+    said = [line.strip() for line in output.split("\n") if line.strip() and not line.startswith("Result and logs: ")]
+    return (errors or said or ["it said nothing"])[-1].strip().removeprefix("error: ")
 
 
 def _git(*args: str) -> str:
