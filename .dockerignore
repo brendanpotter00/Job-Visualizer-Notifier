@@ -11,6 +11,9 @@ __pycache__
 node_modules
 docs
 data
+# Only for local work; they sign anybody in as an admin
+dev
+e2e
 *.db
 .DS_Store
 .env

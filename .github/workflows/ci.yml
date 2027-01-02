@@ -216,3 +216,57 @@ jobs:
       - run: cd scripts && pytest
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobscraper
+
+  # `./local` on a machine that has never run it. It proves that every migration
+  # runs from an empty database, and that the schema, the sample loader, sign-in, the
+  # api/ functions and the pages still fit together. No secrets, and the jobs are
+  # invented ones, so it never calls the live site.
+  local-stack:
+    name: Local stack
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # ./local builds its database at the commit the branch left main.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install uv
+
+      - run: ./local up --sample invented
+
+      - run: ./local smoke
+
+      - name: The migrations and the models agree
+        run: |
+          eval "$(./local env)"
+          # Not the app's own database: there the job queue library has added its
+          # tables, which are in no model.
+          export DATABASE_URL=$TEST_DATABASE_URL PYTHONPATH=src/backend:.
+          docker exec -i jvn-local-postgres psql -U postgres -q -d "${DATABASE_URL##*/}" < dev/local/pre_alembic.sql
+          .venv/bin/alembic upgrade head
+          .venv/bin/alembic check
+
+      - name: Types and tests of dev/local
+        run: |
+          MYPYPATH=src/backend:. .venv/bin/mypy --config-file dev/local/mypy.ini dev/local
+          npx tsc -p dev/local
+          PYTHONPATH=src/backend:. .venv/bin/pytest dev/local/tests
+
+      - name: A second start works, and nothing is left in the working tree
+        run: |
+          ./local up
+          ./local down
+          test -z "$(git status --porcelain)" || { git status; exit 1; }
+
+      - if: failure()
+        run: tail -n 200 dev/local/.run/*.log
