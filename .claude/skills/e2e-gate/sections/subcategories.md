@@ -10,18 +10,12 @@ just it, and what to look at first when it goes red.
 e2e/run.sh subcategories              # full gate, measured 79-96 s (2026-09), 44-49 s (2026-11-22)
 e2e/run.sh subcategories --fast       # API tier only, measured 10 s - run on every commit
 e2e/run.sh subcategories --case SC-04 # one case, for a fix loop
-e2e/run.sh subcategories --keep-up    # leave the stack on :8203/:3203 for a fix loop
-e2e/run.sh subcategories --refresh-db # re-provision jobscraper_e2e_subcategories from scratch
+e2e/run.sh subcategories --keep-up    # leave it running for a fix loop
 ```
 
 **Cost: $0, unconditionally.** There is no `--live` and no opt-in that changes it. No LLM call,
 no Browserbase session, no request to any host but its own stack — every fact it asserts is a
 property of one SQL operator over eleven seeded rows.
-
-**Ports `8203`/`3203`, database `jobscraper_e2e_subcategories`.** It shares nothing with
-`add-companies`/`live-view` (`:8201`/`:3201`, `jobscraper_e2e`) and takes its own run lock, so
-the two gates can run **at the same time**. It will refuse a second copy of itself, because that
-would reseed the fixtures out from under the first run.
 
 ## When to run this gate
 
@@ -67,12 +61,10 @@ way to tell "wrong rows" from "wrong shape".
 
 UI failures additionally get a screenshot and a Playwright trace under the run's `ui/`.
 
-**Three failure modes that are NOT product regressions**, and what they look like:
+**A failure that is NOT a product regression**, and what it looks like:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Every case fails, `seed wrote N rows, expected 11` | the fixture seed and the database disagree | `--refresh-db` |
-| `job_subcategories holds 0 slugs` at boot | the database never got migration `5a7d3e9c1b46` | `--refresh-db` |
 | The UI tier fails on set comparison with a message about the **2400px viewport** | the fixture corpus outgrew the mounted-row window | raise the viewport in `ui/helpers.ts`; do **not** loosen the assertion |
 
 ## One thing not to do

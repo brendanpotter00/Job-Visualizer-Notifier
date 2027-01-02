@@ -8,7 +8,7 @@ run just it, and what to look at first when it goes red.
 
 ```bash
 e2e/run.sh add-companies              # full gate, ~8-14 min, a few live LLM calls
-e2e/run.sh add-companies --fast       # ~1-2 min, $0 — run on every commit
+e2e/run.sh add-companies --fast       # ~1 min, $0, no real site; what ./local check runs
 e2e/run.sh add-companies --case AC-06 # one case, for a fix loop
 ```
 
@@ -42,7 +42,7 @@ match it.
 | AC-06a | Same matcher, hermetic — proves the matcher itself even on a day AC-06 is red | No | Only the matcher's threshold constants (`OVERLAP_THRESHOLD`/`MIN_TITLE_SET`/`MIN_SHARED_TITLES`) or its `shared/max` denominator could break this |
 | AC-07 | Delete purges everything (company, script, jobs, harvests) and leaves state clean for an immediate re-add | No | `job_listings WHERE source_id='custom:<id>'` count after delete; `ownerlessCount` DELTA, never the absolute value (baseline is not 0) |
 | AC-08 | The full human journey in a real browser | No | Playwright trace for the run; the polling trap (a settled list stops auto-refreshing) is handled, so a hang here is a real regression, not a test bug |
-| AC-09 | Both flags gate what they claim to gate, cleanly | No | Which of the two short-lived flagged backends (:8202) failed to boot — check its inline log in the test failure |
+| AC-09 | Both flags gate what they claim to gate, cleanly | No | Which of the two short-lived flagged backends failed to boot — check its inline log in the test failure |
 | AC-10 | User B cannot see, read, or delete user A's company | No | 403 vs 404 — a 404 on the jobs read (instead of 403) or a 200 on delete would be the leak |
 | AC-11 | Re-adding an already-discovered board is free (no second row, no second LLM call) | No | `procrastinate_jobs` count for `queue_name='custom_discovery'` before/after the re-add |
 | AC-12 | `trackAnyway` survives the dedupe **on the wire** and creates a real private copy via discovery | No (green once AC-01 landed) | Same checklist as AC-04/05 — this IS a discovery run, not a static clone. Note the UI no longer offers the button on an exact match; the server capability is what this asserts |
@@ -54,6 +54,7 @@ match it.
 
 ## Known non-coverage
 
-- Vercel's own runtime, caching and headers. The UI tier does go through the real `api/*.ts`
-  proxies (`e2e/shared/stack/vite.e2e.config.ts`).
-- Hermetic replay of discovery does not exist — AC-03/04/05/06 are genuinely live every run.
+- Vercel itself: its runtime, caching and limits. The browser tests do go through the real
+  `api/*.ts` and the rewrites of `vercel.json` (`dev/local/vercel_functions.ts`).
+- Hermetic replay of discovery does not exist — AC-04/05/06 need the full run. `--fast`
+  replaces the careers sites with `offline_app.py`; the full run asks the real ones.

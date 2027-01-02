@@ -28,26 +28,9 @@ e2e/run.sh company-name-search --replay e2e/company-name-search/recorded/2026090
 .venv/bin/python -m pytest e2e/company-name-search/test_judge.py -q
 ```
 
-## The $0 front door: the verify-onesecondswe skill
-
-This feature is **folded into** `.claude/skills/verify-onesecondswe/` so there is one place
-a person goes to verify this product. Nothing was copied — the skill shells out to the
-`intent_test.py` in this directory, and its `--live` rung `exec`s `e2e/run.sh` right back
-here. One judge, one case file.
-
-```bash
-bash .claude/skills/verify-onesecondswe/helpers/name_search.sh            # $0
-bash .claude/skills/verify-onesecondswe/helpers/name_search.sh --prove-it # $0, must go RED
-bash .claude/skills/verify-onesecondswe/helpers/name_search.sh --live     # ~$0.27, = this suite
-```
-
-The skill adds one assertion this harness structurally cannot make. Rule 1 below — *"this
-harness only ever speaks HTTP to the real endpoint"* — is what makes it honest, and it also
-means it composes the request body itself and can never see what the **browser** sends. The
-`@name-search` drive types a name into the real box and asserts the string arrives
-byte-identical. Given that casing is an input, a `.trim().toLowerCase()` added to the form
-would re-open the original bug with every case here still green. See
-`.claude/skills/verify-onesecondswe/features/company-name-search.md`.
+The three free commands run in `./local check` when this feature changes. What the **browser**
+sends is checked by `e2e/pages/ui/name-search.spec.ts`: rule 1 below, *"this harness only ever
+speaks HTTP to the real endpoint"*, means this suite writes the request itself and cannot see it.
 
 [`recorded/`](recorded/README.md) holds one real paid run's stored bodies — that is what
 makes the $0 rungs possible, and it must be re-recorded when `cases.toml` gains a case.
@@ -205,21 +188,14 @@ Do not treat `docs/implementations/custom-company-sources/*.md` as an oracle:
 
 ## Stack
 
-`run.sh` boots the **real** `api.main:app` on `:8202` against `jobscraper_e2e` (154 seeded
-public companies — the published-match cases need them) via `stack_app.py`, which patches
-exactly one seam: `api.auth.jwt._get_jwks_client`, so a token minted by
-`e2e/shared/auth/mint.py` validates. `jwt.decode` still enforces algorithm, audience,
-issuer, expiry and the email claim for real.
+`e2e/run.sh` starts the real backend on a database of its own, with every migration's companies
+in it: the published-match cases need them. Only the sign-in keys are replaced, by the local
+ones of `e2e/shared/auth/`.
 
-Its guards, which differ from the add-companies gate's on purpose:
+This section asks for the Browserbase key, the one thing the other sections are refused. It may
+search, and it still refuses `CAPTURE_USE_BROWSERBASE=true`: **searches yes, browser hours never**.
 
-| Guard | Add-companies gate | Here |
-|---|---|---|
-| `BROWSERBASE_API_KEY` | must be **blank** | must be **present** — it is the feature |
-| `CAPTURE_USE_BROWSERBASE` | must be false | must be false — **searches yes, browser hours never** |
-| database | `jobscraper_e2e` | `jobscraper_e2e` (read-only; this endpoint writes nothing) |
-
-The key is read from the repo-root `.env.local` at launch and exported to the child process
+The key comes from the calling shell or the repo-root `.env.local`, and goes to the backend
 only. It is never printed and never written to an artifact.
 
 To point the harness at some other backend instead (e.g. the owner's `:8000` with a real

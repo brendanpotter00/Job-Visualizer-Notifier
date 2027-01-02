@@ -651,11 +651,10 @@ Skip this phase entirely if no company reached `found`/`unsupported`/`gone`.
    - `src/backend/api/data/`: `company_categories.json`, `company_profiles.json`
      and `email_logo_icons.json`
    - `src/frontend/public/logos/{icons,wordmarks,lockups}/<id>.png`
-   - `src/backend/seed/companies_seed.sql`: keep the line, set `enabled` to `false`
 
    Then read through `git grep -n -w '<id>' -- ':!src/backend/alembic/versions'`.
-   Only comments, test fixtures, eval data, old write-ups under `docs/` (leave
-   them as they are) and that seed line should be left.
+   Only comments, test fixtures, eval data and old write-ups under `docs/` (leave
+   them as they are) should be left.
 4. **Checks (all inside the worktree):**
    - `npm ci --no-audit --no-fund` then `npm run type-check` (if `npm ci` fails,
      note "type-check not run: <reason>" in the PR body — degraded PR beats no PR)

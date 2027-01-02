@@ -42,39 +42,17 @@ required. Type a name — not a URL — into the box and press enter.
 ## Driving it with WebMCP
 
 **There is no WebMCP tool for this surface.** None of the 14 tools on `window.__webmcp__`
-touches Add Companies — it is a form-driven, search-backed pipeline, not a store or
-endpoint the shim wraps — so this is the second drive in this skill (after `@live-view`)
-that reaches the DOM directly. That is a limit of the tool surface, recorded rather than
-worked around; every other convention is kept (`signedInPage`, `verify.playwright.config.ts`,
-evidence into the run's artifacts dir).
+touches Add Companies: it is a form-driven, search-backed pipeline.
 
-Everything below is **$0** except the last row.
-
-```bash
-bash "$REPO/.claude/skills/verify-onesecondswe/helpers/name_search.sh"            # $0
-bash "$REPO/.claude/skills/verify-onesecondswe/helpers/name_search.sh" --prove-it # $0
-bash "$REPO/.claude/skills/verify-onesecondswe/helpers/name_search.sh" --live     # ~$0.27
-```
-
-| Entry point | Cost | What it does |
+| Run | Cost | What it says |
 |---|---|---|
-| `name_search.sh` | **$0** | `cases.toml` validity → `test_judge.py` dead-endpoint pins → re-judge a **recorded** green run → the `@name-search` drive |
-| `name_search.sh --prove-it` | **$0** | re-judges every case against a dead endpoint and requires the run to go **red** |
-| `--grep '@name-search'` | **$0** | the drive alone (needs `launch.sh` first) |
-| `name_search.sh --live` | **~$0.27** | delegates to `e2e/run.sh company-name-search` — ~38–39 real Browserbase Search calls at $0.007 |
+| `./local check`, when its files changed | **$0** | The case file is valid, the judge still fails a dead endpoint, and it still accepts a **recorded** green run |
+| `e2e/run.sh pages --case "name"` | **$0** | The page sends a typed name unchanged, and shows the recorded answer (`e2e/pages/ui/name-search.spec.ts`) |
+| `e2e/run.sh company-name-search` | **~$0.27** | Whether the answers are right today: 38 or 39 real searches |
 
-**The `@name-search` drive owns exactly one thing: the typed name reaches the endpoint
-byte-identical.** That is the layer the gate structurally cannot see. `intent_test.py`
-speaks HTTP straight to the endpoint and imports no service module — the rule that makes
-it honest — so it composes the request body itself and can never observe what the *browser*
-sends. A `.trim().toLowerCase()` added to the form tomorrow would re-open the original bug
-with every case in `cases.toml` still green.
-
-It drives `Databricks` (the already-published channel) and `Facebook` (the nothing-offered
-channel), answering the endpoint from the committed recording so nothing is billed, and
-asserts `POST /api/users/companies` is **never** issued — both auto-add branches
-(in `handleNameSearch`, `MyCompaniesPage.tsx`) would otherwise write a real owned company into
-`jobscraper_e2e`.
+The second one is there because `intent_test.py` writes the request itself, and so cannot see
+what the *browser* sends. A `.trim().toLowerCase()` in the form would change the answers with
+every case in `cases.toml` still green.
 
 **The judging is not re-implemented here, on purpose.** `judge()` in `intent_test.py` is
 the only judge. `--replay` re-runs it over stored response bodies, so all four rules below
@@ -103,22 +81,16 @@ outside the `21/21`.
   4/4 on a query no user ever makes while the owner failed 3/3 by hand. The `lowercase`
   tag now covers the five spellings people actually type. Add **both** spellings for
   anything whose canonical form is not what a person types.
-- **`--prove-it` is not decoration.** Against a dead endpoint the suite must land on
-  **2/21**, and the only two passing may be `facebook` and `poke` — the cases that
-  explicitly expect silence. Any other number means an assertion has stopped asserting.
 - **The recorded run is perishable.** `e2e/company-name-search/recorded/` holds one real
   paid run's stored bodies. It is the answer the endpoint gave on **2026-09-05**, not the
   answer it gives today — boards move (Poke's went live → 404 in 24 hours). A green replay
   proves the *judge* and the *plumbing*, never that the feature still works against the
-  live web. Only `--live` proves that.
+  live web. Only the paid run proves that.
 - **Re-record when `cases.toml` gains a case.** A case with no stored body is silently
   skipped by `--replay`, so the pass line would shrink without saying why.
 - **Never wire the live run into CI or a commit hook.** It is a before-you-say-ready gate,
   run by a human or an agent on purpose. `--max-searches` is the whole invocation, not one
   run, so `--runs N` wants roughly `40*N`.
-- **The drive is read-only and must stay that way.** If `POST /api/users/companies` ever
-  fires, the spec fails on its own guard — but a row will already exist in `jobscraper_e2e`
-  and `cleanup.sh` will need to sweep it.
 - **Ground truth is perishable and the repo's docs disagree with each other.**
   `CAREERS-FALLBACK-POC.md` §Q3 optimises for landing pages *on purpose* and is in direct
   conflict with the owner's expectation; Cisco has three different "correct answers" across

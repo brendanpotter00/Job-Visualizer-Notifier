@@ -10,23 +10,11 @@ each case proves, how to run just it, and what to look at first when it goes red
 e2e/run.sh onboarding              # full gate (API OB-01..OB-10 + UI OB-U1..OB-U20)
 e2e/run.sh onboarding --fast       # API tier only — run on every commit
 e2e/run.sh onboarding --case OB-U1 # one case (OB-U1 and OB-U2 run together: U2 builds on U1)
-e2e/run.sh onboarding --keep-up    # leave the stack on :8205/:3205 (and the identities) for a fix loop
-e2e/run.sh onboarding --refresh-db # re-provision jobscraper_e2e_onboarding from scratch
+e2e/run.sh onboarding --keep-up    # leave it running (and the identities) for a fix loop
 ```
 
-**Cost: $0, unconditionally.** No LLM call, no Browserbase session, no Stripe, no PostHog: the
-env file blanks `POSTHOG_PROJECT_TOKEN`/`VITE_POSTHOG_KEY` (every case signs up a brand-new
-identity, so a token would put fake sign-ups into the North Star funnel), `stack_app.py` refuses
-to boot with a token, and the UI tier aborts every browser request that is not to `127.0.0.1`.
-
-**Ports `8205`/`3205`, database `jobscraper_e2e_onboarding`, its own lock** — runs alongside every
-other section, refuses a second copy of itself (it would purge this run's identities mid-test).
-
-**Schema source.** The clone is schema-only, read (never written) from `E2E_SOURCE_DB` —
-`jobscraper_pr243` when it exists, else the local `jobscraper`. If the source's
-`alembic_version` row claims a revision its schema is not at (a backend pytest fixture
-`alembic stamp head`-ed it), `seed.py` fails naming the fix:
-`E2E_SOURCE_DB_REVISION=<revision the schema is really at> e2e/run.sh onboarding --refresh-db`.
+**Cost: $0, unconditionally.** No key reaches the backend, it refuses to start with one, and the
+browser may only talk to `127.0.0.1`. So no fake sign-up reaches PostHog.
 
 ## When to run this gate
 
@@ -99,13 +87,13 @@ the step screenshots under `screenshots/<case>/`. `stack/backend.log` has every 
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `seed.py`: `users.onboarding_completed_at is missing although the clone is stamped …` | The schema source's `alembic_version` is ahead of its schema | `E2E_SOURCE_DB_REVISION=<real revision> … --refresh-db` |
-| `seed.py`: `job_subcategories is empty` | The clone predates `ensure_db.sh`'s copy step | `--refresh-db` |
-| Every UI case fails on `expectQuestion` (no dialog) | The SPA is signed out: `env.onboarding`'s `VITE_AUTH0_*` pins did not reach vite | Check `stack/frontend.log`; run through `run.sh`, not a bare `vite` |
+| Every UI case fails on `expectQuestion` (no dialog) | The page is signed out: `VITE_AUTH0_*` did not reach Vite | `stack/frontend.log`, and `e2e/shared/stack/env.e2e` |
 | A "questions opened" failure in a negative case | Real: the gate opened after every `GET /api/users` came back | Not flake — PLAN.md §5's wait already rules timing out. Read the screenshot |
 
 ## Known non-coverage
 
+- Vercel itself: its runtime, caching and limits. The browser tests do go through the real
+  `api/*.ts` and the rewrites of `vercel.json` (`dev/local/vercel_functions.ts`).
 - Real Auth0 / Google One Tap sign-in — the minted token rides the Google-credential path, which
   is exactly the path the gate reads (`GET /api/users`), but no OAuth redirect is exercised.
 - The PostHog events (`onboarding_viewed`, `onboarding_completed`, …) — deliberately off.

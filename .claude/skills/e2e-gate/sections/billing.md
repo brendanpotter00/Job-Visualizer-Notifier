@@ -11,12 +11,8 @@ e2e/run.sh billing --case BL-07 # one case
 e2e/run.sh billing --keep-up    # leave the stack and stripe listen up for a fix loop
 ```
 
-**$0.** Stripe sandbox only; a live key is refused by `run.sh`, `stripe_env.py` and
-`stack_app.py`. Needs the Stripe CLI logged in (`stripe login`) to the same sandbox as
+**$0.** Stripe sandbox only; a live key is refused before anything starts. Needs the Stripe CLI logged in (`stripe login`) to the same sandbox as
 `STRIPE_SECRET_KEY` (shell or repo-root `.env.local`). Local-only, never CI.
-
-Stack `:8204`/`:3204`, database `jobscraper_e2e_billing`, its own lock — runs alongside the
-other sections.
 
 ## When to run it
 

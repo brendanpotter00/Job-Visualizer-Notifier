@@ -8,16 +8,11 @@ Design: `e2e/company-categories/PLAN.md`. Cases and the corpus: `e2e/company-cat
 e2e/run.sh company-categories              # full gate
 e2e/run.sh company-categories --fast       # API tier only (CC-00..CC-05), seconds
 e2e/run.sh company-categories --case CC-02 # one case
-e2e/run.sh company-categories --keep-up    # leave :8208/:3208 up for a fix loop
-e2e/run.sh company-categories --refresh-db # re-provision jobscraper_e2e_company_categories
+e2e/run.sh company-categories --keep-up    # leave it running for a fix loop
 ```
 
 **Cost: $0, unconditionally.** No LLM, no Browserbase, PostHog blanked, the browser fenced to
 `127.0.0.1`.
-
-**Ports `8208`/`3208`, database `jobscraper_e2e_company_categories`** (schema-only clone of
-`jobscraper_pr243`, else the local `jobscraper`). Its own run lock, so it runs alongside the
-other gates.
 
 ## When to run it
 

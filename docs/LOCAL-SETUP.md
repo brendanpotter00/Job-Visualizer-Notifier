@@ -31,9 +31,11 @@ minutes, a new worktree about one, and after that 10 to 30 seconds.
 | `./local run scraper apple` | Run one scraper for 5 jobs, over what is stored, and say which fields changed |
 | `./local run digest` | Send today's email digest, to disk, and say for each account why it got one or not |
 | `./local flags` | The feature switches, and which are on. `./local up --flag NAME` turns one on, until the next `up` |
-| `./local smoke` | The main pages open, and the admin API refuses others. Not a check of your change |
+| `./local smoke` | Is the running app up? It stays green with wrong data, so it is not a check of your changes |
 | `./local smoke FILE` | Your own browser check; start from `dev/local/example.spec.ts` |
-| `./local env` | Database addresses, for running tests by hand |
+| `./local check` | Before a push: run what your changes could have broken, and say what was not checked |
+| `e2e/run.sh onboarding` | One end-to-end section; [e2e/README.md](../e2e/README.md) lists them |
+| `./local env` | Addresses, for running tests by hand |
 | `./local clean` | List the databases of deleted worktrees; `--yes` drops them |
 
 The same sign-in choices are buttons at `/__local`, which is also where the app's own
@@ -78,7 +80,19 @@ curl "$admin/enrichment/jobs/ashby_api/<id>/correct" -H "$token" -H 'Content-Typ
   -d '{"category": "software_engineering", "level": "senior"}'
 ```
 
-## Running the tests
+## Before you push
+
+```bash
+./local check           # picks the checks from your changed files
+./local check --list    # only say what it would run
+./local check --all     # every free check, about 4 minutes
+```
+
+This is the gate; `./local smoke` is not. It ends with PASSED, FAILED and NOT CHECKED. Exit
+code 0 means nothing failed, 1 that something did, 2 that a check could not run. Read NOT
+CHECKED: a green run proves only what is under PASSED.
+
+## Running the tests yourself
 
 ```bash
 npm test -- --run                                  # frontend, on Node 22 as in CI (see below)
@@ -88,7 +102,8 @@ eval "$(./local env)"                              # then, with an empty databas
 ```
 
 On Node 25 and newer about 40 frontend tests fail on `localStorage`, which Node now has a
-version of by itself. That is not your change: `nvm use 22`.
+version of by itself. That is not your change: `nvm use 22`, or
+`NODE_OPTIONS=--no-experimental-webstorage`.
 
 ## What is different from the live site
 
@@ -107,17 +122,6 @@ access to the Vercel project, and a backend you run yourself on port 8000 with t
 project's Auth0 settings.
 
 How it works, and why none of it can reach production: [dev/local/README.md](../dev/local/README.md).
-
-## The older e2e sections
-
-`e2e/run.sh` still uses the previous container, `jobscraper-postgres` on port 5432, which
-`docker-compose.yml` no longer creates. So does `src/backend/tools/email_digest_e2e.sh`. If
-you have it: `docker start jobscraper-postgres`. If not:
-
-```bash
-docker run -d --name jobscraper-postgres -p 127.0.0.1:5432:5432 \
-  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jobscraper postgres:15
-```
 
 ## When something is wrong
 

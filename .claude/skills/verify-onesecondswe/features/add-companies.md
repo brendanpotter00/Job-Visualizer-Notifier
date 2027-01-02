@@ -58,49 +58,21 @@ tools. Instead:
   | Idempotent re-add, zero extra spend | AC-11 (Atlassian) |
   | Server-side `trackAnyway` override still works | AC-12 (Microsoft) |
 
-### The two exceptions
-
-Two drives in this skill touch this route without the shim, each because of a coverage
-hole its own gate could not reach:
-
-| Drive | Owns | Cost |
-|---|---|---|
-| `helpers/live_view.spec.ts` `@live-view` | the discovery live-view URL reaches the iframe unclipped, and the frame is **alive** | $0 |
-| `helpers/name_search.spec.ts` `@name-search` | the typed **name** reaches `search-by-name` byte-identical, and its answer reaches the screen — see [`company-name-search.md`](company-name-search.md) | $0 |
-
-#### The discovery LIVE VIEW
-
-`helpers/live_view.spec.ts` (`@live-view`) is the single drive in this skill that touches
-this route, and it is here because of a coverage hole neither gate could reach:
-
-- `e2e/live-view` scripts `GET /api/users/companies` from its own stand-in, so it is
-  **structurally blind to a URL the backend mangled** — its README says so. That was the
-  actual bug (`progress.py` clipped the 479-char `debuggerFullscreenUrl` at 400), and
-  only `--live` (one billed Browserbase minute) caught it.
-- This spec keeps the list endpoint **real** and arranges the row through the product's
-  own writers instead, so the URL is asserted where it lands: on the wire, in the
-  `<iframe src>`, and in what the frame paints. $0, no session opened.
-
-It is still **not** shim-driven — there is no WebMCP tool for this surface, per below —
-and it covers only URL integrity + liveness. Everything else about Add Companies remains
-the `e2e/add-companies` gate's job, and the closers remain `e2e/live-view`'s.
+Two checks that no other section can make are in `e2e/pages/ui/`, and `./local check` runs
+them: `live-view-url.spec.ts` (the address of the live view reaches the frame whole) and
+`name-search.spec.ts` (a typed name is sent exactly as typed; see
+[`company-name-search.md`](company-name-search.md)).
 
 ## Gotchas
 
-- **Its coverage is the gate, not this skill.** A green `verify-onesecondswe` run says
-  nothing about Add Companies — with the two narrow exceptions above (`@live-view`,
-  `@name-search`); run `e2e/run.sh add-companies` for the rest.
+- **Its coverage is the gate, not this skill.** Run `e2e/run.sh add-companies`.
 - **Presence is not liveness.** Measured across the live-view regression, the pre-closers
   commit scored **98.7%** on-screen while the frame painted *"Debugging connection was
   closed"* for the whole session. Never assert an on-screen percentage alone — assert the
   URL is unclipped, and read what the frame rendered.
-- **Both flags must be on.** The e2e stack sets frontend `VITE_CUSTOM_COMPANIES_ENABLED=true`
-  (via `src/frontend/.env.local`, picked up by `vite.e2e.config.ts`) and backend
-  `CUSTOM_COMPANY_SOURCES_ENABLED=true` (`env.e2e`). With either off, the page/route is absent
-  or the API 503s.
-- **Discovery costs a live Claude Haiku call** on the full gate (AC-04/05/06). `--fast` is
-  $0. Never point discovery at Browserbase — `env.e2e` pins `CAPTURE_USE_BROWSERBASE=false`
-  and a blank key, asserted at boot by `e2e_app.py`.
-- **The add flow's own `reset_user` sweep** (`cleanup.sh` step 2) deletes owned companies but
-  **cannot** delete `company_add_attempts` (append-only audit) — the e2e monthly cap is
-  raised to 100000 so re-runs never hit it.
+- **Both flags must be on**, and `./local` and the gates set them:
+  `VITE_CUSTOM_COMPANIES_ENABLED` and `CUSTOM_COMPANY_SOURCES_ENABLED`. With either off, the
+  page is absent or the API answers 503.
+- **Discovery costs a live Claude Haiku call** in the full gate (AC-04/05/06), which reads
+  the key from the shell or `.env.local`. `--fast` is $0 and gets no key. `./local` has none
+  either, so there a board that needs discovery is not added.

@@ -18,8 +18,8 @@ browser tier is ~1.3 min and is the whole of the difference. First provision of 
 adds ~20 s, once.
 
 **Cost: $0, and there is no flag that changes that.** No LLM call, no Browserbase session, no
-request to any host but this section's own stack. `e2e_app.py` refuses to boot with
-`CAPTURE_USE_BROWSERBASE=true` or a Browserbase key set, and `env.subcategories` blanks both.
+request to any host but this section's own stack. The backend refuses to start with a
+key of a paid service.
 This section has no `--live` and no `BLOCKED` state: there is no third party for it to be
 blocked by.
 
@@ -69,18 +69,15 @@ anything). Every row exists because a case would be weaker without it.
 | `J-PM` | NULL, `category=product_manager` | senior | **SC-01's control** — the parent filter must not reach outside its category; **SC-03's** product-manager row, which a specialty must NOT narrow away |
 | `J-OTHER-BACK` | `{backend}`, other company | senior | **SC-03's company decoy** |
 
-## Why this section does not use the shared 46k-job clone
+## Why this section does not use real jobs
 
-Measured on `jobscraper_pr243` before a line was written: 46,145 OPEN jobs, of which **3** are
+Measured on a copy of production before a line was written: 46,145 OPEN jobs, of which **3** are
 `software_engineering` and **0** carry a subcategory array (the column does not exist at that
 revision). The corpus contributes nothing here and costs plenty — it makes exact-set comparison
 impossible, which turns every case from "only these jobs" into "at least these jobs", and that
 is precisely the assertion that cannot catch a filter returning too much.
 
-So this section runs on its own `jobscraper_e2e_subcategories`, provisioned by the new
-`ensure_db.sh --schema-only`: schema + six small dimension tables + the same
-`alembic upgrade head`. **20 s and ~110 MB** versus minutes and ~760 MB. Full reasoning in
-`PLAN.md` §2.
+So this section starts from this branch's migrations and adds only its eleven rows.
 
 ## Two things about this suite that are easy to get wrong
 
@@ -92,12 +89,14 @@ against `data-client-window`, so a corpus that outgrows the viewport fails loudl
 quietly asserting a prefix.
 
 **SC-05 mutates the reveal flag, so it is re-set in three places.** The API tier's autouse
-fixture re-seeds before every test; the UI spec has an `afterAll`; and `run.sh` re-seeds between
+fixture re-seeds before every test; the UI spec has an `afterAll`; and the runner re-seeds between
 the two tiers. An order-dependent flag is green alone and the cause of a mystery failure in
 whatever runs after it.
 
 ## Known non-coverage
 
+- Vercel itself: its runtime, caching and limits. The browser tests do go through the real
+  `api/*.ts` and the rewrites of `vercel.json` (`dev/local/vercel_functions.ts`).
 - **The write path.** Nothing drives the Decider task — whether the right slugs are *assigned*
   is `test_internal_enrichment.py`'s and `test_enrich_pending.py`'s question.
 - **Saved filters.** `user_saved_filters.subcategory` round-tripping is not covered. The obvious

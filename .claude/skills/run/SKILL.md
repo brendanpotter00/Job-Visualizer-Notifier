@@ -29,7 +29,7 @@ From the repo root, in any worktree, with no keys and no login:
 
 ```bash
 ./local up      # prints the addresses; run it again after a pull or a branch switch
-./local smoke   # the main pages open, as each kind of user; not a check of your change
+./local smoke   # is it up? Not a check of your changes: that is ./local check
 ./local down    # when you are done
 ```
 

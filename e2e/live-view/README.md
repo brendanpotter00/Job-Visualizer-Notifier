@@ -1,7 +1,7 @@
 # e2e/live-view — does the live view stay on screen?
 
 ```bash
-e2e/run.sh live-view                 # the gate. 5 sessions, ~3.5 min, $0
+e2e/run.sh live-view                 # the gate. 5 sessions, ~1.5 min, $0
 e2e/run.sh live-view --case LV-02    # one scenario
 e2e/run.sh live-view --live          # one REAL Browserbase discovery (~1 billed minute)
 ```
@@ -35,23 +35,11 @@ Both earlier fixes were in the frontend, and the frontend was not where the bug 
 The frontend's closer was reporting the truth all along. After the fix, a real capture
 keeps the frame on screen for **95% of the session** (measured; it was 7%).
 
-## Who owns what (this gate is not the only drive on this panel)
+## What this gate cannot see
 
-The `verify-onesecondswe` skill carries a second drive against the same panel,
-`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts` (`@live-view`). It exists
-because of the blind spot named below, and the two do **not** assert the same thing:
-
-| | Subject | List endpoint | Cost |
-|---|---|---|---|
-| **this gate**, LV-01..LV-05 | **Continuity** — is the frame on screen from first paint until the session really ends, and which closer fired when it is not | scripted (`standin.ts`) | $0 |
-| **skill** `@live-view` | **URL integrity + liveness** — is the URL that reaches the `<iframe src>` byte-identical to what the ledger was handed, and is the frame *alive* rather than merely mounted | real | $0 |
-
-Keep it that way. Continuity needs a scriptable list endpoint, which is what makes this
-gate blind to a mangled URL; integrity needs a real one, which is what stops that drive
-from being able to place a poll and a disconnect in a chosen order. The **one** thing they
-shared — the stand-in frame server — now has a single home here:
-`serveVendorLikeStandIn` in [`standin.ts`](standin.ts), beside `serveStandIn`, imported by
-the skill. If the stand-in moves, both callers move with it.
+It scripts the list of companies, so an address that the **backend** mangled looks fine here.
+`e2e/pages/ui/live-view-url.spec.ts` covers that: real list endpoint, a row written by the
+product's own code, and a stand-in that paints "disconnected" when a character is missing.
 
 ## What it asserts
 
@@ -117,7 +105,7 @@ seconds, and cannot be asked to drop its socket at t=1.2s and then keep painting
 - **`GET /api/users/companies`** → answered from a script, which is what makes the ORDER
   of a poll and a disconnect choosable. Both bugs so far were about that order.
 
-Everything else is the product: the real frontend, the real e2e backend on `:8201`, a
+Everything else is the product: the real frontend, the real backend, a
 real signed-in user (`e2e/shared/auth/mint.py`), RTK Query's real 4s poll, React's real
 timers, and a real `<iframe>`.
 
@@ -143,14 +131,8 @@ tell "the frame is mounted" from "the frame is painting a browser". Those were o
 answers on the same DOM, and the whole diagnosis turned on it. **If the live view ever
 misbehaves again, run this and look at the pictures first.**
 
-**The blind spot now has a $0 gate too.**
-`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts` (`@live-view`) keeps the
-list endpoint REAL — it arranges a `discovering` row through the product's own writers
-(`add_discovering_placeholder` + `ProgressLedger` + `record_discovery_progress`) and
-asserts the URL that comes back is byte-identical and carries no `…`, then reads what the
-frame **painted**. That is the assertion `--live` used to be the only source of. `--live`
-is still the only thing that exercises Browserbase's real frame, so it stays the tool for
-"the live view is misbehaving again and I need pictures".
+That blind spot is now covered for $0 by `e2e/pages/ui/live-view-url.spec.ts`. `--live` is still
+the only thing that runs Browserbase's real frame.
 
 ### The blink after the URL fix (LV-05)
 

@@ -29,7 +29,8 @@ Job Posting Analytics - A monorepo containing a TypeScript + React frontend, Pyt
 # Development
 ./local up               # The whole app with real jobs, no keys needed (docs/LOCAL-SETUP.md)
 ./local sign-in admin    # A link that signs you in; also user, pro, new
-./local smoke            # The main pages open, as each kind of user
+./local smoke            # Is the running app up? Says nothing about your changes
+./local check            # The gate before a push: what your changes could have broken
 npm run build            # Production build (runs tsc + vite build)
 npm run type-check       # TypeScript validation only
 
@@ -104,7 +105,7 @@ Runs only in the backend: the `enrich_pending` Procrastinate task (`src/backend/
 The USER-METRICS.md definitions live as read-only views in the Postgres `metrics` schema: `SELECT * FROM metrics.north_star_weekly ORDER BY cohort_week` (also `metrics.signup_retention`, one row per user, `metrics.apply_clicks_weekly`, and `metrics.email_clicks_daily`, the email digest's sends and clicks per America/Chicago day, bots and admin test sends left out of `clicks`). Use only rows with `mature = true`. Accounts with `users.is_internal` are skipped. The same numbers are tiles on the PostHog "North Star" dashboard, computed from the mirrored `user_signed_up` / `user_visited` / `job_apply_clicked` events.
 
 **The daily email digest:**
-One email a day at 5pm America/Chicago with new jobs matching a reader's saved filters, only when 1+ clear the confidence bar (0.9 for category and level, 0.6 for the job's main subcategory). Plan, decisions and rollout: `docs/implementations/emailDigest/PLAN.md` (send rules in its `README.md`). Code: `src/backend/api/services/email_digest_*.py`, `routers/email.py` (click redirect, unsubscribe, Resend webhook), `tasks/send_email_digest.py`; everything is in `src/backend/AGENTS.md`. It goes to everyone eligible; the launch flag `EMAIL_DIGEST_ENABLED` was removed on 2026-12-02, and `EMAIL_DIGEST_TEST_RECIPIENTS` now only limits the owner's prod simulate CLI. To try it: `./local run digest`, then read the mail at `/__local/outbox`. Production check after a deploy: the `email-digest-prod-check` skill (`PROD-CHECK.md`). Never commit a real address; tests use `@example.com`.
+One email a day at 5pm America/Chicago with new jobs matching a reader's saved filters, only when 1+ clear the confidence bar (0.9 for category and level, 0.6 for the job's main subcategory). Plan, decisions and rollout: `docs/implementations/emailDigest/PLAN.md` (send rules in its `README.md`). Code: `src/backend/api/services/email_digest_*.py`, `routers/email.py` (click redirect, unsubscribe, Resend webhook), `tasks/send_email_digest.py`; everything is in `src/backend/AGENTS.md`. It goes to everyone eligible; the launch flag `EMAIL_DIGEST_ENABLED` was removed on 2026-12-02, and `EMAIL_DIGEST_TEST_RECIPIENTS` now only limits the owner's prod simulate CLI. Locally, `./local run digest` sends today's mails to disk (read them at `/__local/outbox`), and `e2e/run.sh email-digest` checks the whole cycle (`E2E.md`). Production check after a deploy: the `email-digest-prod-check` skill (`PROD-CHECK.md`). Never commit a real address; tests use `@example.com`.
 
 **Adding ATS Provider:**
 1. Create transformer in `src/frontend/src/api/transformers/[provider]Transformer.ts`
@@ -120,6 +121,8 @@ One email a day at 5pm America/Chicago with new jobs matching a reader's saved f
 
 **Deploying a Vercel Preview:**
 Automatic per-PR preview deploys are **off** — root `vercel.json` sets `git.deploymentEnabled` to `{ "main": true, "**": false }`, so merging to `main` still auto-deploys production but no other branch auto-deploys on push. For a one-off preview that posts the native Vercel comment on the open PR, use the `deploy-to-vercel` skill (`.claude/skills/deploy-to-vercel/`, `/deploy-to-vercel`) — say "deploy to vercel".
+
+**Before you push:** run `./local check` and paste its final list into the PR. It picks the types, tests and end-to-end sections your changed files need (`dev/local/checks.toml`), 1 to 4 minutes, free. Its NOT CHECKED list is what nobody has verified yet.
 
 **Opening a PR (no-mistakes gate):**
 Every PR to `main` needs one completed run of the local no-mistakes pipeline: `git push no-mistakes <branch>` (or the `/no-mistakes` skill). The required `PR must be raised via no-mistakes` check (`.github/workflows/no-mistakes-required.yml`) reads the attestation the pipeline writes into the PR body. Unlike upstream, it accepts any completed run, even one for an older commit, so the pipeline runs once per PR, not on every push. Follow-up commits (review fixes, merges from `main`) can be pushed straight to `origin`; they get normal CI but no no-mistakes review. Don't replace the PR body's `## Pipeline` section, which holds the attestation. A direct push pauses the no-mistakes CI monitor for approval; `no-mistakes axi abort` ends it. Only the automation branches listed in that workflow's `exempt-head-branches` skip the check. Repo settings live in `.no-mistakes.yaml`; its `commands` take effect only from `main`. Transcript-based intent is off, so pass `--intent "..."` when driving it with `no-mistakes axi run`.

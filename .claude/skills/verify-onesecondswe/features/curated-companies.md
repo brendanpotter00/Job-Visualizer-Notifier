@@ -9,7 +9,7 @@ Page: `src/frontend/src/pages/CuratedCompaniesPage/CuratedCompaniesPage.tsx`
 
 ## Sub-features
 
-- **Full directory** — every enabled/public company (alphabetical), ~131 in the clone.
+- **Full directory** — every enabled/public company (alphabetical).
 - **Client-side search** — the on-page search box filters the grid by substring.
 - **Name → id resolution** — the directory is the source that maps a display name (e.g.
   "Apple") to a company id (`apple`) for the other tools.
@@ -23,7 +23,6 @@ Sidebar (INFO group) "Company List", route `/curated-companies`. Public.
 - **List the directory (Tier-1):**
   ```ts
   const all = await call(page, 'list_companies');            // { companies: [{ id, displayName, ats, … }] }
-  // all.companies.length ~= 131 in jobscraper_e2e
   ```
 - **Substring filter (mirrors the page's SearchBar):**
   ```ts

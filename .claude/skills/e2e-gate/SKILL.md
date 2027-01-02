@@ -1,96 +1,65 @@
 ---
 name: e2e-gate
 description: >
-  Regression gate that runs before any agent says "ready to test" on a feature
-  that has an e2e/ section — starting with Add Companies. Lists sections and
-  dispatches; per-section detail lives in sections/<name>.md. Use when about
-  to claim a change to a gated feature is ready, before opening a PR that
-  touches gated files, or when the user says "run the e2e gate" / "e2e-gate".
+  The end-to-end regression checks, one section per feature (e2e/). `./local check`
+  picks and runs the free ones for you; use this skill to run one section yourself,
+  to read a red run, or to run one that costs money. Use before saying "ready to
+  test", before opening a PR, or when the user says "run the e2e gate" / "e2e-gate".
 ---
 
 # e2e-gate
 
-A **regression gate**, not a demo. If it goes green and the feature is still broken, the
-suite failed. Read `e2e/README.md` for the section list and the shared-infra layout.
+**`./local check` picks these for you.** Run it before any message that says "ready to test"
+and before a PR. What follows is for running one section, and for reading a red one.
 
-## When to run this
-
-- Before any message containing "ready to test".
-- Before opening a PR that touches a file a section's runbook names as gated.
-- Whenever you are about to claim a change to a gated feature works.
-
-## How to run it
+A section is a **regression gate**, not a demo. If it is green and the feature is broken, the
+section failed.
 
 ```bash
-e2e/run.sh <section>              # full gate — required before "ready to test"
-e2e/run.sh <section> --fast       # cheap subset — run on every commit
+e2e/run.sh <section>              # all of it
+e2e/run.sh <section> --fast       # the quick, free part
 e2e/run.sh <section> --case AC-06 # one case, for a fix loop
+e2e/run.sh <section> --keep-up    # leave it running; ./local down stops it
 ```
-
-Flags are per section — `company-name-search` takes `--runs N`, `--tag`, `--max-searches`
-and a `--case` naming a company rather than an AC id. Read its runbook first; it is the one
-section that bills a third party on every run and must never be wired into CI.
-
-Node 22.14.0 via nvm is required (`export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"`
-if `node -v` isn't already 22.12+) — older Node hangs frontend tooling silently. `run.sh`
-attempts this itself but a pre-set `PATH` wins.
 
 ## Sections
 
+What each covers, how long it takes and what it costs: [`e2e/README.md`](../../../e2e/README.md).
+What each case proves and where to look first when it is red:
+
 | Section | Runbook |
 |---|---|
-| `add-companies` | `sections/add-companies.md` |
-| `company-name-search` | `sections/company-name-search.md` — **spends real money** (~$0.21/run) |
-| `subcategories` | `sections/subcategories.md` — $0, unconditionally |
-| `billing` | `sections/billing.md` — $0, Stripe sandbox; needs `stripe login`, local-only |
-| `onboarding` | `sections/onboarding.md` — $0, unconditionally; first-sign-in questions |
-| `company-categories` | `sections/company-categories.md` — $0, unconditionally; the Company type filter |
-| `board-fetch` | `sections/board-fetch.md` — $0, unconditionally; the Greenhouse/Ashby/Lever/Gem fetch tasks |
+| `add-companies` | `sections/add-companies.md`; the full run makes ~3 live Claude calls, `--fast` none |
+| `company-name-search` | `sections/company-name-search.md`; **spends real money** (~$0.27 a run), never in CI |
+| `subcategories` | `sections/subcategories.md` |
+| `billing` | `sections/billing.md`; needs a Stripe sandbox key and `stripe login` |
+| `onboarding` | `sections/onboarding.md` |
+| `company-categories` | `sections/company-categories.md` |
+| `board-fetch` | `sections/board-fetch.md` |
+| `live-view` | `e2e/live-view/README.md` |
+| `email-digest` | `docs/implementations/emailDigest/E2E.md` |
+| `pages` | `e2e/pages/ui/` |
 
-Adding a section: create `e2e/<section>/` (its own `PLAN.md`, `CASES.md`, `api/`, `ui/`),
-add a row here and to `e2e/README.md`, and write `sections/<section>.md`. Never grow
-per-feature detail in this file.
+`./local check` never runs the paid ones, and lists them under NOT CHECKED. When your change
+touches one of those features, run it, or say that nobody did.
 
-## One run at a time
+## Reading the result
 
-`run.sh` takes an exclusive run lock. If a gate is already in flight it **refuses to start**
-(`REFUSING TO START — another e2e run (pid N) is already in flight`, exit 2) rather than
-starting anyway. That refusal is correct behaviour, not a failure: `add-companies` and
-`live-view` share one stack (`:8201`/`:3201`) and one pidfile directory, so the second one used
-to kill the first mid-test and make it report a screenful of failures it never had. Wait for the
-other run, or stop it. A lock whose owning process is genuinely gone is reclaimed automatically,
-with a line saying so.
-
-**The lock is per-STACK, not global.** `subcategories` owns a different stack (`:8203`/`:3203`,
-its own database) and takes a lock keyed on its own section name, so it can run **alongside**
-the add-companies gate — it will only refuse a second copy of itself. `billing` (`:8204`/`:3204`),
-`onboarding` (`:8205`/`:3205`), `company-categories` (`:8208`/`:3208`) and `board-fetch`
-(`:8209`/`:8210`) work the same way.
-
-## What green means
-
-`run.sh` writes `e2e/<section>/artifacts/<run>/summary.md` and `summary.json` every run.
-**Green = every collected case PASS, zero FAIL, zero BLOCKED.** Read `summary.md` first — its
-last line is the verdict, and there are four:
+`e2e/<section>/artifacts/<run>/summary.md`; under `./local check` it is in
+`dev/local/.run/check/<section>/`.
 
 | Verdict | Meaning |
 |---|---|
-| **GREEN** | Every collected case passed. This is the only green. |
-| **RED** | At least one case failed — or zero cases were collected, which means nothing ran and nothing was proved (usually the stack failing to boot; read `stack/backend.log`). |
-| **BLOCKED** | A live board was unreachable at preflight. Not a code regression — but those cases did not run, so it is **not** green either. |
-| **ABORTED** | The run was interrupted (Ctrl-C, harness timeout, SIGTERM) before finishing. The stack was torn down under the running suite, so cases after that point failed on a dead backend, not on their own assertions. **This is not a red gate — it is no result. Re-run it.** |
-
-Never read an ABORTED run's case table as a list of regressions, and never quote its
-PASS/FAIL counts as a result.
+| **GREEN** | Every case passed |
+| **RED** | A case failed, or none ran: usually the app did not start, see `stack/backend.log` |
+| **BLOCKED** | A live board did not answer. Not a bug, and not green either: those cases did not run |
+| **ABORTED** | Interrupted. No result at all: run it again, and do not read its table as failures |
 
 ## What to do with a red
 
-**Read the failing case's artifact directory before changing code.** Every run writes
-`e2e/<section>/artifacts/<run>/cases/<case>/step.txt` naming the exact step that failed, in
-words — not just an assertion dump. UI failures also get a screenshot and a Playwright trace
-under the same run's `ui/` output. Re-run just that case with `--case AC-XX` once you have a
-theory.
+**Read the failing case's files before changing code.** `cases/<case>/step.txt` names the step
+that failed, in words. A browser failure also leaves a screenshot and a Playwright trace under
+`ui/`. Run just that case with `--case` once you have a theory.
 
-**If the failure is in code a section's runbook marks as "not yours to fix"**: report it,
-do not fix it there, and do not weaken the test to make it pass. A test bent to fit a bug is
-worse than no test — see the section runbook for exactly which files that applies to.
+**If the failure is in code the section's runbook marks as not its own**: report it, and do not
+weaken the test to make it pass. A test bent to fit a bug is worse than no test.

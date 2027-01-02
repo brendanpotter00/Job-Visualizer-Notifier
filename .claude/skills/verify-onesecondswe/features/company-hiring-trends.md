@@ -36,8 +36,7 @@ same ~12-row list cap as elsewhere).
   ```
 - **DOM assert:** the page heading is "Company Hiring Trends"; job titles render as
   `role=heading level=3` cards identical to the Recent page. Assert `t.total` is consistent
-  with a non-empty rendered list for a company with data (Apple, SpaceX, Anduril all have
-  thousands of open rows in the clone).
+  with a non-empty rendered list for a company with data (Apple, SpaceX, Anduril).
 
 ## Gotchas
 
@@ -46,9 +45,6 @@ same ~12-row list cap as elsewhere).
 - **Empty buckets are intentional** — `bucketJobsByTime` returns zero-count buckets across
   the full range; don't treat a `count: 0` bucket as missing data.
 - **`get_job` needs a real `(source, id)` pair.** Get one from `search_jobs` /
-  `get_company_hiring_trend` first. In this harness the whole `/api` is proxied to `:8201`
-  (`vite.e2e.config.ts`), so `GET /api/jobs/{source}/{id}` reaches the backend and `get_job`
-  works. In **prod** that sub-path is not yet allow-listed in `api/jobs.ts` (a separate
-  additive widen) — a prod-only limitation, irrelevant to driving it here.
+  `get_company_hiring_trend` first.
 - **`total` counts the company's fetched jobs, not a global figure** — it's the length of
   `getJobsForCompany`'s cache entry, the exact set the chart buckets.
