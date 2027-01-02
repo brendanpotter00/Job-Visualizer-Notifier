@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -78,8 +79,16 @@ def running(registry: Registry, key: str) -> list[str]:
 
 
 def is_alive(process: Record) -> bool:
-    """Ids are reused, so the start time has to match too."""
-    return bool(process["started"]) and _started(process["group"]) == process["started"]
+    """Ids are reused, so the start time has to match too. Not to the second: Linux
+    works it out from the uptime, and can give two answers a second apart."""
+    try:
+        recorded, now = (
+            datetime.strptime(" ".join(started.split()), "%a %b %d %H:%M:%S %Y")
+            for started in (process["started"], _started(process["group"]))
+        )
+    except ValueError:  # Empty: there is no such process.
+        return False
+    return abs(now - recorded) <= timedelta(seconds=2)
 
 
 def log_file(checkout: Checkout, name: str) -> Path:

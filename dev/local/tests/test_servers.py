@@ -1,5 +1,6 @@
 import subprocess
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -67,3 +68,10 @@ def test_an_old_node_on_the_path_is_passed_over(tmp_path, monkeypatch):
     fake_node(tmp_path / ".nvm/versions/node/v22.9.0/bin", "v22.9.0")
     newest = fake_node(tmp_path / ".nvm/versions/node/v22.14.0/bin", "v22.14.0")
     assert install.node() == newest
+
+
+def test_a_start_time_one_second_off_is_the_same_process(process):
+    started = datetime.strptime(servers._started(process.pid), "%a %b %d %H:%M:%S %Y")
+    for seconds, alive in ((1, True), (60, False)):
+        recorded = (started + timedelta(seconds=seconds)).strftime("%a %b %d %H:%M:%S %Y")
+        assert servers.is_alive({"group": process.pid, "started": recorded}) is alive
