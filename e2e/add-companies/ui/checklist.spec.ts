@@ -9,7 +9,7 @@ import { test, expect } from '../../shared/playwright/fixtures';
 import { gotoAddCompanies, waitForRowText, waitForVisibleWithReload } from './helpers';
 import { SPOTIFY } from './boards';
 
-test.describe('AC-06 discovery checklist + public-board-match banner', () => {
+test.describe('AC-06 discovery checklist + public-board-match banner @live', () => {
   test('discovering lifeatspotify.com ticks the checklist and suggests the public Spotify page', async ({
     signedInPage: page,
   }) => {

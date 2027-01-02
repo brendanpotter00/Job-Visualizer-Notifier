@@ -1,5 +1,4 @@
-// Section config: extends the shared base (never a fork). The base reads
-// E2E_FRONTEND_URL from the environment run.sh exports, so specs land on :3208.
+// Section config: extends the shared base (never a fork).
 import path from 'node:path';
 import { baseConfig } from '../shared/playwright/playwright.config';
 

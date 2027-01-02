@@ -18,7 +18,7 @@ RAW SQL, for the reason `subcategories/seed.py` gives: the rows are this
 section's INPUT, not its subject. The subject — the `users` stamp and the saved
 filters — is only ever written through the product's own endpoints by the
 cases themselves. Every statement is scoped to this section's own ids, and the
-connection refuses any database but `jobscraper_e2e_onboarding`.
+connection refuses any other database.
 
     python -m e2e.onboarding.seed
 """
@@ -49,27 +49,22 @@ _CHILD_TABLES = (
 
 
 def _location_ids(cur: Any) -> dict[str, int]:
-    """canonical name -> the `locations.id` a city filter resolves to.
+    """canonical name -> the id of its city in `locations`, added if it is not there.
 
-    A name can have several rows ("New York, NY, US" is a city AND a region);
-    the search resolves to the most-tagged one, lowest id on a tie, and in a
-    fresh schema-only clone that is the lowest id. Taking the CITY row keeps
-    the tag on the row the city chip means.
+    In production the location tagger adds a place the first time a job names it, so
+    the migrations leave the table empty.
     """
-    names = sorted({job.location for job in fixtures.JOBS})
-    cur.execute(
-        "SELECT DISTINCT ON (canonical_name) canonical_name, id FROM locations "
-        "WHERE canonical_name = ANY(%s) AND kind = 'city' ORDER BY canonical_name, id",
-        (names,),
-    )
-    found = {r["canonical_name"]: int(r["id"]) for r in cur.fetchall()}
-    missing = [n for n in names if n not in found]
-    if missing:
-        raise AssertionError(
-            f"the locations catalog has no city row for {missing}; the clone is missing "
-            "the location dimension. Re-provision with `e2e/run.sh onboarding --refresh-db`."
+    ids = {}
+    for name in sorted({job.location for job in fixtures.JOBS}):
+        city, region, country = name.split(", ")
+        cur.execute(
+            "INSERT INTO locations (canonical_name, kind, city, region, country) "
+            "VALUES (%s, 'city', %s, %s, %s) ON CONFLICT DO NOTHING",
+            (name, city, region, country),
         )
-    return found
+        cur.execute("SELECT id FROM locations WHERE canonical_name = %s AND kind = 'city'", (name,))
+        ids[name] = int(cur.fetchone()["id"])
+    return ids
 
 
 def _reseed_jobs(cur: Any) -> None:
@@ -173,27 +168,6 @@ def _set_reveal_flag(cur: Any) -> None:
     )
 
 
-def _assert_schema_has_the_stamp(cur: Any) -> None:
-    """The column this whole section is about. A clone without it means the
-    source's `alembic_version` claims a revision its schema is not at, so
-    `upgrade head` skipped the migration — fail here, naming the fix, rather
-    than as a wall of 500s from `GET /api/users`."""
-    cur.execute(
-        "SELECT 1 FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND table_name = 'users' "
-        "AND column_name = 'onboarding_completed_at'"
-    )
-    if cur.fetchone() is None:
-        cur.execute("SELECT version_num FROM alembic_version")
-        stamped = [r["version_num"] for r in cur.fetchall()]
-        raise AssertionError(
-            f"users.onboarding_completed_at is missing although the clone is stamped {stamped}. "
-            "The schema source's alembic_version is ahead of its schema. Re-provision with "
-            "`E2E_SOURCE_DB_REVISION=<the revision its schema is really at> "
-            "e2e/run.sh onboarding --refresh-db` (see e2e/shared/db/ensure_db.sh)."
-        )
-
-
 def _assert_company_types_seeded(cur: Any) -> None:
     """Question 4 filters through `company_category_members`, which the
     backend seeds from `company_categories.json` on boot. Check the fixture's
@@ -203,8 +177,8 @@ def _assert_company_types_seeded(cur: Any) -> None:
     cur.execute("SELECT to_regclass('company_category_members') AS oid")
     if cur.fetchone()["oid"] is None:
         raise AssertionError(
-            "company_category_members does not exist: the clone is behind the company "
-            "categories migration. Re-run against this branch's backend (it upgrades on boot)."
+            "company_category_members does not exist: this branch's migrations do not "
+            "make it."
         )
     for company, expected in fixtures.COMPANY_TYPES.items():
         cur.execute(
@@ -224,7 +198,6 @@ def reseed(dsn: str = identities.DEFAULT_DSN) -> dict[str, int]:
     conn = db.connect(dsn)
     try:
         with conn.cursor() as cur:
-            _assert_schema_has_the_stamp(cur)
             _assert_company_types_seeded(cur)
         purged = identities.purge(conn)
         with conn.cursor() as cur:
@@ -246,7 +219,7 @@ def reseed(dsn: str = identities.DEFAULT_DSN) -> dict[str, int]:
     if subcats == 0:
         raise AssertionError(
             "job_subcategories is empty — the specialty accordion would open into "
-            "nothing. Re-provision with `e2e/run.sh onboarding --refresh-db`."
+            "nothing."
         )
     return {"purged": purged, "jobs": jobs, "subcategories": subcats}
 

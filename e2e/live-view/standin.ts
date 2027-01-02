@@ -165,13 +165,7 @@ export const VENDOR_ALIVE_TEXT = 'stand-in live view: streaming';
  * This variant models that vendor behaviour: the signed parameter intact and the frame
  * streams, anything else and it paints the vendor's own disconnect text. That makes a
  * clip observable as a DEAD FRAME for $0, without opening a session.
- *
- * IT LIVES HERE, NOT IN THE SKILL THAT USES IT. The skill's `@live-view` drive
- * (`.claude/skills/verify-onesecondswe/helpers/live_view.spec.ts`) is the only caller
- * today, and it had its own private copy. Two servers for one origin is how the two
- * drift: this file already owns `STANDIN_ORIGIN` and the frame contract, so if the
- * stand-in moves, both callers move with it. See that spec's header for the split of
- * WHICH assertions live where — this file owns the seam, not the assertions.
+ * Used by e2e/pages/ui/live-view-url.spec.ts.
  */
 export async function serveVendorLikeStandIn(page: Page, expectedWss: string): Promise<void> {
   await page.route(`${STANDIN_ORIGIN}/**`, async (route: Route) => {

@@ -2,7 +2,7 @@
 
 Reached three ways, and all three go through :func:`reseed`:
 
-* ``run.sh`` calls it once after the stack is up, so the UI tier has rows.
+* the runner calls it once after the stack is up, so the UI tier has rows.
 * ``api/conftest.py`` calls it per-test (autouse), so one case cannot leave
   state that changes another's answer — the same "re-runnable back to back with
   no manual reset" rule `add-companies` applies at test granularity.
@@ -43,12 +43,7 @@ import fixtures  # noqa: E402
 
 from e2e.shared.db import assertions as db  # noqa: E402
 
-#: Default DSN for the section's own database. `run.sh` exports the same value
-#: as `E2E_DATABASE_URL`; the fallback keeps a hand-run `python -m ...` working.
-DEFAULT_DSN = os.environ.get(
-    "E2E_DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/jobscraper_e2e_subcategories",
-)
+DEFAULT_DSN = os.environ["E2E_DATABASE_URL"]
 
 REVEAL_FLAG_KEY = "swe_subcategories_enabled"
 
@@ -217,9 +212,7 @@ def assert_taxonomy_seeded(dsn: str = DEFAULT_DSN) -> list[str]:
     if sorted(slugs) != sorted(fixtures.EXPECTED_SUBCATEGORY_SLUGS):
         raise AssertionError(
             f"job_subcategories holds {len(slugs)} slugs {sorted(slugs)}, expected the "
-            f"{len(fixtures.EXPECTED_SUBCATEGORY_SLUGS)} in fixtures.EXPECTED_SUBCATEGORY_SLUGS. "
-            f"Re-provision with "
-            f"`e2e/run.sh subcategories --refresh-db`."
+            f"{len(fixtures.EXPECTED_SUBCATEGORY_SLUGS)} in fixtures.EXPECTED_SUBCATEGORY_SLUGS"
         )
     return slugs
 

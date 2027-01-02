@@ -1,8 +1,7 @@
 """pytest fixtures for the onboarding API tier (OB-01..OB-09).
 
-Assumes `e2e/onboarding/run.sh` has the stack up on :8205 against
-`jobscraper_e2e_onboarding` and has seeded it. Does not start or stop anything,
-so a `--keep-up` stack takes `pytest e2e/onboarding/api -k ob04` directly.
+Started by `e2e/run.sh onboarding`, which has seeded the database. Does not start or
+stop anything.
 
 EVERY CASE SIGNS IN AS A BRAND-NEW IDENTITY (PLAN.md §4), minted through
 `shared/auth/mint.py` — a real RS256 token the real `get_current_user` checks
@@ -37,7 +36,7 @@ from e2e.onboarding.identities import Identity  # noqa: E402
 from e2e.shared.auth.mint import mint_token  # noqa: E402
 from e2e.shared.db import assertions as db  # noqa: E402
 
-BASE_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8205")
+BASE_URL = os.environ["E2E_BACKEND_URL"]
 DB_DSN = identities.DEFAULT_DSN
 
 USERS = "/api/users"
@@ -69,15 +68,14 @@ def _verify_stack() -> None:
                 "WHERE table_name = 'users' AND column_name = 'onboarding_completed_at'"
             )
             assert cur.fetchone(), (
-                "users.onboarding_completed_at does not exist in jobscraper_e2e_onboarding — "
-                "the clone is behind migration ef0f7d8c8e11. Re-run with --refresh-db."
+                "users.onboarding_completed_at does not exist: this branch's migrations do not make it"
             )
             cur.execute("SELECT onboarding_completed_at FROM users WHERE auth0_id = %s",
                         (fixtures.PREEXISTING.sub,))
             row = cur.fetchone()
             assert row and row["onboarding_completed_at"] is not None, (
                 "the pre-existing stamped account is not seeded — run `python -m "
-                "e2e.onboarding.seed` (run.sh does it before this tier)"
+                "e2e.onboarding.seed` (the runner does it before this tier)"
             )
     finally:
         conn.close()

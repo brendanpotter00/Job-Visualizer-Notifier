@@ -1,10 +1,6 @@
 """pytest fixtures for the subcategories API tier (PLAN.md §3, §5).
 
-Assumes the stack is already up (`e2e/subcategories/run.sh`, or `stack_up.sh`
-driven by hand with this section's env exported) at :8203 /
-`jobscraper_e2e_subcategories`. Does NOT start or stop the stack — so a
-developer can point pytest at an already-running stack for a fast fix loop
-(`--keep-up`, then `pytest e2e/subcategories/api -k sc04`).
+Started by `e2e/run.sh subcategories`. Does NOT start or stop the stack.
 
 EVERY REQUEST HERE IS ANONYMOUS, and that is a finding rather than a
 shortcut: `/api/jobs/search`, `/api/jobs/facets` and `/api/jobs/settings` are
@@ -43,7 +39,7 @@ import seed  # noqa: E402
 
 from e2e.shared.db import assertions as db  # noqa: E402
 
-BASE_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8203")
+BASE_URL = os.environ["E2E_BACKEND_URL"]
 DB_DSN = seed.DEFAULT_DSN
 
 SEARCH = "/api/jobs/search"

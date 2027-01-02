@@ -151,8 +151,10 @@ test.describe('LV-03 one slow poll', () => {
     );
     const report = v.recorder.report(v.samples);
     expect(everPresent(v.samples), `the frame never appeared\n${report}`).toBe(true);
-    // It must be back — and back for good — well before the session ends.
-    const late = v.samples.filter((s) => s.at >= 22_000 && s.at <= RETRACT_AT_MS);
+    // It must be back — and back for good — before the session ends. The slow poll is
+    // the first one after 6s: at 8s to 10s, depending on how fast the page loaded, so
+    // it lands at 21.5s to 23.5s.
+    const late = v.samples.filter((s) => s.at >= 24_000 && s.at <= RETRACT_AT_MS);
     expect(
       late.length > 0 && late.every((s) => s.present),
       `the frame did not recover after the slow poll landed\n${report}`

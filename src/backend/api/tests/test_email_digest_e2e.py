@@ -29,7 +29,7 @@ from production in three ways:
   real pool instead (``pooled_connection``, the ``pool`` fixture).
 * **No middleware.** The routers are mounted without ``main.py``'s middleware,
   so the ``X-Internal-Key`` exemption for ``/api/email`` is not checked here.
-  The local runner (``tools/email_digest_e2e.py --with-internal-key``, E2E.md)
+  The local run (``e2e/run.sh email-digest``, E2E.md)
   checks it against the real app.
 
 The expected values come from the spec, not the code: the send rules in

@@ -4,6 +4,8 @@ pointing at this section's frontend."""
 
 from __future__ import annotations
 
+import os
+
 from e2e.shared.stack.e2e_app import app  # noqa: F401 — runs the shared guards + patch
 
 from api.config import settings  # noqa: E402
@@ -20,12 +22,12 @@ if not billing_configured():
     raise RuntimeError(
         "billing stack_app refuses to start: billing is not fully configured "
         "(STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID_PRO, PUBLIC_APP_URL). "
-        "Run it through e2e/billing/run.sh, which exports all four."
+        "Run it through e2e/run.sh billing, which sets all four."
     )
-if (settings.public_app_url or "").rstrip("/") != "http://127.0.0.1:3204":
+if (settings.public_app_url or "").rstrip("/") != os.environ["E2E_FRONTEND_URL"]:
     raise RuntimeError(
         f"billing stack_app refuses to start: PUBLIC_APP_URL={settings.public_app_url!r}, "
-        "not this section's frontend http://127.0.0.1:3204."
+        "not this section's frontend."
     )
 
 __all__ = ["app"]

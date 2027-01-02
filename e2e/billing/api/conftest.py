@@ -1,7 +1,6 @@
 """pytest fixtures for the billing API tier (CASES.md).
 
-Assumes run.sh has the stack up on :8204 and `stripe listen` forwarding to it,
-so a fix loop can point pytest at a `--keep-up` stack. Every case gets a fresh
+Started by `e2e/run.sh billing`, with `stripe listen` forwarding to the backend. Every case gets a fresh
 user and, when time must pass, its own test clock.
 """
 
@@ -35,10 +34,8 @@ from e2e.billing import stripe_env  # noqa: E402
 from e2e.shared.auth.mint import custom_user, mint_token  # noqa: E402
 from e2e.shared.db import assertions as db  # noqa: E402
 
-BASE_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8204")
-DB_DSN = os.environ.get(
-    "E2E_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/jobscraper_e2e_billing"
-)
+BASE_URL = os.environ["E2E_BACKEND_URL"]
+DB_DSN = os.environ["E2E_DATABASE_URL"]
 SUBSCRIPTION = "/api/billing/subscription"
 CHECKOUT = "/api/billing/checkout-session"
 PORTAL = "/api/billing/portal-session"
@@ -60,12 +57,8 @@ def _sanitize(name: str) -> str:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _stack_or_blocked() -> None:
-    """BLOCKED (skipped), not failed, when run.sh's preflight could not reach
-    the sandbox; otherwise fail fast, in words, if this is not the billing stack."""
-    blocked = os.environ.get("E2E_STRIPE_BLOCKED")
-    if blocked:
-        pytest.skip(f"BLOCKED: {blocked}")
+def _stack() -> None:
+    """Fail fast, in words, if this is not the billing stack."""
     resp = httpx.get(f"{BASE_URL}/health", timeout=10.0)
     resp.raise_for_status()
     db.connect(DB_DSN).close()  # asserts the database name (E2E_EXPECTED_DB)

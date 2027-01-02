@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 
 import boards
 import pytest
+import seed
 from conftest import db, poll_until, require_reachable
 
 # Imported directly — same import root e2e_app.py uses (src/backend on
@@ -78,6 +79,8 @@ class TestPublicBoardMatchLive:
     def test_ac06_spotify_discovery_suggests_the_public_spotify_board(self, http, db_conn):
         require_reachable(boards.SPOTIFY)
         before_count, before_titles = _spotify_open_titles_snapshot(db_conn)
+        if before_titles[0].startswith(seed.MADE_UP):
+            pytest.skip("BLOCKED: Spotify's Lever board did not answer, so there is nothing to compare")
 
         # The company-name dedupe (AC-13) now answers this URL FIRST — `lifeatspotify`
         # contains `spotify` and we publish Spotify, so a plain add returns 200

@@ -16,15 +16,10 @@ import httpx
 import psycopg2
 import psycopg2.extras
 
-# Same knob, same default and same fence as ``e2e_app._EXPECTED_DB`` — a
-# section with its own database sets it once, in its run.sh, and the backend
-# and every test-side connection agree without a second place to keep in sync.
-EXPECTED_DB = os.environ.get("E2E_EXPECTED_DB", "jobscraper_e2e")
-if EXPECTED_DB != "jobscraper_e2e" and not EXPECTED_DB.startswith("jobscraper_e2e_"):
-    raise RuntimeError(
-        f"E2E_EXPECTED_DB={EXPECTED_DB!r} is not an e2e database name "
-        f"('jobscraper_e2e' or 'jobscraper_e2e_<section>')."
-    )
+# The database of this run, as in ``e2e_app.py``. Set by e2e/run.sh.
+EXPECTED_DB = os.environ["E2E_EXPECTED_DB"]
+if not EXPECTED_DB.startswith("jobscraper_e2e_"):
+    raise RuntimeError(f"E2E_EXPECTED_DB={EXPECTED_DB!r} is not one of ours (jobscraper_e2e_...)")
 
 
 def connect(dsn: str) -> Any:
@@ -68,12 +63,8 @@ def clear_add_attempts(conn: Any, *, user_id: str) -> int:
 
     The monthly add cap counts these rows, and nothing in the product can delete
     them — a company purge deliberately leaves the audit behind, which is exactly what
-    makes "deleting a company doesn't refund a slot" real. So a suite that re-runs
-    against a persistent ``jobscraper_e2e`` accumulates spend forever, and the only way
-    to place the test user at a known count is to reach past the API and truncate here.
-
-    Refuses any database but ``jobscraper_e2e`` by construction: the connection came
-    from :func:`connect`, which asserts the database name.
+    makes "deleting a company doesn't refund a slot" real. So the only way to place the
+    test user at a known count is to reach past the API and truncate here.
     """
     with conn.cursor() as cur:
         cur.execute("DELETE FROM company_add_attempts WHERE user_id = %s", (user_id,))

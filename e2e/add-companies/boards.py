@@ -25,6 +25,8 @@ class Board:
     #: Rough sanity band for open-job count, loosely — never an exact
     #: assertion (PLAN.md §5: "Never assert an exact job count.").
     approx_job_count: int | None = None
+    #: What the preflight asks, when the jobs come from somewhere else than ``url``.
+    probe: str | None = None
 
 
 MICROSOFT = Board(
@@ -50,6 +52,7 @@ CISCO = Board(
     path="ats",
     expect="workday",
     approx_job_count=1246,
+    probe="https://cisco.wd5.myworkdayjobs.com/Cisco_Careers",
 )
 
 ATLASSIAN = Board(

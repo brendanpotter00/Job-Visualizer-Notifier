@@ -21,7 +21,6 @@ export interface BillingUser {
 /** A brand-new user of `kind`, created through the backend (see ui_users.py). */
 export function makeUser(kind: UserKind): BillingUser {
   const out = execFileSync(PYTHON, ['-m', 'e2e.billing.ui_users', kind], {
-    cwd: REPO_ROOT,
     encoding: 'utf-8',
     timeout: 120_000,
   });

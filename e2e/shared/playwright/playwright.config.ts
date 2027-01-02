@@ -3,10 +3,9 @@
 // names a board, a company, or a page.
 import { defineConfig, devices } from '@playwright/test';
 
-// The section's own frontend, from the environment its run.sh exports.
-// Defaults to the port `add-companies` and `live-view` share.
-export const FRONTEND_BASE_URL =
-  process.env.E2E_FRONTEND_URL ?? `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? 3201}`;
+// Set by e2e/run.sh. By hand: eval "$(./local env --section NAME)".
+const baseURL = process.env.E2E_FRONTEND_URL;
+if (!baseURL) throw new Error('E2E_FRONTEND_URL is not set: start this with e2e/run.sh');
 
 /**
  * Trace/video/screenshot policy: retain evidence ONLY on failure (PLAN.md
@@ -26,7 +25,7 @@ export function baseConfig(testDir: string, outputDir: string) {
     workers: 1,
     reporter: [['list'], ['json', { outputFile: `${outputDir}/playwright-report.json` }]],
     use: {
-      baseURL: FRONTEND_BASE_URL,
+      baseURL,
       trace: 'retain-on-failure',
       screenshot: 'only-on-failure',
       video: 'off',

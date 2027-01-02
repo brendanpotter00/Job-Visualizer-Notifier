@@ -7,6 +7,11 @@ import { gotoAddCompanies, waitForRowGone, waitForRowText } from './helpers';
 import { CISCO } from './boards';
 
 test.describe('AC-08 add -> remove, end to end', () => {
+  test.skip(
+    (process.env.E2E_BLOCKED_BOARDS ?? '').split(',').includes('Cisco'),
+    "BLOCKED: Cisco's careers page does not answer",
+  );
+
   test('paste Cisco, add it in one press, watch it settle, then remove it', async ({
     signedInPage: page,
   }) => {

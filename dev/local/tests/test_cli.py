@@ -98,6 +98,7 @@ def test_env_prints_only_what_a_shell_can_read(tmp_path, monkeypatch, capsys):
     copy = registry.checkout()
     printed = capsys.readouterr()
     assert printed.out.splitlines() == [
+        f"export E2E_FRONTEND_URL=http://127.0.0.1:{copy.ports().frontend}",
         f"export DATABASE_URL={environment.database_url(copy.database())}",
         f"export TEST_DATABASE_URL={environment.database_url(copy.tests_database)}",
     ]

@@ -1,4 +1,6 @@
-"""Fill an empty, migrated database with the jobs of a sample.
+"""Run every migration on an empty database, then fill it with the jobs of a sample.
+
+Without a sample it stays as the migrations leave it: companies and labels, no jobs.
 
 Runs with the backend code of ``main``, the code that gave these jobs their labels
 and places. What a branch changes is applied later, by ``prepare.py``.
@@ -252,13 +254,16 @@ def _place(spot: Row) -> Place:
     return (spot["kind"], spot["city"], spot["region"], spot["country"], spot["remoteScope"])
 
 
-def main(file: str) -> None:
+def main(file: str | None) -> None:
     check_hosting(os.environ)
     check_settings(settings, prefix=TEMPLATE_PREFIX)
-    sample = read(Path(file))
     apply_alembic_migrations(settings.database_url)
     versions = Path(migrations.__file__).parents[1] / "alembic" / "versions"
     migration_log.note(settings.database_url, versions)
+    if file is None:
+        print("{}")
+        return
+    sample = read(Path(file))
     conn = psycopg2.connect(settings.database_url)
     try:
         with conn, conn.cursor() as cur:
@@ -270,4 +275,4 @@ def main(file: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

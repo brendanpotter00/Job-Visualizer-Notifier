@@ -1,7 +1,6 @@
 """pytest fixtures for the company-categories API tier.
 
-Assumes the stack is up (`e2e/company-categories/run.sh`, or `--keep-up`) on
-:8208 / `jobscraper_e2e_company_categories`. Does not start or stop it.
+Started by `e2e/run.sh company-categories`; does not start or stop the servers itself.
 
 Every request is ANONYMOUS: `/api/jobs/search` and `/api/jobs/facets` are
 public read paths. Only the UI tier signs in.
@@ -31,7 +30,7 @@ import seed  # noqa: E402
 
 from e2e.shared.db import assertions as db  # noqa: E402
 
-BASE_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8208")
+BASE_URL = os.environ["E2E_BACKEND_URL"]
 DB_DSN = seed.DEFAULT_DSN
 
 SEARCH = "/api/jobs/search"

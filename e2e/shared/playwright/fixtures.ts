@@ -9,10 +9,6 @@ import { signInContext, type TestIdentity } from '../auth/storage_state';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const PYTHON = path.join(REPO_ROOT, '.venv', 'bin', 'python');
-// The section's own backend, from the environment its run.sh exports (see
-// stack_up.sh's header). Defaults to the port `add-companies` and `live-view`
-// share, so neither changes.
-const BASE_URL = process.env.E2E_BACKEND_URL ?? `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? 8201}`;
 
 interface Fixtures {
   /** A page already signed in as the primary e2e identity. */
@@ -27,17 +23,14 @@ interface Fixtures {
  * delete path (PLAN.md §8 — never a hand-written DELETE), by running
  * `shared/db/reset_user.py`'s own CLI (it already sweeps both users). A UI
  * spec that discovers a board (AC-06's checklist test, in particular) has no
- * reason to also drive the Remove button just to leave a clean slate —
- * `ensure_db.sh`'s full scrub on the NEXT `stack_up.sh` already guarantees
- * cross-RUN cleanliness, but sweeping here keeps one run's UI specs from
- * accumulating undeleted companies across EACH OTHER too.
+ * reason to also drive the Remove button just to leave a clean slate for the next
+ * spec.
  */
 function sweepOwnedCompanies(): void {
   try {
-    execFileSync(PYTHON, ['-m', 'e2e.shared.db.reset_user', BASE_URL], { cwd: REPO_ROOT });
+    execFileSync(PYTHON, ['-m', 'e2e.shared.db.reset_user'], { cwd: REPO_ROOT });
   } catch (err) {
-    // Best-effort: a sweep failure must not mask the test's own result, and
-    // ensure_db.sh's next-run scrub is the backstop either way.
+    // Best-effort: a sweep failure must not mask the test's own result.
     // eslint-disable-next-line no-console
     console.warn('sweepOwnedCompanies failed (non-fatal):', err);
   }

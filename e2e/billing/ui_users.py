@@ -33,7 +33,7 @@ def main(kind: str) -> int:
     if kind not in ("free", "admin", "subscriber"):
         print(__doc__, file=sys.stderr)
         return 2
-    conn = db.connect(os.environ.get("E2E_DATABASE_URL", DB_DSN))
+    conn = db.connect(DB_DSN)
     conn.autocommit = True
     try:
         user = create_user(conn, admin=kind == "admin")

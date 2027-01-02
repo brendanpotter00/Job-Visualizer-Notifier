@@ -58,7 +58,7 @@ import {
 
 const PENDING_KEY = 'jvn.pendingDefaultSearch.v1';
 const AUTH0_HOST = 'e2e.local.test';
-const BACKEND = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8205';
+const BACKEND = process.env.E2E_BACKEND_URL;
 
 // --- Drivers -------------------------------------------------------------------
 

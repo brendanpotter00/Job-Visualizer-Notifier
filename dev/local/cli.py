@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from . import environment, flags, install, migration_log, postgres, sample, servers, template
+from . import e2e, environment, flags, install, migration_log, postgres, sample, servers, template
 from .checkout import (
     DATABASE_PREFIX,
     REPO,
@@ -68,7 +68,8 @@ def reset(registry: Registry, args: argparse.Namespace) -> None:
 
 
 def down(registry: Registry, _: argparse.Namespace) -> None:
-    stopped = servers.stop(registry, registry.checkout().key)
+    checkout = registry.checkout()
+    stopped = [*servers.stop(registry, checkout.key), *e2e.stop_all(checkout)]
     print(f"Stopped the {' and the '.join(stopped)}" if stopped else "Nothing was running")
 
 
@@ -167,19 +168,14 @@ def env(registry: Registry, args: argparse.Namespace) -> None:
     """Shell assignments, for running something by hand: ``eval "$(./local env)"``."""
     checkout = registry.checkout()
     if args.section:
-        ports = checkout.ports(args.section)
-        values = {
-            "E2E_FRONTEND_PORT": str(ports.frontend),
-            "E2E_BACKEND_PORT": str(ports.backend),
-            "E2E_TARGET_DB": checkout.database(args.section),
-            "E2E_DATABASE_URL": environment.database_url(checkout.database(args.section)),
-            "E2E_PG_CONTAINER": postgres.CONTAINER,
-        }
+        values = e2e.addresses(checkout, args.section)
     else:
         postgres.start()
         if not postgres.exists(checkout.tests_database):
             postgres.create(checkout.tests_database)
+        app = e2e.addresses(checkout)
         values = {
+            "E2E_FRONTEND_URL": app["E2E_FRONTEND_URL"],
             "DATABASE_URL": environment.database_url(checkout.database()),
             "TEST_DATABASE_URL": environment.database_url(checkout.tests_database),
         }
@@ -323,7 +319,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     command("flags", list_flags, "List the feature switches, and which are on")
     command("env", env, "Print the database addresses, for running tests by hand").add_argument(
-        "--section", choices=SECTIONS, help="the ports and database of an e2e section instead"
+        "--section", choices=SECTIONS, help="the addresses of an e2e section instead"
+    )
+    command("e2e", lambda registry, args: e2e.main(registry, args.rest), "Run an end-to-end section").add_argument(
+        "rest", nargs=argparse.REMAINDER, metavar="SECTION [--help]"
     )
     command("clean", clean, "Drop what deleted worktrees left behind").add_argument(
         "--yes", action="store_true", help="do it, not only list it"

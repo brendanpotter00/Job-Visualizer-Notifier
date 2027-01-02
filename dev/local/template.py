@@ -19,16 +19,20 @@ from . import environment, migration_log, postgres
 from .checkout import CACHE, REPO, Checkout, locked
 
 PREFIX = "jvn_template_"
-_KEEP = 3
+_KEEP = 6
 # The code whose migrations and labelling rules the template is built with.
 _CODE = ("alembic.ini", "src/backend/alembic", "src/backend/api", "scripts")
 _OWN_FILES = ("pre_alembic.sql", "load_sample.py", "migration_log.py", "template.py")
 
 
-def main_commit() -> str:
-    """Where this branch left ``main``. Without an ``origin/main``, the branch itself."""
+def merge_base() -> str | None:
+    """Where this branch left ``main``. None without an ``origin/main``."""
     base = _git("merge-base", "HEAD", "origin/main")
-    return (base or _git("rev-parse", "HEAD") or b"").decode().strip()
+    return base.decode().strip() if base else None
+
+
+def main_commit() -> str:
+    return merge_base() or (_git("rev-parse", "HEAD") or b"").decode().strip()
 
 
 def reset_runs(migration: str, versions: Path = migration_log.VERSIONS) -> bool:
@@ -39,8 +43,9 @@ def reset_runs(migration: str, versions: Path = migration_log.VERSIONS) -> bool:
     return on_main is None or on_main == (versions / migration).read_bytes()
 
 
-def copy_for(checkout: Checkout, sample: Path) -> dict[str, Any]:
-    """Replace the checkout's database with a fresh copy, for ``prepare`` to finish.
+def copy_for(checkout: Checkout, sample: Path | None, section: str | None = None) -> dict[str, Any]:
+    """Replace the checkout's database, or that of a section, with a fresh copy, for
+    ``prepare`` to finish. Without a sample it holds what the migrations put in.
 
     Returns what the loader said. One lock around all of it, so that no other checkout
     removes the template in between.
@@ -50,21 +55,22 @@ def copy_for(checkout: Checkout, sample: Path) -> dict[str, Any]:
     report = _report_file(name)
     with locked("template"):
         if not (postgres.exists(name) and report.exists()):
-            print("Building the database once: every migration, then the jobs", flush=True)
+            print("Building the database once: every migration, then the jobs if any", flush=True)
             _build(name, commit, sample)
         report.touch()
         _drop_old()
-        postgres.drop(checkout.database())
-        postgres.create(checkout.database(), name)
+        postgres.drop(checkout.database(section))
+        postgres.create(checkout.database(section), name)
         answer: dict[str, Any] = json.loads(report.read_text())
     return answer
 
 
-def prepare(checkout: Checkout, mode: str, *, run_cwd: Path) -> None:
-    _run("dev.local.prepare", mode, code=checkout.path, database=checkout.database(), cwd=run_cwd)
+def prepare(checkout: Checkout, mode: str, *, run_cwd: Path, section: str | None = None) -> None:
+    database = checkout.database(section)
+    _run("dev.local.prepare", mode, code=checkout.path, database=database, cwd=run_cwd)
 
 
-def _build(name: str, commit: str, sample: Path) -> None:
+def _build(name: str, commit: str, sample: Path | None) -> None:
     unfinished = f"{name}_building"
     postgres.drop(unfinished)
     postgres.create(unfinished)
@@ -78,7 +84,8 @@ def _build(name: str, commit: str, sample: Path) -> None:
             tar.extractall(code, filter="data")
         cwd = Path(scratch, "cwd")
         cwd.mkdir()
-        answer = _run("dev.local.load_sample", str(sample), code=code, database=unfinished, cwd=cwd)
+        file = [str(sample)] if sample else []
+        answer = _run("dev.local.load_sample", *file, code=code, database=unfinished, cwd=cwd)
     _report_file(name).write_text(answer.splitlines()[-1])
     postgres.drop(name)
     postgres.query(f'ALTER DATABASE "{unfinished}" RENAME TO "{name}"')
@@ -96,12 +103,12 @@ def _drop_old() -> None:
         used[name].unlink(missing_ok=True)
 
 
-def _fingerprint(commit: str, sample: Path) -> str:
+def _fingerprint(commit: str, sample: Path | None) -> str:
     parts = hashlib.sha256()
     for path in _CODE:
         parts.update(_git("rev-parse", f"{commit}:{path}") or b"")
     for file in (sample, *(REPO / "dev" / "local" / own for own in _OWN_FILES)):
-        parts.update(file.read_bytes())
+        parts.update(file.read_bytes() if file else b"no sample")
     return parts.hexdigest()[:12]
 
 

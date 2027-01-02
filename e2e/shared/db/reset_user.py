@@ -13,10 +13,8 @@ Handles the one shape a naive sweep misses (PLAN.md §8): a row stuck in
 `DELETE /api/users/companies/{id}` — `remove_owned_company` doesn't
 special-case health_state, it only checks ownership — so no separate branch
 is needed for it here. The still-queued `custom_discovery` procrastinate job
-for a company that no longer exists is handled at the DB layer instead: the
-e2e stack owns its OWN Procrastinate broker and `ensure_db.sh` truncates
-`procrastinate_jobs` on every `stack_up.sh` run (not just first clone), so a
-wedged job from a killed run can never survive into the next one.
+for a company that no longer exists needs nothing either: every run starts with a
+new database.
 """
 
 from __future__ import annotations
@@ -71,13 +69,11 @@ def assert_clean(base_url: str, token: str, *, timeout: float = 30.0) -> None:
 
 
 if __name__ == "__main__":
-    # Run as `python -m e2e.shared.db.reset_user [base_url]` from the repo
-    # root so the relative package import below resolves.
-    import sys
+    import os
 
     from ..auth.mint import OTHER_USER, PRIMARY_USER, mint_token
 
-    base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8201"
+    base = os.environ["E2E_BACKEND_URL"]
     for user in (PRIMARY_USER, OTHER_USER):
         tok = mint_token(user)
         n = sweep(base, tok)

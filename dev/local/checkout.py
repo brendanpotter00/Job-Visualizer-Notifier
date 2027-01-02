@@ -28,9 +28,11 @@ DATABASE_PREFIX = "jobscraper_e2e_"
 # Well below the ports operating systems hand out by themselves (32768 and up).
 FIRST_PORT = 21000
 PORTS_PER_SLOT = 20
-SLOTS = 500
+FIRST_SECTION_PORT = 25000
+SECTION_PORTS_PER_SLOT = 30
+SLOTS = 200
 
-# Two ports each, after the app's own two. Append only: the order is the port.
+# Two ports each, 15 at most. Append only: the order is the port.
 SECTIONS = (
     "add-companies",
     "company-name-search",
@@ -41,6 +43,7 @@ SECTIONS = (
     "board-fetch",
     "live-view",
     "email-digest",
+    "pages",
 )
 
 
@@ -75,9 +78,10 @@ class Checkout:
         return f"{DATABASE_PREFIX}{self.key}_tests"
 
     def ports(self, section: str | None = None) -> Ports:
-        first = FIRST_PORT + self.slot * PORTS_PER_SLOT
-        if section is not None:
-            first += 2 * (1 + SECTIONS.index(_known(section)))
+        if section is None:
+            first = FIRST_PORT + self.slot * PORTS_PER_SLOT
+        else:
+            first = FIRST_SECTION_PORT + self.slot * SECTION_PORTS_PER_SLOT + 2 * SECTIONS.index(_known(section))
         return Ports(frontend=first, backend=first + 1)
 
 
