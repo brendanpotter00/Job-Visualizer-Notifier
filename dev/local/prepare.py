@@ -9,6 +9,7 @@ derivation rule changed on this branch runs over real rows, as it would in produ
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import time
@@ -127,9 +128,12 @@ def main(mode: str) -> None:
     started = time.time()
     try:
         apply_alembic_migrations(settings.database_url)
-    finally:
-        # Also when one failed: those before it did run.
-        migration_log.note(settings.database_url, started=started)
+    except Exception:
+        # Those before the failed one did run. But that failure is the one to report.
+        with contextlib.suppress(Exception):
+            migration_log.note(settings.database_url, started=started)
+        raise
+    migration_log.note(settings.database_url, started=started)
     conn = psycopg2.connect(settings.database_url, cursor_factory=RealDictCursor)
     try:
         if mode == "new":
